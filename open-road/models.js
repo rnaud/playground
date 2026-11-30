@@ -78,8 +78,61 @@ Object.assign(OR_LOOKS, { fir: ['fir', 'fir', 'fir', 'fir_w'], sfir: ['fir_w', '
   flowers: ['flowers0', 'flowers1', 'bush_a', 'bush_w'], stump: ['stump', 'stump', 'stump', 'stump_w'], logpile: ['logpile', 'logpile', 'logpile', 'logpile_w'], ssnag: ['snag_w', 'snag', 'snag_w', 'snag_w'] });
 
 // ---------- buildings ----------
+// OR_FINE: a model as a formula over real coordinates (in its own units) instead of whole voxels, so it can be drawn at
+// any fineness and has detail to show for it. orBoxFine is orBox again with everything a voxel was too coarse for: framed
+// and glazed windows with sills and shutters, a panelled door with a knob, a stone footing, timber posts, rails and braces,
+// round logs, tiles in half-height staggered courses with a ridge and bargeboards, an attic window, a corbelled chimney.
+const OR_FINE = {};
+const orBoxFine = (W, L, h, o) => (X, Y, Z) => {
+  const dx = X - W / 2, dy = Y - L / 2, ax = Math.abs(dx), ay = Math.abs(dy), HX = W / 2 - 1, HY = L / 2 - 1, front = dy > 0, trim = o.beam || orShade(o.wall, 0.7), FRAME = 0xf4f1e6;
+  if (o.chim) {
+    const cx = Math.abs(X - (W - 5.5));
+    if (cx < 1.65 && ay < 1.65 && Z > h + 7.2 && Z < h + 8) return orShade(o.chim, 0.62);                                // its cap
+    if (cx < 1.3 && ay < 1.3 && Z > 2 && Z <= h + 7.2) { const course = Z / 0.75 | 0; return (Z / 0.75) % 1 < 0.22 || (X + Y + (course & 1) * 0.75) % 1.5 < 0.2 ? orShade(o.chim, 0.72) : o.chim; }
+  }
+  if (o.awn && front && ax <= HX && ay > HY && ay < HY + 1.8) { const top = 6.9 - (ay - HY) * 0.45; if (Z < top && Z > top - 0.55) return (ax | 0) & 1 ? o.awn : 0xf4f1e6; }
+  if (Z < h) {
+    if (ax > HX || ay > HY) return null;
+    if (ax <= HX - 1 && ay <= HY - 1) return Z >= h - 1 && o.roof === 'flat' ? o.top : o.wall;
+    const fb = ay > HY - 1, t = fb ? ax : ay, tmax = fb ? HX : HY, corner = tmax - t < 0.5, plain = !o.beam && !o.logs && !o.stripe;
+    if (Z < 0.6) return orShade(o.wall, 0.68);                                                                           // footing
+    if (front && fb && ax < 1.8 && Z < 5.3) {                                                                            // the door
+      const dc = o.door || 0x5a3d22;
+      if (ax > 1.4 || Z > 4.9) return o.beam || FRAME;
+      if (dx > 0.7 && dx < 1.1 && Z > 2.3 && Z < 2.75) return 0xffe27a;
+      return ax > 0.25 && ax < 1.15 && ((Z > 0.95 && Z < 2.25) || (Z > 2.95 && Z < 4.5)) ? orShade(dc, 0.8) : dc;
+    }
+    const c0 = Math.max(2, Math.round((t - 2) / 4) * 4 + 2), d = Math.abs(t - c0);                                       // windows every four units
+    if (Z >= 2.7 && Z < 5.85 && h > 5.9 && tmax - c0 > 1.6 && !(front && fb && c0 < 3)) {
+      if (Z < 3) { if (d < 1.1) return orShade(FRAME, 0.86); }                                                           // sill
+      else if (d < 0.85) {
+        if (d > 0.62 || Z < 3.25 || Z > 5.6 || d < 0.11 || Math.abs(Z - 4.45) < 0.11) return o.beam ? o.beam : FRAME;     // frame, mullion and bar
+        const gl = o.glass || 0x8fc8f0; return Math.abs((t - c0) - (Z - 4.4) * 0.6) < 0.13 ? orShade(gl, 1.16) : gl;
+      } else if (plain && d < 1.2) return (Z * 4 | 0) & 1 ? orShade(o.door || 0x3f7a4a, 0.85) : o.door || 0x3f7a4a;       // louvred shutters
+    }
+    if (o.beam) {                                                                                                        // half-timbering: plate, posts, rail, and a brace in every other bay
+      if (Z > h - 0.55 || corner || Math.abs(((t + 2.5) % 5) - 2.5) < 0.28 || Math.abs(Z - 2.45) < 0.24) return o.beam;
+      if (Z < 2.2 && (t / 5 | 0) & 1 && Math.abs((t % 5) - 0.6 - (Z - 0.6) * 2.3) < 0.32) return o.beam;
+    }
+    if (o.stripe && (t | 0) & 1) return o.stripe;
+    if (o.logs) { const f = Z % 1; return corner && (Z | 0) & 1 ? orShade(o.wall, 1.18) : f < 0.2 ? orShade(o.wall, 0.6) : f > 0.62 ? orShade(o.wall, 1.08) : o.wall; }
+    return noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0) > 0.84 ? orShade(o.wall, 0.94) : o.wall;
+  }
+  const k = Z - h, s = o.pitch || 1.4;
+  if (o.roof === 'flat') return k < 1 && ax <= HX && ay <= HY && (ax > HX - 1 || ay > HY - 1) ? orShade(o.wall, k > 0.55 ? 1.06 : 0.86) : null;   // parapet and its coping
+  const rx = o.roof === 'hip' ? W / 2 - k * s : W / 2, ry = L / 2 - k * s;
+  if (ax > rx || ay > ry || ry < 0 || rx < 0) return null;
+  const tile = along => { const course = k * 2 | 0; return (k * 2) % 1 < 0.24 ? orShade(o.top, 0.72) : noise3(along / 1.5 + (course & 1) * 0.5 | 0, course, 3) > 0.7 ? orShade(o.top, 0.92) : o.top; };   // courses of tiles, a few of them weathered
+  if (o.roof === 'hip') return rx < 0.5 || ry < 0.5 ? orShade(o.top, 0.66) : tile(rx - ax < ry - ay ? ay : ax);
+  if (ay > ry - 1.5) return ry < 0.55 ? orShade(o.top, 0.66) : ax > W / 2 - 0.5 ? orShade(o.top, 0.6) : tile(ax);          // the slope: ridge tiles, bargeboards, courses
+  if (ax > HX) return null;
+  if (ax <= HX - 1) return o.top;
+  if (L / 2 - 1.9 * s > 2.4) { const r = Math.hypot(ay, k - 1.9); if (r < 0.85) return r > 0.58 ? FRAME : o.glass || 0x8fc8f0; }   // a round window in the gable
+  return o.beam && (ay < 0.28 || Math.abs(k - 0.9 - ay * 0.5) < 0.24) ? o.beam : o.wall;
+};
+const orSnowcapFine = fn => (x, y, z) => { const c = fn(x, y, z); return c != null && z > 1 && fn(x, y, z + 1.05) == null && noise3(x / 1.5 | 0, y / 1.5 | 0, z | 0) > 0.05 ? (noise3(x * 2 | 0, y * 2 | 0, 4) > 0.8 ? 0xe4ecf6 : 0xf2f6fa) : c; };
 // A box of walls `h` high with a door on the +y side and windows, under a roof: 'gable' (ridge along x), 'hip' or 'flat'.
-const orBox = (W, L, h, o) => (x, y, z) => {
+const orBox = (W, L, h, o) => Object.assign((x, y, z) => {
   const ax = Math.abs(x - (W - 1) / 2), ay = Math.abs(y - (L - 1) / 2), hx = W / 2 - 1.5, hy = L / 2 - 1.5, front = y > (L - 1) / 2;
   if (o.chim && Math.abs(x - ((W - 1) / 2 + hx - 4)) < 1.1 && ay < 1.1 && z > 2 && z < h + 8) return z % 3 ? o.chim : orShade(o.chim, 0.8);   // a brick chimney
   if (o.awn && z === 6 && front && ay > hy && ax <= hx) return Math.round(ax) & 1 ? o.awn : 0xf4f1e6;                    // striped awning over the shop front
@@ -97,8 +150,8 @@ const orBox = (W, L, h, o) => (x, y, z) => {
   if (ax > rx || ay > ry || ry < 0 || rx < 0) return null;
   if (o.roof === 'hip' || ay > ry - 1.5) return tile;
   return ax > hx ? null : ax > hx - 1 ? o.wall : tile;                // the wall under each gable end
-};
-const orTurn = fn => (x, y, z) => fn(y, x, z);                        // the same building with its ridge the other way
+}, { fine: orBoxFine(W, L, h, o) });
+const orTurn = fn => Object.assign((x, y, z) => fn(y, x, z), fn.fine && { fine: (x, y, z) => fn.fine(y, x, z) });   // the same building with its ridge the other way
 const OR_BUILDINGS = {
   cottage: [26, 22, 18, orBox(26, 22, 9, { wall: 0xf7edd6, top: 0xe0603a, roof: 'gable', beam: 0x7a5234, chim: 0xb5603a, glass: 0xffe9a0 })],
   plum: [24, 22, 18, orBox(24, 22, 9, { wall: 0xf7edd6, top: 0x9a5ab0, roof: 'gable', beam: 0x6b4a5a, chim: 0xb5603a, glass: 0xffe9a0, door: 0x3f8f8a })],
@@ -114,13 +167,28 @@ const OR_BUILDINGS = {
   sawmill: [34, 18, 14, orBox(34, 18, 8, { wall: 0x8a6238, top: 0x6e7480, roof: 'gable', logs: true, pitch: 1.6 })],
 };
 { const lo = orBox(30, 24, 8, { wall: 0xd9a066, top: 0xc48a52, roof: 'flat', door: 0x3f7a8a }), hi = orBox(16, 14, 7, { wall: 0xe0aa72, top: 0xc48a52, roof: 'flat', door: 0x6b4428 });
-  OR_BUILDINGS.pueblo = [30, 24, 16, (x, y, z) => { const a = lo(x, y, z); return a != null || z < 8 ? a : hi(x - 3, y - 3, z - 8); }];   // adobe rooms stacked like steps
+  OR_BUILDINGS.pueblo = [30, 24, 16, Object.assign((x, y, z) => { const a = lo(x, y, z); return a != null || z < 8 ? a : hi(x - 3, y - 3, z - 8); }, { fine: (x, y, z) => { const a = lo.fine(x, y, z); return a != null || z < 8 ? a : hi.fine(x - 3, y - 3, z - 8); } })];   // adobe rooms stacked like steps
   const nave = orTurn(orBox(32, 18, 11, { wall: 0xe8e2d0, top: 0x4a5566, roof: 'gable', pitch: 1.3 }));
-  OR_BUILDINGS.church = [18, 32, 34, (x, y, z) => {                    // a nave with a square tower and spire over the door
+  OR_BUILDINGS.church = [18, 32, 34, Object.assign((x, y, z) => {                    // a nave with a square tower and spire over the door
     const ax = Math.abs(x - 8.5), ty = Math.abs(y - 26.5);
     if (ax < 4 && ty < 4) { if (z < 24) return z >= 18 && z <= 21 && (ax < 1.5 || ty < 1.5) && (ax > 2.5 || ty > 2.5) ? 0x30384a : z < 5 && y > 29 && ax < 1.6 ? 0x5a3d22 : 0xe8e2d0; return Math.max(ax, ty) < 4.5 - (z - 24) * 0.45 ? 0x4a5566 : null; }
     return z < 20 ? nave(x, y, z) : null;
-  }];
+  }, { fine: (X, Y, Z) => {                                             // the same, with louvred bell openings, a clock, coursed stone and a slated spire
+    const ax = Math.abs(X - 9), ty = Math.abs(Y - 27), m = Math.max(ax, ty);
+    if (m < 4.5) {
+      if (Z >= 24) return m < 4.5 - (Z - 24) * 0.45 ? ((Z * 2 | 0) & 1 ? 0x4a5566 : 0x3e4858) : null;
+      if (Z > 23.3) return 0xcfc8b4;
+      if (m > 3.5) {
+        const t = Math.min(ax, ty);
+        if (Z >= 18 && Z < 22 && t < 1.5) return t > 1.2 || Z > 21.6 ? 0xf4f1e6 : (Z * 3 | 0) & 1 ? 0x30384a : 0x4a5262;
+        if (Y > 27 && ty > 3.5 && Z < 5.2 && ax < 1.7) return ax > 1.35 || Z > 4.85 ? 0xcfc8b4 : ax < 0.1 ? 0x3a2818 : 0x5a3d22;
+        { const r = Math.hypot(t, Z - 14); if (r < 1.5) return r > 1.15 ? 0x4a5566 : (t < 0.14 && Z > 14 && Z < 15) || (Math.abs(Z - 14) < 0.14 && t < 0.7) ? 0x1b1b22 : 0xfaf6e8; }
+        return (Z / 1.2 | 0) & 1 ? 0xe8e2d0 : 0xdcd5c0;
+      }
+      return 0xe8e2d0;
+    }
+    return Z < 20 ? nave.fine(X, Y, Z) : null;
+  } })];
   OR_BUILDINGS.watertower = [12, 12, 26, (x, y, z) => {
     const ax = Math.abs(x - 5.5), ay = Math.abs(y - 5.5), d = Math.hypot(ax, ay);
     if (z < 16) return Math.abs(ax - 4) < 0.8 && Math.abs(ay - 4) < 0.8 ? 0x6b4a2a : z % 8 === 7 && (Math.abs(ax - 4) < 0.8 || Math.abs(ay - 4) < 0.8) && ax < 4.8 && ay < 4.8 ? 0x5a3d22 : null;
@@ -148,8 +216,91 @@ const OR_BUILDINGS = {
   OR_BUILDINGS.stilt = [16, 16, 16, (x, y, z) => { const ax = Math.abs(x - 7.5), ay = Math.abs(y - 7.5); if (z < 6) return Math.abs(ax - 5) < 0.8 && Math.abs(ay - 5) < 0.8 ? 0x6b4a2a : null; if (z === 6) return ax < 7.5 && ay < 7.5 ? 0xa88050 : null; if (z < 11) return ax < 5.6 && ay < 5.6 && (ax > 4.4 || ay > 4.4) ? (z === 8 && (ax < 1.5 || ay < 1.5) ? 0xbfe8ff : 0xf7edd6) : null; return Math.max(ax, ay) < 7 - (z - 11) * 1.5 ? ((z & 1) ? 0x3fa39a : 0x2f8f86) : null; }];
   OR_BUILDINGS.igloo = [14, 14, 7, (x, y, z) => { const dx = x - 6.5, dy = y - 6.5, d = Math.hypot(dx, dy, z * 1.25); return d > 6.6 ? null : dy > 4 && Math.abs(dx) < 1.6 && z < 3 ? 0x30384a : (x + (z & 1) * 2) % 4 === 0 || d < 5.4 ? 0xdfeaf2 : 0xf4f8fb; }]; }
 // Snow settles on every roof in winter; in the snowfields (the `s` kinds) it only melts in summer.
+// The one-off buildings again as formulas over real coordinates, with their own finer detail.
+Object.entries({
+  watertower: (X, Y, Z) => {                                          // braced legs, a staved and hooped tank, a shingled cap
+    const dx = X - 6, dy = Y - 6, ax = Math.abs(dx), ay = Math.abs(dy), d = Math.hypot(dx, dy);
+    if (Z < 16) {
+      if (Math.abs(ax - 4) < 0.7 && Math.abs(ay - 4) < 0.7) return 0x6b4a2a;
+      const onX = Math.abs(ay - 4) < 0.32 && ax < 4, onY = Math.abs(ax - 4) < 0.32 && ay < 4; if (!onX && !onY) return null;
+      const t = (onX ? dx : dy) + 4, u = Z % 8;
+      return u > 7.3 || Math.abs(u - t * 0.9) < 0.34 || Math.abs(u - (8 - t) * 0.9) < 0.34 ? 0x5a3d22 : null;
+    }
+    if (Z < 23) return d < 5.3 ? (Math.abs(Z - 17.2) < 0.28 || Math.abs(Z - 19.5) < 0.28 || Math.abs(Z - 21.8) < 0.28 ? 0x4a4d5a : (Math.atan2(dy, dx) * 5.1 + 40 | 0) & 1 ? 0x9a7248 : 0x86623c) : null;
+    return d < 5.8 - (Z - 23) * 1.9 ? ((Z * 2 | 0) & 1 ? 0x6e7480 : 0x5e6470) : null;
+  },
+  burrow: (X, Y, Z) => {                                              // a turfed mound with a planked round door and round windows
+    const dx = X - 11, dy = Y - 10, d = Math.hypot(dx / 10.4, dy / 9.4, (Z - 0.5) / 8.4);
+    if (d > 1) return null;
+    if (dy > 4.5 && Z < 6.4) {
+      const r = Math.hypot(dx, Z - 3);
+      if (r < 2.7) return r > 2.05 ? 0xe8d8b0 : Math.hypot(dx - 1.1, Z - 3) < 0.36 ? 0xffe27a : (dx + 9) % 0.8 < 0.16 ? 0x2f7a76 : 0x3f8f8a;
+      const w = Math.hypot(Math.abs(dx) - 5.5, Z - 3.5); if (w < 1.4) return w > 0.95 || Math.abs(Math.abs(dx) - 5.5) < 0.12 || Math.abs(Z - 3.5) < 0.12 ? 0xe8d8b0 : 0xffe9a0;
+    }
+    if (d <= 0.8) return 0x8a6238;
+    const n = noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0); return n > 0.93 ? [0xf5b7d0, 0xfff0a0, 0xffffff][n * 300 % 3 | 0] : n > 0.5 ? 0x6cc86a : n > 0.12 ? 0x56b05a : 0x469a4c;
+  },
+  shroomhouse: (X, Y, Z) => {                                         // a toadstool with an arched door, lit windows, gills and a spotted cap
+    const dx = X - 13.5, dy = Y - 13.5, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    if (Z < 12) {
+      if (d < 5.2) {
+        if (dy > 2.5 && Math.abs(dx) < 1.7 && Z < 6.2 - dx * dx * 0.35) return Math.abs(dx) > 1.3 || Z > 5.6 - dx * dx * 0.35 ? 0xe8d8c0 : Math.hypot(dx - 0.8, Z - 3) < 0.3 ? 0xffe27a : 0x8a4a3a;
+        if (Z > 6.4 && Z < 10 && d > 4.2 && Math.sin(a * 3 + 0.5) > 0.55 && !(dy > 2.5 && Math.abs(dx) < 2.6)) return Z < 6.8 || Z > 9.6 || Math.sin(a * 3 + 0.5) < 0.68 || Math.abs(Z - 8.2) < 0.12 ? 0xd8c8a8 : 0xffe9a0;
+        return Z < 0.7 ? 0xd8ccb0 : 0xf8f0e0;
+      }
+      return Z >= 10 && d < 12 ? ((a * 16 + 60 | 0) & 1 ? 0xe8d8c0 : 0xd4c2a6) : null;                                    // gills
+    }
+    const r = Math.hypot(d / 13.2, (Z - 12) / 12.5); if (r >= 1) return null;
+    const gx = Math.floor(X / 5), gy = Math.floor(Y / 5), sx = (gx + 0.3 + noise3(gx, gy, 5) * 0.4) * 5, sy = (gy + 0.3 + noise3(gy, gx, 6) * 0.4) * 5;
+    return Math.hypot(X - sx, Y - sy) < 0.9 + noise3(gx, gy, 7) * 0.9 ? 0xfff4e0 : Z < 13.2 ? 0xb8402e : 0xd8503a;
+  },
+  treehouse: (X, Y, Z) => {                                           // a trunk with a ladder, a railed deck, a boarded hut with windows, and the crown above
+    const dx = X - 11, dy = Y - 11, d = Math.hypot(dx, dy), ax = Math.abs(dx), ay = Math.abs(dy), m = Math.max(ax, ay);
+    if (Z < 12) return d < 2.4 ? ((Math.atan2(dy, dx) * 5 + Z * 0.6 + 40 | 0) & 1 ? 0x6a4a3a : 0x5c3f30) : dy > 2.4 && dy < 3.2 && ax < 1.4 && (ax > 1.05 || Z % 1.5 < 0.35) ? 0xc8a070 : null;
+    if (Z < 13) return m < 8 ? ((X * 1.0) % 1.6 < 0.2 ? 0x6e4c2a : 0x8a6238) : null;
+    if (m > 7.4 && m < 8 && Z < 14.6) return Z > 14.15 || Math.min(ax, ay) % 2.5 < 0.4 || Math.min(ax, ay) > 7.3 ? 0xc8a070 : null;   // the railing
+    if (Z < 19) {
+      if (m >= 6 || m <= 4.8) return null;
+      const t = Math.min(ax, ay);
+      if (Z > 14.4 && Z < 17.2 && t < 2) return t > 1.6 || Z < 14.8 || Z > 16.8 || t < 0.12 ? 0xf4f1e6 : 0xffe9a0;
+      return (ax > ay ? Y : X) % 1.4 < 0.2 ? 0x8a5a2e : 0xa8703c;
+    }
+    if (Z < 23) return m < 7.5 - (Z - 19) * 1.6 ? ((Z * 2 | 0) & 1 ? 0xd8503a : 0xbc4230) : null;
+    if (Math.hypot(d / 10.4, (Z - 26.5) / 4.4) >= 1) return null;
+    const u = (Z - 26.5) / 4.4 * 0.6 + (noise3(X | 0, Y | 0, Z | 0) - 0.5) * 0.6 + (noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0) - 0.5) * 0.3; return u > 0.22 ? 0x9ade84 : u > -0.25 ? 0x56b86a : 0x2f8a56;
+  },
+  tent: (X, Y, Z) => {                                                // striped canvas with seams, a scalloped hem, a dark doorway and a gilt finial
+    const dx = X - 9, dy = Y - 9, d = Math.hypot(dx, dy);
+    if (Z > 13) return Math.hypot(dx, dy, (Z - 13.6) * 1.2) < 0.8 ? 0xffe27a : null;
+    if (d > 8.4 - (Z - 0.5) * 0.6) return null;
+    if (Z < 5 - dx * dx * 0.5 && dy > 5 && Math.abs(dx) < 1.7) return 0x3a2a22;
+    const u = (Math.atan2(dy, dx) + 3.15) * 1.6, seg = Math.floor(u), base = seg & 1 ? 0xf7edd6 : [0xd8503a, 0x3fa39a, 0x9a5ab0][(seg >> 1) % 3];
+    return Z < 0.9 && (u * 4 | 0) & 1 ? 0xffe27a : u % 1 < 0.07 ? orShade(base, 0.72) : base;
+  },
+  stilt: (X, Y, Z) => {                                               // a hut on braced posts over the water, with a railed deck
+    const dx = X - 8, dy = Y - 8, ax = Math.abs(dx), ay = Math.abs(dy), m = Math.max(ax, ay);
+    if (Z < 6) { if (Math.abs(ax - 5) < 0.7 && Math.abs(ay - 5) < 0.7) return Z % 2 < 0.3 ? 0x5a3d22 : 0x6b4a2a; const on = (Math.abs(ay - 5) < 0.3 && ax < 5) || (Math.abs(ax - 5) < 0.3 && ay < 5), t = (Math.abs(ay - 5) < 0.3 ? dx : dy) + 5; return on && Z > 1 && Math.abs(Z - 1 - t * 0.45) < 0.32 ? 0x5a3d22 : null; }
+    if (Z < 7) return m < 7.5 ? (X % 1.5 < 0.2 ? 0x8a6238 : 0xa88050) : null;
+    if (m > 6.9 && m < 7.5 && Z < 8.6) return Z > 8.2 || Math.min(ax, ay) % 2.4 < 0.4 || Math.min(ax, ay) > 6.8 ? 0xc8a070 : null;
+    if (Z < 11) {
+      if (m >= 5.6 || m <= 4.4) return null;
+      const t = Math.min(ax, ay);
+      if (Z > 7.9 && Z < 9.9 && t < 1.6) return t > 1.25 || Z < 8.2 || Z > 9.6 || t < 0.11 ? 0x3fa39a : 0xbfe8ff;
+      return (ax > ay ? Y : X) % 1.3 < 0.18 ? 0xe2d6bc : 0xf7edd6;
+    }
+    return m < 7 - (Z - 11) * 1.5 ? ((Z * 2 | 0) & 1 ? 0x3fa39a : 0x2f8f86) : null;
+  },
+  igloo: (X, Y, Z) => {                                               // courses of snow blocks, each with its joints, and a dark arched way in
+    const dx = X - 7, dy = Y - 7, d = Math.hypot(dx, dy, (Z - 0.5) * 1.25);
+    if (d > 6.6) return null;
+    if (dy > 4 && Math.abs(dx) < 1.7 && Z < 3.2 - dx * dx * 0.5) return 0x30384a;
+    if (d < 5.4) return 0xdfeaf2;
+    return Z % 1 < 0.2 || (Math.atan2(dy, dx) * 2.6 + (Math.floor(Z) & 1) * 0.5 + 20) % 1 < 0.14 ? 0xd4e2ee : 0xf4f8fb;
+  },
+}).forEach(([name, fine]) => { OR_BUILDINGS[name][3].fine = fine; });
 for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
   def(name, W, L, H, fn); def(name + '_w', W, L, H, orSnowcap(fn));
+  if (fn.fine) { OR_FINE[name] = fn.fine; OR_FINE[name + '_w'] = orSnowcapFine(fn.fine); }
   OR_LOOKS[name] = [name, name, name, name + '_w']; OR_LOOKS['s' + name] = [name + '_w', name, name + '_w', name + '_w'];
 }
 
@@ -324,18 +475,37 @@ function orWork(ms) { const t = performance.now(); while (orJobs.length && perfo
 function orHi(m) { if (m.rs) return m; if (m.hi) return m.hi; if (!m.job) { m.job = 1; orJobs.push(orHiJob(m)); } return null; }
 function* orHiJob(m) {
   const R = OR_RS, W = m.W * R, L = m.L * R, H = m.H * R, vox = new Uint32Array(W * L * H), fn = m.name && OR_SCALERS[m.name] ? OR_SCALERS[m.name]((m.k || 1) * R) : null, lo = m.vox, w = m.W, l = m.L, h = m.H;
+  const sx = W / (m.bw || w), sy = L / (m.bl || l), sz = H / (m.bh || h), fine = !fn && m.fine, fn0 = !fn && !fine && m.fn0;
   const at0 = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= w || y >= l || z >= h ? 0 : lo[(z * l + y) * w + x];
+  // With no formula of its own, a model is tried two ways. `again`: its coarse function asked about points between its
+  // voxels (whole numbers kept whole where they fall, so a test like z === 6 still finds a slice). `round`: its coarse
+  // voxels rounded off. Asking again gives true curves and finer grain, but can lose what was written for whole voxels.
+  const snap = (v, k) => { const c = v / k, r = Math.round(c); return Math.abs(c - r) * k < 0.5 ? r : c; };
+  const round = fn0 ? new Uint32Array(W * L * H) : null, deep = fn0 ? new Uint8Array(W * L * H) : null;
   for (let z = 0; z < H; z++) {
     for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
-      let col = 0;
-      if (fn) { const c = fn(x, y, z); col = c == null ? 0 : c || 0x010101; }
+      const i = (z * L + y) * W + x; let col = 0;
+      if (fn || fine) { const c = fn ? fn(x, y, z) : fine((x + 0.5) / sx, (y + 0.5) / sy, (z + 0.5) / sz); col = c == null ? 0 : c || 0x010101; }
       else {                                                          // how much of the coarse model surrounds this point; its colour from the nearest solid cell
         const u = (x + 0.5) / R - 0.5, v = (y + 0.5) / R - 0.5, t = (z + 0.5) / R - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), z0 = Math.floor(t), fx = u - x0, fy = v - y0, fz = t - z0; let occ = 0, bw = 0;
         for (let q = 0; q < 8; q++) { const c = at0(x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)); if (!c) continue; const wt = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy) * (q & 4 ? fz : 1 - fz); occ += wt; if (wt > bw) { bw = wt; col = c; } }
         if (occ < 0.4) col = 0;
+        if (fn0) { round[i] = col; deep[i] = occ > 0.97 ? 1 : 0; const c = fn0(snap(x, sx), snap(y, sy), snap(z, sz)); col = c == null || c !== c ? 0 : c || 0x010101; }
       }
-      vox[(z * L + y) * W + x] = col;
+      vox[i] = col;
     }
+    yield;
+  }
+  if (fn0) {                                                          // keep the finer asking only if it kept the model: its bulk, and its thin parts
+    let bulk = 0, lost = 0, cells = 0, thin = 0;
+    for (let i = 0; i < vox.length; i++) if (deep[i]) { bulk++; if (!vox[i]) lost++; }
+    for (let z = 0; z < h; z++) { for (let y = 0; y < l; y++) for (let x = 0; x < w; x++) {
+      if (!lo[(z * l + y) * w + x]) continue;
+      let n = 0; for (let q = 0; q < 8; q++) if (vox[((z * R + (q >> 2)) * L + y * R + (q >> 1 & 1)) * W + x * R + (q & 1)]) n++;
+      cells++; if (n < 4) thin++;
+    } if (!(z & 7)) yield; }
+    const again = lost <= bulk * 0.02 && thin <= cells * 0.03; m.how = again ? 'again' : 'round';
+    for (let i = 0; i < vox.length; i++) if (!vox[i] && (again ? deep[i] : 1)) vox[i] = round[i];
     yield;
   }
   const at = (x, y, z) => z < 0 ? 1 : x < 0 || y < 0 || x >= W || y >= L || z >= H ? 0 : vox[(z * L + y) * W + x];
@@ -378,14 +548,14 @@ function orBake(W, L, H, fn) {
   return { W, L, H, vox, shadow, lit: new Map(), cap: W * L * H > 6000 ? 3 : OR_LIGHTS };
 }
 const orBaked = {};
-const orModel = name => orBaked[name] || (orBaked[name] = Object.assign(orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn), { name, k: 1 }));
+const orModel = name => orBaked[name] || (orBaked[name] = Object.assign(orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn), { name, k: 1, fn0: MODEL_DEFS[name].fn, fine: OR_FINE[name], bw: MODEL_DEFS[name].W, bl: MODEL_DEFS[name].L, bh: MODEL_DEFS[name].H }));
 const orLook = (kind, season) => orModel(orLookName(kind, season));
 function orModelS(name, k) {                                          // the same model at k times the size
   if (!k || k === 1) return orModel(name);
   const key = name + '@' + k; if (orBaked[key]) return orBaked[key];
   const d = MODEL_DEFS[name], W = Math.max(3, Math.round(d.W * k)), L = Math.max(3, Math.round(d.L * k)), H = Math.max(2, Math.round(d.H * k));
   const fn = OR_SCALERS[name] ? OR_SCALERS[name](k) : (x, y, z) => d.fn(Math.min(d.W - 1, (x + 0.5) * d.W / W | 0), Math.min(d.L - 1, (y + 0.5) * d.L / L | 0), Math.min(d.H - 1, (z + 0.5) * d.H / H | 0));
-  return orBaked[key] = Object.assign(orBake(W, L, H, fn), { name, k });
+  return orBaked[key] = Object.assign(orBake(W, L, H, fn), { name, k, fn0: d.fn, fine: OR_FINE[name], bw: d.W, bl: d.L, bh: d.H });
 }
 const orLookS = (kind, season, k) => orModelS(orLookName(kind, season), k);
 // what is left of anything you drive through: a low heap of stone and splintered timber
@@ -465,6 +635,133 @@ const OR_BODIES = {
   }],
 };
 for (const [name, [W, L, H, make]] of Object.entries(OR_BODIES)) def(name, W, L, H, make(0xf0b429));
+// The same rides as formulas over real coordinates (paint => function), with what a voxel was too coarse for: wheels
+// with spokes you can see through, planked and strapped sides, eyes with pupils, scutes, spirals, window frames.
+const orWheel = (Y, Z, cy, cz, R, gold) => {
+  const r = Math.hypot(Y - cy, Z - cz); if (r > R) return null;
+  if (r < R * 0.3) return r < R * 0.12 ? 0x4a4d5a : gold ? 0xffe27a : 0xf0c860;
+  if (r > R * 0.8) return r > R * 0.93 ? (gold ? 0xc89a30 : 0x3a3028) : gold ? 0xf0c860 : 0x5a3d22;
+  return Math.abs(Math.sin(Math.atan2(Z - cz, Y - cy) * 4)) < 0.34 ? (gold ? 0xf0c860 : 0x8a6238) : null;
+};
+const orGrain = (X, Y, Z, a, b, t = 0.5) => noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0) > t ? a : b;
+const OR_RIDES = {
+  cart: b => (X, Y, Z) => {
+    const ax = Math.abs(X - 8);
+    if (ax > 5.6) return ax < 7.7 ? orWheel(Y, Z, Y < 14 ? 6.5 : 22.5, 3.5, 3.45) : null;
+    if (Z < 4 && Z > 3 && ax > 4.6 && (Math.abs(Y - 6.5) < 0.5 || Math.abs(Y - 22.5) < 0.5)) return 0x4a4d5a;        // axles
+    if (Y < 1 || Y > 27) return null;
+    if (Z >= 2 && Z < 4) return X % 2 < 0.2 || Z < 2.3 ? 0x6b4a2a : orGrain(X, Y, 3, 0x8a6238, 0x7e5830, 0.7);           // the bed, in planks
+    if (Z >= 4 && Z < 7.5) {
+      const end = Y < 2 || Y > 26;
+      if (ax > 4.5 || end) {
+        if (ax > 4.5 && end) return 0x7a5234;                                                                           // corner posts
+        if (Z > 7) return null;
+        if (!end && (Math.abs(Y - 8) < 0.3 || Math.abs(Y - 20) < 0.3)) return 0x4a4d5a;                                  // iron straps
+        return Z > 6.45 ? orShade(b, 1.22) : Z % 1 < 0.2 ? orShade(b, 0.72) : b;
+      }
+      return Y > 19.5 && Z < 5.1 ? (Z > 4.7 ? 0xb5603a : 0xc8a070) : null;                                              // the seat
+    }
+    if (Math.hypot(X - 8, Y - 25.5) < 0.55 && Z < 8.6) return 0x5a3d22;                                                 // lantern pole
+    { const r = Math.hypot(X - 8, Y - 25.5, (Z - 9.1) * 1.1); if (Z >= 8.4 && r < 1.05) return Z > 9.7 || Z < 8.6 ? 0x4a4d5a : r < 0.6 ? 0xfff6c8 : 0xffe9a0; }
+    return null;
+  },
+  haycart: b => (X, Y, Z) => { const c = OR_RIDES.cart(b)(X, Y, Z); return c != null && Z <= 7.5 ? c : Math.hypot((X - 8) / 5.4, (Y - 12.5) / 10, (Z - 5.5) / 5.6) < 1 && Z > 3.5 ? (noise3(X * 2 | 0, Y | 0, Z * 2 | 0) > 0.88 ? 0xf6e08a : orGrain(X, Y, Z, 0xe6c458, 0xd0ad45)) : null; },
+  beetle: b => (X, Y, Z) => {
+    const dx = X - 8, ax = Math.abs(dx);
+    if (Z < 2) return ax > 5 && ax < 8 && Y < 22 && Math.abs(((Y + 0.5) % 7) - 4) < 0.4 && Z < 1.4 + (8 - ax) * 0.2 ? 0x23232b : ax < 5.5 && Y > 3 && Y < 24 && Z >= 1 ? 0x23232b : null;   // six legs
+    const shell = Math.hypot(dx / 7.6, (Y - 11.5) / 11.2, (Z - 1.5) / 7.6);
+    if (shell < 1) {
+      if (ax < 0.32 && Z > 5) return 0x23232b;                                                                          // where the wing cases meet
+      if (shell > 0.7 && Math.hypot(ax - 3.6, (Y % 7) - 4) < 1.6) return 0x23232b;                                       // spots
+      if (shell > 0.9 && Math.hypot(dx + 2.6, Y - 8, Z - 7.4) < 1.5) return orShade(b, 1.32);                             // a shine on the shell
+      return shell > 0.82 ? b : orShade(b, 0.8);
+    }
+    if (Math.hypot(dx / 4.6, (Y - 23.5) / 4, (Z - 3.5) / 3.4) < 1) return ax > 1.5 && ax < 3.5 && Y > 24.6 && Z > 3.4 ? (Math.hypot(ax - 2.5, Z - 4.6) < 0.5 && Y > 25.6 ? 0x16161c : 0xffffff) : 0x2a2a33;
+    return Y > 25.5 && Y < 26.4 && Math.abs(ax - 1.5 - (Z - 5) * 0.4) < 0.4 && Z < 8 && Z > 4.5 ? 0x2a2a33 : null;           // feelers
+  },
+  pumpkin: b => (X, Y, Z) => {
+    const dx = X - 9, ax = Math.abs(dx), dy = Y - 14;
+    if (ax > 6.6) return ax < 8.4 ? orWheel(Y, Z, Y < 14 ? 6.5 : 22.5, 3.5, 3.45, true) : null;
+    const r = Math.hypot(dx / 8.6, dy / 10.5, (Z - 7.5) / 6.2);
+    if (r < 1 && Z > 1.5) {
+      if (ax > 6.3 && Math.abs(dy) < 2.9 && Z > 5.1 && Z < 9.9) return Math.abs(dy) > 2.4 || Z < 5.6 || Z > 9.4 || Math.abs(dy) < 0.16 ? 0xf0c860 : 0xffe9a0;   // gilt-framed windows
+      if (Y > 22.5 && ax < 2.2 && Z > 5.2 && Z < 9.7) return ax > 1.8 || Z < 5.6 || Z > 9.3 ? 0xf0c860 : 0xbfe8ff;
+      const rib = Math.sin(Math.atan2(dx, Z - 7.5) * 7);
+      return rib > 0.82 ? orShade(b, 0.7) : rib > 0.6 ? orShade(b, 0.86) : rib < -0.7 ? orShade(b, 1.1) : b;
+    }
+    if (Z >= 12.5) return Math.hypot(dx - (Z - 12.5) * 0.9, dy) < 1.25 - (Z - 12.5) * 0.25 ? (Z % 0.75 < 0.2 ? 0x3a7f42 : 0x4c9a52) : Z < 13.2 && Math.hypot(dx + 2, dy - 1) < 2.2 ? 0x56b05a : null;   // stalk and a leaf
+    return null;
+  },
+  snail: b => (X, Y, Z) => {
+    const dx = X - 8, ax = Math.abs(dx);
+    if (Z < 4) return Y > 0.5 && Y < 29.5 && ax < 4.6 - (Y > 24.5 ? (Y - 24.5) * 0.5 : 0) - (3.5 - Z) * 0.4 - (Y < 4 ? (4 - Y) * 0.6 : 0) ? (Z < 1 ? 0xd8c8a8 : orGrain(X, Y, Z, 0xf0e4c8, 0xe8dab8, 0.8)) : null;
+    if (Y > 25 && Y < 28.2 && Z < 10.4) { const e = Math.hypot(ax - 2, Y - 26.6, Z - 9.6); if (e < 0.85) return e < 0.45 && Y > 26.5 ? 0x16161c : 0xffffff; if (Math.hypot(ax - 2, Y - 26.6) < 0.5 && Z < 9.4) return 0xf0e4c8; }   // eyes on stalks
+    const r = Math.hypot(Y - 12.5, Z - 10);
+    if (r < 8.4 && ax < 5.2 * Math.sqrt(1 - (r / 8.4) * (r / 8.4)) + 0.6) {
+      if (ax > 3.6 && r < 2.3) return r > 1.8 ? 0x7a5234 : 0xffe9a0;                                                    // a lit window in the middle of the whorl
+      const u = r * 0.8 + Math.atan2(Z - 10, Y - 12.5) * 0.5 + 9;
+      return u % 1 < 0.16 ? orShade(b, 0.58) : (u | 0) & 1 ? b : orShade(b, 0.8);
+    }
+    return null;
+  },
+  turtle: b => (X, Y, Z) => {
+    const dx = X - 10, ax = Math.abs(dx), dy = Y - 14.5;
+    if (Z < 3) return Math.abs(ax - 7) < 2 && Math.abs(Math.abs(dy) - 8) < 2.4 ? (Z < 1 && (Y * 1.5 | 0) & 1 ? 0xe8e0c0 : 0x7a9a5a) : ax < 7 && Math.abs(dy) < 11 && Z >= 2 ? 0xc8b878 : null;
+    if (Y > 26.5) return Math.hypot(dx / 3, (Y - 27.5) / 3, (Z - 4.5) / 2.6) < 1 ? (ax > 0.9 && ax < 2.2 && Y > 28.3 && Z > 4.4 && Z < 5.6 ? 0x16161c : Y > 29.6 && Z < 4.2 && Z > 3.8 ? 0x4a6a3a : 0x8aae6a) : null;
+    const r = Math.hypot(dx / 9, dy / 12, (Z - 2.5) / 7.4);
+    if (r < 1) {
+      if (r > 0.86 && Z > 5) { const n = noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0); return n > 0.9 ? [0xf8a8c8, 0xfff0a0, 0xffffff][(X * 2 + Y * 2 | 0) % 3] : n > 0.5 ? 0x6cc86a : 0x56b05a; }   // the garden
+      const u = ax / 3, v = (dy + 12) / 4;
+      return u % 1 < 0.1 || v % 1 < 0.08 ? orShade(b, 0.55) : ((u | 0) + (v | 0)) & 1 ? b : orShade(b, 0.8);                // scutes
+    }
+    return Z >= 9 && Math.hypot(dx + 3, dy + 2, Z - 11) < 1.9 ? (Math.hypot(dx + 3, dy + 2, Z - 12.2) < 0.7 ? 0xfff0a0 : 0xf8b8d0) : null;
+  },
+  walker: b => { const house = orBoxFine(17, 19, 8, { wall: 0xf7edd6, top: b, roof: 'gable', pitch: 1.2, beam: 0x7a5234, glass: 0xffe9a0, door: 0x6b4428 }); return (X, Y, Z) => {
+    const dx = X - 9, ax = Math.abs(dx), dy = Y - 12, ay = Math.abs(dy);
+    if (Z < 2) return Math.abs(ax - 4) < 2.6 && dy > -4 && dy < 8 ? (dy > 6.6 && (ax * 1.5 | 0) & 1 ? 0xf4f1e6 : 0xe0a030) : null;   // feet, with claws
+    if (Z < 10) return Math.hypot(ax - 4, dy) < (Math.abs(Z - 6) < 0.6 ? 1.35 : 0.95) ? (Z % 1.5 < 0.25 ? 0xc88a20 : 0xe0a030) : null;   // scaly legs with a knee
+    if (ax > 3.5 && ax < 5.5 && ay < 1 && Z > 18 && Z < 26.5) return Z > 25.8 ? 0x7a3a22 : (Z / 0.75 | 0) & 1 ? 0xb5603a : 0xa4522e;   // chimney
+    return house(dx + 8.5, dy + 9.5, Z - 10);
+  }; },
+  teapot: b => (X, Y, Z) => {
+    const dx = X - 9, ax = Math.abs(dx), dy = Y - 13.5;
+    if (Z < 3.2 && ax > 5 && ax < 7.6) return orWheel(Y, Z, 13.5 + (dy < 0 ? -6 : 6), 1.6, 2.4);
+    const r = Math.hypot(dx / 8, dy / 9, (Z - 8) / 5.6);
+    if (r < 1) {
+      if (Z >= 7 && Z < 9) return Z < 7.25 || Z > 8.75 ? 0xc89a30 : Math.hypot(((Math.atan2(dy, dx) * 6 + 40) % 2) - 1, (Z - 8) * 1.4) < 0.55 ? orShade(b, 1.25) : 0xffe27a;   // a gilt band with a row of dots
+      if (r > 0.9 && Math.hypot(dx + 3, dy - 3, Z - 11.4) < 1.6) return 0xffffff;                                          // glaze catching the light
+      return r > 0.8 ? b : orShade(b, 0.85);
+    }
+    if (dy > 8 && dy < 14.5 && Math.hypot(ax, Z - 4.5 - (dy - 8) * 1.1) < 1.45 - (dy - 8) * 0.08) return dy > 13.9 ? 0x30384a : orShade(b, 1.15);   // spout
+    if (ax < 0.9 && dy < -8 && Math.abs(Math.hypot(dy + 10, Z - 8.5) - 3.4) < 0.85) return orShade(b, 1.15);                // handle
+    if (Z >= 13) return Math.hypot(dx, dy, (Z - 14.4) * 1.1) < 1.3 || (Z < 14 && Math.hypot(dx, dy) < 3.2 - (Z - 13) * 1.2) ? 0xffe27a : null;   // lid and knob
+    return null;
+  },
+  cloud: b => (X, Y, Z) => {
+    const dx = X - 9;
+    for (const [cx, cy, cz, r] of [[0, 20.5, 4.5, 5.6], [-3, 15.5, 4.5, 5], [3, 14.5, 5, 5.2], [0, 9.5, 4.5, 4.6], [-2, 5.5, 4, 3.4], [2, 3.5, 3.5, 2.6]]) if (Math.hypot(dx - cx, Y - cy, (Z - cz) * 1.25) < r) return Z < 2 ? [0xf07a8a, 0xf8d040, 0x6cc8e8][(X / 1.5 | 0) % 3] : Z > 5.5 ? 0xffffff : orGrain(X, Y, Z, 0xf4f6ff, 0xe4eaf8);
+    if (Y > 22 && Y < 26.5 && Z >= 6 && Z < 7.2) { const e = Math.hypot(Math.abs(dx) - 2, Y - 24.2); if (e < 0.9) return 0x4a3350; }   // eyes
+    return null;
+  },
+  caravan: b => (X, Y, Z) => {
+    const ax = Math.abs(X - 8);
+    if (ax > 5.8) return ax < 7.8 ? orWheel(Y, Z, Y < 20 ? 8.5 : 34.5, 3.5, 3.45) : null;
+    if (Math.hypot(X - 8, Y - 8.5) < 0.7 && Z >= 12 && Z < 14) return Z > 13.4 ? 0x30343c : 0x4a4d5a;                       // stovepipe
+    if (Y < 2 || Y > 42 || Z < 2) return null;
+    if (Z < 9) {
+      const end = Y < 3 || Y > 41;
+      if (ax <= 4.6 && !end) return null;
+      if (Z < 2.7 || Z > 8.4 || (ax > 4.6 && end)) return 0x7a5234;
+      if (Z > 4.2 && Z < 8) {                                                                                           // windows, framed and shuttered
+        const w = end ? 1.5 : 1, d = end ? ax : Math.abs((Y % 9) - 5);                                                    // distance from a window's middle
+        if (d < w) return d > w - 0.3 || Z < 4.5 || Z > 7.7 || Math.abs(Z - 6.1) < 0.12 ? 0xf4f1e6 : 0xffe9a0;
+        if (!end && d < w + 0.6) return (Z * 4 | 0) & 1 ? orShade(b, 0.8) : b;
+      }
+      return (end ? X : Y) % 1.5 < 0.2 ? 0xa87c44 : 0xc89a5a;                                                           // boarded sides
+    }
+    return Z < 13.5 && ax < 5.8 * Math.sqrt(Math.max(0, 1 - ((Z - 8.5) / 5) * ((Z - 8.5) / 5))) ? (Y % 4 < 0.25 ? orShade(b, 0.6) : (Y / 4 | 0) & 1 ? b : orShade(b, 0.82)) : null;   // barrel roof in painted bands
+  },
+};
 const orDent = (fn, f, r, L) => !f && !r ? fn : (x, y, z) => {
   const c = fn(x, y, z); if (c == null || z < 2) return c;
   const front = f && y > L - 1 - f * 3 - noise3(x, z, 7) * 2 * f, rear = r && y < r * 3 + noise3(x, z, 9) * 2 * r - 1;
@@ -472,12 +769,19 @@ const orDent = (fn, f, r, L) => !f && !r ? fn : (x, y, z) => {
   const n = noise3(x, y, z + (front ? 11 : 23));                       // crumpled metal: some of it gone, the rest scorched
   return n < 0.2 * (front ? f : r) ? null : n < 0.62 ? orShade(c, 0.5) : c;
 };
+const orDentFine = (fn, f, r, L) => !f && !r ? fn : (X, Y, Z) => {
+  const c = fn(X, Y, Z); if (c == null || Z < 2) return c;
+  const xi = X * 2 | 0, zi = Z * 2 | 0, front = f && Y > L - f * 3 - noise3(xi, zi, 7) * 2 * f, rear = r && Y < r * 3 + noise3(xi, zi, 9) * 2 * r;
+  if (!front && !rear) return c;
+  const n = noise3(xi, Y * 2 | 0, zi + (front ? 11 : 23));
+  return n < 0.2 * (front ? f : r) ? null : n < 0.62 ? orShade(c, 0.5) : c;
+};
 const OR_CABIN = { sport: 3, sedan: 3, hatch: 3, wagon: 3, pickup: 3, suv: 4, van: 5 };
 function orCarModel(style, paint, f, r) {
   const key = style.kind + (style.sign ? 't' : style.siren ? 'p' : style.stripe ? 's' : '') + paint + '.' + f + r;
   if (orBaked[key]) return orBaked[key];
   const body = style.siren ? 0xeef0f4 : OR_PAINTS[paint][1], B = OR_BODIES[style.kind];
-  if (B) return orBaked[key] = orBake(B[0], B[1], B[2], orDent(B[3](body), f, r, B[1]));
+  if (B) { const fn0 = orDent(B[3](body), f, r, B[1]), F = OR_RIDES[style.kind]; return orBaked[key] = Object.assign(orBake(B[0], B[1], B[2], fn0), { fn0, fine: F && orDentFine(F(body), f, r, B[1]), bw: B[0], bl: B[1], bh: B[2] }); }
   const fn = carFn({ kind: style.kind, body, dark: style.siren ? 0x1e2230 : orShade(body, 0.74), light: orShade(body, 1.22), stripe: style.stripe, sign: style.sign, checker: style.sign ? 0xf4f1e6 : 0, siren: style.siren });
   return orBaked[key] = orBake(16, 30, 5 + OR_CABIN[style.kind] + (style.sign || style.siren ? 1 : 0), orDent(fn, f, r, 30));
 }
