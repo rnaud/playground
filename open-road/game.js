@@ -56,7 +56,7 @@ const ROUGH = [0.88, 0.84, 0.86, 0.84, 0.82];                         // how muc
 const snowyAt = b => G.season === 3 || (b === 3 && G.season !== 1);
 function surface(c) {
   const f = c.fld = orFields(c.x, c.y), b = orPick(f[0], f[1], f[2]), rn = orRoadNear(c.x, c.y), e = rn.s && rn.s.e, road = !!e && rn.d < e.hw + 2, s = c.surf || (c.surf = {}), wet = G.wx.amount;
-  s.biome = b; s.road = road; s.type = road ? e.type : -1; s.near = rn.s; s.water = b === 5 && !road && G.season !== 3; s.ice = b === 5 && !road && G.season === 3; s.snowy = snowyAt(b);
+  s.biome = b; s.road = road; s.type = road ? e.type : -1; s.near = rn.s; s.water = b === 5 && !road && G.season !== 3; s.ice = b === 5 && !road && G.season === 3; s.snowy = snowyAt(b); s.cloud = b === 3 && orVariant(3, orVar(c.x, c.y)) === 1; s.rainbow = road && b === 5 && e.rainbow;
   if (road && e.type) { s.speed = 1; s.grip = (s.snowy ? 0.8 : 1) * (1 - 0.17 * wet); }
   else if (road) { s.speed = 0.92; s.grip = (s.snowy ? 0.66 : 0.8) * (1 - 0.14 * wet); }                                  // a dirt track: nearly as quick, a good deal looser
   else if (s.ice) { s.speed = 0.95; s.grip = 0.4; }
@@ -126,11 +126,11 @@ function step(c, h, inp) {
       if (sp > 20) crash(c, null, sp * c.mass * 0.9, { px: x0 + c.vx / sp * -40, py: y0 + c.vy / sp * -40 });
       return;
     }
-    const fall = c.vz - GRAV * h;
+    const grav = GRAV * (sf.cloud ? 0.4 : 1), fall = c.vz - grav * h;                   // on the cloud sea everything floats
     if (c.g + fall * h > g1 + 0.06) { c.z = c.g + fall * h - g1; c.vz = fall; c.air = 0; c.spin = 0; }
     else c.vz = clamp(rise / h, -400, Math.min(190, sp * 0.7));
   } else {
-    c.vz -= GRAV * h; c.z += c.vz * h - rise; c.air += h;
+    c.vz -= GRAV * (sf.cloud ? 0.4 : 1) * h; c.z += c.vz * h - rise; c.air += h;
     if (wall && c.z < 0) {                                            // flew into the face of a cliff
       c.x = x0; c.y = y0; c.vx *= -0.25; c.vy *= -0.25; c.z = 0; c.vz = 0;
       if (sp > 20) crash(c, null, sp * c.mass * 0.9, { px: x0 + c.vx / sp * -40, py: y0 + c.vy / sp * -40 });
@@ -176,7 +176,7 @@ function addHeat(n, why) { if (G.grace > 0) return; if (G.heat < 1 && G.heat + n
 const eachObjNear = (x, y, pad, fn) => {
   for (let cy = Math.floor((y - pad) / CH); cy <= Math.floor((y + pad) / CH); cy++) for (let cx = Math.floor((x - pad) / CH); cx <= Math.floor((x + pad) / CH); cx++) for (const o of orChunk(cx, cy).objs) fn(o);
 };
-const SMALL = new Set(['lamp', 'lantern', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'scrub', 'bush', 'fern', 'reeds', 'flowers', 'agave', 'barrel', 'umbrella', 'speedcam']);
+const SMALL = new Set(['lamp', 'lantern', 'teabush', 'ember', 'mailbox', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'scrub', 'bush', 'fern', 'reeds', 'flowers', 'agave', 'barrel', 'umbrella', 'speedcam']);
 function collide(c) {
   eachObjNear(c.x, c.y, 48, o => {
     if (o.ghost || !o.shape || c.z > (o.breakable ? 6 : 22)) return;         // in the air you clear the small stuff
@@ -356,8 +356,8 @@ function effects(dt) {
     puff(o.x + Math.cos(o.rot) * dx, o.y + Math.sin(o.rot) * dx, 17, rnd(1, 7), rnd(-3, 3), rnd(8, 14), rnd(1.6, 2.8), '#f6f2ec', 3);
   });
   const S = G.ship || (G.ship = { x: 1e9, y: 0, a: 0 }), P0 = G.player;      // an airship is always crossing the sky somewhere near
-  if (Math.hypot(S.x - P0.x, S.y - P0.y) > 1100) { const a = Math.random() * TAU; S.x = P0.x + Math.cos(a) * 800; S.y = P0.y + Math.sin(a) * 800; S.a = a + Math.PI + rnd(-0.5, 0.5); S.kind = ['airship', 'whale', 'balloon', 'balloon'][Math.random() * 4 | 0]; }
-  S.x += Math.cos(S.a) * 36 * dt; S.y += Math.sin(S.a) * 36 * dt;
+  if (!S.pin && Math.hypot(S.x - P0.x, S.y - P0.y) > 1100) { const a = Math.random() * TAU; S.x = P0.x + Math.cos(a) * 800; S.y = P0.y + Math.sin(a) * 800; S.a = a + Math.PI + rnd(-0.5, 0.5); S.kind = ['airship', 'whale', 'balloon', 'balloon'][Math.random() * 4 | 0]; }
+  S.x += Math.cos(S.a) * (S.speed || 36) * dt; S.y += Math.sin(S.a) * (S.speed || 36) * dt;
   for (const c of G.cars) {
     const sp = speedOf(c), sf = c.surf, bx = c.x - Math.cos(c.heading) * 11, by = c.y - Math.sin(c.heading) * 11;
     if (!sf) continue;
@@ -433,6 +433,7 @@ function update(dt) {
   if (live && sp > 70 && Math.abs(P.vl) > 34) skill('Drift', Math.abs(P.vl) * dt * 0.5 * (P.spec.drift || 1));
   if (live && sp > P.spec.top * 0.93) skill(P.boosting > 0 ? 'Boost' : 'Speed', 22 * dt);
   if (live && sf.water && sp > 60) skill('Splash', 30 * dt);
+  if (live && sf.rainbow && sp > 60) { skill('Rainbow road', 40 * dt); P.boost = Math.min(1, P.boost + dt * 0.2); }
   for (const c of G.cars) {                                           // a near miss: past another car at speed with a coat of paint to spare
     if (c === P || (c.near -= dt) > 0 || sp < 130) continue;
     const d = Math.hypot(c.x - P.x, c.y - P.y);
@@ -469,7 +470,7 @@ let light = mkCanvas(cv.width, cv.height), lg = light.getContext('2d');
 const glow = (r, gr, b) => { const c = mkCanvas(64, 64), x = c.getContext('2d'), gd = x.createRadialGradient(32, 32, 0, 32, 32, 32); gd.addColorStop(0, `rgba(${r},${gr},${b},1)`); gd.addColorStop(0.4, `rgba(${r},${gr},${b},.45)`); gd.addColorStop(1, `rgba(${r},${gr},${b},0)`); x.fillStyle = gd; x.fillRect(0, 0, 64, 64); return c; };
 const GLOW = { warm: glow(255, 214, 150), white: glow(255, 250, 235), red: glow(255, 60, 60), blue: glow(70, 120, 255), cyan: glow(120, 230, 255), pink: glow(255, 150, 240) };
 // things that shine at night: [colour, reach of the light on the ground, strength, height of the bright spot]
-const SHINE = { lantern: ['warm', 58, 0.95, 11], crystal: ['cyan', 46, 0.8, 10], crystal_p: ['pink', 46, 0.8, 9], spire: ['cyan', 120, 1, 26], shroom_b: ['cyan', 26, 0.6, 8], bigshroom_b: ['cyan', 64, 0.8, 17], wizard: ['pink', 64, 0.85, 29] };
+const SHINE = { ember: ['warm', 40, 0.9, 4], market0: ['warm', 30, 0.7, 8], market1: ['warm', 30, 0.7, 8], market2: ['warm', 30, 0.7, 8], lantern: ['warm', 58, 0.95, 11], crystal: ['cyan', 46, 0.8, 10], crystal_p: ['pink', 46, 0.8, 9], spire: ['cyan', 120, 1, 26], shroom_b: ['cyan', 26, 0.6, 8], bigshroom_b: ['cyan', 64, 0.8, 17], wizard: ['pink', 64, 0.85, 29] };
 const CLOUD = (() => { const c = mkCanvas(128, 128), x = c.getContext('2d'), gd = x.createRadialGradient(64, 64, 8, 64, 64, 64); gd.addColorStop(0, 'rgba(52,40,110,.6)'); gd.addColorStop(0.6, 'rgba(52,40,110,.4)'); gd.addColorStop(1, 'rgba(52,40,110,0)'); x.fillStyle = gd; x.fillRect(0, 0, 128, 128); return c; })();
 const VIGNETTE = (() => { const c = mkCanvas(96, 96), x = c.getContext('2d'), gd = x.createRadialGradient(48, 48, 26, 48, 48, 68); gd.addColorStop(0, 'rgba(60,30,90,0)'); gd.addColorStop(1, 'rgba(60,30,90,.24)'); x.fillStyle = gd; x.fillRect(0, 0, 96, 96); return c; })();
 const SMOKY = new Set(['cottage', 'plum', 'slate', 'logcabin', 'lodge', 'slogcabin', 'slodge']);

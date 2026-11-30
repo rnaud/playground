@@ -86,7 +86,7 @@ const orBox = (W, L, h, o) => (x, y, z) => {
     if (o.stripe && Math.round(ax + ay) & 1) return o.stripe;
     return o.logs && z & 1 ? orShade(o.wall, 0.8) : noise3(x, y, z) > 0.8 ? orShade(o.wall, 0.93) : o.wall;
   }
-  const k = z - h, s = o.pitch || 1.4, rx = o.roof === 'hip' ? hx + 1.5 - k * s : hx + 1.5, ry = hy + 1.5 - k * s, tile = k & 1 ? o.top : orShade(o.top, 0.86);
+  const k = z - h, s = o.pitch || 1.4, rx = o.roof === 'hip' ? hx + 1.5 - k * s : hx + 1.5, ry = hy + 1.5 - k * s, tile = ((Math.round(ax) >> 1) + k) & 1 ? o.top : orShade(o.top, 0.84);   // tiles laid in staggered courses
   if (o.roof === 'flat') return k === 0 && ax <= hx && ay <= hy && (ax > hx - 1 || ay > hy - 1) ? orShade(o.wall, 0.88) : null;   // parapet
   if (ax > rx || ay > ry || ry < 0 || rx < 0) return null;
   if (o.roof === 'hip' || ay > ry - 1.5) return tile;
@@ -228,6 +228,14 @@ for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
     return r < 1 ? (dy > 21 ? 0xffe27a : (Math.floor((dy + 26) / 5) & 1) ? 0xf7edd6 : 0xe0603a) : null;
   });
   def('lantern', 5, 5, 14, (x, y, z) => z < 10 ? (x === 2 && y === 2 ? 0x5a4234 : null) : z < 13 ? ((x === 1 || x === 3) && (y === 1 || y === 3) ? 0x3a2a24 : x > 0 && x < 4 && y > 0 && y < 4 ? 0xffe9a0 : null) : x > 0 && x < 4 && y > 0 && y < 4 ? 0x3a2a24 : null);
+  def('teabush', 10, 10, 5, (x, y, z) => Math.hypot(x - 4.5, y - 4.5, (z - 1) * 1.7) < 4.8 ? (z >= 3 ? (noise3(x, y, z) > 0.5 ? 0x8fd46a : 0x6cc060) : 0x2f8a56) : null);
+  def('basalt', 14, 12, 9, (x, y, z) => Math.hypot((x - 6.5) / 6.5, (y - 5.5) / 5.5, z / 8.5) < 1 - noise3(x >> 1, y >> 1, z >> 1) * 0.25 ? (noise3(x, y, z) > 0.86 ? 0xf07a2a : (z / 2 | 0) & 1 ? 0x3a3038 : 0x4a3e48) : null);
+  def('ember', 9, 9, 6, (x, y, z) => { const r = Math.hypot(x - 4, y - 4); return r < 4.4 - z * 0.6 ? (r < 2 - z * 0.25 ? (z > 3 ? 0xfff0a0 : 0xff8a2a) : 0x3a3038) : null; });   // a vent glowing from inside
+  def('cloudpuff', 24, 18, 9, (x, y, z) => { for (const [cx, cy, r] of [[7, 9, 6.5], [13, 8, 7.5], [18, 10, 5.5], [10, 12, 5]]) if (Math.hypot(x - cx, y - cy, (z - 2) * 1.5) < r) return z > 4 ? 0xffffff : noise3(x, y, z) > 0.5 ? 0xf4f6ff : 0xdfe6f8; return null; });
+  def('mailbox', 6, 6, 12, (x, y, z) => z < 6 ? (x > 1 && x < 4 && y > 1 && y < 4 ? 0x5a4234 : null) : z < 11 ? (x > 0 && x < 5 && y > 0 && y < 5 ? (y === 4 && z === 8 && x > 1 && x < 4 ? 0x23232b : z === 10 ? 0xf06a4a : 0xd8363e) : null) : x > 0 && x < 5 && y === 2 ? 0xffe27a : null);
+  def('spirit', 6, 6, 10, (x, y, z) => { const r = Math.hypot(x - 2.5, y - 2.5); return r < 2.9 - Math.abs(z - 3.5) * 0.36 ? (z > 5 && y > 3 && Math.abs(x - 2.5) > 0.6 && z < 8 ? 0x4a3350 : z < 2 ? 0xdfe6f8 : 0xffffff) : null; });   // a small hooded ghost
+  { const boat = (a, b) => (x, y, z) => { const ax = Math.abs(x - 4.5), w = y < 4 ? 2 + y * 0.6 : y > 17 ? 4.5 - (y - 17) * 0.8 : 4.5; if (z < 3) return ax < w - (2 - z) * 0.5 ? (z === 2 ? (ax < w - 1 ? [0xf08a3a, 0xd8363e, 0xf8d040, 0x6cc86a][(x + y * 3) % 4] : 0x8a6238) : 0x9a6c44) : null; if (z < 8) return Math.abs(ax - 3.5) < 0.6 && (y === 5 || y === 16) ? 0x5a3d22 : null; return ax < 5 - (z - 8) * 1.4 && y > 3 && y < 18 ? ((y >> 1) & 1 ? a : b) : null; };
+    def('market0', 10, 22, 11, boat(0xe0603a, 0xf7edd6)); def('market1', 10, 22, 11, boat(0x3fa39a, 0xf7edd6)); def('market2', 10, 22, 11, boat(0x9a5ab0, 0xf8d040)); }
   def('lavender', 9, 9, 7, (x, y, z) => { const d = Math.hypot(x - 4, y - 4), n = noise3(x, y, 1); return d < 4.4 && n > 0.35 && z < 3 + n * 4 ? (z > 1 + n * 3 ? (n > 0.7 ? 0xc8a8f8 : 0x9a78e0) : 0x6a9a6a) : null; });
   def('sunflower', 7, 7, 13, (x, y, z) => { const dx = x - 3, dy = y - 3; if (z < 10) return dx === 0 && dy === 0 ? 0x4c9a52 : z === 5 && Math.abs(dx) < 2 && dy === 0 ? 0x62b558 : null; const r = Math.hypot(dx, dy); return z < 12 && r < 3.4 ? (r < 1.4 ? 0x6b4a2a : 0xf8d040) : null; });
   def('bamboo', 12, 12, 30, (x, y, z) => { for (const [cx, cy, h] of [[3, 3, 28], [8, 4, 30], [5, 8, 24], [9, 9, 27], [2, 8, 21]]) { if (z >= h) continue; if (x === cx && y === cy) return z % 6 === 5 ? 0x6a9a4a : 0x9acc6a; if (z > h * 0.55 && Math.abs(x - cx) + Math.abs(y - cy) < 2.2 && noise3(x, y, z) > 0.55) return 0x7cc463; } return null; });
@@ -262,7 +270,7 @@ for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
   def('speedcam', 5, 5, 16, (x, y, z) => z < 11 ? (x === 2 && y === 2 ? 0x9aa0ad : null) : z < 15 ? (y === 4 && x > 0 && x < 4 && z > 11 && z < 14 ? 0x23232b : 0xf0b429) : null);
 }
 // a car knocks these over; everything else is solid
-const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'lantern', 'lavender', 'sunflower', 'bamboo', 'blossom', 'wisteria', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
+const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'lantern', 'teabush', 'ember', 'mailbox', 'lavender', 'sunflower', 'bamboo', 'blossom', 'wisteria', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
 
 // ---------- baking: one small canvas per horizontal slice, lower slices darker, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {

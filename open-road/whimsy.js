@@ -49,12 +49,14 @@ hooks.vis.push((vis, scr, W, H) => {
 });
 
 // ---------- falling stars ----------
-let stars = [], starT = 12;
+let stars = [], starT = 12, shower = 0, showerT = 70;
 function starfall(dt) {
   const P = G.player;
   stars = stars.filter(s => (s.life -= dt) > 0 && Math.hypot(s.x - P.x, s.y - P.y) < 900);
-  if (night() && (starT -= dt) < 0 && stars.length < 3) {
-    starT = rnd(14, 26);
+  if (night() && shower <= 0 && (showerT -= dt) < 0) { shower = 26; showerT = rnd(160, 280); starT = 0; toast('A meteor shower! Stars are coming down everywhere', 'season'); }
+  if (shower > 0) { shower -= dt; if (Math.random() < 0.3) { const a = Math.random() * TAU, d = rnd(60, 420); glow(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, rnd(60, 160), 220, 40, -160, 0.5, 'white', 2); } }   // streaks across the sky
+  if (night() && (starT -= dt) < 0 && stars.length < (shower > 0 ? 8 : 3)) {
+    starT = shower > 0 ? rnd(0.8, 2) : rnd(14, 26);
     const a = Math.random() * TAU, d = rnd(220, 460), x = P.x + Math.cos(a) * d, y = P.y + Math.sin(a) * d;
     if (orBiome(x, y) < 5) { stars.push({ x, y, fall: 1.6, life: 75 }); if (stars.length === 1) toast('A star is falling. Catch it where it lands', 'season'); }
   }
@@ -66,11 +68,12 @@ function starfall(dt) {
 }
 
 // ---------- lanterns let go at night, geysers, portals ----------
-let burst = null, portalT = 0;
+let burst = null, portalT = 0, marketT = -99;
 function wonders(dt) {
   const P = G.player, dark = night();
   eachObjNear(P.x, P.y, 320, o => {
     if (dark && o.big && o.kind && (OR_BUILDINGS[o.kind] || OR_BUILDINGS[o.kind.slice(1)]) && Math.random() < 0.012) glow(o.x + rnd(-8, 8), o.y + rnd(-8, 8), 14, rnd(-4, 8), rnd(-4, 4), rnd(14, 24), rnd(4, 7), 'warm', 3);   // the lantern festival: every house sends one up now and then
+    if (o.kind && o.kind.startsWith('market') && G.t - marketT > 45 && speedOf(P) < 110 && Math.hypot(o.x - P.x, o.y - P.y) < 52) { marketT = G.t; P.boost = 1; skill('Market day', 40); toast('The floating market hands you something fizzy. Boost full', 'season'); }
     if (o.kind !== 'geyser') return;
     const phase = (G.t + orHash(o.x, o.y, 91) * 9) % 9;                // each geyser blows for a second and a half every nine
     if (phase > 1.6) { if (phase > 8.2 && Math.random() < 0.3) OR.puff(o.x, o.y, 1, rnd(-6, 6), rnd(-6, 6), rnd(10, 20), 0.5, '#e8f8ff', 2); return; }
@@ -99,6 +102,68 @@ hooks.magic.push(add => {
   for (const s of stars) if (s.fall <= 0) add(s.x, s.y, 5, 3);
 });
 hooks.map.push((g, mapXY, dot) => { for (const s of stars) if (s.fall <= 0) dot(s.x, s.y, '#fff3a0', 3); });
-hooks.update.push(dt => { creatures(dt); starfall(dt); wonders(dt); });
-OR.whimsy = { critters: () => critters, stars: () => stars, dropStar: (x, y) => stars.push({ x, y, fall: 0.2, life: 75 }) };
+
+// ---------- a procession of spirits along the road at night ----------
+let parade = null, paradeT = 45;
+const marcher = k => { const e = parade.e, i = Math.round(parade.i - parade.dir * k * 1.9); if (i < 0 || i >= e.pts.length) return null; const p = e.pts[i], s = parade.dir; return { x: p.x - p.ty * s * (e.hw - 5), y: p.y + p.tx * s * (e.hw - 5), a: Math.atan2(p.ty * s, p.tx * s) }; };
+function spirits(dt) {
+  const P = G.player; paradeT -= dt;
+  if (!parade) {
+    if (night() && paradeT < 0) { const a = Math.random() * TAU, d = rnd(200, 380), rn = orRoadNear(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d);
+      if (rn.s && rn.s.e.type < 2) { parade = { e: rn.s.e, i: rn.s.i, dir: Math.random() < 0.5 ? 1 : -1, life: 70 }; paradeT = rnd(100, 170); toast('A procession of spirits is out on the road', 'season'); } else paradeT = 3; }
+    return;
+  }
+  parade.i += parade.dir * 20 * dt / OR_RSTEP; parade.life -= dt;
+  for (let k = 0; k < 10; k++) { const m = marcher(k); if (m && Math.random() < 0.35) glow(m.x, m.y, 9, 0, 0, 2, 0.25, k % 3 ? 'warm' : 'cyan', 3); }
+  if (!night() || parade.life < 0 || !marcher(0)) parade = null;
+}
+hooks.vis.push((vis, scr, W, H) => { if (parade) for (let k = 0; k < 10; k++) { const m = marcher(k); if (!m) continue; const p = scr(m.x, m.y); if (p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 30) vis.push({ p, m: orModel('spirit'), rot: m.a - Math.PI / 2 - G.cam.a, lift: 2 + Math.sin(G.t * 2.5 + k) * 1.5 }); } });
+
+// ---------- the post: collect letters at a village's box, deliver them to three others ----------
+let letters = null, letterT = 0, airRace = null, airT = 25;
+const nodes = (r, fn) => { const P = G.player, gx = Math.round(P.x / OR_GRID), gy = Math.round(P.y / OR_GRID); for (let iy = gy - r; iy <= gy + r; iy++) for (let ix = gx - r; ix <= gx + r; ix++) fn(ix, iy); };
+function post(dt) {
+  const P = G.player, slow = speedOf(P) < 15; let here = null;
+  letterT -= dt;
+  nodes(1, (ix, iy) => { const b = orMailbox(ix, iy); if (b && Math.hypot(b.x - P.x, b.y - P.y) < 34) here = b; });
+  if (!letters) {
+    if (!here || !slow || letterT > 0 || G.fare || G.racing || airRace) return;
+    const far = []; nodes(4, (ix, iy) => { const b = orMailbox(ix, iy), d = b && Math.hypot(b.x - P.x, b.y - P.y); if (b && b.key !== here.key && d > 400) far.push(Object.assign({ d, pay: Math.round(15 + d * 0.03) }, b)); });
+    far.sort((a, b) => a.d - b.d); letterT = 12;
+    if (!far.length) return toast('No post to carry from here today');
+    letters = { list: far.slice(0, 3), t: 0, cur: '' };
+    return toast('Letters for ' + letters.list.map(l => l.name).join(', ') + '. Stop at each village\'s red box');
+  }
+  if (here && slow) { const i = letters.list.findIndex(l => l.key === here.key); if (i >= 0) { const l = letters.list.splice(i, 1)[0]; earn(l.pay, 'Letter delivered to ' + l.name); letters.cur = ''; } }
+  if (!letters.list.length) { earn(60, 'Post round finished'); skill('Postie', 120); letters = null; letterT = 25; OR.setWaypoint(null); OR.persist(); return; }
+  let best = letters.list[0]; for (const l of letters.list) if (Math.hypot(l.x - P.x, l.y - P.y) < Math.hypot(best.x - P.x, best.y - P.y)) best = l;
+  letters.near = best;
+  if ((letters.t -= dt) < 0 && !airRace && Math.hypot(best.x - P.x, best.y - P.y) > 90) { letters.t = 2; if (letters.cur !== best.key) { letters.cur = best.key; OR.setWaypoint({ x: best.x, y: best.y }); } }
+}
+
+// ---------- racing the airship: drive under it and it challenges you to the next village ----------
+function skyRace(dt) {
+  const P = G.player, S = G.ship; airT -= dt;
+  if (!S) return;
+  if (!airRace) {
+    if (airT > 0 || S.kind !== 'airship' || G.fare || G.racing || letters || P.z > 6 || Math.hypot(S.x - P.x, S.y - P.y) > 36) return;
+    const far = []; nodes(4, (ix, iy) => { if (!orTown([ix, iy]) || !orNodeEdges(ix, iy).length) return; const p = orNode(ix, iy), d = Math.hypot(p.x - P.x, p.y - P.y); if (d > 1300 && d < 2600) far.push({ x: p.x, y: p.y, name: orName([ix, iy]) }); });
+    airT = 20; if (!far.length) return;
+    airRace = Object.assign({ t: 0 }, far[Math.random() * far.length | 0]); S.pin = true; S.speed = P.spec.top * 0.6; OR.setWaypoint({ x: airRace.x, y: airRace.y });
+    return toast('The airship captain waves down: race you to ' + airRace.name + '!', 'season');
+  }
+  airRace.t += dt; S.a = Math.atan2(airRace.y - S.y, airRace.x - S.x);
+  const mine = Math.hypot(airRace.x - P.x, airRace.y - P.y), theirs = Math.hypot(airRace.x - S.x, airRace.y - S.y), over = mine < 62 || theirs < 30 || airRace.t > 150;
+  if (!over) return;
+  if (mine < 62) { skill('Sky race', 200); earn(200, 'Beat the airship to ' + airRace.name); } else toast(theirs < 30 ? 'The airship got to ' + airRace.name + ' first' : 'The airship gave up waiting', 'bad');
+  airRace = null; S.pin = false; S.speed = 36; airT = 70; OR.setWaypoint(null); OR.persist();
+}
+{ const before = hooks.job; hooks.job = () => {
+  const P = G.player;
+  if (airRace) { const S = G.ship; return `<b>Race the airship</b> to ${airRace.name}: you ${Math.round(Math.hypot(airRace.x - P.x, airRace.y - P.y))} m, it ${Math.round(Math.hypot(airRace.x - S.x, airRace.y - S.y))} m`; }
+  if (letters && letters.near) return `<b>Post round</b> ${letters.list.length} letter${letters.list.length > 1 ? 's' : ''} left · ${letters.near.name} ${Math.round(Math.hypot(letters.near.x - P.x, letters.near.y - P.y))} m`;
+  return before ? before() : '';
+}; }
+hooks.update.push(dt => { creatures(dt); starfall(dt); wonders(dt); spirits(dt); post(dt); skyRace(dt); });
+OR.whimsy = { critters: () => critters, stars: () => stars, dropStar: (x, y) => stars.push({ x, y, fall: 0.2, life: 75 }), letters: () => letters, airRace: () => airRace, parade: () => parade, startParade: () => { paradeT = -1; }, startShower: () => { showerT = -1; } };
 })();
