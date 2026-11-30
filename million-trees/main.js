@@ -546,7 +546,7 @@ let msColor, msDepth, hdrTex, postBG, width = 0, height = 0;
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true,
+  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') !== '0',
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
@@ -622,7 +622,7 @@ function updateCamera(dt) {
 }
 
 // ------------------------------------------------------------------ sky / sun
-function skyState(t) {
+function skyState(t, style) {
   const el = -0.05 + Math.sin(t * Math.PI) * 1.05;
   const az = lerp(1.9, 4.4, t);
   const sunDir = norm([Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)]);
@@ -631,7 +631,14 @@ function skyState(t) {
   const sunColor = mul(lerp3([1.0, 0.42, 0.16], [1.0, 0.93, 0.84], k), lerp(1.3, 2.5, k) * (1 - night * 0.9));
   const zenith = mul(lerp3([0.16, 0.2, 0.36], [0.16, 0.34, 0.72], k), 1 - night * 0.8);
   const horizon = mul(lerp3([0.9, 0.55, 0.38], [0.62, 0.72, 0.86], k), 1 - night * 0.8);
-  const ground = mul(lerp3([0.1, 0.08, 0.06], [0.14, 0.15, 0.09], k), 1 - night * 0.8);
+  let ground = mul(lerp3([0.1, 0.08, 0.06], [0.14, 0.15, 0.09], k), 1 - night * 0.8);
+  if (style) {
+    // Painted palette: deeper, cleaner blue overhead, bright cyan haze, a greener bounce.
+    const z2 = mul(lerp3([0.2, 0.2, 0.42], [0.08, 0.3, 0.9], k), 1 - night * 0.8);
+    const h2 = mul(lerp3([1.0, 0.6, 0.4], [0.58, 0.8, 0.98], k), 1 - night * 0.8);
+    zenith.splice(0, 3, ...z2); horizon.splice(0, 3, ...h2);
+    ground = mul(lerp3([0.12, 0.09, 0.07], [0.13, 0.17, 0.08], k), 1 - night * 0.8);
+  }
   return { sunDir: [sunDir[0], Math.max(sunDir[1], 0.03), sunDir[2]], sunColor, zenith, horizon, ground };
 }
 
@@ -649,8 +656,8 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([...sky.zenith, 1], 64);
   fdata.set([...sky.horizon, 1], 68);
   fdata.set([...sky.ground, 1], 72);
-  fdata.set([0.00026, 0.0032, CFG.maxDist, opts.shadows ? 1 : 0], 76);
-  fdata.set([opts.meshDist, opts.band, CFG.maxDist, 0], 80);
+  fdata.set([opts.style ? 0.00033 : 0.00026, 0.0032, CFG.maxDist, opts.shadows ? 1 : 0], 76);
+  fdata.set([opts.meshDist, opts.band, CFG.maxDist, opts.style ? 1 : 0], 80);
   fdata.set([0.8, 0.6, 1.0, opts.wind ? 1 : 0], 84);
   fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, 0, 0, 0], 88);
   fdata.set([opts.debugLod ? 1 : 0, opts.blend ? 1 : 0, shadowPass ? 1 : 0, opts.atlasSpecies], 92);
@@ -683,7 +690,7 @@ function render(now) {
   const proj = perspectiveReversed((58 * Math.PI) / 180, width / height, 0.3);
   const viewProj = mat4Mul(proj, view);
   const invVP = invert(viewProj);
-  const sky = skyState(opts.time);
+  const sky = skyState(opts.time, opts.style);
 
   // Directional shadow map around the camera, snapped to texels to avoid shimmering.
   const L = norm(sky.sunDir);
@@ -853,13 +860,13 @@ $('sRes').textContent = '';
 $('views').textContent = N * N;
 if (!hasTS) $('gpuRow').hidden = $('gpu').hidden = true;
 
-const toggles = { cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
+const toggles = { style: 'tStyle', cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
 for (const [k, id] of Object.entries(toggles)) {
   const el = $(id);
   el.checked = opts[k];
   el.addEventListener('change', () => { opts[k] = el.checked; });
 }
-const keyToggles = { Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
+const keyToggles = { KeyP: 'style', Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
 $('time').value = opts.time;
 $('time').addEventListener('input', (e) => { opts.time = +e.target.value; });
 $('meshDist').value = opts.meshDist;

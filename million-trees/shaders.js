@@ -356,6 +356,9 @@ fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
   return mix(s * 0.25, 1.0, smoothstep(0.75, 1.0, e));
 }
 
+// F.lod.w = 1 for the painted style.
+fn sat3(c: vec3f, k: f32) -> vec3f { return max(mix(vec3f(dot(c, vec3f(0.2126, 0.7152, 0.0722))), c, k), vec3f(0.0)); }
+
 fn skyAmbient(n: vec3f) -> vec3f {
   let a = mix(F.groundColor.rgb, F.skyZenith.rgb, n.y * 0.5 + 0.5);
   return mix(a, vec3f(dot(a, vec3f(0.3, 0.5, 0.2))), 0.45);
@@ -408,7 +411,17 @@ fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
   // Light through the leaves when looking toward the sun: green boosted, blue absorbed.
   let sss = albedo * vec3f(1.65, 1.35, 0.5) * pow(toSun, 2.8) * (0.35 + 0.65 * sh) * 0.5 * leaf;
   let rim = pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 3.5) * toSun * toSun * 0.09 * leaf * sh;
-  let c = albedo * (F.sunColor.rgb * diff * sh + ambientLight(n) * 0.95) + F.sunColor.rgb * (sss + rim);
+  var c = albedo * (F.sunColor.rgb * diff * sh + ambientLight(n) * 0.95) + F.sunColor.rgb * (sss + rim);
+  if (F.lod.w > 0.5) {
+    // Painted: a soft two-tone step instead of a smooth falloff, warm light, cool blue shadows, and a sky rim.
+    let band = smoothstep(-0.08 - 0.3 * leaf, 0.22 - 0.06 * leaf, ndl) * mix(0.32, 1.0, smoothstep(0.25, 0.75, sh));
+    let albP = sat3(albedo, 1.3) * 1.12;
+    let cool = ambientLight(n) * vec3f(0.78, 0.95, 1.35) * 1.65;
+    let warm = F.sunColor.rgb * vec3f(1.06, 1.0, 0.85);
+    let rimP = pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 3.0) * (0.12 + 0.4 * toSun) * (0.35 + 0.65 * band);
+    let rimCol = mix(F.skyHorizon.rgb, F.sunColor.rgb * 0.6, toSun);
+    c = albP * (warm * band + cool) + F.sunColor.rgb * sss * 1.3 + rimCol * rimP * (0.25 + 0.75 * leaf) * 0.6;
+  }
   return applyFog(c, wp);
 }
 `;
@@ -721,6 +734,12 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   let sheen = pow(max(dot(n, normalize(L + V)), 0.0), 36.0) * damp * 0.45;
   var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + ambientLight(n) * 0.9 * (1.0 - 0.45 * dens))
         + F.sunColor.rgb * sheen * sh;
+  if (F.lod.w > 0.5) {
+    let band = smoothstep(-0.02, 0.25, dot(n, L)) * mix(0.32, 1.0, smoothstep(0.25, 0.75, sh)) * occl;
+    let colP = sat3(col, 1.3) * 1.2 * vec3f(0.86, 1.0, 0.92);
+    c = colP * (F.sunColor.rgb * vec3f(1.06, 1.0, 0.85) * band + ambientLight(n) * vec3f(0.78, 0.95, 1.35) * 1.7 * (1.0 - 0.15 * dens))
+      + F.sunColor.rgb * sheen * sh;
+  }
   if (F.opts.x > 0.5) { c *= 0.6; }
   c = applyFog(c, i.wpos);
   return vec4f(tonemap(c), 1.0);
@@ -736,8 +755,12 @@ fn skyColor(v: vec3f) -> vec3f {
     let q = mat2x2f(0.8, 0.6, -0.6, 0.8) * ((F.camPos.xz + v.xz * t) * 0.00025) * vec2f(0.68, 1.38) + vec2f(F.camPos.w * 0.004, 0.0);
     let cloud = fbm(q, 5);
     let cLit = fbm(q + normalize(F.sunDir.xz + vec2f(1e-4)) * 0.12, 4);
-    let vapor = smoothstep(0.14, 0.5, cloud) * smoothstep(0.01, 0.16, v.y);
-    let lit = clamp(0.45 + 3.0 * (cloud - cLit) + 0.4 * sd * sd, 0.0, 1.0);
+    var vapor = smoothstep(0.14, 0.5, cloud) * smoothstep(0.01, 0.16, v.y);
+    var lit = clamp(0.45 + 3.0 * (cloud - cLit) + 0.4 * sd * sd, 0.0, 1.0);
+    if (F.lod.w > 0.5) {
+      vapor = smoothstep(0.16, 0.33, cloud) * smoothstep(0.01, 0.16, v.y);
+      lit = mix(0.3, 1.0, smoothstep(0.3, 0.6, lit));
+    }
     let belly = F.skyZenith.rgb * 0.95 + F.sunColor.rgb * 0.1 + F.groundColor.rgb * 0.15;
     let top = F.sunColor.rgb * 0.55 + F.skyZenith.rgb * 0.3;
     c = mix(c, mix(belly, top, lit), vapor * 0.9);
@@ -935,14 +958,16 @@ const BLADE_VERTS: u32 = 15u;
   let facing = vec3f(cos(ang), 0.0, sin(ang));
   let side = vec3f(-sin(ang), 0.0, cos(ang));
   let bend = facing * (0.25 + 0.45 * r2);
-  let wv = windVec(base, 0.7);
+  let wd = vec2f(F.wind.x, F.wind.y);
+  let gust = smoothstep(0.55, 1.0, sin(F.camPos.w * 1.4 - dot(base.xz, wd) * 0.09 + sin(dot(base.xz, vec2f(-wd.y, wd.x)) * 0.03) * 2.0) * 0.5 + 0.5) * F.wind.w;
+  let wv = windVec(base, 0.7) * (1.0 + 1.2 * gust);
   let wp = base + side * (e.y * 0.028 * (1.0 - t) * keep) + vec3f(0.0, ht * t, 0.0) + (bend + wv) * ht * t * t;
   var o: GOut;
   o.wpos = wp;
   o.pos = F.viewProj * vec4f(wp, 1.0);
   o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * select(-0.7, 0.7, r0 > 0.5) + side * e.y * 0.2);
   let tip = mix(vec3f(0.045, 0.085, 0.018), vec3f(0.11, 0.13, 0.035), r3 * 0.6 + r1 * 0.4);
-  o.col = mix(vec3f(0.02, 0.035, 0.01), tip, t * 0.85 + 0.15);
+  o.col = mix(vec3f(0.02, 0.035, 0.01), tip, t * 0.85 + 0.15) * (1.0 + gust * 0.55 * t) * mix(vec3f(1.0), vec3f(0.82, 1.0, 1.05), F.lod.w);
   return o;
 }
 @fragment fn fsGrass(i: GOut) -> @location(0) vec4f {
@@ -1009,12 +1034,62 @@ fn aces(c: vec3f) -> vec3f {
   let b = v * (0.983729 * v + 0.432951) + 0.238081;
   return clamp(m2 * (a / b), vec3f(0.0), vec3f(1.0));
 }
+// Kuwahara filter: average the calmest of four quadrants around the pixel. Flattens texture into brush strokes
+// while keeping edges.
+fn kuwahara(p: vec2i) -> vec3f {
+  let hi = vec2i(textureDimensions(hdrTex)) - 1;
+  var best = vec3f(0.0);
+  var bestVar = 1e9;
+  for (var q = 0; q < 4; q++) {
+    let o = vec2i(select(-3, 0, (q & 1) == 1), select(-3, 0, (q & 2) == 2));
+    var sum = vec3f(0.0); var sumL = 0.0; var sumL2 = 0.0;
+    for (var k = 0; k < 16; k++) {
+      let c = textureLoad(hdrTex, clamp(p + o + vec2i(k & 3, k >> 2u), vec2i(0), hi), 0).rgb;
+      let l = dot(c / (1.0 + c), vec3f(0.3, 0.55, 0.15));
+      sum += c; sumL += l; sumL2 += l * l;
+    }
+    let m = sumL / 16.0;
+    let v = sumL2 / 16.0 - m * m;
+    if (v < bestVar) { bestVar = v; best = sum / 16.0; }
+  }
+  return best;
+}
+fn linDepth(p: vec2i) -> f32 {
+  let d = textureLoad(depthTex, p, 0);
+  return select(1e6, 0.3 / d, d > 1e-7);
+}
+fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+
 @fragment fn fsPost(i: POut) -> @location(0) vec4f {
-  let raw = textureLoad(hdrTex, vec2i(i.pos.xy), 0).rgb * 1.2;
+  let px = vec2i(i.pos.xy);
+  var src = textureLoad(hdrTex, px, 0).rgb;
+  let painted = F.lod.w > 0.5;
+  if (painted) {
+    src = kuwahara(px);
+    // Soft ink where depth jumps (tree silhouettes against what is behind them), fading out with distance.
+    let hi = vec2i(textureDimensions(hdrTex)) - 1;
+    let z = linDepth(px);
+    var e = 0.0;
+    e += abs(linDepth(clamp(px + vec2i(2, 0), vec2i(0), hi)) - z);
+    e += abs(linDepth(clamp(px - vec2i(2, 0), vec2i(0), hi)) - z);
+    e += abs(linDepth(clamp(px + vec2i(0, 2), vec2i(0), hi)) - z);
+    e += abs(linDepth(clamp(px - vec2i(0, 2), vec2i(0), hi)) - z);
+    let edge = smoothstep(0.25, 0.9, e / max(z, 0.3)) * (1.0 - smoothstep(150.0, 900.0, z));
+    src *= 1.0 - 0.3 * edge;
+  }
+  let raw = src * 1.2;
   let c = max(mix(vec3f(dot(raw, vec3f(0.2126, 0.7152, 0.0722))), raw, 1.18), vec3f(0.0));
   var o = pow(aces(c), vec3f(1.0 / 2.2));
   let q = i.uv - 0.5;
   o *= 1.0 - 0.22 * dot(q, q) * 1.6;
+  if (painted) {
+    // Canvas: a faint weave and paper grain.
+    let f = i.pos.xy;
+    let weave = sin(f.x * 1.9) * sin(f.y * 1.9) * 0.012;
+    let grain = (hash2(floor(f / 2.0)) - 0.5) * 0.03 + (hash2(floor(f / 9.0) + 7.0) - 0.5) * 0.025;
+    o *= 1.0 + weave + grain;
+    o = mix(o, o * vec3f(1.03, 1.0, 0.94), 0.5);
+  }
   return vec4f(o, 1.0);
 }
 `;
