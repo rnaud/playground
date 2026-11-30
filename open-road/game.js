@@ -173,23 +173,42 @@ function crash(a, b, j, m) {
   if (!other || G.spd0 < 35) return;                                 // being hit while stopped is not your crime
   if (other.spec.siren) addHeat(0.7, 'Hit a police car'); else if (j > 45) addHeat(0.5, 'Hit and run');
 }
+function smash(c, o, m) {                                              // a building, a boulder, a landmark: it bursts into its own colours and leaves a heap
+  const d = MODEL_DEFS[orLookName(o.kind, G.season)], k = o.s || 1, br = o.shape.br, hex = v => '#' + v.toString(16).padStart(6, '0');
+  for (let i = 0, n = clamp(br * 2.4, 16, 80); i < n; i++) {
+    let col = null; for (let t = 0; t < 6 && col == null; t++) col = d.fn(Math.random() * d.W | 0, Math.random() * d.L | 0, Math.random() * d.H | 0);
+    if (col == null) continue;
+    const a = rnd(0, TAU), r = rnd(0, br * 0.9);
+    puff(o.x + Math.cos(a) * r, o.y + Math.sin(a) * r, rnd(2, d.H * k * 0.8), c.vx * rnd(0.15, 0.7) + rnd(-60, 60), c.vy * rnd(0.15, 0.7) + rnd(-60, 60), rnd(40, 170), rnd(0.8, 1.7), hex(col), rnd(2, 4.5), 280);
+  }
+  for (let i = 0; i < 10; i++) puff(o.x + rnd(-br, br) * 0.7, o.y + rnd(-br, br) * 0.7, rnd(2, 10), rnd(-25, 25), rnd(-25, 25), rnd(10, 30), rnd(0.8, 1.6), i & 1 ? '#d8d0c4' : '#b8aea2', rnd(4, 8));
+  hurt(c, c.mass * (45 + br * 3), m);
+  { const f = clamp(1 - br / 70, 0.45, 0.85); c.vx *= f; c.vy *= f; }
+  const want = br / 8; let best = 1; for (const q of [0.6, 1, 1.3, 1.7, 2.2, 3]) if (Math.abs(q - want) < Math.abs(best - want)) best = q;
+  Object.assign(o, { kind: 'rubble', s: best, rot: rnd(0, TAU), shape: null, ghost: true, big: 0, breakable: false, float: 0 });
+  skill('Demolition', 40 + br * 5); sound.crash(220); G.cam.shake = Math.max(G.cam.shake, Math.min(7, 4 + br / 10));
+}
 function addHeat(n, why) { if (G.grace > 0) return; if (G.heat < 1 && G.heat + n >= 1) toast(why + ': the police are after you', 'bad'); G.heat = Math.min(5, G.heat + n); G.evade = 0; }
 const eachObjNear = (x, y, pad, fn) => {
   for (let cy = Math.floor((y - pad) / CH); cy <= Math.floor((y + pad) / CH); cy++) for (let cx = Math.floor((x - pad) / CH); cx <= Math.floor((x + pad) / CH); cx++) for (const o of orChunk(cx, cy).objs) fn(o);
 };
 const SMALL = new Set(['lamp', 'lantern', 'teabush', 'ember', 'mailbox', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'scrub', 'bush', 'fern', 'reeds', 'flowers', 'agave', 'barrel', 'umbrella', 'speedcam']);
 function collide(c) {
-  eachObjNear(c.x, c.y, 48, o => {
+  eachObjNear(c.x, c.y, 84, o => {
     if (o.ghost || !o.shape || c.z > (o.breakable ? 6 : 22)) return;         // in the air you clear the small stuff
     const dx = o.shape.x - c.x, dy = o.shape.y - c.y, reach = o.shape.br + c.br;
     if (dx * dx + dy * dy > reach * reach) return;
     const m = hit(carShape(c), o.shape);
     if (!m) return;
     if (o.kind && o.kind.startsWith('bigshroom')) { c.z = Math.max(c.z, 3); c.vz = 145; c.air = 0; c.spin = 0; if (c === G.player) { skill('Bounce', 60); sound.knock(); } return; }   // toadstools are springy
-    if (!o.breakable) { const j = bump(c, null, m, 0.2, 0.25); if (j > 0) crash(c, null, j, m); return; }
-    const sp = speedOf(c) || 1, big = !SMALL.has(o.kind);
+    const sp = speedOf(c) || 1, k = o.s || 1, into = -(c.vx * m.nx + c.vy * m.ny);
+    // Nothing is too solid to drive through, only too solid to drive through slowly: a wall or a boulder gives way to a car that
+    // hits it hard enough for its size, and stops one that does not. Big trees and rocks need a run-up too.
+    if (!o.breakable && o.kind && c === G.player && into > clamp(30 + o.shape.br * 4, 70, 230)) return smash(c, o, m);
+    if (!o.breakable || (k >= 1.7 && sp < 40 + 28 * k)) { const j = bump(c, null, m, 0.2, 0.25); if (j > 0) crash(c, null, j, m); return; }
+    const big = !SMALL.has(o.kind) || k >= 1.7;
     o.fall = { dx: c.vx / sp, dy: c.vy / sp, t: 0, a: 0 }; o.ghost = true;         // flattened: it only costs some speed and a scratch
-    c.vx *= big ? 0.985 : 0.997; c.vy *= big ? 0.985 : 0.997;         // you go through it like it is not there
+    { const f = big ? Math.max(0.8, 1 - 0.015 * k * k) : 0.997; c.vx *= f; c.vy *= f; }         // you go through it like it is not there
     if (c === G.player) { skill(o.kind === 'board' ? 'Bonus board' : 'Wreckage', o.kind === 'board' ? 120 : big ? 30 : 12); if (o.kind === 'board') { const key = Math.round(o.x) + ',' + Math.round(o.y), B = G.extra.boards || (G.extra.boards = {}); if (!B[key]) { B[key] = 1; earn(100, 'Bonus board smashed'); } } }
     if (c === G.player) { sound.knock(); G.cam.shake = Math.max(G.cam.shake, big ? 2.5 : 1); 
       for (let i = 0; i < 6; i++) puff(o.x, o.y, 8, rnd(-40, 40), rnd(-40, 40), rnd(20, 60), 0.6, o.kind === 'lamp' ? '#c8ccd6' : o.kind === 'cactus' ? '#4fa55e' : ['#3f9a4b', '#5fae4e', '#e08a2a', '#f2f6fa'][G.season], 1, 140); }
@@ -197,7 +216,7 @@ function collide(c) {
 }
 
 // ---------- drivers: traffic follows the roads, the police follow you ----------
-const laneOf = (e, ai) => (e.type === 2 ? (ai.slot ? 22 : 8) : e.hw / 2) + ai.shift;      // highways have two lanes each way
+const laneOf = (e, ai) => (e.type === 2 ? e.hw * (ai.slot ? 0.74 : 0.26) : e.hw / 2) + ai.shift;      // highways have two lanes each way
 const nextOf = ai => ai.route && ai.ri + 1 < ai.route.length ? ai.route[ai.ri + 1] : nextEdge(ai.e, ai.fwd);   // racers have a route; everyone else picks a turning
 function nextEdge(e, fwd) { const n = fwd ? e.b : e.a, opts = orNodeEdges(n[0], n[1]).filter(o => o[0] !== e); return opts.length ? opts[Math.random() * opts.length | 0] : [e, !fwd]; }
 function pathPoint(ai, k) {                                           // the road point `k` steps ahead of this driver, shifted into its lane
@@ -447,7 +466,7 @@ function update(dt) {
   }
   P.boost = Math.min(1, P.boost + dt * 0.03);                          // the boost trickles back on its own, and skills fill it fast
   if (P.hp > 0 && P.hp < P.spec.hp && G.t - G.lastHit > 4) { P.hp = Math.min(P.spec.hp, P.hp + 5 * dt); if (P.hp >= P.spec.hp && (P.f || P.r)) repair(P, 1); }   // damage wears off if you keep it clean
-  G.zoom += ((G.cam.mode ? 1.12 : 1) + 0.24 * clamp(sp / 330, 0, 1) + (P.boosting > 0 ? 0.05 : 0) - G.zoom) * Math.min(1, 2 * dt);                                 // pull the camera back as you go faster
+  G.zoom = damp(G, 'zoom', (G.cam.mode ? 1.12 : 1) + 0.24 * clamp(sp / 330, 0, 1) + (P.boosting > 0 ? 0.05 : 0), 0.7, dt);              // pull the camera back as you go faster
   effects(dt); fares(dt); police(dt); population(dt);
   for (const fn of hooks.update) fn(dt);
   eachObjNear(P.x, P.y, 420, o => { if (o.fall) { o.fall.t += dt; o.fall.a = 1.45 * Math.min(1, Math.pow(o.fall.t / 0.45, 2)); } });
@@ -455,8 +474,14 @@ function update(dt) {
   if (place && place !== G.place) toast('Welcome to ' + place, 'season'); G.place = place;
   // camera: sits behind the car and swings round after it, looking a little way down the road
   const cam = G.cam;
-  if (cam.mode === 0) { if (sp > 8 && P.vel > -5 && P.z < 4) cam.a += wrap(P.heading + Math.PI / 2 - cam.a) * Math.min(1, 3.2 * dt); } else cam.a += wrap(-cam.a) * Math.min(1, 4 * dt);
-  cam.x += (P.x + P.vx * 0.38 - cam.x) * Math.min(1, 6 * dt); cam.y += (P.y + P.vy * 0.38 - cam.y) * Math.min(1, 6 * dt);
+  // The car is held still on the screen and only the look-ahead moves: easing the camera after the car makes the car itself
+  // swim about. The view leans the way you are going, further the faster you go, on a spring, so it starts and stops gently
+  // and a crash does not throw it. Turning is sprung the same way, and waits while you are in the air or backing up.
+  const lead = Math.min(0.34, 150 / (sp + 1)) * (cam.mode ? 1 : 0.55);
+  damp(cam, 'lx', P.vx * lead, 0.55, dt); damp(cam, 'ly', P.vy * lead, 0.55, dt);
+  cam.x = P.x + cam.lx; cam.y = P.y + cam.ly;
+  const turnTo = cam.mode ? 0 : sp > 8 && P.vel > -5 && P.z < 4 ? P.heading + Math.PI / 2 : cam.a;
+  cam.at = cam.a + wrap(turnTo - cam.a); damp(cam, 'a', cam.at, cam.mode ? 0.25 : 0.32, dt);
   cam.shake *= Math.exp(-7 * dt); if (cam.shake < 0.6) cam.shake = 0;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0);
   if ((G.saveT += dt) > 6) { G.saveT = 0; persist(); }
@@ -488,18 +513,39 @@ function drawStack(m, x, y, rot, lean) {
 }
 // Plants and rocks never move, so each is stacked once per season and per 1/64 of a turn into a single picture (with its
 // shadow) and drawn from then on with one drawImage instead of twenty. Cars, buildings and falling things stay live stacks.
-const SPRITES = new Map(), TURNS = 64;
+const SPRITES = new Map(), TURNS = 64, turnOf = rot => ((Math.round(rot / TAU * TURNS) % TURNS) + TURNS) % TURNS;
+// A shadow is the thing itself laid over on the ground away from the sun: every slice slid a little further than the one
+// below. So a tall tree throws a long shadow and a bush a short one, each in its own shape. Kept per model and turn.
+const SHADES = new Map(), SUN = [0.55, 0.24];
+function shadowOf(m, rot) {
+  const i = turnOf(rot); let set = SHADES.get(m);
+  if (!set) SHADES.set(m, set = []);
+  if (set[i]) return set[i];
+  const D = Math.ceil(Math.hypot(m.W, m.L)) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]) + 2, Math.ceil(D * SQ + m.H * SUN[1]) + 4), x = c.getContext('2d'), cx = D / 2 | 0, cy = Math.ceil(D * SQ / 2) + 1, a = i / TURNS * TAU;
+  x.imageSmoothingEnabled = false;
+  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx + Math.round(k * SUN[0]), cy + Math.round(k * SUN[1])); x.rotate(a); x.drawImage(m.slices[k], -m.W / 2, -m.L / 2); }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#34245c'; x.fillRect(0, 0, c.width, c.height);
+  return set[i] = { c, cx, cy };
+}
 function sprite(m, rot) {
-  const i = ((Math.round(rot / TAU * TURNS) % TURNS) + TURNS) % TURNS; let set = SPRITES.get(m);
+  const i = turnOf(rot); let set = SPRITES.get(m);
   if (!set) SPRITES.set(m, set = []);
   if (set[i]) return set[i];
-  const D = Math.ceil(Math.hypot(m.W, m.L)) + 6, h = Math.ceil(D * SQ + m.H * LIFT) + 4, c = mkCanvas(D, h), x = c.getContext('2d'), cx = D / 2 | 0, cy = h - Math.ceil(D * SQ / 2) - 2, a = i / TURNS * TAU;
-  x.imageSmoothingEnabled = false; x.globalAlpha = 0.26; x.setTransform(1, 0, 0, SQ, cx + 3, cy + 2 * SQ); x.rotate(a); x.drawImage(m.shadow, -m.W / 2, -m.L / 2); x.globalAlpha = 1;
+  const sh = shadowOf(m, rot), D = Math.ceil(Math.hypot(m.W, m.L)) + 6, h = Math.ceil(D * SQ + m.H * LIFT) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]), h + Math.ceil(m.H * SUN[1])), x = c.getContext('2d'), cx = D / 2 | 0, cy = h - Math.ceil(D * SQ / 2) - 2, a = i / TURNS * TAU;
+  x.imageSmoothingEnabled = false; x.globalAlpha = 0.3; x.drawImage(sh.c, cx - sh.cx, cy - sh.cy); x.globalAlpha = 1;
   for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx, Math.round(cy - k * LIFT)); x.rotate(a); x.drawImage(m.slices[k], -m.W / 2, -m.L / 2); }
   return set[i] = { c, cx, cy };
 }
+// Ease obj[key] towards `to`, arriving in about T seconds: a critically damped spring (it keeps its speed in obj[key + 'V']),
+// so unlike a plain blend it starts gently as well as stopping gently, and gives the same motion at any frame rate.
+function damp(obj, key, to, T, dt) {
+  const w = 2 / T, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), d = (obj[key] || 0) - to, v = obj[key + 'V'] || 0, t = (v + w * d) * dt;
+  obj[key + 'V'] = (v - w * t) * e; return obj[key] = to + (d + t) * e;
+}
 function resize() {
-  const W = Math.round(640 * G.zoom / 8) * 8, H = clamp(Math.round(W * innerHeight / innerWidth / 2) * 2, 300, 720);     // more pixels across the same screen is a wider view
+  // More pixels across the same screen is a wider view. The canvas only comes in steps, so it is made a little bigger than the
+  // view and the middle of it is shown (G.vw by G.vh px, as fractions): the zoom then glides instead of ticking over.
+  const vw = G.vw = 640 * G.zoom, vh = G.vh = clamp(vw * innerHeight / innerWidth, 300, 720), W = Math.ceil((vw + 2) / 8) * 8, H = Math.ceil((vh + 2) / 2) * 2;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   if (light.width !== W || light.height !== H) { light.width = W; light.height = H; }
   g.imageSmoothingEnabled = false;
@@ -528,8 +574,8 @@ function render() {
     g.drawImage(k.ground, k.x, k.y);
     for (const o of k.objs) {
       if (!o.kind) continue;
-      const p = scr(o.x, o.y), m = orLook(o.kind, G.season);
-      if (p[0] < -30 || p[0] > W + 30 || p[1] < -20 || p[1] > H + 20 + m.H * LIFT) continue;
+      const p = scr(o.x, o.y), m = orLookS(o.kind, G.season, o.s), far = 14 + m.W;
+      if (p[0] < -far || p[0] > W + far || p[1] < -far || p[1] > H + far + m.H * LIFT) continue;
       vis.push({ p, m, rot: o.rot - cam.a, fall: o.fall, o });
     }
   }
@@ -555,7 +601,8 @@ function render() {
   for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
   g.globalAlpha = 0.34;
-  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; crisp(!v.o); g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
+  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; crisp(!v.o); if (v.o) { const sh = shadowOf(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sh.c, px(v.p[0]) - sh.cx, px(v.p[1]) - sh.cy); continue; }
+    g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
   for (const v of vis) {
     if (v.flat) { const sp = sprite(v.m, v.rot); crisp(false); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy); continue; }
@@ -638,20 +685,20 @@ function render() {
     g.globalAlpha = 1;
   }
   hudCanvas(W, H, scr);
-  const mr = Math.round(44 * W / 640); G.view = { W, H, ax, ay, cam, shift, night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
+  const mr = Math.round(44 * G.vw / 640); G.view = { W, H, vw: G.vw, vh: G.vh, ax, ay, cam, shift, night, scr, mr, mx: Math.round((W + G.vw) / 2) - mr - 8, my: Math.round((H + G.vh) / 2) - mr - 8 };   // for the shader layer
 }
 // Arrows to the job, and a small map that turns with the camera.
 function hudCanvas(W, H, scr) {
   const P = G.player, cam = G.cam, c = Math.cos(-cam.a), s = Math.sin(-cam.a);
   const target = hooks.target && hooks.target() || (G.fare ? [G.fare, '#78ff96'] : G.waiting.length && G.fareCool < 0 ? [G.waiting.reduce((a, b) => Math.hypot(a.x - P.x, a.y - P.y) < Math.hypot(b.x - P.x, b.y - P.y) ? a : b), '#ffcf5c'] : null);
   if (target) {
-    const q = scr(target[0].x, target[0].y), m = 26;
+    const q = scr(target[0].x, target[0].y), m = 32;
     if (q[0] < m || q[0] > W - m || q[1] < m || q[1] > H - m) {
       const dx = q[0] - W / 2, dy = q[1] - H / 2, k = Math.min((W / 2 - m) / Math.abs(dx || 1), (H / 2 - m) / Math.abs(dy || 1)), x = W / 2 + dx * k, y = H / 2 + dy * k, a = Math.atan2(dy, dx);
       g.setTransform(1, 0, 0, 1, x, y); g.rotate(a); g.fillStyle = target[1]; g.strokeStyle = '#14151c'; g.lineWidth = 2; g.beginPath(); g.moveTo(10, 0); g.lineTo(-6, -7); g.lineTo(-2, 0); g.lineTo(-6, 7); g.closePath(); g.stroke(); g.fill(); g.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
-  const mr = Math.round(44 * W / 640), mx = W - mr - 8, my = H - mr - 8, k = 0.075 * W / 640, cell = mr / 5.5;
+  const mr = Math.round(44 * G.vw / 640), mx = Math.round((W + G.vw) / 2) - mr - 8, my = Math.round((H + G.vh) / 2) - mr - 8, k = 0.075 * G.vw / 640, cell = mr / 5.5;
   const mapXY = (x, y) => { const dx = (x - P.x) * k, dy = (y - P.y) * k; return [mx + dx * c - dy * s, my + dx * s + dy * c]; };
   g.save(); g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.clip();
   for (let j = -6; j < 6; j++) for (let i = -6; i < 6; i++) {         // the land under the map: undo the camera's turn to find what is there

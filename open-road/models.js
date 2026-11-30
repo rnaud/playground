@@ -23,7 +23,10 @@ const orTree = (W, th, tr, bark, cz, rr, rz, L) => (x, y, z) => {
   const u = (z - cz) / rz * 0.7 + (n - 0.5) * 0.9;                    // light on top of the crown, shade underneath, dappled between
   return L[3] && n > 0.93 ? L[3] : u > 0.22 ? L[2] : u > -0.25 ? L[1] : L[0];
 };
-const orSpecies = (name, W, H, th, tr, bark, cz, rr, rz, looks) => { looks.forEach((L, i) => def(name + i, W, W, H, orTree(W, th, tr, bark, cz, rr, rz, L))); OR_LOOKS[name] = [0, 1, 2, 3].map(i => name + i); };
+// Things come in sizes. A model that is a formula can be drawn again at another size, at full detail; OR_SCALERS holds
+// those (name -> size -> model function). Anything else is resampled voxel for voxel (orModelS, below).
+const OR_SCALERS = {};
+const orSpecies = (name, W, H, th, tr, bark, cz, rr, rz, looks) => { looks.forEach((L, i) => { def(name + i, W, W, H, orTree(W, th, tr, bark, cz, rr, rz, L)); OR_SCALERS[name + i] = k => orTree(Math.round(W * k), th * k, tr * k, bark, cz * k, rr * k, rz * k, L); }); OR_LOOKS[name] = [0, 1, 2, 3].map(i => name + i); };
 orSpecies('oak', 18, 22, 10, 1.6, 0x6b4a2a, 14.5, 7.6, 6.9, [[0x4fa860, 0x7ed07a, 0xc4f0a0], [0x2f8a56, 0x56b86a, 0x9ade84], [0xc4502a, 0xf08a3a, 0xffd060], null]);
 orSpecies('elder', 44, 46, 16, 4.6, 0x6a4a3a, 30, 20.5, 13, [[0x3f9a6a, 0x6cc88a, 0xbff0b0, 0xfff0a0], [0x2a7a5a, 0x4aa874, 0x8fdc9a, 0xfff0a0], [0xc8642a, 0xf0a040, 0xffe080, 0xfff0a0], null]);   // an ancient tree the size of a hill
 orSpecies('blossom', 18, 20, 9, 1.5, 0x5a3a34, 13.5, 7.4, 6, [[0xe890b4, 0xf8b8d0, 0xffe4ee], [0xe07aa6, 0xf4a6c6, 0xffd6e6], [0xd88a5a, 0xf0b47a, 0xffdca8], null]);
@@ -32,13 +35,14 @@ orSpecies('birch', 14, 22, 9, 1.1, (x, y, z) => (x + z * 3) % 5 === 0 ? 0x2a2a2a
 orSpecies('poplar', 10, 30, 5, 1.1, 0x6b5a3a, 17, 3.3, 12, [[0x4f9a48, 0x62ad54, 0x7cc463], [0x2f6d3a, 0x3a8245, 0x4c9a52], [0xc89a20, 0xe0b430, 0xf0cc50], null]);
 orSpecies('apple', 16, 16, 6, 1.4, 0x6b4a2a, 10, 6.5, 5, [[0x5fae4e, 0x7cc463, 0xffffff, 0xf5b7d0], [0x3a8a3c, 0x4a9f48, 0x62b558, 0xd8363e], [0xa8842f, 0xc8a038, 0xe0b848, 0xd8363e], null]);
 def('yucca', 14, 14, 18, orTree(14, 11, 1.2, 0x8a7a52, 14, 4.5, 3.4, [0x6a8a4a, 0x7c9c58, 0x9ab06a]));
-const orFir = (H, skirt, taper) => (x, y, z) => {                    // skirts of branches, each wider towards its hem
-  const c = (H > 30 ? 19 : 15) / 2, d = Math.hypot(x - c, y - c), k = H - 1 - z, r = 1 + (k % skirt) * 0.85 + k * taper;
-  if (z < 5) return d < 1.4 ? 0x5a3d22 : null;
+const orFir = (H, skirt, taper, c = (H > 30 ? 19 : 15) / 2, s = 1) => (x, y, z) => {                    // skirts of branches, each wider towards its hem
+  const d = Math.hypot(x - c, y - c), k = H - 1 - z, r = s + (k % skirt) * 0.85 + k * taper;
+  if (z < 5 * s) return d < 1.4 * s ? 0x5a3d22 : null;
   return d > r ? null : noise3(x, y, z) > 0.55 ? 0x2f6b46 : 0x245a3a;
 };
 def('fir', 16, 16, 26, orFir(26, 7, 0.1)); def('fir_w', 16, 16, 26, orSnowcap(orFir(26, 7, 0.1)));
 def('spruce', 20, 20, 34, orFir(34, 8, 0.07)); def('spruce_w', 20, 20, 34, orSnowcap(orFir(34, 8, 0.07)));
+for (const [n, W, H, sk, tp] of [['fir', 16, 26, 7, 0.1], ['spruce', 20, 34, 8, 0.07]]) { const f = k => orFir(Math.round(H * k), Math.round(sk * k), tp, (Math.round(W * k) - 1) / 2, k); OR_SCALERS[n] = f; OR_SCALERS[n + '_w'] = k => orSnowcap(f(k)); }
 def('cactus', 9, 9, 15, (x, y, z) => {
   if (Math.abs(x - 4) <= 1 && Math.abs(y - 4) <= 1) return (x + y) & 1 ? 0x3f8f4f : 0x4fa55e;
   if (y !== 4) return null;
@@ -291,6 +295,16 @@ function orBake(W, L, H, fn) {
 const orBaked = {};
 const orModel = name => orBaked[name] || (orBaked[name] = orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn));
 const orLook = (kind, season) => orModel(orLookName(kind, season));
+function orModelS(name, k) {                                          // the same model at k times the size
+  if (!k || k === 1) return orModel(name);
+  const key = name + '@' + k; if (orBaked[key]) return orBaked[key];
+  const d = MODEL_DEFS[name], W = Math.max(3, Math.round(d.W * k)), L = Math.max(3, Math.round(d.L * k)), H = Math.max(2, Math.round(d.H * k));
+  const fn = OR_SCALERS[name] ? OR_SCALERS[name](k) : (x, y, z) => d.fn(Math.min(d.W - 1, (x + 0.5) * d.W / W | 0), Math.min(d.L - 1, (y + 0.5) * d.L / L | 0), Math.min(d.H - 1, (z + 0.5) * d.H / H | 0));
+  return orBaked[key] = orBake(W, L, H, fn);
+}
+const orLookS = (kind, season, k) => orModelS(orLookName(kind, season), k);
+// what is left of anything you drive through: a low heap of stone and splintered timber
+def('rubble', 16, 16, 5, (x, y, z) => { const d = Math.hypot(x - 7.5, y - 7.5), h = (0.25 + noise3(x >> 1, y >> 1, 3) * 0.75) * 5.5 * (1 - d / 8.5); return d < 8 && z < h ? (noise3(x >> 1, y, 9) > 0.86 ? 0x8a6238 : noise3(x, y, z) > 0.5 ? 0xa39a92 : 0x7f766f) : null; });
 
 // ---------- vehicles: a body style, a paint job, and how crumpled each end is (0 to 3) ----------
 const OR_PAINTS = [['Signal red', 0xd8363e], ['Sky blue', 0x3d7dd8], ['Forest', 0x3f9a5b], ['Sunflower', 0xf0b429], ['Pearl', 0xe8eaf0], ['Graphite', 0x4a4d5a], ['Tangerine', 0xf07a2a], ['Violet', 0x8a5ad0]];
