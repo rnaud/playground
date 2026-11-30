@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14151c">
+<title>Open Road</title>
+<style>
+  :root { --ink:#e8e6df; --dim:#a8abba; --acc:#ffcf5c; --panel:rgba(20,21,28,.78); --line:#3a3d4e; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; overflow:hidden; background:#14151c; color:var(--ink); font:13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; touch-action:none; }
+  .hud { position:fixed; pointer-events:none; text-shadow:0 1px 0 #000; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 11px; }
+  #tl { left:12px; top:12px; } #cash { color:var(--acc); font-size:22px; font-weight:700; line-height:1.1; } #carname { color:var(--dim); }
+  #tr { right:12px; top:12px; text-align:right; }
+  #heat { left:50%; top:12px; transform:translateX(-50%); font-size:20px; letter-spacing:3px; color:#565a6e; white-space:nowrap; }
+  #heat b { color:#ff5a5a; } #heat i { font-style:normal; font-size:12px; letter-spacing:0; color:#ffb0b0; }
+  #bl { left:12px; bottom:12px; min-width:150px; }
+  #speed { font-size:34px; font-weight:700; line-height:1; } #bl small { color:var(--dim); }
+  .bar { height:7px; margin-top:6px; border-radius:4px; background:#33364a; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; }
+  #job { left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#78ff96; }
+  #drift { left:50%; top:26%; transform:translateX(-50%); font-size:26px; font-weight:700; color:var(--acc); letter-spacing:2px; }
+  #toasts { left:50%; top:56px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:5px; }
+  #toasts div { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:3px 12px; white-space:nowrap; }
+  #toasts .cash { color:var(--acc); border-color:#7a6426; } #toasts .bad { color:#ffb0b0; border-color:#7a3038; } #toasts .season { color:#bfe0ff; border-color:#35527a; }
+  #help { right:12px; top:52px; text-align:right; color:var(--dim); font-size:11px; }
+  kbd { background:#2a2d3d; border:1px solid var(--line); border-radius:3px; padding:0 4px; color:var(--ink); }
+  #title { position:fixed; inset:0; display:grid; place-items:center; background:rgba(12,13,18,.62); cursor:pointer; transition:opacity .4s; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title div { text-align:center; max-width:560px; padding:24px; }
+  #title h1 { margin:0; color:var(--acc); font-size:44px; letter-spacing:2px; } #title p { color:var(--ink); margin:10px 0; } #title .dim { color:var(--dim); }
+  #title a { color:#8fd0ff; }
+  #garage { position:fixed; inset:0; display:none; place-items:center; background:rgba(12,13,18,.8); overflow:auto; padding:16px; }
+  #garage.open { display:grid; }
+  .sheet { width:min(880px,100%); background:#1d1f2a; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .sheet header { display:flex; justify-content:space-between; align-items:baseline; } .sheet h2 { margin:0 0 10px; color:var(--acc); } .money { color:var(--acc); font-size:20px; font-weight:700; }
+  .cars { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+  .car { border:1px solid var(--line); border-radius:8px; padding:10px; display:grid; grid-template-columns:72px 1fr; gap:2px 10px; background:#232634; }
+  .car.cur { border-color:var(--acc); } .car canvas { grid-row:span 2; image-rendering:pixelated; } .car h3 { margin:0; font-size:15px; } .car p { margin:0; color:var(--dim); font-size:11px; }
+  .bars { grid-column:span 2; display:grid; grid-template-columns:64px 1fr; gap:3px 8px; align-items:center; font-size:11px; color:var(--dim); margin:6px 0; }
+  .bars i { height:6px; background:#33364a; border-radius:3px; overflow:hidden; } .bars b { display:block; height:100%; background:#8fd0ff; }
+  .car button { grid-column:span 2; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; } .stat { color:var(--dim); flex:1; font-size:11px; }
+  button { font:inherit; color:var(--ink); background:#2f3346; border:1px solid var(--line); border-radius:5px; padding:6px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
+  .sw { width:28px; height:28px; padding:0; border-radius:50%; } .sw.on { outline:2px solid var(--acc); outline-offset:2px; }
+  #pad { position:fixed; left:0; right:0; bottom:84px; display:none; justify-content:space-between; padding:0 14px; user-select:none; -webkit-user-select:none; }
+  #pad div { display:flex; gap:10px; } #pad button { width:62px; height:58px; font-size:20px; border-radius:12px; background:rgba(47,51,70,.75); touch-action:none; } #pad button.down { background:var(--acc); color:#1a1300; }
+  @media (pointer:coarse) { #pad { display:flex; } #help { display:none; } }
+  @media (max-width:640px) { #help { display:none; } #job { bottom:150px; } }
+</style>
+</head>
+<body>
+<canvas id="scene" width="640" height="400"></canvas>
+<div id="tl" class="hud box"><div id="cash">$0</div><div id="carname"></div></div>
+<div id="heat" class="hud"></div>
+<div id="tr" class="hud box"><span id="info"></span></div>
+<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>G</kbd> garage · <kbd>R</kbd> tow · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
+<div id="toasts" class="hud"></div>
+<div id="drift" class="hud"></div>
+<div id="bl" class="hud box"><span id="speed">0</span> <small>km/h</small><div class="bar"><div id="hp"></div></div></div>
+<div id="job" class="hud box"></div>
+<div id="pad">
+  <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button><button data-k="g" aria-label="Garage">G</button></div>
+  <div><button data-k=" " aria-label="Handbrake">&#9099;</button><button data-k="s" aria-label="Brake or reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
+</div>
+<div id="garage"></div>
+<div id="title"><div>
+  <h1>OPEN ROAD</h1>
+  <p>An endless map of meadows, forests, deserts, snowfields and lakes, built as you drive and different every season.</p>
+  <p class="dim">Take fares, hold drifts, outrun the police, buy better cars.<br>Your money and garage are saved in this browser.</p>
+  <p><b>Press any key or tap to drive</b></p>
+  <p class="dim"><a href="../">&larr; Playground</a> · <a href="../sprite-stacking/">How sprite stacking works</a></p>
+</div></div>
+<script>window.ALL_MODELS = true;</script>
+<script src="../shared/sim.js"></script>
+<script src="models.js"></script>
+<script src="world.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
