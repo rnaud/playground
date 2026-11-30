@@ -123,16 +123,24 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = (vec2f(id.xy) + 0.1 + 0.8 * vec2f(rnd(&seed), rnd(&seed))) * SPACING - WORLD * 0.5;
   let s = sampleHM(hm, p);
   if (rnd(&seed) > s.y) { return; }
+  // 0 pine, 1 oak, 2 birch, 3 fir, 4 maple, 5 poplar
   let patch_ = gnoise(p * 0.0022) * 0.55 + gnoise(p * 0.009) * 0.25;
-  let pineP = smoothstep(90.0, 230.0, s.x + patch_ * 140.0);
+  let coniferP = smoothstep(90.0, 230.0, s.x + patch_ * 140.0);
   var species = 0u;
-  if (rnd(&seed) > pineP) {
-    species = select(1u, 2u, gnoise(p * 0.004 + vec2f(9.0, 2.0)) + 0.25 * gnoise(p * 0.02) > 0.05);
+  if (rnd(&seed) < coniferP) {
+    species = select(0u, 3u, gnoise(p * 0.003 + vec2f(4.0, 1.0)) + 0.3 * gnoise(p * 0.02) + (s.x - 210.0) / 260.0 > 0.0);
+  } else {
+    let m = gnoise(p * 0.0035 + vec2f(9.0, 2.0)) + 0.25 * gnoise(p * 0.02);
+    let wet = 1.0 - smoothstep(4.0, 20.0, s.x);
+    if (rnd(&seed) < wet * 0.65) { species = 5u; }
+    else if (m > 0.22) { species = 2u; }
+    else if (m + 0.35 * gnoise(p * 0.03) < -0.3 && rnd(&seed) < 0.6) { species = 4u; }
+    else { species = select(1u, 5u, gnoise(p * 0.006 + vec2f(2.0, 7.0)) > 0.45); }
   }
   let scale = rnd(&seed);
   let yaw = rnd(&seed);
   let tint = rnd(&seed);
-  let pk = species | (u32(yaw * 1023.0) << 2u) | (u32(scale * 1023.0) << 12u) | (u32(tint * 1023.0) << 22u);
+  let pk = species | (u32(yaw * 511.0) << 3u) | (u32(scale * 1023.0) << 12u) | (u32(tint * 1023.0) << 22u);
   let idx = atomicAdd(&counter[0], 1u);
   if (idx >= GRID * GRID) { return; }
   instances[idx] = Inst(vec3f(p.x, s.x - 0.2, p.y), pk);
@@ -145,7 +153,7 @@ struct Cull {
   lodRef: vec4f,   // xyz camera, w mesh distance
   params: vec4f,   // band, max distance
   caps: vec4u,     // mesh cap, impostor cap, list base, record base
-  bounds: array<vec4f, 3>,
+  bounds: array<vec4f, 6>,
 };
 @group(0) @binding(0) var<uniform> C: Cull;
 @group(0) @binding(1) var<storage, read> instances: array<Inst>;
@@ -153,8 +161,8 @@ struct Cull {
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> visible: array<u32>;
 
-var<workgroup> lcount: array<atomic<u32>, 6>;
-var<workgroup> lbase: array<u32, 6>;
+var<workgroup> lcount: array<atomic<u32>, 12>;
+var<workgroup> lbase: array<u32, 12>;
 
 fn regionStart(rec: u32) -> u32 {
   return C.caps.z + (rec / 2u) * (C.caps.x + C.caps.y) + select(0u, C.caps.x, (rec % 2u) == 1u);
@@ -166,13 +174,13 @@ fn emit(rec: u32, idx: u32, v: u32) {
 
 @compute @workgroup_size(256)
 fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
-  if (li < 6u) { atomicStore(&lcount[li], 0u); }
+  if (li < 12u) { atomicStore(&lcount[li], 0u); }
   workgroupBarrier();
   let i = gid.x;
   var recA = 99u; var recB = 99u; var ia = 0u; var ib = 0u;
   if (i < counter[0]) {
     let inst = instances[i];
-    let sp = inst.pk & 3u;
+    let sp = inst.pk & 7u;
     let sc = 0.7 + 0.6 * f32((inst.pk >> 12u) & 1023u) / 1023.0;
     let b = C.bounds[sp];
     let center = inst.pos + vec3f(0.0, b.y * sc, 0.0);
@@ -190,7 +198,7 @@ fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
     }
   }
   workgroupBarrier();
-  if (li < 6u) {
+  if (li < 12u) {
     let n = atomicLoad(&lcount[li]);
     var base = 0u;
     if (n > 0u) { base = atomicAdd(&args[(C.caps.w + li) * 5u + 1u], n); }
@@ -201,7 +209,7 @@ fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
   if (recB != 99u) { emit(recB, lbase[recB] + ib, i); }
 }
 
-@compute @workgroup_size(6)
+@compute @workgroup_size(12)
 fn finalize(@builtin(local_invocation_index) li: u32) {
   let cap = select(C.caps.x, C.caps.y, (li % 2u) == 1u);
   let at = (C.caps.w + li) * 5u + 1u;
@@ -384,8 +392,8 @@ struct Species { center: vec4f, info: vec4f };  // center xyz + radius; layer, f
 
 fn unpackInst(pk: u32) -> vec4f {
   return vec4f(
-    f32(pk & 3u),
-    f32((pk >> 2u) & 1023u) / 1023.0 * 6.2831853,
+    f32(pk & 7u),
+    f32((pk >> 3u) & 511u) / 511.0 * 6.2831853,
     0.7 + 0.6 * f32((pk >> 12u) & 1023u) / 1023.0,
     f32(pk >> 22u) / 1023.0);
 }
@@ -652,8 +660,8 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   let dens = s.y;
   let n1 = gnoise(p * 0.013) * 0.6 + gnoise(p * 0.05) * 0.3 + gnoise(p * 0.23) * 0.15;
   let n2 = gnoise(p * 0.9) * 0.5 + gnoise(p * 2.7) * 0.25;
-  let grass = mix(vec3f(0.05, 0.09, 0.02), vec3f(0.14, 0.15, 0.045), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
-  let litter = mix(vec3f(0.11, 0.08, 0.04), vec3f(0.17, 0.13, 0.06), clamp(n1 + 0.5 + n2, 0.0, 1.0));
+  let grass = mix(vec3f(0.04, 0.07, 0.016), vec3f(0.1, 0.115, 0.034), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
+  let litter = mix(vec3f(0.085, 0.06, 0.03), vec3f(0.15, 0.1, 0.045), clamp(n1 + 0.5 + n2, 0.0, 1.0));
   var col = mix(grass, litter, smoothstep(0.15, 0.7, dens));
   let rock = smoothstep(0.8, 0.66, n.y + n1 * 0.04);
   col = mix(col, vec3f(0.15, 0.135, 0.12) * (0.8 + 0.5 * n1 + 0.3 * n2), rock);
@@ -730,5 +738,190 @@ struct WOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   c = applyFog(c, i.wpos);
   let alpha = clamp(depth / 2.0, 0.0, 1.0) * (0.8 + 0.2 * fres);
   return vec4f(tonemap(c), alpha);
+}
+`;
+
+// ------------------------------------------------------------ grass + undergrowth, placed around the camera every frame
+export const coverCompute = (C) => consts(C) + noise + sampleHM + /* wgsl */ `
+struct CoverU {
+  planes: array<vec4f, 6>,
+  cam: vec4f,
+  grid: vec4f,     // grass spacing, grass N, cover spacing, cover N
+  radius: vec4f,   // grass radius, cover radius, grass cap, cover cap
+};
+@group(0) @binding(0) var<uniform> C: CoverU;
+@group(0) @binding(1) var hm: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(3) var<storage, read_write> grass: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> cover: array<vec4f>;
+
+fn inFrustum(p: vec3f, r: f32) -> bool {
+  for (var k = 0; k < 6; k++) { if (dot(C.planes[k].xyz, p) + C.planes[k].w < -r) { return false; } }
+  return true;
+}
+fn u01(h: u32) -> f32 { return f32(h) / 4294967296.0; }
+fn slopeAt(p: vec2f, h: f32) -> f32 {
+  let e = 3.0;
+  return length(vec2f(sampleHM(hm, p + vec2f(e, 0.0)).x - h, sampleHM(hm, p + vec2f(0.0, e)).x - h)) / e;
+}
+fn cellPos(id: vec2u, n: f32, sp: f32, h: ptr<function, u32>) -> vec2f {
+  let c = vec2i(floor(C.cam.xz / sp)) - vec2i(i32(n * 0.5)) + vec2i(id);
+  *h = hash2i(c + vec2i(7919, 104729));
+  let j = vec2f(u01(*h), u01(hashU(*h)));
+  *h = hashU(*h ^ 0x5bd1e995u);
+  return (vec2f(c) + j) * sp;
+}
+
+@compute @workgroup_size(8, 8)
+fn grassMain(@builtin(global_invocation_id) id: vec3u) {
+  let n = C.grid.y;
+  if (f32(id.x) >= n || f32(id.y) >= n) { return; }
+  var h = 0u;
+  let p = cellPos(id.xy, n, C.grid.x, &h);
+  let d = distance(p, C.cam.xz);
+  let R = C.radius.x;
+  if (d > R || u01(h) > 1.0 - smoothstep(R * 0.3, R, d) * 0.7) { return; }
+  let s = sampleHM(hm, p);
+  if (s.x < WATER + 0.7 || s.x > 380.0) { return; }
+  let amt = (1.0 - smoothstep(0.25, 0.85, s.y) * 0.85) * (1.0 - smoothstep(0.45, 0.7, slopeAt(p, s.x)));
+  h = hashU(h);
+  if (u01(h) > amt) { return; }
+  let pos = vec3f(p.x, s.x, p.y);
+  if (!inFrustum(pos + vec3f(0.0, 0.4, 0.0), 1.0)) { return; }
+  let i = atomicAdd(&args[1], 1u);
+  if (i < u32(C.radius.z)) { grass[i] = vec4f(pos, bitcast<f32>(hashU(h))); }
+}
+
+@compute @workgroup_size(8, 8)
+fn coverMain(@builtin(global_invocation_id) id: vec3u) {
+  let n = C.grid.w;
+  if (f32(id.x) >= n || f32(id.y) >= n) { return; }
+  var h = 0u;
+  let p = cellPos(id.xy, n, C.grid.z, &h);
+  let d = distance(p, C.cam.xz);
+  let R = C.radius.y;
+  if (d > R || u01(h) > 1.0 - smoothstep(R * 0.4, R, d) * 0.6) { return; }
+  let s = sampleHM(hm, p);
+  if (s.x < WATER + 1.0 || s.x > 370.0 || slopeAt(p, s.x) > 0.75) { return; }
+  let fernP = smoothstep(0.3, 0.8, s.y) * 0.8;
+  let bushP = smoothstep(0.05, 0.35, s.y) * (1.0 - smoothstep(0.55, 0.9, s.y)) * 0.5 + 0.05;
+  h = hashU(h);
+  let r = u01(h);
+  var kind = 2u;
+  if (r < fernP) { kind = 0u; } else if (r < fernP + bushP) { kind = 1u; }
+  if (kind == 2u) { return; }
+  let pos = vec3f(p.x, s.x - 0.05, p.y);
+  if (!inFrustum(pos + vec3f(0.0, 0.8, 0.0), 2.0)) { return; }
+  let cap = u32(C.radius.w);
+  let i = atomicAdd(&args[6u + kind * 5u], 1u);
+  if (i < cap) { cover[kind * cap + i] = vec4f(pos, bitcast<f32>(hashU(h))); }
+}
+
+@compute @workgroup_size(1)
+fn finalize() {
+  atomicStore(&args[1], min(atomicLoad(&args[1]), u32(C.radius.z)));
+  atomicStore(&args[6], min(atomicLoad(&args[6]), u32(C.radius.w)));
+  atomicStore(&args[11], min(atomicLoad(&args[11]), u32(C.radius.w)));
+}
+`;
+
+export const coverModule = (C) => consts(C) + frame + meshIn + /* wgsl */ `
+const GRASS_R: f32 = ${C.grassRadius.toFixed(1)};
+const COVER_R: f32 = ${C.coverRadius.toFixed(1)};
+@group(1) @binding(0) var<storage, read> list: array<vec4f>;
+@group(1) @binding(1) var treeTex: texture_2d_array<f32>;
+
+fn hashU(x: u32) -> u32 {
+  let v = x * 747796405u + 2891336453u;
+  let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn windVec(base: vec3f, k: f32) -> vec3f {
+  let t = F.camPos.w;
+  let g = sin(t * 1.7 + dot(base.xz, vec2f(0.35, 0.27))) * 0.5 + 0.6 + 0.3 * sin(t * 0.45 + dot(base.xz, vec2f(0.006, 0.009)));
+  return vec3f(F.wind.x, 0.0, F.wind.y) * g * F.wind.z * F.wind.w * k;
+}
+
+struct GOut {
+  @builtin(position) pos: vec4f,
+  @location(0) wpos: vec3f,
+  @location(1) nrm: vec3f,
+  @location(2) col: vec3f,
+};
+const BLADE_VERTS: u32 = 15u;
+@vertex fn vsGrass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> GOut {
+  let g = list[ii];
+  var tbl = array<vec2f, 15>(
+    vec2f(0.0, -1.0), vec2f(0.0, 1.0), vec2f(1.0, 1.0), vec2f(0.0, -1.0), vec2f(1.0, 1.0), vec2f(1.0, -1.0),
+    vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(2.0, 1.0), vec2f(1.0, -1.0), vec2f(2.0, 1.0), vec2f(2.0, -1.0),
+    vec2f(2.0, -1.0), vec2f(2.0, 1.0), vec2f(3.0, 0.0));
+  let e = tbl[vi % BLADE_VERTS];
+  let h = hashU(bitcast<u32>(g.w) + (vi / BLADE_VERTS) * 2654435761u);
+  let h2 = hashU(h);
+  let r0 = f32(h & 0xffffu) / 65535.0; let r1 = f32(h >> 16u) / 65535.0;
+  let r2 = f32(h2 & 0xffffu) / 65535.0; let r3 = f32(h2 >> 16u) / 65535.0;
+  let ang = r0 * 6.2831853;
+  let off = vec2f(cos(r1 * 6.2831853), sin(r1 * 6.2831853)) * sqrt(r2) * 0.24;
+  let base = g.xyz + vec3f(off.x, 0.0, off.y);
+  let d = distance(base, F.camPos.xyz);
+  let fade = 1.0 - smoothstep(GRASS_R * 0.6, GRASS_R, d);
+  // Fewer blades per clump with distance: the extra blades collapse to nothing.
+  let keep = select(1.0, 0.0, f32(vi / BLADE_VERTS) >= mix(5.0, 2.0, smoothstep(12.0, 28.0, d)));
+  let ht = (0.25 + 0.5 * r3 * r3 + 0.15 * r2) * fade * keep;
+  let t = e.x / 3.0;
+  let facing = vec3f(cos(ang), 0.0, sin(ang));
+  let side = vec3f(-sin(ang), 0.0, cos(ang));
+  let bend = facing * (0.25 + 0.45 * r2);
+  let wv = windVec(base, 0.7);
+  let wp = base + side * (e.y * 0.028 * (1.0 - t) * keep) + vec3f(0.0, ht * t, 0.0) + (bend + wv) * ht * t * t;
+  var o: GOut;
+  o.wpos = wp;
+  o.pos = F.viewProj * vec4f(wp, 1.0);
+  o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * select(-0.7, 0.7, r0 > 0.5) + side * e.y * 0.2);
+  let tip = mix(vec3f(0.045, 0.085, 0.018), vec3f(0.11, 0.13, 0.035), r3 * 0.6 + r1 * 0.4);
+  o.col = mix(vec3f(0.02, 0.035, 0.01), tip, t * 0.85 + 0.15);
+  return o;
+}
+@fragment fn fsGrass(i: GOut) -> @location(0) vec4f {
+  let c = shade(i.col, normalize(i.nrm), i.wpos, 0.6);
+  return vec4f(tonemap(c), 1.0);
+}
+
+struct COut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) nrm: vec3f,
+  @location(2) col: vec3f,
+  @location(3) wpos: vec3f,
+  @location(4) @interpolate(flat) layer: f32,
+};
+@vertex fn vsCover(v: VIn, @builtin(instance_index) ii: u32) -> COut {
+  let g = list[ii];
+  let h = bitcast<u32>(g.w);
+  let yaw = f32(h & 1023u) / 1023.0 * 6.2831853;
+  let fade = 1.0 - smoothstep(COVER_R * 0.7, COVER_R, distance(g.xyz, F.camPos.xyz));
+  let sc = (0.65 + 0.7 * f32((h >> 10u) & 1023u) / 1023.0) * fade;
+  let c = cos(yaw); let s = sin(yaw);
+  let lp = vec3f(c * v.pos.x + s * v.pos.z, v.pos.y, -s * v.pos.x + c * v.pos.z) * sc;
+  let t = F.camPos.w;
+  let ph = v.wnd.z * 6.2831 + f32(h >> 20u) * 0.001;
+  var wp = g.xyz + lp + windVec(g.xyz, 0.25) * (v.wnd.y + 0.3 * v.pos.y);
+  wp += vec3f(sin(t * 5.0 + ph), cos(t * 4.3 + ph * 2.0), sin(t * 4.7 + ph * 3.0)) * v.wnd.w * 0.02 * F.wind.z * F.wind.w;
+  var o: COut;
+  o.pos = F.viewProj * vec4f(wp, 1.0);
+  o.uv = v.uv;
+  o.nrm = vec3f(c * v.nrm.x + s * v.nrm.z, v.nrm.y, -s * v.nrm.x + c * v.nrm.z);
+  o.col = v.col.rgb * mix(vec3f(0.85, 1.0, 0.8), vec3f(1.1, 1.0, 0.75), f32((h >> 22u) & 255u) / 255.0);
+  o.wpos = wp;
+  o.layer = v.col.a * 255.0;
+  return o;
+}
+@fragment fn fsCover(i: COut) -> @location(0) vec4f {
+  let tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
+  let fw = fwidth(tex.a);
+  let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
+  if (a < 0.02) { discard; }
+  let c = shade(tex.rgb * i.col, normalize(i.nrm), i.wpos, 0.9);
+  return vec4f(tonemap(c), a);
 }
 `;

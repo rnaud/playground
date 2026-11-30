@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Million Trees · octahedral impostors in WebGPU</title>
-<meta name="description" content="A WebGPU open world with about a million trees, drawn up close as full meshes and in the distance as octahedral impostors.">
+<meta name="description" content="A WebGPU open world with over a million trees of six species, drawn up close as full meshes and in the distance as octahedral impostors.">
 <style>
   html, body { margin:0; height:100%; background:#0d1014; color:#e8e6df; font:13px/1.45 system-ui, sans-serif; overflow:hidden; }
   canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
@@ -52,6 +52,8 @@
     <dt>Full meshes</dt><dd id="sMesh">–</dd>
     <dt>Impostors</dt><dd id="sImp">–</dd>
     <dt>Shadow casters</dt><dd id="sShadow">–</dd>
+    <dt>Grass blades</dt><dd id="sGrass">–</dd>
+    <dt>Ferns and bushes</dt><dd id="sCover">–</dd>
     <dt>Terrain patches</dt><dd id="sNodes">–</dd>
     <dt>Atlas</dt><dd id="sAtlas">–</dd>
     <dt>Above ground</dt><dd id="alt">–</dd>
@@ -63,6 +65,7 @@
   </div>
   <div class="slider"><label for="time">Time of day</label><input id="time" type="range" min="0.02" max="0.98" step="0.005"><output></output></div>
   <div class="slider"><label for="meshDist">Mesh range</label><input id="meshDist" type="range" min="15" max="250" step="5"><output id="meshDistOut"></output></div>
+  <label class="t"><input type="checkbox" id="tCover"> Grass and undergrowth <kbd>7</kbd></label>
   <label class="t"><input type="checkbox" id="tLod"> Colour by LOD and frame weights <kbd>1</kbd></label>
   <label class="t"><input type="checkbox" id="tBlend"> Blend three frames <kbd>2</kbd></label>
   <label class="t"><input type="checkbox" id="tParallax"> Depth parallax <kbd>3</kbd></label>

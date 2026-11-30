@@ -1,12 +1,12 @@
-// Procedural tree meshes (pine, oak, birch) and the leaf / bark textures they use.
+// Procedural tree meshes (six species plus fern and bush undergrowth) and the leaf / bark textures they use.
 // Vertex layout (40 bytes): pos f32x3, normal f32x3, uv f32x2, colour unorm8x4 (rgb = tint*AO, a = texture layer),
 // wind unorm8x4 (trunk weight, branch weight, phase, leaf flag).
 
 import { add, sub, mul, dot, cross, len, norm, clamp, lerp3 } from './math.js';
 
 export const TEX = 512;
-export const LAYER = { pine: 0, oak: 1, birch: 2, bark: 3, birchBark: 4 };
-export const SPECIES = ['Pine', 'Oak', 'Birch'];
+export const LAYER = { pine: 0, oak: 1, birch: 2, bark: 3, birchBark: 4, fir: 5, maple: 6, poplar: 7, fern: 8, bush: 9, greyBark: 10 };
+export const SPECIES = ['Pine', 'Oak', 'Birch', 'Fir', 'Maple', 'Poplar'];
 
 function rng(seed) {
   return () => {
@@ -85,7 +85,7 @@ function card(B, c, r, u, layer, w, shade) {
   B.tri(i0, i1, i2); B.tri(i0, i2, i3);
 }
 
-const leafLayers = new Set([LAYER.pine, LAYER.oak, LAYER.birch]);
+const leafLayers = new Set([LAYER.pine, LAYER.oak, LAYER.birch, LAYER.fir, LAYER.maple, LAYER.poplar, LAYER.fern, LAYER.bush]);
 
 // crown(p) -> { n: crown normal, ao }
 function finish(B, crown) {
@@ -183,27 +183,27 @@ function deciduous(seed, P) {
   return finish(B, ellipsoidCrown(B));
 }
 
-function pine(seed) {
+function conifer(seed, P) {
   const R = rng(seed);
   const B = new Builder();
-  const H = 18;
+  const H = P.H;
   const trunk = [], radii = [];
   for (let i = 0; i <= 10; i++) {
     const y = (i / 10) * H;
     trunk.push([(R() - 0.5) * 0.12 * (i > 0), y, (R() - 0.5) * 0.12 * (i > 0)]);
-    radii.push(0.34 * (1 - y / H) ** 0.9 + 0.02);
+    radii.push(P.r0 * (1 - y / H) ** 0.9 + 0.02);
   }
   tube(B, trunk, radii, 8, LAYER.bark, (f, q) => [(q[1] / H) ** 2, 0, 0, 0]);
-  const reach = (y) => 3.5 * Math.max(0, 1 - (y - 2.2) / (H - 2.2)) ** 1.05 + 0.35;
-  for (let y = 2.2; y < H - 0.5; y += 0.4 + 0.12 * R()) {
-    const t = (y - 2.2) / (H - 2.2);
+  const reach = (y) => P.reach * Math.max(0, 1 - (y - P.start) / (H - P.start)) ** 1.05 + 0.35;
+  for (let y = P.start; y < H - 0.5; y += P.whorl + 0.12 * R()) {
+    const t = (y - P.start) / (H - P.start);
     const L = reach(y);
-    const nb = 5 + Math.floor(R() * 3);
+    const nb = P.bmin + Math.floor(R() * 3);
     const az0 = R() * Math.PI * 2;
     for (let b = 0; b < nb; b++) {
       const az = az0 + (b / nb) * Math.PI * 2 + (R() - 0.5) * 0.4;
-      let d = norm([Math.cos(az), -0.1 - 0.32 * (1 - t), Math.sin(az)]);
-      const pts = [[0, y, 0]], rr = [0.045 * (L / 3.5) + 0.02];
+      let d = norm([Math.cos(az), -0.1 - P.droop * (1 - t), Math.sin(az)]);
+      const pts = [[0, y, 0]], rr = [0.045 * (L / P.reach) + 0.02];
       let p = pts[0];
       const segs = 4;
       for (let s = 1; s <= segs; s++) {
@@ -222,20 +222,20 @@ function pine(seed) {
         const side = norm(cross(da, [0, 1, 0]));
         const upp = norm(cross(side, da));
         const w = [(q[1] / H) ** 2, 0.4 + 0.6 * f, phase + 0.2 * R(), 1];
-        const half = 0.36 + 0.12 * (1 - f) * (1 - t);
-        const r = mul(da, 0.46);
-        card(B, q, r, mul(side, half), LAYER.pine, w, 0.85 + 0.3 * R());
+        const half = P.half + 0.12 * (1 - f) * (1 - t);
+        const r = mul(da, P.cardLen);
+        card(B, q, r, mul(side, half), P.layer, w, 0.85 + 0.3 * R());
         for (const s of [-1, 1]) {
           const a = 0.95 * s;
           const u2 = add(mul(side, Math.cos(a) * half), mul(upp, Math.sin(a) * half * 0.8));
-          card(B, add(q, mul(upp, 0.05)), r, u2, LAYER.pine, w, 0.8 + 0.3 * R());
+          card(B, add(q, mul(upp, 0.05)), r, u2, P.layer, w, 0.8 + 0.3 * R());
         }
       }
     }
   }
   for (let k = 0; k < 4; k++) {
     const az = (k / 4) * Math.PI + R() * 0.3;
-    card(B, [0, H - 0.6, 0], [Math.cos(az) * 0.32, 0, Math.sin(az) * 0.32], [0, 0.75, 0], LAYER.pine, [1, 0.3, R(), 1], 1);
+    card(B, [0, H - 0.6, 0], [Math.cos(az) * 0.32, 0, Math.sin(az) * 0.32], [0, 0.75, 0], P.layer, [1, 0.3, R(), 1], 1);
   }
   const crown = (p) => {
     const radial = [p[0], 0, p[2]];
@@ -248,9 +248,33 @@ function pine(seed) {
   return finish(B, crown);
 }
 
+function fern(seed) {
+  const R = rng(seed);
+  const B = new Builder();
+  const n = 9;
+  for (let f = 0; f < n; f++) {
+    const az = (f / n) * Math.PI * 2 + R() * 0.5;
+    const L = 0.8 + R() * 0.5, lift = 0.5 + R() * 0.35, phase = R();
+    const dir = [Math.cos(az), 0, Math.sin(az)], side = [-Math.sin(az), 0, Math.cos(az)];
+    const nrm = norm(add([0, 1, 0], mul(dir, -0.3)));
+    let prev = null;
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5;
+      const p = add(mul(dir, L * t), [0, lift * (1.6 * t - 1.2 * t * t), 0]);
+      const w = 0.2 * Math.sin(Math.PI * (0.15 + 0.85 * t)) + 0.03;
+      const sh = 0.85 + 0.3 * R();
+      const i0 = B.v(sub(p, mul(side, w)), nrm, 0, 1 - t, LAYER.fern, [0, t, phase, 1], sh);
+      const i1 = B.v(add(p, mul(side, w)), nrm, 1, 1 - t, LAYER.fern, [0, t, phase, 1], sh);
+      if (prev) { B.tri(prev[0], prev[1], i1); B.tri(prev[0], i1, i0); }
+      prev = [i0, i1];
+    }
+  }
+  return finish(B, (p) => ({ n: norm([p[0], 1.2, p[2]]), ao: 0.5 + 0.5 * clamp(len(p) / 1.1) }));
+}
+
 export function buildSpecies() {
   return [
-    pine(7),
+    conifer(7, { H: 18, r0: 0.34, start: 2.2, reach: 3.5, whorl: 0.4, bmin: 5, droop: 0.32, layer: LAYER.pine, half: 0.36, cardLen: 0.46 }),
     deciduous(21, {
       bark: LAYER.bark, leaf: LAYER.oak, heightEst: 12, trunkLen: 4.2, trunkR: 0.4, depthMax: 4,
       children: [4, 3, 3, 2], childStart: [0.72, 0.4, 0.45, 0.5], angle: [0.78, 0.68, 0.72, 0.8],
@@ -263,25 +287,61 @@ export function buildSpecies() {
       lenRatio: [0.36, 0.6, 0.62], apical: [0.62], radRatio: 0.42, taper: 0.22, up: [0.0, 0.45, -0.3, -0.7],
       wiggle: 0.2, leafDepth: 2, leaves: [7, 10], leafSize: 1.05, leafUp: -0.1,
     }),
+    conifer(19, { H: 23, r0: 0.3, start: 1.3, reach: 2.3, whorl: 0.33, bmin: 6, droop: 0.55, layer: LAYER.fir, half: 0.3, cardLen: 0.4 }),
+    deciduous(33, {
+      bark: LAYER.bark, leaf: LAYER.maple, heightEst: 13, trunkLen: 3.4, trunkR: 0.34, depthMax: 4,
+      children: [5, 3, 3, 2], childStart: [0.65, 0.4, 0.45, 0.5], angle: [0.62, 0.7, 0.75, 0.8],
+      lenRatio: [0.85, 0.68, 0.65, 0.6], apical: [], radRatio: 0.6, taper: 0.55, up: [0.1, 0.4, 0.2, 0.0, -0.1],
+      wiggle: 0.3, leafDepth: 3, leaves: [9, 11], leafSize: 1.3, leafUp: 0.4,
+    }),
+    deciduous(14, {
+      bark: LAYER.greyBark, leaf: LAYER.poplar, heightEst: 20, trunkLen: 18, trunkR: 0.3, depthMax: 2,
+      children: [16, 4], childStart: [0.18, 0.3], angle: [0.32, 0.45], lenRatio: [0.25, 0.55], apical: [0.75],
+      radRatio: 0.35, taper: 0.15, up: [0.0, 0.7, 0.4], wiggle: 0.12, leafDepth: 1, leaves: [10, 8], leafSize: 0.95, leafUp: 0.6,
+    }),
+  ];
+}
+
+// Undergrowth meshes: [fern, bush]. Placed around the camera by a compute pass, not baked.
+export function buildCover() {
+  return [
+    fern(3),
+    deciduous(8, {
+      bark: LAYER.bark, leaf: LAYER.bush, heightEst: 1.6, trunkLen: 0.3, trunkR: 0.05, depthMax: 2,
+      children: [6, 3], childStart: [0.6, 0.4], angle: [0.95, 0.7], lenRatio: [3.0, 0.55], apical: [],
+      radRatio: 0.7, taper: 0.5, up: [0.2, 0.3, 0.1], wiggle: 0.4, leafDepth: 1, leaves: [9, 9], leafSize: 0.55, leafUp: 0.4,
+    }),
   ];
 }
 
 // ---------------------------------------------------------------- textures
 
+const KINDS = {
+  pine: { type: 'needle', bg: '#203a1c', hue: [100, 28], sat: [30, 16], lig: [11, 13], len: 120, step: 4.5 },
+  fir: { type: 'needle', bg: '#152c1e', hue: [130, 30], sat: [24, 14], lig: [9, 11], len: 85, step: 3.6 },
+  oak: { type: 'sprig', bg: '#2f4a1b', hue: [90, 22], sat: [32, 18], lig: [15, 13], n: 12, L: 165, wr: 0.36, lobes: 0.28 },
+  birch: { type: 'sprig', bg: '#47622a', hue: [78, 18], sat: [32, 18], lig: [22, 13], n: 17, L: 105, wr: 0.5, lobes: 0 },
+  poplar: { type: 'sprig', bg: '#3d5a22', hue: [84, 20], sat: [38, 18], lig: [19, 14], n: 20, L: 85, wr: 0.72, lobes: 0 },
+  bush: { type: 'sprig', bg: '#1d3316', hue: [105, 20], sat: [34, 15], lig: [11, 11], n: 14, L: 110, wr: 0.48, lobes: 0 },
+  maple: { type: 'maple', bg: '#5e3a17' },
+  fern: { type: 'fern', bg: '#25421a' },
+};
+
 function drawLeaves(ctx, mask, R, kind) {
-  const bg = { pine: '#203a1c', oak: '#2f4a1b', birch: '#47622a' }[kind];
-  ctx.fillStyle = mask ? '#000' : bg;
+  const K = KINDS[kind];
+  ctx.fillStyle = mask ? '#000' : K.bg;
   ctx.fillRect(0, 0, TEX, TEX);
   const C = (h, s, l) => (mask ? '#fff' : `hsl(${h},${s}%,${l}%)`);
+  const pick = (r) => r[0] + R() * r[1];
   ctx.lineCap = 'round';
-  if (kind === 'pine') {
+  if (K.type === 'needle') {
     ctx.strokeStyle = C(28, 35, 20); ctx.lineWidth = 8;
     ctx.beginPath(); ctx.moveTo(6, 256); ctx.lineTo(506, 256); ctx.stroke();
-    for (let x = 12; x < 500; x += 4.5) {
+    for (let x = 12; x < 500; x += K.step) {
       for (const side of [-1, 1]) {
         const ramp = Math.min(1, x / 70) * (1 - 0.3 * (x / 500));
-        const l = (120 + R() * 50) * ramp;
-        ctx.strokeStyle = C(100 + R() * 28, 30 + R() * 16, 11 + R() * 13);
+        const l = (K.len + R() * K.len * 0.4) * ramp;
+        ctx.strokeStyle = C(pick(K.hue), pick(K.sat), pick(K.lig));
         ctx.lineWidth = 3 + R() * 1.5;
         ctx.beginPath(); ctx.moveTo(x, 256 + side * 3);
         ctx.quadraticCurveTo(x + l * 0.2, 256 + side * l * 0.6, x + l * 0.5, 256 + side * l * (0.9 + R() * 0.1));
@@ -290,25 +350,64 @@ function drawLeaves(ctx, mask, R, kind) {
     }
     return;
   }
-  const oak = kind === 'oak';
-  ctx.strokeStyle = C(30, 30, 24); ctx.lineWidth = oak ? 7 : 5;
+  if (K.type === 'fern') {
+    ctx.strokeStyle = C(70, 35, 22); ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(256, 508); ctx.lineTo(256, 8); ctx.stroke();
+    for (let y = 496; y > 14; y -= 13) {
+      const t = (508 - y) / 500;
+      const Lp = 235 * (1 - t) ** 0.7 * Math.min(1, t * 5 + 0.25);
+      for (const side of [-1, 1]) {
+        ctx.save(); ctx.translate(256, y); ctx.rotate(side > 0 ? -0.28 : Math.PI + 0.28);
+        ctx.fillStyle = C(95 + R() * 18, 38 + R() * 14, 17 + R() * 11);
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        for (let k = 1; k <= 14; k++) { const s = k / 14; ctx.lineTo(Lp * s, -7 * Math.sin(Math.PI * s) * (1 + 0.35 * Math.sin(s * 40))); }
+        for (let k = 14; k >= 0; k--) { const s = k / 14; ctx.lineTo(Lp * s, 7 * Math.sin(Math.PI * s) * (1 + 0.35 * Math.sin(s * 40))); }
+        ctx.fill(); ctx.restore();
+      }
+    }
+    return;
+  }
+  if (K.type === 'maple') {
+    ctx.strokeStyle = C(20, 30, 22); ctx.lineWidth = 5;
+    const spots = [[256, 330, 0], [150, 205, -0.6], [362, 195, 0.6], [256, 120, 0.1], [130, 380, -1.1], [385, 370, 1.0]];
+    for (const [x, y] of spots) { ctx.beginPath(); ctx.moveTo(256, 508); ctx.quadraticCurveTo(256, 420, x, y); ctx.stroke(); }
+    for (const [x, y, rot] of spots) {
+      const r = R();
+      const col = r < 0.25 ? C(4 + R() * 8, 50 + R() * 15, 22 + R() * 8) : r < 0.55 ? C(20 + R() * 10, 58 + R() * 15, 28 + R() * 8)
+        : r < 0.7 ? C(42 + R() * 8, 60, 32 + R() * 8) : C(85 + R() * 15, 35 + R() * 12, 17 + R() * 8);
+      const S = 92 + R() * 30;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot + (R() - 0.5) * 0.3);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      for (let a = 0; a <= 90; a++) {
+        const th = (a / 90) * Math.PI * 2;
+        const lobe = (0.42 + 0.58 * Math.abs(Math.cos(th * 2.5)) ** 0.6) * (1 + 0.08 * Math.sin(th * 23));
+        const px = Math.sin(th) * S * lobe, py = -Math.cos(th) * S * lobe;
+        a ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.fill(); ctx.restore();
+    }
+    return;
+  }
+  const lobed = K.lobes > 0;
+  ctx.strokeStyle = C(30, 30, 24); ctx.lineWidth = lobed ? 7 : 5;
   const stem = (t) => [256 + Math.sin(t * 3) * 20, 505 - t * 470];
   ctx.beginPath();
   for (let t = 0; t <= 1.001; t += 0.05) { const [x, y] = stem(t); t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
   ctx.stroke();
-  const n = oak ? 12 : 17;
+  const n = K.n;
   for (let i = 0; i <= n; i++) {
     const t = i === n ? 0.97 : 0.1 + (0.82 * i) / (n - 1);
     const [px, py] = stem(t);
     const side = i % 2 ? 1 : -1;
     const ang = i === n ? -Math.PI / 2 : -Math.PI / 2 + side * (0.75 + R() * 0.45);
-    const L = (oak ? 165 : 105) * (1 - 0.45 * Math.abs(t - 0.55)) * (0.85 + R() * 0.3);
-    const W = L * (oak ? 0.36 : 0.5);
+    const L = K.L * (1 - 0.45 * Math.abs(t - 0.55)) * (0.85 + R() * 0.3);
+    const W = L * K.wr;
     ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
-    ctx.fillStyle = C(oak ? 90 + R() * 22 : 78 + R() * 18, 32 + R() * 18, (oak ? 15 : 22) + R() * 13);
+    ctx.fillStyle = C(pick(K.hue), pick(K.sat), pick(K.lig));
     ctx.beginPath(); ctx.moveTo(0, 0);
     const steps = 24;
-    const wAt = (s) => W * Math.sin(Math.PI * s) ** (oak ? 0.7 : 0.9) * (oak ? 1 + 0.28 * Math.sin(s * Math.PI * 9) : 1) * (s > 0.85 && !oak ? 1 - (s - 0.85) * 3 : 1);
+    const wAt = (s) => W * Math.sin(Math.PI * s) ** (lobed ? 0.7 : 0.9) * (lobed ? 1 + K.lobes * Math.sin(s * Math.PI * 9) : 1) * (s > 0.85 && !lobed ? 1 - (s - 0.85) * 3 : 1);
     for (let k = 1; k <= steps; k++) { const s = k / steps; ctx.lineTo(L * s, -wAt(s) * 0.5); }
     for (let k = steps; k >= 0; k--) { const s = k / steps; ctx.lineTo(L * s, wAt(s) * 0.5); }
     ctx.fill();
@@ -318,15 +417,15 @@ function drawLeaves(ctx, mask, R, kind) {
   }
 }
 
-function drawBark(ctx, R, birch) {
-  ctx.fillStyle = birch ? '#e4dfd3' : '#4b3b2c';
+function drawBark(ctx, R, kind) {
+  ctx.fillStyle = { rough: '#4b3b2c', birch: '#e4dfd3', grey: '#77736a' }[kind];
   ctx.fillRect(0, 0, TEX, TEX);
   const wrap = (fn) => { for (const dx of [-TEX, 0, TEX]) for (const dy of [-TEX, 0, TEX]) fn(dx, dy); };
-  if (!birch) {
+  if (kind === 'rough' || kind === 'grey') {
+    const grey = kind === 'grey';
     for (let i = 0; i < 520; i++) {
-      const x = R() * TEX, y = R() * TEX, h = 40 + R() * 180, w = 2 + R() * 7;
-      const l = 12 + R() * 22;
-      ctx.fillStyle = `hsl(28,${20 + R() * 15}%,${l}%)`;
+      const x = R() * TEX, y = R() * TEX, h = 40 + R() * 180, w = 2 + R() * (grey ? 4 : 7);
+      ctx.fillStyle = grey ? `hsl(40,${4 + R() * 6}%,${30 + R() * 25}%)` : `hsl(28,${20 + R() * 15}%,${12 + R() * 22}%)`;
       wrap((dx, dy) => ctx.fillRect(x + dx, y + dy, w, h));
     }
   } else {
@@ -363,23 +462,24 @@ function mips(rgba) {
   return levels;
 }
 
-// Returns 5 layers of mip chains (rgba8, sRGB colour, straight alpha).
+// Returns one mip chain per LAYER entry (rgba8, sRGB colour, straight alpha).
 export function buildTextures() {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = TEX; return c.getContext('2d', { willReadFrequently: true }); };
-  const layers = [];
-  for (const kind of ['pine', 'oak', 'birch']) {
+  const leaf = (kind, seed) => {
     const col = mk(), msk = mk();
-    drawLeaves(col, false, rng(kind.length * 99), kind);
-    drawLeaves(msk, true, rng(kind.length * 99), kind);
+    drawLeaves(col, false, rng(seed), kind);
+    drawLeaves(msk, true, rng(seed), kind);
     const a = col.getImageData(0, 0, TEX, TEX).data, m = msk.getImageData(0, 0, TEX, TEX).data;
     const out = new Uint8Array(TEX * TEX * 4);
     for (let i = 0; i < TEX * TEX; i++) { out[i * 4] = a[i * 4]; out[i * 4 + 1] = a[i * 4 + 1]; out[i * 4 + 2] = a[i * 4 + 2]; out[i * 4 + 3] = m[i * 4]; }
-    layers.push(mips(out));
-  }
-  for (const birch of [false, true]) {
-    const ctx = mk();
-    drawBark(ctx, rng(birch ? 3 : 4), birch);
-    layers.push(mips(new Uint8Array(ctx.getImageData(0, 0, TEX, TEX).data)));
-  }
-  return layers;
+    return mips(out);
+  };
+  const bark = (kind, seed) => { const ctx = mk(); drawBark(ctx, rng(seed), kind); return mips(new Uint8Array(ctx.getImageData(0, 0, TEX, TEX).data)); };
+  const make = {
+    [LAYER.pine]: () => leaf('pine', 396), [LAYER.oak]: () => leaf('oak', 297), [LAYER.birch]: () => leaf('birch', 495),
+    [LAYER.bark]: () => bark('rough', 4), [LAYER.birchBark]: () => bark('birch', 3), [LAYER.fir]: () => leaf('fir', 77),
+    [LAYER.maple]: () => leaf('maple', 61), [LAYER.poplar]: () => leaf('poplar', 12), [LAYER.fern]: () => leaf('fern', 9),
+    [LAYER.bush]: () => leaf('bush', 31), [LAYER.greyBark]: () => bark('grey', 8),
+  };
+  return Object.keys(LAYER).map((_, i) => make[i]());
 }

@@ -1,5 +1,5 @@
 import * as W from './shaders.js';
-import { buildSpecies, buildTextures, TEX, SPECIES } from './trees.js';
+import { buildSpecies, buildCover, buildTextures, TEX, SPECIES } from './trees.js';
 import {
   mat4Mul, lookAt, perspectiveReversed, ortho, invert, frustumPlanes, transformPoint,
   add, sub, mul, norm, cross, clamp, lerp, lerp3, smoothstep,
@@ -17,10 +17,18 @@ const CFG = {
   shadowCap: 65536,
   shadowSize: 2048,
   shadowExtent: 180,
+  grassSpacing: 0.36,
+  grassRadius: 46,
+  coverSpacing: 1.5,
+  coverRadius: 85,
   maxDist: 3800,
   mips: 7,
 };
 CFG.grid = Math.floor(CFG.world / CFG.spacing);
+CFG.grassN = Math.ceil((2 * CFG.grassRadius) / CFG.grassSpacing) + 2;
+CFG.coverN = Math.ceil((2 * CFG.coverRadius) / CFG.coverSpacing) + 2;
+CFG.grassCap = CFG.grassN * CFG.grassN;
+CFG.coverCap = Math.ceil((CFG.coverN * CFG.coverN) / 16) * 16;
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('loadingText').textContent = t; };
@@ -129,6 +137,8 @@ const treeCount = await (async () => {
 status('Growing three kinds of tree…');
 await tick();
 const species = buildSpecies();
+const NS = species.length;
+const coverMeshes = buildCover();
 const texLayers = buildTextures();
 const treeTex = device.createTexture({
   size: [TEX, TEX, texLayers.length], format: 'rgba8unorm-srgb', mipLevelCount: texLayers[0].length,
@@ -138,9 +148,9 @@ texLayers.forEach((levels, layer) => levels.forEach((lv, mip) => {
   device.queue.writeTexture({ texture: treeTex, mipLevel: mip, origin: [0, 0, layer] }, lv.data, { bytesPerRow: lv.size * 4 }, [lv.size, lv.size]);
 }));
 let vTotal = 0, iTotal = 0;
-for (const s of species) { s.baseVertex = vTotal; s.firstIndex = iTotal; vTotal += s.vertexCount; iTotal += s.indices.length; }
+for (const s of [...species, ...coverMeshes]) { s.baseVertex = vTotal; s.firstIndex = iTotal; vTotal += s.vertexCount; iTotal += s.indices.length; }
 const vbo = buf(vTotal * 40, U.VERTEX), ibo = buf(iTotal * 4, U.INDEX);
-for (const s of species) {
+for (const s of [...species, ...coverMeshes]) {
   device.queue.writeBuffer(vbo, s.baseVertex * 40, s.vertices);
   device.queue.writeBuffer(ibo, s.firstIndex * 4, s.indices);
 }
@@ -162,8 +172,8 @@ status('Baking octahedral impostors…');
 await tick();
 const N = CFG.frames, A = CFG.atlas, TB = A * 2;
 const atlasUsage = T.TEXTURE_BINDING | T.STORAGE_BINDING;
-const albedoAtlas = device.createTexture({ size: [A, A, 3], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
-const normalAtlas = device.createTexture({ size: [A, A, 3], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
+const albedoAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
+const normalAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
 {
   const tmpA = device.createTexture({ size: [TB, TB], format: 'rgba8unorm', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
   const tmpN = device.createTexture({ size: [TB, TB], format: 'rgba8unorm', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
@@ -183,7 +193,7 @@ const normalAtlas = device.createTexture({ size: [A, A, 3], format: 'rgba8unorm'
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
   });
-  const ubo = buf(N * N * 256 * 3, U.UNIFORM);
+  const ubo = buf(N * N * 256 * NS, U.UNIFORM);
   const bg = device.createBindGroup({
     layout: bgl,
     entries: [{ binding: 0, resource: { buffer: ubo, size: 64 } }, { binding: 1, resource: treeTex.createView() }, { binding: 2, resource: repSamp }],
@@ -197,7 +207,7 @@ const normalAtlas = device.createTexture({ size: [A, A, 3], format: 'rgba8unorm'
     const r = Math.abs(d[1]) < 0.999 ? norm(cross([0, 1, 0], d)) : [1, 0, 0];
     return [r, cross(d, r)];
   };
-  const data = new Float32Array((N * N * 256 * 3) / 4);
+  const data = new Float32Array((N * N * 256 * NS) / 4);
   species.forEach((sp, s) => {
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
@@ -367,19 +377,20 @@ const g0Main = g0(frameUBO, shadowTex), g0Shadow = g0(shadowUBO, dummyShadow);
 const impCap = Math.ceil(treeCount / 64) * 64 || 64;
 const SETS = [
   { meshCap: CFG.meshCap, impCap, base: 0, rec: 0 },
-  { meshCap: CFG.shadowCap, impCap: CFG.shadowCap, base: 3 * (CFG.meshCap + impCap), rec: 6 },
+  { meshCap: CFG.shadowCap, impCap: CFG.shadowCap, base: NS * (CFG.meshCap + impCap), rec: NS * 2 },
 ];
-const visibleBuf = buf((SETS[1].base + 3 * (CFG.shadowCap * 2)) * 4, U.STORAGE);
-const argsBuf = buf(12 * 20, U.STORAGE | U.INDIRECT | U.COPY_SRC);
-const argsTemplate = new Uint32Array(12 * 5);
+const REC = NS * 2;
+const visibleBuf = buf((SETS[1].base + NS * (CFG.shadowCap * 2)) * 4, U.STORAGE);
+const argsBuf = buf(REC * 2 * 20, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+const argsTemplate = new Uint32Array(REC * 2 * 5);
 for (let set = 0; set < 2; set++)
   species.forEach((sp, s) => {
-    const r = (set * 6 + s * 2) * 5;
+    const r = (set * REC + s * 2) * 5;
     argsTemplate.set([sp.indices.length, 0, sp.firstIndex, sp.baseVertex, 0], r);
     argsTemplate.set([6, 0, 0, 0, 0], r + 5);
   });
 const argsTemplateBuf = buf(argsTemplate.byteLength, U.COPY_SRC, argsTemplate);
-const cullUBOs = SETS.map(() => buf(192, U.UNIFORM));
+const cullUBOs = SETS.map(() => buf(240, U.UNIFORM));
 const cullBGs = SETS.map((_, i) => device.createBindGroup({
   layout: cullLayout,
   entries: [
@@ -415,13 +426,79 @@ for (let z = 0, k = 0; z < 32; z++)
     patchIdx.set([a, c, b, b, c, d], k); k += 6;
   }
 const patchIBO = buf(patchIdx.byteLength, U.INDEX, patchIdx);
-const statsBuf = device.createBuffer({ size: 12 * 20, usage: U.COPY_DST | U.MAP_READ });
+const statsBuf = device.createBuffer({ size: REC * 2 * 20 + 64, usage: U.COPY_DST | U.MAP_READ });
 let statsBusy = false;
 const tsQuery = hasTS ? device.createQuerySet({ type: 'timestamp', count: 4 }) : null;
 const tsResolve = hasTS ? device.createBuffer({ size: 32, usage: U.QUERY_RESOLVE | U.COPY_SRC }) : null;
 const tsRead = hasTS ? device.createBuffer({ size: 32, usage: U.COPY_DST | U.MAP_READ }) : null;
 let tsBusy = false, gpuMs = 0, cullMs = 0;
-const stats = { mesh: 0, imp: 0, shadow: 0, nodes: 0 };
+const stats = { mesh: 0, imp: 0, shadow: 0, nodes: 0, grass: 0, cover: 0 };
+
+// ------------------------------------------------------------------ grass + undergrowth
+const coverArgs = buf(64, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+const coverTemplate = new Uint32Array(16);
+coverTemplate.set([15 * 5, 0, 0, 0, 0], 0);
+coverMeshes.forEach((m, k) => coverTemplate.set([m.indices.length, 0, m.firstIndex, m.baseVertex, 0], 5 + k * 5));
+const coverTemplateBuf = buf(64, U.COPY_SRC, coverTemplate);
+const coverUBO = buf(144, U.UNIFORM);
+const grassBuf = buf(CFG.grassCap * 16, U.STORAGE), coverBuf = buf(CFG.coverCap * 2 * 16, U.STORAGE);
+const coverCLayout = device.createBindGroupLayout({
+  entries: [
+    { binding: 0, visibility: CS, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: CS, texture: { sampleType: 'unfilterable-float' } },
+    { binding: 2, visibility: CS, buffer: { type: 'storage' } },
+    { binding: 3, visibility: CS, buffer: { type: 'storage' } },
+    { binding: 4, visibility: CS, buffer: { type: 'storage' } },
+  ],
+});
+const coverCBG = device.createBindGroup({
+  layout: coverCLayout,
+  entries: [
+    { binding: 0, resource: { buffer: coverUBO } }, { binding: 1, resource: heightTex.createView() },
+    { binding: 2, resource: { buffer: coverArgs } }, { binding: 3, resource: { buffer: grassBuf } }, { binding: 4, resource: { buffer: coverBuf } },
+  ],
+});
+const coverLayout = device.createBindGroupLayout({
+  entries: [
+    { binding: 0, visibility: VS, buffer: { type: 'read-only-storage' } },
+    { binding: 1, visibility: FS, texture: { viewDimension: '2d-array' } },
+  ],
+});
+const coverBG = (buffer, offset, size) => device.createBindGroup({
+  layout: coverLayout,
+  entries: [{ binding: 0, resource: { buffer, offset, size } }, { binding: 1, resource: treeTex.createView({ dimension: '2d-array' }) }],
+});
+const coverBGs = {
+  grass: coverBG(grassBuf, 0, CFG.grassCap * 16),
+  fern: coverBG(coverBuf, 0, CFG.coverCap * 16),
+  bush: coverBG(coverBuf, CFG.coverCap * 16, CFG.coverCap * 16),
+};
+{
+  const cc = shader(W.coverCompute(CFG), 'coverCompute'), cm = shader(W.coverModule(CFG), 'cover');
+  pipes.grassC = device.createComputePipeline({ layout: PL(coverCLayout), compute: { module: cc, entryPoint: 'grassMain' } });
+  pipes.coverC = device.createComputePipeline({ layout: PL(coverCLayout), compute: { module: cc, entryPoint: 'coverMain' } });
+  pipes.coverFin = device.createComputePipeline({ layout: PL(coverCLayout), compute: { module: cc, entryPoint: 'finalize' } });
+  pipes.grass = device.createRenderPipeline({
+    layout: PL(g0Layout, coverLayout),
+    vertex: { module: cm, entryPoint: 'vsGrass' },
+    fragment: { module: cm, entryPoint: 'fsGrass', targets: colorT() },
+    primitive: { cullMode: 'none' }, depthStencil: depthMain(), multisample: mainMS,
+  });
+  pipes.cover = device.createRenderPipeline({
+    layout: PL(g0Layout, coverLayout),
+    vertex: { module: cm, entryPoint: 'vsCover', buffers: meshLayout },
+    fragment: { module: cm, entryPoint: 'fsCover', targets: colorT() },
+    primitive: { cullMode: 'none' }, depthStencil: depthMain(), multisample: a2c,
+  });
+}
+const covData = new Float32Array(36);
+function writeCover(planes) {
+  planes.forEach((p, k) => covData.set(p, k * 4));
+  covData.set([...cam.pos, 0], 24);
+  covData.set([CFG.grassSpacing, CFG.grassN, CFG.coverSpacing, CFG.coverN], 28);
+  covData.set([CFG.grassRadius, CFG.coverRadius, CFG.grassCap, CFG.coverCap], 32);
+  device.queue.writeBuffer(coverUBO, 0, covData);
+}
 
 // ------------------------------------------------------------------ CDLOD terrain selection
 const LEAF = CFG.world / 128, K = 3;
@@ -453,7 +530,7 @@ let msColor, msDepth, width = 0, height = 0;
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0,
+  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true,
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
@@ -559,7 +636,7 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([width, height, CFG.shadowExtent, opts.parallax ? 1 : 0], 96);
   device.queue.writeBuffer(ubo, 0, fdata);
 }
-const cdata = new ArrayBuffer(192);
+const cdata = new ArrayBuffer(240);
 function writeCull(i, planes, maxDist, band) {
   const f = new Float32Array(cdata), u = new Uint32Array(cdata);
   planes.forEach((p, k) => f.set(p, k * 4));
@@ -606,12 +683,20 @@ function render(now) {
     writeCull(0, planes, CFG.maxDist, opts.band);
     writeCull(1, frustumPlanes(shadowMat, false), E * 2.2, 0);
     enc.copyBufferToBuffer(argsTemplateBuf, 0, argsBuf, 0, argsTemplate.byteLength);
+    enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 60);
     const cp = enc.beginComputePass(hasTS ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {});
     cp.setPipeline(pipes.cull);
     const groups = Math.ceil(treeCount / 256);
     for (let i = 0; i < 2; i++) { cp.setBindGroup(0, cullBGs[i]); cp.dispatchWorkgroups(groups); }
     cp.setPipeline(pipes.finalize);
     for (let i = 0; i < 2; i++) { cp.setBindGroup(0, cullBGs[i]); cp.dispatchWorkgroups(1); }
+    if (opts.cover) {
+      writeCover(planes);
+      cp.setBindGroup(0, coverCBG);
+      cp.setPipeline(pipes.grassC); cp.dispatchWorkgroups(Math.ceil(CFG.grassN / 8), Math.ceil(CFG.grassN / 8));
+      cp.setPipeline(pipes.coverC); cp.dispatchWorkgroups(Math.ceil(CFG.coverN / 8), Math.ceil(CFG.coverN / 8));
+      cp.setPipeline(pipes.coverFin); cp.dispatchWorkgroups(1);
+    }
     cp.end();
     const nodes = selectNodes(cam.pos, planes.slice(0, 5));
     device.queue.writeBuffer(nodeBuf, 0, nodes);
@@ -622,14 +707,14 @@ function render(now) {
     pass.setPipeline(meshPipe);
     pass.setVertexBuffer(0, vbo);
     pass.setIndexBuffer(ibo, 'uint32');
-    for (let s = 0; s < 3; s++) {
+    for (let s = 0; s < NS; s++) {
       pass.setBindGroup(1, treeBGs[set][s][0]);
-      pass.drawIndexedIndirect(argsBuf, (set * 6 + s * 2) * 20);
+      pass.drawIndexedIndirect(argsBuf, (set * REC + s * 2) * 20);
     }
     pass.setPipeline(impPipe);
-    for (let s = 0; s < 3; s++) {
+    for (let s = 0; s < NS; s++) {
       pass.setBindGroup(1, treeBGs[set][s][1]);
-      pass.drawIndirect(argsBuf, (set * 6 + s * 2 + 1) * 20);
+      pass.drawIndirect(argsBuf, (set * REC + s * 2 + 1) * 20);
     }
   };
 
@@ -653,6 +738,15 @@ function render(now) {
     });
     pass.setBindGroup(0, g0Main);
     drawTrees(pass, 0, pipes.mesh, pipes.imp);
+    if (opts.cover) {
+      pass.setPipeline(pipes.cover);
+      pass.setVertexBuffer(0, vbo);
+      pass.setIndexBuffer(ibo, 'uint32');
+      pass.setBindGroup(1, coverBGs.fern); pass.drawIndexedIndirect(coverArgs, 20);
+      pass.setBindGroup(1, coverBGs.bush); pass.drawIndexedIndirect(coverArgs, 40);
+      pass.setPipeline(pipes.grass);
+      pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
+    }
     pass.setPipeline(pipes.terrain);
     pass.setBindGroup(1, nodeBG);
     pass.setIndexBuffer(patchIBO, 'uint16');
@@ -671,7 +765,7 @@ function render(now) {
     pass.end();
   }
   const readStats = !statsBusy && frameNo % 15 === 0;
-  if (readStats) enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, 240);
+  if (readStats) { enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, REC * 2 * 20); enc.copyBufferToBuffer(coverArgs, 0, statsBuf, REC * 2 * 20, 60); }
   const readTS = hasTS && !tsBusy && !opts.freeze && frameNo % 10 === 0;
   if (readTS) { enc.resolveQuerySet(tsQuery, 0, 4, tsResolve, 0); enc.copyBufferToBuffer(tsResolve, 0, tsRead, 0, 32); }
   device.queue.submit([enc.finish()]);
@@ -690,9 +784,15 @@ function render(now) {
     statsBusy = true;
     statsBuf.mapAsync(GPUMapMode.READ).then(() => {
       const a = new Uint32Array(statsBuf.getMappedRange());
-      stats.mesh = a[1] + a[11] + a[21];
-      stats.imp = a[6] + a[16] + a[26];
-      stats.shadow = a[31] + a[36] + a[41] + a[46] + a[51] + a[56];
+      stats.mesh = stats.imp = stats.shadow = 0;
+      for (let s = 0; s < NS; s++) {
+        stats.mesh += a[(s * 2) * 5 + 1];
+        stats.imp += a[(s * 2 + 1) * 5 + 1];
+        stats.shadow += a[(REC + s * 2) * 5 + 1] + a[(REC + s * 2 + 1) * 5 + 1];
+      }
+      const c = REC * 2 * 5;
+      stats.grass = a[c + 1] * 5;
+      stats.cover = a[c + 6] + a[c + 11];
       statsBuf.unmap();
       statsBusy = false;
     });
@@ -712,21 +812,23 @@ function updateHud() {
   $('sImp').textContent = fmt(stats.imp);
   $('sShadow').textContent = fmt(stats.shadow);
   $('sNodes').textContent = fmt(stats.nodes);
+  $('sGrass').textContent = fmt(stats.grass);
+  $('sCover').textContent = fmt(stats.cover);
   $('alt').textContent = Math.round(cam.pos[1] - groundAt(cam.pos[0], cam.pos[2])) + ' m';
 }
 $('sTrees').textContent = fmt(treeCount);
-$('sAtlas').textContent = `${N}×${N} views · ${A}² ×3`;
+$('sAtlas').textContent = `${N}×${N} views · ${A}² ×${NS}`;
 $('sRes').textContent = '';
 $('views').textContent = N * N;
 if (!hasTS) $('gpuRow').hidden = $('gpu').hidden = true;
 
-const toggles = { debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
+const toggles = { cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
 for (const [k, id] of Object.entries(toggles)) {
   const el = $(id);
   el.checked = opts[k];
   el.addEventListener('change', () => { opts[k] = el.checked; });
 }
-const keyToggles = { Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
+const keyToggles = { Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
 $('time').value = opts.time;
 $('time').addEventListener('input', (e) => { opts.time = +e.target.value; });
 $('meshDist').value = opts.meshDist;
