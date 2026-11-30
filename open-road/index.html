@@ -18,9 +18,9 @@
   #heat b { color:#ff5a5a; } #heat i { font-style:normal; font-size:12px; letter-spacing:0; color:#ffb0b0; }
   #bl { left:12px; bottom:12px; min-width:150px; }
   #speed { font-size:34px; font-weight:700; line-height:1; } #bl small { color:var(--dim); }
-  .bar { height:7px; margin-top:6px; border-radius:4px; background:#33364a; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; }
+  .bar { height:7px; margin-top:6px; border-radius:4px; background:#33364a; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; } #boost { height:100%; width:50%; background:#6ab8ff; }
   #job { pointer-events:auto; left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#78ff96; }
-  #drift { left:50%; top:26%; transform:translateX(-50%); font-size:26px; font-weight:700; color:var(--acc); letter-spacing:2px; }
+  #drift { left:50%; top:24%; transform:translateX(-50%); white-space:nowrap; font-size:22px; font-weight:700; color:var(--acc); letter-spacing:2px; }
   #toasts { left:50%; top:56px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:5px; }
   #toasts div { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:3px 12px; white-space:nowrap; }
   #toasts .cash { color:var(--acc); border-color:#7a6426; } #toasts .bad { color:#ffb0b0; border-color:#7a3038; } #toasts .season { color:#bfe0ff; border-color:#35527a; }
@@ -58,14 +58,14 @@
 <div id="tl" class="hud box"><div id="cash">$0</div><div id="carname"></div></div>
 <div id="heat" class="hud"></div>
 <div id="tr" class="hud box"><span id="info"></span></div>
-<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>V</kbd> map · <kbd>G</kbd> garage · <kbd>R</kbd> tow<br><kbd>Enter</kbd> start a race · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
+<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>Shift</kbd> boost (drift, jump and smash to fill it)<br><kbd>V</kbd> map · <kbd>G</kbd> garage · <kbd>R</kbd> tow<br><kbd>Enter</kbd> start a race · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
 <div id="toasts" class="hud"></div>
 <div id="drift" class="hud"></div>
-<div id="bl" class="hud box"><span id="speed">0</span> <small>km/h</small><div class="bar"><div id="hp"></div></div></div>
+<div id="bl" class="hud box"><span id="speed">0</span> <small>km/h</small><div class="bar"><div id="hp"></div></div><div class="bar" title="Boost"><div id="boost"></div></div></div>
 <div id="job" class="hud box"></div>
 <div id="pad">
   <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button><button data-k="g" aria-label="Garage">G</button><button data-k="v" aria-label="Map">&#9872;</button></div>
-  <div><button data-k=" " aria-label="Handbrake">&#9099;</button><button data-k="s" aria-label="Brake or reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
+  <div><button data-k="shift" aria-label="Boost">&#9889;</button><button data-k=" " aria-label="Handbrake">&#9099;</button><button data-k="s" aria-label="Brake or reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
 </div>
 <div id="garage"></div>
 <canvas id="map"></canvas><div id="maphelp"></div>
@@ -73,6 +73,7 @@
   <h1>OPEN ROAD</h1>
   <p>An endless map of meadows, forests, deserts, snowfields and lakes, built as you drive and different every season.</p>
   <p class="dim">Take fares, race, find landmarks, hit jumps, outrun the police, buy better cars.<br>Your money and garage are saved in this browser.</p>
+  <p class="dim">Grass, sand and snow are all fast: cut every corner. Chain drifts, jumps, near misses and wreckage, then hit <b>Shift</b> to boost.</p>
   <p><b>Press any key or tap to drive</b></p>
   <p class="dim"><a href="../">&larr; Playground</a> · <a href="../sprite-stacking/">How sprite stacking works</a></p>
 </div></div>

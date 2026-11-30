@@ -21,52 +21,63 @@ const TRAFFIC = [{ kind: 'sedan', accel: 180, top: 150, steer: 2.3, grip: 1, off
   { kind: 'wagon', accel: 175, top: 150, steer: 2.2, grip: 1, off: 0.4, mass: 1.1, hp: 100 }, { kind: 'suv', accel: 185, top: 150, steer: 2.2, grip: 1, off: 0.8, mass: 1.4, hp: 140 },
   { kind: 'van', accel: 170, top: 140, steer: 2.1, grip: 0.95, off: 0.4, mass: 1.5, hp: 150 }, { kind: 'pickup', accel: 190, top: 150, steer: 2.2, grip: 0.95, off: 0.7, mass: 1.25, hp: 120 }];
 const BUS = { kind: 'bus', accel: 120, top: 128, steer: 1.6, grip: 0.9, off: 0.3, mass: 3.2, hp: 300 }, TRACTOR = { kind: 'tractor', accel: 90, top: 62, steer: 2, grip: 1, off: 1, mass: 1.7, hp: 170 };
-const PAINT_PRICE = 120, DAY = 360, SEASON = 300, GRAV = 260;
+for (const k of CARS) { k.top = Math.round(k.top * 1.2); k.accel = Math.round(k.accel * 1.3); }    // arcade gearing: everything is quick
+POLICE.top = Math.round(POLICE.top * 1.2); POLICE.accel = Math.round(POLICE.accel * 1.3);
+const TOP = Math.max(...CARS.map(k => k.top)), POWER = Math.max(...CARS.map(k => k.accel));
+const PAINT_PRICE = 120, DAY = 360, SEASON = 300, GRAV = 190;
 
 // ---------- state ----------
 const save = (() => { try { return JSON.parse(localStorage.getItem('open-road-1')) || {}; } catch (e) { return {}; } })();
 const G = {
   cash: save.cash != null ? save.cash : 150, owned: save.owned || ['runabout'], paints: save.paints || {}, stats: Object.assign({ fares: 0, drift: 0, escapes: 0, km: 0, busted: 0 }, save.stats),
   cars: [], player: null, clock: 0.36, season: save.season || 1, seasonT: 0, wx: { on: false, amount: 0, timer: 25, kind: 'rain' },
-  heat: 0, evade: 0, bust: 0, grace: 0, spd0: 0, waiting: [], fare: null, fareCool: 3, drift: { score: 0, hold: 0, on: false }, parts: [], toasts: [],
+  heat: 0, evade: 0, bust: 0, grace: 0, spd0: 0, waiting: [], fare: null, fareCool: 3, chain: { score: 0, mult: 1, t: 0, age: 0, n: 0, last: '', list: [] }, zoom: 1, lastHit: 0, parts: [], toasts: [],
   cam: { x: 0, y: 0, a: 0, mode: 0, shake: 0 }, wet: 0, banner: '', extra: save.extra || {}, freeze: false, racing: false, modal: false, lastRoad: null, paused: true, t: 0, place: '', saveT: 0, horn: false,
 };
 const persist = () => { try { localStorage.setItem('open-road-1', JSON.stringify({ cash: G.cash, owned: G.owned, paints: G.paints, stats: G.stats, car: G.player.spec.id, season: G.season, extra: G.extra })); } catch (e) { /* private mode: play on without saving */ } };
+// A skill: points on the running chain. Each new kind of skill in a chain raises the multiplier, and all of them fill the boost.
+function skill(name, pts) {
+  const K = G.chain, P = G.player; K.score += pts; K.t = 2.6; P.boost = Math.min(1, P.boost + pts / 700);
+  if (K.last !== name) { K.last = name; K.n++; K.mult = 1 + Math.min(4, K.n >> 1); if (K.list[0] !== name) { K.list.unshift(name); K.list.length = Math.min(3, K.list.length); } }
+}
 const toast = (text, kind) => { G.toasts.push({ text, kind: kind || '', t: 3.2 }); if (G.toasts.length > 4) G.toasts.shift(); };
 const earn = (n, why) => { G.cash += n; toast(`${why} +$${n}`, 'cash'); sound.cash(); };
 
 function mkCar(spec, paint, x, y, heading) {
   const fp = groundShape(OR_BODIES[spec.kind] ? spec.kind : 'car');
   return { spec, paint, x, y, heading, vx: 0, vy: 0, w: 0, vel: 0, vl: 0, mass: spec.mass, slip: 0, swing: 0, fp, br: Math.hypot(fp.hw, fp.hl) + 1, hp: spec.hp, endF: 0, endR: 0, f: 0, r: 0,
-    z: 0, vz: 0, air: 0, g: 0, fld: null, flat: 0, ramps: [], model: null, ai: null, inp: null, surf: null, sliding: false, smoke: 0, dead: false };
+    z: 0, vz: 0, air: 0, spin: 0, boost: 0.5, boosting: 0, near: 0, g: 0, fld: null, flat: 0, ramps: [], model: null, ai: null, inp: null, surf: null, sliding: false, smoke: 0, dead: false };
 }
 const modelOf = c => c.model || (c.model = orCarModel(c.spec, c.paint, c.f, c.r));
 const speedOf = c => Math.hypot(c.vx, c.vy);
 
 // ---------- what the wheels are on ----------
-const ROUGH = [0.5, 0.42, 0.4, 0.45, 0.36];                           // how much of its top speed a road car keeps on each biome's ground
+const ROUGH = [0.88, 0.84, 0.86, 0.84, 0.82];                         // how much of its top speed a road car keeps on each biome's ground: nearly all of it
 const snowyAt = b => G.season === 3 || (b === 3 && G.season !== 1);
 function surface(c) {
   const f = c.fld = orFields(c.x, c.y), b = orPick(f[0], f[1], f[2]), rn = orRoadNear(c.x, c.y), e = rn.s && rn.s.e, road = !!e && rn.d < e.hw + 2, s = c.surf || (c.surf = {}), wet = G.wx.amount;
   s.biome = b; s.road = road; s.type = road ? e.type : -1; s.near = rn.s; s.water = b === 5 && !road && G.season !== 3; s.ice = b === 5 && !road && G.season === 3; s.snowy = snowyAt(b);
   if (road && e.type) { s.speed = 1; s.grip = (s.snowy ? 0.8 : 1) * (1 - 0.17 * wet); }
   else if (road) { s.speed = 0.92; s.grip = (s.snowy ? 0.66 : 0.8) * (1 - 0.14 * wet); }                                  // a dirt track: nearly as quick, a good deal looser
-  else if (s.ice) { s.speed = 0.9; s.grip = 0.3; }
-  else if (s.water) { s.speed = 0.15; s.grip = 0.5; }
-  else { s.speed = ROUGH[b] + (0.92 - ROUGH[b]) * c.spec.off; s.grip = (b === 2 || b === 4 ? 0.62 : s.snowy ? 0.55 : 0.72) * (1 - 0.1 * wet); }
+  else if (s.ice) { s.speed = 0.95; s.grip = 0.4; }
+  else if (s.water) { s.speed = 0.5; s.grip = 0.6; }                                                                 // lakes are shallow: you plough through in a wall of spray
+  else { s.speed = ROUGH[b] + (1 - ROUGH[b]) * c.spec.off; s.grip = (b === 2 || b === 4 ? 0.78 : s.snowy ? 0.7 : 0.86) * (1 - 0.08 * wet); }
   // the climate fields and how they change across the next few px, so ground() can follow the lie of the land between frames cheaply
   const fx = orFields(c.x + 6, c.y), fy = orFields(c.x, c.y + 6);
   c.fdx = [0, 1, 2].map(k => (fx[k] - f[k]) / 6); c.fdy = [0, 1, 2].map(k => (fy[k] - f[k]) / 6); c.fx0 = c.x; c.fy0 = c.y;
   c.flat = orFlat(rn); c.ramps.length = 0;
   for (let cy = Math.floor((c.y - 40) / CH); cy <= Math.floor((c.y + 40) / CH); cy++) for (let cx = Math.floor((c.x - 40) / CH); cx <= Math.floor((c.x + 40) / CH); cx++) for (const r of orChunk(cx, cy).ramps) if (Math.abs(r.x - c.x) < 60 && Math.abs(r.y - c.y) < 60) c.ramps.push(r);
-  c.g = ground(c, c.x, c.y);
+  c.g = ground(c, c.x, c.y); c.gt = terrain(c, c.x, c.y);
 }
 // Height of the land under (x, y) as this car sees it: the terrain, plus any jump it is on. A jump is a wedge that
-// rises along its length and ends in a drop, so driven the right way it throws the car and from any other side it is a wall.
+// rises along its length and ends in a drop, so driven the right way it throws the car; from any other side it is just a bump.
 const F3 = [0, 0, 0];
-function ground(c, x, y) {
+function terrain(c, x, y) {
   const dx = x - c.fx0, dy = y - c.fy0; for (let k = 0; k < 3; k++) F3[k] = c.fld[k] + c.fdx[k] * dx + c.fdy[k] * dy;
-  let h = orHeight(x, y, F3, c.flat);
+  return orHeight(x, y, F3, c.flat);
+}
+function ground(c, x, y) {
+  let h = terrain(c, x, y);
   for (const r of c.ramps) { const dx = x - r.x, dy = y - r.y, u = dx * r.c + dy * r.s; if (u > 0 && u < 26 && Math.abs(dy * r.c - dx * r.s) < 9) h += u * 0.42; }
   return h;
 }
@@ -77,52 +88,57 @@ function ground(c, x, y) {
 function step(c, h, inp) {
   const S = c.spec, sf = c.surf;
   if (!inp && speedOf(c) < 1 && Math.abs(c.w) < 0.05) { c.vx = c.vy = c.w = c.vel = c.vl = 0; c.sliding = false; return; }
-  c.heading += c.w * h; c.w *= Math.exp(-5.5 * h);
+  const flying = c.z >= 4;
+  if (flying && inp && c.hp > 0) { c.w += inp.steer * 9 * h; c.spin += Math.abs(c.w) * h; }      // in the air the steering spins the car
+  c.heading += c.w * h; c.w *= Math.exp(-(flying ? 0.6 : 5.5) * h);
   if (c.slip > 0) c.slip -= h;
-  const go = inp && c.hp > 0 && c.z < 1.5 && !G.freeze, hb = go && inp.hb, x0 = c.x, y0 = c.y;   // wheels off the ground: no engine, no steering, no grip
+  const go = inp && c.hp > 0 && c.z < 4 && !G.freeze, hb = go && inp.hb, x0 = c.x, y0 = c.y;   // wheels off the ground: no engine, no steering, no grip
   if (c.z <= 0) {                                                     // gravity along the slope: hills slow the climb and hurry the descent
     const sx = clamp((ground(c, c.x + 1.5, c.y) - c.g) / 1.5, -1.5, 1.5), sy = clamp((ground(c, c.x, c.y + 1.5) - c.g) / 1.5, -1.5, 1.5);
-    if (speedOf(c) > 4 || sx * sx + sy * sy > 0.09) { const k = (sf.road ? 90 : 230) * h; c.vx -= sx * k; c.vy -= sy * k; }
+    if (speedOf(c) > 4 || sx * sx + sy * sy > 0.09) { const m = Math.hypot(sx, sy), k = ((sf.road ? 20 : 45) + (m > 0.9 ? (m - 0.9) * 1500 / m : 0)) * h; c.vx -= sx * k; c.vy -= sy * k; }   // gentle on hills, brutal on cliff faces
   }
-  if (go) c.heading += inp.steer * S.steer * (hb ? 1.35 : 1) * clamp(c.vel / 70, -1, 1) / (1 + Math.abs(c.vel) / 520) * h;
+  if (go) c.heading += inp.steer * S.steer * (hb ? 1.35 : 1) * clamp(c.vel / 60, -1, 1) / (1 + Math.abs(c.vel) / 760) * h;
   let fx = Math.cos(c.heading), fy = Math.sin(c.heading), vf = c.vx * fx + c.vy * fy, vl = c.vy * fx - c.vx * fy;
   if (c.swing > 0) {                                                  // glancing off a wall: the nose swings round to follow the car
     c.swing -= h;
     if (vf > 15) { c.heading += wrap(Math.atan2(c.vy, c.vx) - c.heading) * Math.min(1, 9 * h); fx = Math.cos(c.heading); fy = Math.sin(c.heading); vf = c.vx * fx + c.vy * fy; vl = c.vy * fx - c.vx * fy; }
   }
   if (go) {
-    const bite = Math.min(1, sf.grip + 0.45);
-    if (inp.gas > 0) vf += S.accel * (c.hp > 30 ? 1 : 0.6) * bite * inp.gas * h;
+    const bite = Math.min(1, sf.grip + 0.45), boost = inp.boost && c.boost > 0.02;
+    if (boost) { c.boost = Math.max(0, c.boost - h / 3); c.boosting = 0.1; }
+    // a hard launch off the line, extra shove while the tail is out so a drift keeps its speed, and the boost on top
+    if (inp.gas > 0 || boost) vf += S.accel * (c.hp > 30 ? 1 : 0.8) * bite * (boost ? 1.7 : inp.gas) * (1 + 0.5 * clamp(1 - Math.abs(vf) / (S.top * 0.45), 0, 1) + (c.sliding ? 0.35 : 0)) * h;
     else if (inp.gas < 0) vf += (vf > 6 ? -S.accel * 1.9 * bite : vf > -S.top * 0.3 ? -S.accel * 0.6 : 0) * -inp.gas * h;   // brake, then reverse
     if (hb) vf *= Math.exp(-1.1 * h);
-  } else if (c.z < 1.5) vf *= Math.exp(-1.8 * h);
-  vf *= Math.exp(-S.accel / (S.top * (c.z < 1.5 ? sf.speed : 1.5)) * h);                  // drag sized so the engine runs out at the car's top speed on this surface
+  } else if (c.z < 4) vf *= Math.exp(-1.8 * h);
+  if (c.boosting > 0) c.boosting -= h;
+  vf *= Math.exp(-S.accel * (c.boosting > 0 ? 1.7 / 1.3 : 1) / (S.top * (c.z < 4 ? sf.speed : 1.5)) * h);   // boosting tops out 30% above the car's top speed                  // drag sized so the engine runs out at the car's top speed on this surface
   const g = S.grip * sf.grip, av = Math.abs(vl);
-  c.sliding = hb || (c.sliding ? av > 20 * g : av > 50 * g);
-  vl *= Math.exp(-(c.z >= 1.5 ? 0 : c.slip > 0 ? 1.2 : hb ? 1 : c.sliding ? 2.6 * g * (S.drift ? 0.7 : 1) : 9 * Math.min(1, g + 0.25)) * h);
+  c.sliding = hb || (c.sliding ? av > 28 * g : av > 78 * g);
+  vl *= Math.exp(-(c.z >= 4 ? 0 : c.slip > 0 ? 1.2 : hb ? 1 : c.sliding ? 2 * g * (S.drift ? 0.7 : 1) : 9 * Math.min(1, g + 0.25)) * h);
   c.vx = fx * vf - fy * vl; c.vy = fy * vf + fx * vl; c.vel = vf; c.vl = vl;
   c.x += c.vx * h; c.y += c.vy * h;
   // up and down: the car follows the ground until the ground falls away faster than the car can, and then it flies
-  const g1 = ground(c, c.x, c.y), rise = g1 - c.g, sp = speedOf(c);
+  const g1 = ground(c, c.x, c.y), t1 = terrain(c, c.x, c.y), rise = g1 - c.g, wall = t1 - c.gt > 0.9 * speedOf(c) * h + 0.7, sp = speedOf(c);
   if (c.z <= 0) {
-    if (rise > 0.9 * sp * h + 0.7) {                                  // too steep to climb (a cliff, or the wrong end of a jump): it is a wall
+    if (wall) {                                                       // the land itself is too steep to climb: a cliff is a wall
       c.x = x0; c.y = y0; c.vx *= -0.25; c.vy *= -0.25; c.vz = 0;
       if (sp > 20) crash(c, null, sp * c.mass * 0.9, { px: x0 + c.vx / sp * -40, py: y0 + c.vy / sp * -40 });
       return;
     }
     const fall = c.vz - GRAV * h;
-    if (c.g + fall * h > g1 + 0.06) { c.z = c.g + fall * h - g1; c.vz = fall; c.air = 0; }
+    if (c.g + fall * h > g1 + 0.06) { c.z = c.g + fall * h - g1; c.vz = fall; c.air = 0; c.spin = 0; }
     else c.vz = clamp(rise / h, -400, Math.min(190, sp * 0.7));
   } else {
     c.vz -= GRAV * h; c.z += c.vz * h - rise; c.air += h;
-    if (c.z < -(0.9 * sp * h + 0.7)) {                                // flew into the face of a cliff
+    if (wall && c.z < 0) {                                            // flew into the face of a cliff
       c.x = x0; c.y = y0; c.vx *= -0.25; c.vy *= -0.25; c.z = 0; c.vz = 0;
       if (sp > 20) crash(c, null, sp * c.mass * 0.9, { px: x0 + c.vx / sp * -40, py: y0 + c.vy / sp * -40 });
       return;
     }
     if (c.z <= 0) { const down = -c.vz; c.z = 0; c.vz = 0; land(c, down); }
   }
-  c.g = g1;
+  c.g = g1; c.gt = t1;
 }
 function land(c, down) {
   if (c.air < 0.12) return;
@@ -130,15 +146,16 @@ function land(c, down) {
   if (down > 230) crash(c, null, (down - 150) * c.mass, { px: c.x + Math.cos(c.heading) * 10, py: c.y + Math.sin(c.heading) * 10 });   // a heavy landing bends things
   if (c !== G.player) return;
   G.cam.shake = Math.max(G.cam.shake, Math.min(5, down / 60)); sound.knock();
-  if (c.air > 0.45 && c.hp > 0) { G.extra.air = Math.max(G.extra.air || 0, +c.air.toFixed(2)); earn(Math.round(c.air * 40), `Jump ${c.air.toFixed(1)} s`); }
+  if (c.air > 0.3 && c.hp > 0) { G.extra.air = Math.max(G.extra.air || 0, +c.air.toFixed(2)); skill(c.air > 1 ? 'Big air' : 'Air', c.air * 140); if (c.spin > 5.5) skill(c.spin > 11.5 ? '720 spin' : '360 spin', c.spin * 30); }
 }
 
 // ---------- crashes ----------
 function hurt(c, j, m) {
   const dv = j / c.mass;
-  if (dv < 30) return;
-  const d = (dv - 30) * 0.13, front = (m.px - c.x) * Math.cos(c.heading) + (m.py - c.y) * Math.sin(c.heading) > 0;
-  c.hp = Math.max(0, c.hp - d); if (front) c.endF += d; else c.endR += d;
+  if (dv < 45) return;
+  if (c === G.player) G.lastHit = G.t;
+  const d = (dv - 45) * 0.06, front = (m.px - c.x) * Math.cos(c.heading) + (m.py - c.y) * Math.sin(c.heading) > 0;
+  c.hp = Math.max(c === G.player ? 5 : 0, c.hp - d); if (front) c.endF += d; else c.endR += d;
   const f = Math.min(3, c.endF / 13 | 0), r = Math.min(3, c.endR / 13 | 0);
   if (f !== c.f || r !== c.r) { c.f = f; c.r = r; c.model = null; }
 }
@@ -150,7 +167,7 @@ function crash(a, b, j, m) {
   if (!mine || j < 25) return;
   const other = a === P ? b : a;
   G.cam.shake = Math.min(7, j / 30); sound.crash(j);
-  if (G.drift.score > 0) { if (G.drift.score > 40) toast('Drift lost', 'bad'); G.drift.score = 0; G.drift.on = false; }
+  if (j > 70 && G.chain.score > 0) { if (G.chain.score > 60) toast('Skill chain lost', 'bad'); Object.assign(G.chain, { score: 0, mult: 1, t: 0, age: 0, n: 0, last: '', list: [] }); }
   if (G.fare && j > 60) { G.fare.comfort = Math.max(0, G.fare.comfort - 0.25); toast(G.fare.comfort > 0 ? 'Passenger: "Careful!"' : 'Passenger: "No tip for you."', 'bad'); }
   if (!other || G.spd0 < 35) return;                                 // being hit while stopped is not your crime
   if (other.spec.siren) addHeat(0.7, 'Hit a police car'); else if (j > 45) addHeat(0.5, 'Hit and run');
@@ -170,8 +187,9 @@ function collide(c) {
     if (!o.breakable) { const j = bump(c, null, m, 0.2, 0.25); if (j > 0) crash(c, null, j, m); return; }
     const sp = speedOf(c) || 1, big = !SMALL.has(o.kind);
     o.fall = { dx: c.vx / sp, dy: c.vy / sp, t: 0, a: 0 }; o.ghost = true;         // flattened: it only costs some speed and a scratch
-    c.vx *= big ? 0.82 : 0.94; c.vy *= big ? 0.82 : 0.94; if (big) c.hp = Math.max(c.hp > 0 ? 1 : 0, c.hp - 1.5);
-    if (c === G.player) { sound.knock(); G.cam.shake = Math.max(G.cam.shake, big ? 2.5 : 1); if (o.kind === 'lamp') addHeat(0.25, 'Vandalism'); if (o.kind === 'speedcam') addHeat(0.4, 'Smashed a speed camera');
+    c.vx *= big ? 0.985 : 0.997; c.vy *= big ? 0.985 : 0.997;         // you go through it like it is not there
+    if (c === G.player) { skill(o.kind === 'board' ? 'Bonus board' : 'Wreckage', o.kind === 'board' ? 120 : big ? 30 : 12); if (o.kind === 'board') { const key = Math.round(o.x) + ',' + Math.round(o.y), B = G.extra.boards || (G.extra.boards = {}); if (!B[key]) { B[key] = 1; earn(100, 'Bonus board smashed'); } } }
+    if (c === G.player) { sound.knock(); G.cam.shake = Math.max(G.cam.shake, big ? 2.5 : 1); 
       for (let i = 0; i < 6; i++) puff(o.x, o.y, 8, rnd(-40, 40), rnd(-40, 40), rnd(20, 60), 0.6, o.kind === 'lamp' ? '#c8ccd6' : o.kind === 'cactus' ? '#4fa55e' : ['#3f9a4b', '#5fae4e', '#e08a2a', '#f2f6fa'][G.season], 1, 140); }
   });
 }
@@ -252,7 +270,7 @@ function police(dt) {
   for (const c of G.cars) {
     if (!c.spec.siren || !c.ai) continue;
     const d = Math.hypot(c.x - P.x, c.y - P.y);
-    if (G.heat < 1 && !G.racing && d < 170 && sp > (P.surf.type === 2 ? 240 : 178)) addHeat(1, 'Speeding past a patrol car');
+    if (G.heat < 1 && !G.racing && d < 170 && sp > (P.surf.type === 2 ? 330 : 250)) addHeat(1, 'Speeding past a patrol car');
     if (G.heat >= 1) { c.ai.chase = true; if (d < 340) seen = true; if (d < 50) close = true; }
     else if (c.ai.chase) {                                            // called off: find the nearest road and go back on patrol
       const rn = orRoadNear(c.x, c.y); c.ai.chase = false;
@@ -315,6 +333,7 @@ function repair(c, to) { c.hp = Math.max(c.hp, c.spec.hp * to); const left = 1 -
 const repairCost = c => Math.ceil((c.spec.hp - c.hp) * 2);
 function switchCar(id) {
   const P = G.player, spec = CARS.find(k => k.id === id), n = mkCar(spec, G.paints[id] != null ? G.paints[id] : CARS.indexOf(spec) % OR_PAINTS.length, P.x, P.y, P.heading);
+  n.mass *= 1.6; n.boost = P.boost;
   G.cars[G.cars.indexOf(P)] = n; G.player = n; surface(n);
 }
 function tow() {                                                      // R: back onto the nearest road you drove, patched up enough to move
@@ -339,9 +358,10 @@ function effects(dt) {
       puff(nx, ny, 5, rnd(-6, 6), rnd(-6, 6), rnd(14, 26), rnd(0.8, 1.4), c.hp <= 0 ? '#22232a' : c.hp < c.spec.hp * 0.25 ? '#4a4d5a' : '#b6b8c7', 3);
       if (c.hp <= 0 && Math.random() < 0.4) puff(nx, ny, 4, rnd(-8, 8), rnd(-8, 8), rnd(18, 30), 0.35, '#ff9a3a', 2);
     }
+    if (c.boosting > 0) for (let i = 0; i < 2; i++) puff(bx, by, 3, -c.vx * 0.2 + rnd(-12, 12), -c.vy * 0.2 + rnd(-12, 12), rnd(0, 10), rnd(0.15, 0.3), i ? '#8fd0ff' : '#ffffff', 2);
     if (sp < 40 || c.z > 1) continue;
     const wheels = [[-Math.sin(c.heading) * 6, Math.cos(c.heading) * 6], [Math.sin(c.heading) * 6, -Math.cos(c.heading) * 6]];
-    if (sf.water) { if (Math.random() < 0.6) puff(bx, by, 1, rnd(-30, 30), rnd(-30, 30), rnd(30, 70), 0.5, '#bfe0f5', 2, 200); continue; }
+    if (sf.water) { for (let i = 0; i < 3; i++) puff(bx, by, 1, rnd(-50, 50), rnd(-50, 50), rnd(40, 110), 0.6, i ? '#bfe0f5' : '#ffffff', 2, 260); continue; }
     if (c.sliding && sp > 50) {
       if (sf.road && !sf.snowy && Math.random() < 0.5) puff(bx, by, 1, rnd(-10, 10), rnd(-10, 10), rnd(8, 18), rnd(0.5, 0.9), '#e8e6df', 3);
       for (const w of wheels) mark(bx + w[0], by + w[1], sf.snowy || sf.ice ? 'rgba(110,135,160,.45)' : sf.road ? 'rgba(18,18,22,.4)' : 'rgba(70,50,30,.3)');
@@ -382,7 +402,7 @@ function update(dt) {
   const P = G.player, up = keys.w || keys.arrowup, dn = keys.s || keys.arrowdown, lf = keys.a || keys.arrowleft, rt = keys.d || keys.arrowright;
   G.t += dt; G.spd0 = speedOf(P); sky(dt);
   for (const c of G.cars) surface(c);
-  P.inp = { gas: G.freeze ? 0 : (up ? 1 : 0) - (dn ? 1 : 0), steer: (rt ? 1 : 0) - (lf ? 1 : 0), hb: !!keys[' '] };
+  P.inp = { boost: !!keys.shift && !G.freeze, gas: G.freeze ? 0 : (up ? 1 : 0) - (dn ? 1 : 0), steer: (rt ? 1 : 0) - (lf ? 1 : 0), hb: !!keys[' '] };
   for (const c of G.cars) if (c !== P) c.inp = !c.ai || c.hp <= 0 || G.freeze && c.ai.racer ? null : c.ai.chase ? chase(c, dt) : follow(c, dt);
   let fastest = 0; for (const c of G.cars) fastest = Math.max(fastest, speedOf(c));
   const steps = clamp(Math.ceil(fastest * dt / 3), 1, 8), h = dt / steps;
@@ -399,11 +419,24 @@ function update(dt) {
   const sp = speedOf(P), sf = P.surf;
   G.stats.km += sp * dt / 1000;
   if (sf.road && sp > 20 && P.vel > 0 && sf.near) G.lastRoad = { x: sf.near.x, y: sf.near.y, heading: P.heading };
-  if (sf.water) { if ((G.wet += dt) > 1.1) { G.wet = 0; if (G.heat >= 1 || !G.lastRoad) { P.vx *= 0.2; P.vy *= 0.2; } else { const fee = Math.min(G.cash, 40); G.cash -= fee; P.hp = Math.max(1, P.hp - 8); Object.assign(P, G.lastRoad, { vx: 0, vy: 0, w: 0, vel: 0, vl: 0 }); toast(`Fished out of the lake: $${fee}`, 'bad'); } } } else G.wet = 0;
-  // drifting pays: hold a slide to build the score, straighten up cleanly to bank it
-  const D = G.drift, sliding = P.hp > 0 && !sf.water && sp > 70 && Math.abs(P.vl) > 34;
-  if (sliding) { D.score += Math.abs(P.vl) * dt * 0.4 * (P.spec.drift || 1); D.hold = 0.9; D.on = true; }
-  else if (D.on && (D.hold -= dt) <= 0) { D.on = false; if (D.score >= 60) { G.stats.drift = Math.max(G.stats.drift, Math.round(D.score)); earn(Math.round(D.score / 6), `Drift ${Math.round(D.score)}`); } D.score = 0; }
+  // skills: everything flashy you do adds to a chain; keep it going for a bigger multiplier, bank it by not crashing
+  const K = G.chain, live = P.hp > 0 && P.z < 4;
+  if (live && sp > 70 && Math.abs(P.vl) > 34) skill('Drift', Math.abs(P.vl) * dt * 0.5 * (P.spec.drift || 1));
+  if (live && sp > P.spec.top * 0.93) skill(P.boosting > 0 ? 'Boost' : 'Speed', 22 * dt);
+  if (live && sf.water && sp > 60) skill('Splash', 30 * dt);
+  for (const c of G.cars) {                                           // a near miss: past another car at speed with a coat of paint to spare
+    if (c === P || (c.near -= dt) > 0 || sp < 130) continue;
+    const d = Math.hypot(c.x - P.x, c.y - P.y);
+    if (d < 34 && d > 17 && Math.hypot(P.vx - c.vx, P.vy - c.vy) > 110) { c.near = 3; skill('Near miss', 70); }
+  }
+  if (K.score > 0 && ((K.t -= dt) <= 0 || (K.age += dt) > 25)) {             // a chain banks when you ease off, or after 25 seconds whatever happens
+    const pay = Math.round(K.score * K.mult / 50); G.stats.drift = Math.max(G.stats.drift, Math.round(K.score * K.mult));
+    if (pay >= 5) earn(pay, `${K.list.slice().reverse().join(' + ')}${K.mult > 1 ? ' x' + K.mult : ''}`);
+    Object.assign(K, { score: 0, mult: 1, t: 0, age: 0, n: 0, last: '', list: [] });
+  }
+  P.boost = Math.min(1, P.boost + dt * 0.03);                          // the boost trickles back on its own, and skills fill it fast
+  if (P.hp > 0 && P.hp < P.spec.hp && G.t - G.lastHit > 4) { P.hp = Math.min(P.spec.hp, P.hp + 5 * dt); if (P.hp >= P.spec.hp && (P.f || P.r)) repair(P, 1); }   // damage wears off if you keep it clean
+  G.zoom += ((G.cam.mode ? 1.12 : 1) + 0.24 * clamp(sp / 330, 0, 1) + (P.boosting > 0 ? 0.05 : 0) - G.zoom) * Math.min(1, 2 * dt);                                 // pull the camera back as you go faster
   effects(dt); fares(dt); police(dt); population(dt);
   for (const fn of hooks.update) fn(dt);
   eachObjNear(P.x, P.y, 420, o => { if (o.fall) { o.fall.t += dt; o.fall.a = 1.45 * Math.min(1, Math.pow(o.fall.t / 0.45, 2)); } });
@@ -411,13 +444,13 @@ function update(dt) {
   if (place && place !== G.place) toast('Welcome to ' + place, 'season'); G.place = place;
   // camera: sits behind the car and swings round after it, looking a little way down the road
   const cam = G.cam;
-  if (cam.mode === 0) { if (sp > 8 && P.vel > -5) cam.a += wrap(P.heading + Math.PI / 2 - cam.a) * Math.min(1, 2.6 * dt); } else cam.a += wrap(-cam.a) * Math.min(1, 4 * dt);
-  cam.x += (P.x + P.vx * 0.3 - cam.x) * Math.min(1, 6 * dt); cam.y += (P.y + P.vy * 0.3 - cam.y) * Math.min(1, 6 * dt);
+  if (cam.mode === 0) { if (sp > 8 && P.vel > -5 && P.z < 4) cam.a += wrap(P.heading + Math.PI / 2 - cam.a) * Math.min(1, 3.2 * dt); } else cam.a += wrap(-cam.a) * Math.min(1, 4 * dt);
+  cam.x += (P.x + P.vx * 0.38 - cam.x) * Math.min(1, 6 * dt); cam.y += (P.y + P.vy * 0.38 - cam.y) * Math.min(1, 6 * dt);
   cam.shake *= Math.exp(-9 * dt);
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0);
   if ((G.saveT += dt) > 6) { G.saveT = 0; persist(); }
   orTrim(P.x, P.y);
-  sound.frame({ speed: Math.abs(P.vel), top: P.spec.top, gas: P.hp > 0 ? Math.abs(P.inp.gas) : 0, slide: P.sliding && sp > 50 ? clamp((Math.abs(P.vl) - 20) / 90, 0, 1) : 0, road: sf.road, rain: G.wx.kind === 'rain' ? G.wx.amount : 0,
+  sound.frame({ speed: Math.abs(P.vel), top: P.spec.top, boost: P.boosting > 0, gas: P.hp > 0 ? Math.max(Math.abs(P.inp.gas), P.boosting > 0 ? 1 : 0) : 0, slide: P.sliding && sp > 50 ? clamp((Math.abs(P.vl) - 20) / 90, 0, 1) : 0, road: sf.road, rain: G.wx.kind === 'rain' ? G.wx.amount : 0,
     siren: G.heat >= 1 ? clamp(1 - Math.min(...G.cars.filter(c => c.ai && c.ai.chase).map(c => Math.hypot(c.x - P.x, c.y - P.y)), 600) / 600, 0.15, 1) : 0, horn: G.horn, dead: P.hp <= 0 });
 }
 
@@ -449,9 +482,9 @@ function sprite(m, rot) {
   return set[i] = { c, cx, cy };
 }
 function resize() {
-  const W = 640, H = clamp(Math.round(W * innerHeight / innerWidth / 2) * 2, 300, 560);
+  const W = Math.round(640 * G.zoom / 8) * 8, H = clamp(Math.round(W * innerHeight / innerWidth / 2) * 2, 300, 720);     // more pixels across the same screen is a wider view
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  if (light.width !== W || light.height !== H) { light = mkCanvas(W, H); lg = light.getContext('2d'); }
+  if (light.width !== W || light.height !== H) { light.width = W; light.height = H; }
   g.imageSmoothingEnabled = false;
 }
 function render() {
@@ -538,6 +571,12 @@ function render() {
     }
     g.stroke();
   }
+  const fast = clamp((speedOf(P) / P.spec.top - 0.72) / 0.4, 0, 1) + (P.boosting > 0 ? 0.5 : 0);
+  if (fast > 0.02 && cam.mode === 0) {                                // speed lines down the edges of the screen
+    g.strokeStyle = '#fff'; g.lineWidth = 1;
+    for (let i = 0; i < 18; i++) { const x = (i & 1 ? W - 1 : 1) + (i & 1 ? -1 : 1) * orHash(i, 1, 90) * W * 0.3, y = (orHash(i, 2, 90) + G.t * (1.6 + orHash(i, 3, 90))) % 1 * (H + 60) - 60; g.globalAlpha = fast * 0.3 * (1 - orHash(i, 1, 90)); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 30 + fast * 40); g.stroke(); }
+    g.globalAlpha = 1;
+  }
   hudCanvas(W, H, scr);
 }
 // Arrows to the job, and a small map that turns with the camera.
@@ -551,7 +590,7 @@ function hudCanvas(W, H, scr) {
       g.setTransform(1, 0, 0, 1, x, y); g.rotate(a); g.fillStyle = target[1]; g.strokeStyle = '#14151c'; g.lineWidth = 2; g.beginPath(); g.moveTo(10, 0); g.lineTo(-6, -7); g.lineTo(-2, 0); g.lineTo(-6, 7); g.closePath(); g.stroke(); g.fill(); g.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
-  const mr = 44, mx = W - mr - 8, my = H - mr - 8, k = 0.075, cell = 8;
+  const mr = Math.round(44 * W / 640), mx = W - mr - 8, my = H - mr - 8, k = 0.075 * W / 640, cell = mr / 5.5;
   const mapXY = (x, y) => { const dx = (x - P.x) * k, dy = (y - P.y) * k; return [mx + dx * c - dy * s, my + dx * s + dy * c]; };
   g.save(); g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.clip();
   for (let j = -6; j < 6; j++) for (let i = -6; i < 6; i++) {         // the land under the map: undo the camera's turn to find what is there
@@ -594,7 +633,8 @@ function hud() {
   setHtml('heat', stars ? '<b>' + '★'.repeat(stars) + '</b>' + '☆'.repeat(5 - stars) + (G.bust > 0.3 ? ' <i>BUSTED IN ' + Math.max(0, 2.2 - G.bust).toFixed(1) + '</i>' : G.evade > 1 ? ' <i>losing them…</i>' : '') : '');
   setHtml('job', hooks.job && hooks.job() || (F ? `<b>${F.name}</b> ${Math.round(Math.hypot(F.x - P.x, F.y - P.y))} m<br>Fare $${F.pay} · tip $${fareTip(F)}` : P.hp <= 0 ? 'Engine dead. <b>R</b> calls a tow truck'
     : G.waiting.length ? 'Stop beside a waving passenger to take a fare' : ''));
-  setText('drift', G.banner || (G.drift.score > 15 ? 'DRIFT ' + Math.round(G.drift.score) : ''));
+  setText('drift', G.banner || (G.chain.score > 15 ? `${G.chain.list.slice().reverse().join(' + ').toUpperCase()}  ${Math.round(G.chain.score)}${G.chain.mult > 1 ? ' x' + G.chain.mult : ''}` : ''));
+  $('boost').style.width = Math.round(P.boost * 100) + '%';
   setHtml('toasts', G.toasts.map(t => `<div class="${t.kind}" style="opacity:${Math.min(1, t.t).toFixed(2)}">${t.text}</div>`).join(''));
 }
 function garage(open) {
@@ -606,7 +646,7 @@ function garage(open) {
   el.innerHTML = `<div class="sheet"><header><h2>Garage</h2><span class="money">$${Math.round(G.cash).toLocaleString('en-US')}</span></header>
     <div class="cars">${CARS.map(k => { const own = G.owned.includes(k.id), cur = P.spec === k;
       return `<div class="car${cur ? ' cur' : ''}"><canvas width="72" height="56" data-thumb="${k.id}"></canvas><h3>${k.name}</h3><p>${k.blurb}</p>
-        <div class="bars">${bar('Speed', k.top / 290)}${bar('Power', k.accel / 345)}${bar('Grip', k.grip / 1.22)}${bar('Off-road', k.off)}${bar('Armour', k.hp / 200)}</div>
+        <div class="bars">${bar('Speed', k.top / TOP)}${bar('Power', k.accel / POWER)}${bar('Grip', k.grip / 1.22)}${bar('Off-road', k.off)}${bar('Armour', k.hp / 200)}</div>
         <button data-car="${k.id}"${cur || (!own && G.cash < k.price) ? ' disabled' : ''}>${cur ? 'Driving' : own ? 'Drive' : 'Buy $' + k.price.toLocaleString('en-US')}</button></div>`; }).join('')}</div>
     <div class="row"><span>Paint ($${PAINT_PRICE})</span>${OR_PAINTS.map((p, i) => `<button class="sw${P.paint === i ? ' on' : ''}" data-paint="${i}" title="${p[0]}" style="background:#${p[1].toString(16).padStart(6, '0')}"${P.spec.sign ? ' disabled' : ''}></button>`).join('')}</div>
     <div class="row"><button data-repair${cost && G.cash > 0 ? '' : ' disabled'}>${cost ? 'Repair $' + Math.min(cost, Math.floor(G.cash)) : 'No damage'}</button>
@@ -634,6 +674,7 @@ function begin() {
   }
   const e = orNodeEdges(n[0], n[1])[0], i = e[1] ? 8 : e[0].pts.length - 9, p = e[0].pts[i], dir = e[1] ? 1 : -1, id = G.owned.includes(save.car) ? save.car : 'runabout', spec = CARS.find(k => k.id === id);
   G.player = mkCar(spec, G.paints[id] != null ? G.paints[id] : CARS.indexOf(spec) % OR_PAINTS.length, p.x - p.ty * dir * 10, p.y + p.tx * dir * 10, Math.atan2(p.ty * dir, p.tx * dir));
+  G.player.mass *= 1.6;                                                // yours is the hero car: it shoves traffic aside and shrugs off knocks
   G.cars = [G.player]; G.cam.x = G.player.x; G.cam.y = G.player.y; G.cam.a = G.player.heading + Math.PI / 2; surface(G.player);
   G.lastRoad = { x: G.player.x, y: G.player.y, heading: G.player.heading };
   resize();
@@ -664,10 +705,10 @@ let last = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (!G.paused) update(dt);
-  render(); hud();
+  resize(); render(); hud();
   requestAnimationFrame(frame);
 }
 begin(); bind();
-window.OR = { G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, surface, follow, ground, hooks, earn, toast, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
+window.OR = { G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, resize, surface, follow, ground, hooks, earn, toast, skill, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
 requestAnimationFrame(frame);
 })();

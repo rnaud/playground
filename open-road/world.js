@@ -204,6 +204,7 @@ function orPopulate(c) {
     put('barn', c.x + 128, c.y + 120, (r() * 4 | 0) * Math.PI / 2, 16);
     for (let i = 0; i < 6; i++) put('bale', c.x + 70 + r() * 120, c.y + 160 + r() * 50, r() * 6.28);
   }
+  if (orHash(c.cx, c.cy, 43) < 0.2) { const x = c.x + 30 + r() * 196, y = c.y + 30 + r() * 196; if (orBiome(x, y) < 5 && verge(x, y) > 14 && !crowded(x, y, 14)) put('board', x, y, r() * 6.28, 10); }   // a bonus board to smash, somewhere off the road
   // plants and rocks: one roll per small cell, thicker where a slow noise says there is a grove
   for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) {
     const x = c.x + (gx + r()) * N / 12, y = c.y + (gy + r()) * N / 12, roll = r(), pick = r(), b = orBiome(x, y);

@@ -32,8 +32,8 @@ function OrSound() {
       if (!ctx) return;
       const r = Math.min(1, s.speed / s.top) * 5, gear = Math.min(4, r | 0), rev = s.dead ? 0 : 0.25 + (r - gear) * 0.75, hz = 46 + rev * 95 + gear * 7;   // five gears: the note climbs, drops, climbs again
       to(eng.a.frequency, hz); to(eng.b.frequency, hz / 2); to(eng.c.frequency, hz * 1.012);
-      to(eng.lp.frequency, 260 + rev * 900 + s.gas * 700); to(eng.out.gain, s.dead ? 0 : 0.05 + s.gas * 0.05 + rev * 0.025);
-      to(eng.squeal.gain, s.road ? s.slide * 0.1 : 0); to(eng.gravel.gain, s.road ? 0 : Math.min(0.12, s.speed / 1500 + s.slide * 0.08));
+      to(eng.lp.frequency, 260 + rev * 900 + s.gas * 700 + (s.boost ? 900 : 0)); to(eng.out.gain, s.dead ? 0 : 0.05 + s.gas * 0.05 + rev * 0.025 + (s.boost ? 0.04 : 0));
+      to(eng.squeal.gain, s.road ? s.slide * 0.1 : 0); to(eng.gravel.gain, s.boost ? 0.1 : s.road ? 0 : Math.min(0.12, s.speed / 1500 + s.slide * 0.08));
       to(eng.rain.gain, s.rain * 0.05);
       to(eng.siren.gain, s.siren * 0.07, 0.2); eng.sirenOsc.frequency.setTargetAtTime((ctx.currentTime * 1.6 | 0) & 1 ? 880 : 660, ctx.currentTime, 0.02);
       to(eng.horn.gain, s.horn ? 0.07 : 0, 0.015);

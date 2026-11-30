@@ -170,10 +170,11 @@ for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
     return ax < 0.6 && y < 13 && y > 2 + (z - 4) * 0.55 ? ((z / 4 | 0) & 1 ? 0xf4f1e6 : 0xfff0a0) : null;                // sail
   });
   def('ramp', 18, 28, 12, (x, y, z) => x < 1 || x > 16 || y < 1 ? null : z < (y - 1) * 0.42 ? (z + 1 >= (y - 1) * 0.42 ? (y % 4 === 0 ? 0x8a6238 : x === 1 || x === 16 ? 0xd8363e : 0xb08a5a) : y === 27 || x === 1 || x === 16 ? 0x7a5230 : 0x5a3d22) : null);
+  def('board', 16, 4, 15, (x, y, z) => z < 6 ? ((x === 2 || x === 13) && y === 2 ? 0x6b4a2a : null) : y < 1 || y > 2 ? null : z === 6 || z === 14 || x === 0 || x === 15 ? 0xffcf5c : Math.abs(x - 7.5) + Math.abs(z - 10) < 3.6 ? 0xffcf5c : 0x8a3ad0);   // a bonus board: purple with a gold diamond
   def('speedcam', 5, 5, 16, (x, y, z) => z < 11 ? (x === 2 && y === 2 ? 0x9aa0ad : null) : z < 15 ? (y === 4 && x > 0 && x < 4 && z > 11 && z < 14 ? 0x23232b : 0xf0b429) : null);
 }
 // a car knocks these over; everything else is solid
-const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'bale', 'crate', 'speedcam']);
+const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
 
 // ---------- baking: one small canvas per horizontal slice, lower slices darker, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {
