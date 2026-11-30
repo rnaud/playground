@@ -126,6 +126,20 @@ const OR_BUILDINGS = {
     if (dy > 4.5 && z < 6) { const r = Math.hypot(dx, z - 2.5); if (r < 2.6) return r < 0.7 && dx > 0 ? 0xffe27a : r > 1.9 ? 0xe8d8b0 : 0x3f8f8a; if (Math.hypot(Math.abs(dx) - 5.5, z - 3) < 1.3) return 0xffe9a0; }
     return d > 0.8 ? (n > 0.9 ? [0xf5b7d0, 0xfff0a0, 0xffffff][n * 30 % 3 | 0] : n > 0.5 ? 0x6cc86a : 0x56b05a) : 0x8a6238;
   }];
+  OR_BUILDINGS.shroomhouse = [28, 28, 25, (x, y, z) => {               // a house hollowed out of a giant toadstool
+    const d = Math.hypot(x - 13, y - 13), dx = x - 13;
+    if (z < 12) return d < 5.2 ? (y > 15 && Math.abs(dx) < 1.6 && z < 6 ? 0x8a4a3a : z > 6 && z < 10 && d > 4.2 && (Math.abs(dx) > 3 || y < 11) && (x + y) % 4 < 2 ? 0xffe9a0 : 0xf8f0e0) : z >= 10 && d < 12 && d > 5.2 ? 0xe8d8c0 : null;
+    return Math.hypot(d / 13.2, (z - 12) / 12.5) < 1 ? (noise3(x >> 1, y >> 1, z >> 1) > 0.8 ? 0xfff4e0 : 0xd8503a) : null;
+  }];
+  OR_BUILDINGS.treehouse = [22, 22, 30, (x, y, z) => {                 // a hut in the fork of a tree, with a ladder
+    const dx = x - 10.5, dy = y - 10.5, d = Math.hypot(dx, dy), ax = Math.abs(dx), ay = Math.abs(dy);
+    if (z < 12) return d < 2.4 ? 0x6a4a3a : dy > 2 && dy < 4 && ax < 1.2 && z % 2 === 0 ? 0xc8a070 : null;
+    if (z === 12) return ax < 8 && ay < 8 ? 0x8a6238 : null;
+    if (z < 19) return ax < 6 && ay < 6 && (ax > 4.8 || ay > 4.8) ? (z > 14 && z < 17 && (ax < 2 || ay < 2) ? 0xffe9a0 : 0xa8703c) : null;
+    return z < 23 ? (Math.max(ax, ay) < 7.5 - (z - 19) * 1.6 ? 0xd8503a : null) : Math.hypot(d / 10.4, (z - 26) / 4.4) < 1 ? (noise3(x, y, z) > 0.5 ? 0x56b86a : 0x2f8a56) : null;
+  }];
+  OR_BUILDINGS.tent = [18, 18, 14, (x, y, z) => { const dx = x - 8.5, dy = y - 8.5, d = Math.hypot(dx, dy); if (d > 8.4 - z * 0.6) return null; if (z < 5 && dy > 5 && Math.abs(dx) < 1.6) return 0x5a3d22; return z === 13 ? 0xffe27a : (Math.floor((Math.atan2(dy, dx) + 3.15) * 1.6) & 1) ? 0xf7edd6 : [0xd8503a, 0x3fa39a, 0x9a5ab0][(Math.floor((Math.atan2(dy, dx) + 3.15) * 1.6) >> 1) % 3]; }];
+  OR_BUILDINGS.stilt = [16, 16, 16, (x, y, z) => { const ax = Math.abs(x - 7.5), ay = Math.abs(y - 7.5); if (z < 6) return Math.abs(ax - 5) < 0.8 && Math.abs(ay - 5) < 0.8 ? 0x6b4a2a : null; if (z === 6) return ax < 7.5 && ay < 7.5 ? 0xa88050 : null; if (z < 11) return ax < 5.6 && ay < 5.6 && (ax > 4.4 || ay > 4.4) ? (z === 8 && (ax < 1.5 || ay < 1.5) ? 0xbfe8ff : 0xf7edd6) : null; return Math.max(ax, ay) < 7 - (z - 11) * 1.5 ? ((z & 1) ? 0x3fa39a : 0x2f8f86) : null; }];
   OR_BUILDINGS.igloo = [14, 14, 7, (x, y, z) => { const dx = x - 6.5, dy = y - 6.5, d = Math.hypot(dx, dy, z * 1.25); return d > 6.6 ? null : dy > 4 && Math.abs(dx) < 1.6 && z < 3 ? 0x30384a : (x + (z & 1) * 2) % 4 === 0 || d < 5.4 ? 0xdfeaf2 : 0xf4f8fb; }]; }
 // Snow settles on every roof in winter; in the snowfields (the `s` kinds) it only melts in summer.
 for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
@@ -214,12 +228,41 @@ for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
     return r < 1 ? (dy > 21 ? 0xffe27a : (Math.floor((dy + 26) / 5) & 1) ? 0xf7edd6 : 0xe0603a) : null;
   });
   def('lantern', 5, 5, 14, (x, y, z) => z < 10 ? (x === 2 && y === 2 ? 0x5a4234 : null) : z < 13 ? ((x === 1 || x === 3) && (y === 1 || y === 3) ? 0x3a2a24 : x > 0 && x < 4 && y > 0 && y < 4 ? 0xffe9a0 : null) : x > 0 && x < 4 && y > 0 && y < 4 ? 0x3a2a24 : null);
+  def('lavender', 9, 9, 7, (x, y, z) => { const d = Math.hypot(x - 4, y - 4), n = noise3(x, y, 1); return d < 4.4 && n > 0.35 && z < 3 + n * 4 ? (z > 1 + n * 3 ? (n > 0.7 ? 0xc8a8f8 : 0x9a78e0) : 0x6a9a6a) : null; });
+  def('sunflower', 7, 7, 13, (x, y, z) => { const dx = x - 3, dy = y - 3; if (z < 10) return dx === 0 && dy === 0 ? 0x4c9a52 : z === 5 && Math.abs(dx) < 2 && dy === 0 ? 0x62b558 : null; const r = Math.hypot(dx, dy); return z < 12 && r < 3.4 ? (r < 1.4 ? 0x6b4a2a : 0xf8d040) : null; });
+  def('bamboo', 12, 12, 30, (x, y, z) => { for (const [cx, cy, h] of [[3, 3, 28], [8, 4, 30], [5, 8, 24], [9, 9, 27], [2, 8, 21]]) { if (z >= h) continue; if (x === cx && y === cy) return z % 6 === 5 ? 0x6a9a4a : 0x9acc6a; if (z > h * 0.55 && Math.abs(x - cx) + Math.abs(y - cy) < 2.2 && noise3(x, y, z) > 0.55) return 0x7cc463; } return null; });
+  def('lily', 10, 10, 3, (x, y, z) => { const dx = x - 4.5, dy = y - 4.5, r = Math.hypot(dx, dy); if (z === 0) return r < 4.6 && !(dx > 0 && Math.abs(dy) < 0.8) ? (r > 3.6 ? 0x4aa860 : 0x6cc87a) : null; return r < 1.8 - z * 0.5 ? (z === 2 ? 0xfff0a0 : 0xf8b8d0) : null; });
+  def('geyser', 12, 12, 3, (x, y, z) => { const r = Math.hypot(x - 5.5, y - 5.5); return r < 5.6 && r > 3.2 - z ? (noise3(x, y, z) > 0.5 ? 0xd8d0c8 : 0xb8b0a8) : z === 0 && r < 3.2 ? 0x8fe0f0 : null; });
+  def('star', 7, 7, 5, (x, y, z) => { const dx = Math.abs(x - 3), dy = Math.abs(y - 3); return dx + dy < 3.6 - z * 0.5 && (dx < 1.2 || dy < 1.2 || dx + dy < 2.2) ? (z > 2 ? 0xffffff : 0xffe27a) : null; });
+  def('portal', 24, 6, 24, (x, y, z) => { const r = Math.hypot(x - 11.5, z - 11); return Math.abs(y - 2.5) < 2.6 && r < 11.5 && r > 8 ? (noise3(x, y, z) > 0.86 ? 0xc58cff : noise3(x, z, y) > 0.5 ? 0xa8a0b8 : 0x8a8498) : null; });   // a standing ring of stone
+  // creatures, all facing +y
+  def('sheep', 9, 11, 8, (x, y, z) => { const dx = x - 4, dy = y - 5; if (z < 3) return Math.abs(Math.abs(dx) - 2) < 0.6 && Math.abs(Math.abs(dy) - 2.5) < 0.6 ? 0x3a3a44 : null; if (Math.hypot(dx / 4.2, dy / 4.8, (z - 5) / 2.8) < 1) return noise3(x, y, z) > 0.6 ? 0xffffff : 0xf0f0f4; return dy > 3.5 && Math.abs(dx) < 1.6 && z < 7 && z > 3 ? 0x3a3a44 : null; });
+  def('deer', 7, 15, 13, (x, y, z) => { const dx = x - 3, ax = Math.abs(dx); if (z < 5) return ax === 1 && (y === 3 || y === 9) ? 0x8a5e38 : null; if (z < 8) return ax < 1.6 && y > 1 && y < 11 ? (y === 2 ? 0xfaf4e4 : 0xa8703c) : null; if (y >= 9 && y <= 12 && ax < 1.2 && z < 11) return z === 10 && y === 12 ? 0x23232b : 0xa8703c; return z >= 10 && y === 10 && ax > 0.5 && ax < 3 && (z - 10 === (ax | 0) || z === 12) ? 0xffe9a0 : null; });
+  def('duck', 6, 8, 5, (x, y, z) => { const dx = x - 2.5; if (Math.hypot(dx / 2.6, (y - 3) / 3.4, (z - 1) / 1.8) < 1) return 0xfaf4e4; return y > 4 && y < 7 && Math.abs(dx) < 1.2 && z > 1 && z < 5 ? (y === 6 && z === 3 ? 0xf08a3a : 0xfaf4e4) : null; });
+  def('hare', 6, 9, 7, (x, y, z) => { const dx = x - 2.5; if (Math.hypot(dx / 2.4, (y - 3.5) / 3.6, (z - 2) / 2.2) < 1) return 0xf4f4fa; if (y > 5 && y < 8 && Math.abs(dx) < 1.4 && z > 1 && z < 5) return 0xf4f4fa; return y === 6 && Math.abs(Math.abs(dx) - 1) < 0.6 && z >= 5 ? 0xf8c8d8 : null; });
+  def('crab', 9, 7, 3, (x, y, z) => { const dx = x - 4, dy = y - 3; if (Math.hypot(dx / 3, dy / 2.4) < 1 && z < 3) return z === 2 ? 0xf06a4a : 0xd8503a; return z === 1 && Math.abs(dx) > 2.5 && Math.abs(dx) < 4.5 && (dy === -2 || dy === 0 || dy === 2) ? 0xd8503a : z === 2 && Math.abs(Math.abs(dx) - 3.5) < 0.6 && dy === 3 ? 0xf06a4a : null; });
+  def('fox', 6, 13, 6, (x, y, z) => { const dx = x - 2.5, ax = Math.abs(dx); if (z < 2) return ax > 0.4 && ax < 1.6 && (y === 4 || y === 8) ? 0x3a2a24 : null; if (y < 4) return ax < 1 && z < 5 ? (y === 0 ? 0xfaf4e4 : 0xe07a30) : null; if (y < 10) return ax < 1.8 && z < 5 ? 0xe07a30 : null; return ax < 1.5 && z < 6 && y < 13 ? (y === 12 ? 0x23232b : z === 5 && ax > 0.4 ? 0xe07a30 : 0xf0a060) : null; });
+  def('wisp', 5, 5, 8, (x, y, z) => { const r = Math.hypot(x - 2, y - 2); return r < 2.4 - Math.abs(z - 3) * 0.45 ? (r < 1 ? 0xffffff : 0xa8f0ff) : null; });
+  // things in the sky
+  def('whale', 22, 54, 15, (x, y, z) => {                              // a sky whale, nose at +y
+    const dx = x - 10.5, dy = y - 29, ax = Math.abs(dx);
+    if (y < 9) return Math.abs(z - 8) < 1.2 && ax < 9 - Math.abs(y - 3) * 0.9 ? 0x5a78b8 : null;                          // tail flukes
+    if (Math.abs(dy + 2) < 6 && ax > 7 && ax < 11 && Math.abs(z - 5) < 1) return 0x5a78b8;                                 // fins
+    const r = Math.hypot(dx / 8.2, dy / 24, (z - 7.5) / 7);
+    return r < 1 ? (z < 6 ? ((x & 1) ? 0xe8f0fa : 0xd0dcf0) : dy > 16 && ax > 4 && ax < 6 && z === 9 ? 0x23232b : noise3(x, y, z) > 0.9 ? 0x8aa8e0 : 0x6a8ac8) : null;
+  });
+  def('balloon', 22, 22, 36, (x, y, z) => {                             // a hot-air balloon
+    const d = Math.hypot(x - 10.5, y - 10.5);
+    if (z < 5) return Math.max(Math.abs(x - 10.5), Math.abs(y - 10.5)) < 3 ? (z === 4 ? 0x8a6238 : (x + z) & 1 ? 0xc8a070 : 0xa88050) : null;
+    if (z < 12) return Math.abs(Math.abs(x - 10.5) - 2.5) < 0.6 && Math.abs(Math.abs(y - 10.5) - 2.5) < 0.6 ? 0x5a3d22 : null;
+    return Math.hypot(d / 10.2, (z - 24) / 12) < 1 ? [0xe0603a, 0xf7edd6, 0x3fa39a, 0xf0c850][Math.floor((Math.atan2(y - 10.5, x - 10.5) + 3.15) * 1.27) & 3] : null;
+  });
   def('ramp', 18, 28, 12, (x, y, z) => x < 1 || x > 16 || y < 1 ? null : z < (y - 1) * 0.42 ? (z + 1 >= (y - 1) * 0.42 ? (y % 4 === 0 ? 0x8a6238 : x === 1 || x === 16 ? 0xd8363e : 0xb08a5a) : y === 27 || x === 1 || x === 16 ? 0x7a5230 : 0x5a3d22) : null);
   def('board', 16, 4, 15, (x, y, z) => z < 6 ? ((x === 2 || x === 13) && y === 2 ? 0x6b4a2a : null) : y < 1 || y > 2 ? null : z === 6 || z === 14 || x === 0 || x === 15 ? 0xffcf5c : Math.abs(x - 7.5) + Math.abs(z - 10) < 3.6 ? 0xffcf5c : 0x8a3ad0);   // a bonus board: purple with a gold diamond
   def('speedcam', 5, 5, 16, (x, y, z) => z < 11 ? (x === 2 && y === 2 ? 0x9aa0ad : null) : z < 15 ? (y === 4 && x > 0 && x < 4 && z > 11 && z < 14 ? 0x23232b : 0xf0b429) : null);
 }
 // a car knocks these over; everything else is solid
-const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'lantern', 'blossom', 'wisteria', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
+const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'lantern', 'lavender', 'sunflower', 'bamboo', 'blossom', 'wisteria', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
 
 // ---------- baking: one small canvas per horizontal slice, lower slices darker, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {
@@ -244,25 +287,74 @@ const orLook = (kind, season) => orModel(orLookName(kind, season));
 // ---------- vehicles: a body style, a paint job, and how crumpled each end is (0 to 3) ----------
 const OR_PAINTS = [['Signal red', 0xd8363e], ['Sky blue', 0x3d7dd8], ['Forest', 0x3f9a5b], ['Sunflower', 0xf0b429], ['Pearl', 0xe8eaf0], ['Graphite', 0x4a4d5a], ['Tangerine', 0xf07a2a], ['Violet', 0x8a5ad0]];
 // Bodies the shared car builder cannot make: [width, length, height, paint => model function]. The nose is at +y.
+const orSpoked = (y, z) => ((y >= 3 && y <= 9) || (y >= 19 && y <= 25)) && Math.hypot(y - (y < 14 ? 6 : 22), z - 3) < 3.4 ? (Math.hypot(y - (y < 14 ? 6 : 22), z - 3) < 1.2 ? 0xf0c860 : 0x5a3d22) : null;   // a cartwheel seen side-on, at the front and the back
 const OR_BODIES = {
-  bus: [16, 46, 12, body => (x, y, z) => {
-    const ax = Math.abs(x - 7.5), wheel = (y >= 6 && y <= 11) || (y >= 34 && y <= 39);
-    if (z < 3) return wheel && ax > 5.5 && ax < 7.6 ? 0x16161c : z > 0 && ax < 6.6 && y > 0 && y < 45 ? 0x23232b : null;
-    if (ax > 7 || y < 1 || y > 44 || z > 10) return null;
-    if (z === 10) return ax < 6 && y % 8 === 3 ? 0xc8ccd6 : orShade(body, 1.2);
-    const edge = ax > 6 || y === 1 || y === 44;
-    if (!edge) return 0x30384a;
-    if (z >= 6 && z <= 8) return y === 44 ? 0xbfe8ff : y % 6 === 0 ? body : 0x8fc8f0;
-    return z === 4 && y === 44 && ax > 3 ? 0xfff3b0 : z === 4 && y === 1 && ax > 3 ? 0xff3040 : z === 5 ? 0xf4f1e6 : body;
+  cart: [16, 28, 10, b => (x, y, z) => {                              // a farm cart with painted sides and a lantern on a pole
+    const ax = Math.abs(x - 7.5);
+    if (ax > 5.6) return orSpoked(y, z);
+    if (y < 1 || y > 26) return null;
+    if (z === 2 || z === 3) return 0x8a6238;
+    if (z >= 4 && z <= 6) return ax > 4.5 || y === 1 || y === 26 ? (z === 6 ? orShade(b, 1.2) : b) : y > 19 && z === 4 ? 0xc8a070 : null;
+    return z < 10 && ax < 0.8 && y === 25 ? (z === 9 ? 0xffe9a0 : 0x5a3d22) : null;
   }],
-  tractor: [14, 22, 13, body => (x, y, z) => {
-    const ax = Math.abs(x - 6.5);
-    if (ax > 3.6 && y >= 1 && y <= 10) return Math.hypot(y - 5.5, z - 4.5) < 4.8 ? (Math.hypot(y - 5.5, z - 4.5) < 1.8 ? 0xf0b429 : 0x16161c) : null;   // tall rear wheels
-    if (ax > 3.6 && ax < 5.8 && y >= 15 && y <= 20) return Math.hypot(y - 17.5, z - 2.5) < 2.8 ? 0x16161c : null;
-    if (ax > 3) return null;
-    if (y >= 10 && y <= 20 && z >= 3 && z <= 6) return y === 20 && z === 5 && ax > 1 ? 0xfff3b0 : z === 6 ? orShade(body, 1.2) : body;   // bonnet
-    if (y >= 2 && y <= 10 && z >= 3 && z <= 11) return z < 6 ? body : z === 11 ? orShade(body, 0.7) : ax > 2 || y === 2 || y === 10 ? (y % 4 === 2 && ax > 2 ? body : 0x8fc8f0) : null;   // cab
-    return x === 8 && y === 17 && z > 6 && z < 12 ? 0x4a4d5a : null;                                                      // exhaust
+  haycart: [16, 28, 11, b => (x, y, z) => { const c = OR_BODIES.cart[3](b)(x, y, z); return c != null && !(z > 6) ? c : Math.hypot((x - 7.5) / 5.4, (y - 12) / 10, (z - 5) / 5.6) < 1 && z > 3 ? (noise3(x, y, z) > 0.5 ? 0xe6c458 : 0xd0ad45) : null; }],
+  beetle: [16, 28, 9, b => (x, y, z) => {                             // a ladybird you ride in
+    const dx = x - 7.5, ax = Math.abs(dx);
+    if (z < 2) return ax > 5 && ax < 8 && y % 7 === 3 && y < 22 ? 0x23232b : ax < 5.5 && y > 2 && y < 24 && z === 1 ? 0x23232b : null;
+    const shell = Math.hypot(dx / 7.6, (y - 11) / 11.2, (z - 1) / 7.6);
+    if (shell < 1) return ax < 0.6 && z > 5 ? 0x23232b : Math.hypot(ax - 3.6, (y % 7) - 3.5) < 1.6 && shell > 0.7 ? 0x23232b : shell > 0.82 ? b : orShade(b, 0.8);
+    return Math.hypot(dx / 4.6, (y - 23) / 4, (z - 3) / 3.4) < 1 ? (ax > 1.6 && ax < 3.4 && y > 24 && z > 3 ? 0xffffff : 0x2a2a33) : y > 25 && ax > 1 && ax < 2 && z < 7 && z > 4 ? 0x2a2a33 : null;
+  }],
+  pumpkin: [18, 28, 14, b => (x, y, z) => {                           // a coach grown from a pumpkin, on golden wheels
+    const dx = x - 8.5, ax = Math.abs(dx), dy = y - 13.5;
+    if (ax > 6.6) return orSpoked(y, z) != null ? 0xf0c860 : null;
+    const r = Math.hypot(dx / 8.6, dy / 10.5, (z - 7) / 6.2);
+    if (r < 1 && z > 1) return ax > 7 && Math.abs(dy) < 2.5 && z > 5 && z < 9 ? 0xffe9a0 : y > 22 && ax < 2 && z > 5 && z < 9 ? 0xbfe8ff : Math.sin(Math.atan2(dx, z - 7) * 7) > 0.75 ? orShade(b, 0.78) : b;
+    return z >= 12 && Math.hypot(dx - (z - 12), dy) < 1.3 ? 0x4c9a52 : null;
+  }],
+  snail: [16, 30, 17, b => (x, y, z) => {                             // a snail with its house on its back
+    const dx = x - 7.5, ax = Math.abs(dx);
+    if (z < 4) return y > 0 && y < 29 && ax < 4.6 - (y > 24 ? (y - 24) * 0.5 : 0) - (3 - z) * 0.4 ? (z === 0 ? 0xd8c8a8 : 0xf0e4c8) : null;
+    if (y > 24 && y < 28 && Math.abs(ax - 2) < 0.7 && z < 10) return z === 9 ? 0x23232b : 0xf0e4c8;                        // eye stalks
+    const r = Math.hypot(y - 12, z - 9.5);
+    if (r < 8.4 && ax < 5.2 * Math.sqrt(1 - (r / 8.4) * (r / 8.4)) + 0.6) return ax > 3.6 && r < 2.2 ? 0xffe9a0 : (Math.floor(r * 0.8 + Math.atan2(z - 9.5, y - 12) * 0.5) & 1) ? b : orShade(b, 0.72);
+    return null;
+  }],
+  turtle: [20, 30, 12, b => (x, y, z) => {                            // a tortoise with a garden growing on its shell
+    const dx = x - 9.5, ax = Math.abs(dx), dy = y - 14;
+    if (z < 3) return Math.abs(ax - 7) < 2 && Math.abs(Math.abs(dy) - 8) < 2.4 ? 0x7a9a5a : ax < 7 && Math.abs(dy) < 11 && z === 2 ? 0xc8b878 : null;
+    if (y > 25) return Math.hypot(dx / 3, (y - 27) / 3, (z - 4) / 2.6) < 1 ? (ax > 1 && y > 28 && z > 4 ? 0x23232b : 0x8aae6a) : null;
+    const r = Math.hypot(dx / 9, dy / 12, (z - 2) / 7.4);
+    if (r < 1) return r > 0.86 ? (noise3(x, y, z) > 0.86 ? [0xf8a8c8, 0xfff0a0, 0xffffff][(x + y) % 3] : noise3(x, y, 5) > 0.5 ? 0x6cc86a : 0x56b05a) : (Math.floor(ax / 3) + Math.floor((dy + 12) / 4)) & 1 ? b : orShade(b, 0.8);
+    return z >= 9 && Math.hypot(dx + 3, dy + 2, z - 10.5) < 1.9 ? 0xf8b8d0 : null;
+  }],
+  walker: [18, 24, 27, b => (x, y, z) => {                            // a cottage that got up and walked
+    const dx = x - 8.5, ax = Math.abs(dx), dy = y - 11.5, ay = Math.abs(dy);
+    if (z < 2) return Math.abs(ax - 4) < 2.6 && dy > -4 && dy < 8 ? 0xe0a030 : null;                                     // feet
+    if (z < 10) return Math.abs(ax - 4) < 1 && ay < 1 ? 0xe0a030 : null;                                                   // legs
+    if (z < 18) return ax < 7.5 && ay < 8.5 ? (ax > 6.4 || ay > 7.4 ? (dy > 0 && ay > 7.4 && ax < 1.6 && z < 15 ? 0x6b4428 : z > 12 && z < 16 && (ay > 7.4 ? Math.round(ax) % 4 === 3 : Math.round(ay) % 4 === 2) ? 0xffe9a0 : z === 10 || z === 17 ? 0x7a5234 : 0xf7edd6) : z === 10 ? 0x8a6238 : null) : null;
+    const k = z - 18; return ay < 9.5 - k * 1.2 && ax < 8.5 ? ((k & 1) ? b : orShade(b, 0.84)) : ax > 3.5 && ax < 5.5 && ay < 1 && z < 26 ? 0xb5603a : null;
+  }],
+  teapot: [18, 28, 15, b => (x, y, z) => {                            // a teapot on wheels, spout forward
+    const dx = x - 8.5, ax = Math.abs(dx), dy = y - 13;
+    if (z < 3) return ax > 5 && ax < 7.6 && Math.abs(Math.abs(dy) - 6) < 2.4 && Math.hypot(Math.abs(dy) - 6, z - 1.5) < 2.4 ? 0x5a3d22 : null;
+    const r = Math.hypot(dx / 8, dy / 9, (z - 7.5) / 5.6);
+    if (r < 1) return z === 7 || z === 8 ? 0xffe27a : r > 0.8 ? b : orShade(b, 0.85);
+    if (ax < 1.3 && dy > 8 && dy < 14 && Math.abs(z - (4 + (dy - 8) * 1.1)) < 1.5) return orShade(b, 1.15);                // spout
+    if (ax < 1 && dy < -8 && Math.abs(Math.hypot(dy + 10, z - 8) - 3.4) < 0.9) return orShade(b, 1.15);                    // handle
+    return z >= 13 && Math.hypot(dx, dy) < (z === 13 ? 3 : 1.4) ? 0xffe27a : null;
+  }],
+  cloud: [18, 28, 10, b => (x, y, z) => {                             // a small cloud with a comet's tail of colour
+    const dx = x - 8.5;
+    for (const [cx, cy, cz, r] of [[0, 20, 4, 5.6], [-3, 15, 4, 5], [3, 14, 4.5, 5.2], [0, 9, 4, 4.6], [-2, 5, 3.5, 3.4], [2, 3, 3, 2.6]]) if (Math.hypot(dx - cx, y - cy, (z - cz) * 1.25) < r) return z < 2 ? [0xf07a8a, 0xf8d040, 0x6cc8e8][(x / 3 | 0) % 3] : z > 5 ? 0xffffff : noise3(x, y, z) > 0.5 ? 0xf4f6ff : 0xe4eaf8;
+    return y > 22 && y < 26 && Math.abs(Math.abs(dx) - 2) < 0.7 && z === 6 ? 0x4a3350 : null;
+  }],
+  caravan: [16, 44, 14, b => (x, y, z) => {                           // a travelling wagon with a barrel roof and a stovepipe
+    const ax = Math.abs(x - 7.5);
+    if (ax > 5.8) return ((y >= 5 && y <= 11) || (y >= 31 && y <= 37)) && Math.hypot(y - (y < 20 ? 8 : 34), z - 3) < 3.4 ? (Math.hypot(y - (y < 20 ? 8 : 34), z - 3) < 1.2 ? 0xf0c860 : 0x5a3d22) : null;
+    if (y < 2 || y > 41 || z < 2) return null;
+    if (z < 9) return ax > 4.6 || y === 2 || y === 41 ? (z > 4 && z < 8 && (ax > 4.6 ? y % 9 === 4 || y % 9 === 5 : ax < 1.5) ? 0xffe9a0 : z === 2 || z === 8 ? 0x7a5234 : 0xc89a5a) : null;
+    return z < 13 && ax < 5.8 * Math.sqrt(Math.max(0, 1 - ((z - 8) / 5) * ((z - 8) / 5))) ? ((y / 4 | 0) & 1 ? b : orShade(b, 0.82)) : ax < 0.8 && y === 8 && z < 14 ? 0x4a4d5a : null;
   }],
 };
 for (const [name, [W, L, H, make]] of Object.entries(OR_BODIES)) def(name, W, L, H, make(0xf0b429));

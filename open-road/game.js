@@ -7,20 +7,20 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math
 
 // ---------- the cars you can own ----------
 const CARS = [
-  { id: 'runabout', name: 'Runabout', blurb: 'Honest, slow, yours.', kind: 'sedan', price: 0, accel: 205, top: 180, steer: 2.3, grip: 1, off: 0.45, mass: 1, hp: 100, fare: 1 },
-  { id: 'pocket', name: 'Pocket', blurb: 'Tiny hatchback. Turns on a coin.', kind: 'hatch', price: 450, accel: 215, top: 176, steer: 2.7, grip: 1.05, off: 0.5, mass: 0.85, hp: 90, fare: 1 },
-  { id: 'cab', name: 'City Cab', blurb: 'Licensed: fares pay 60% more.', kind: 'sedan', sign: true, price: 900, accel: 225, top: 198, steer: 2.3, grip: 1, off: 0.45, mass: 1.05, hp: 115, fare: 1.6 },
-  { id: 'hauler', name: 'Hauler', blurb: 'Heavy and tough. Wins every shunt.', kind: 'van', price: 1500, accel: 190, top: 172, steer: 2.0, grip: 0.92, off: 0.5, mass: 1.6, hp: 200, fare: 1.25 },
-  { id: 'trailhand', name: 'Trailhand', blurb: 'Barely slows down off the road.', kind: 'pickup', price: 2200, accel: 240, top: 196, steer: 2.25, grip: 0.96, off: 0.92, mass: 1.25, hp: 145, fare: 1 },
-  { id: 'summit', name: 'Summit 4x4', blurb: 'Climbs anything, shrugs off knocks.', kind: 'suv', price: 3000, accel: 250, top: 205, steer: 2.2, grip: 1, off: 1, mass: 1.45, hp: 180, fare: 1.2 },
-  { id: 'rallye', name: 'Rallye S', blurb: 'Loose tail. Drifts score 50% more.', kind: 'sport', price: 3800, accel: 300, top: 238, steer: 2.6, grip: 0.9, off: 0.8, mass: 1, hp: 110, fare: 1, drift: 1.5 },
-  { id: 'corsa', name: 'Corsa GT', blurb: 'Fastest thing on the road. Fragile.', kind: 'sport', stripe: true, price: 6500, accel: 345, top: 290, steer: 2.5, grip: 1.22, off: 0.3, mass: 0.95, hp: 85, fare: 1.1 },
+  { id: 'runabout', name: 'Wooden Cart', blurb: 'Honest, slow, yours.', kind: 'cart', price: 0, accel: 205, top: 180, steer: 2.3, grip: 1, off: 0.45, mass: 1, hp: 100, fare: 1 },
+  { id: 'pocket', name: 'Ladybird', blurb: 'Small and nimble. Turns on a coin.', kind: 'beetle', price: 450, accel: 215, top: 176, steer: 2.7, grip: 1.05, off: 0.5, mass: 0.85, hp: 90, fare: 1 },
+  { id: 'cab', name: 'Pumpkin Coach', blurb: 'Passengers adore it: fares pay 60% more.', kind: 'pumpkin', price: 900, accel: 225, top: 198, steer: 2.3, grip: 1, off: 0.45, mass: 1.05, hp: 115, fare: 1.6 },
+  { id: 'hauler', name: 'Garden Tortoise', blurb: 'Heavy and tough. Wins every shunt.', kind: 'turtle', price: 1500, accel: 190, top: 172, steer: 2.0, grip: 0.92, off: 0.5, mass: 1.6, hp: 200, fare: 1.25 },
+  { id: 'trailhand', name: 'Racing Snail', blurb: 'Barely slows down off the road.', kind: 'snail', price: 2200, accel: 240, top: 196, steer: 2.25, grip: 0.96, off: 0.92, mass: 1.25, hp: 145, fare: 1 },
+  { id: 'summit', name: 'Walking House', blurb: 'Strides over anything, shrugs off knocks.', kind: 'walker', price: 3000, accel: 250, top: 205, steer: 2.2, grip: 1, off: 1, mass: 1.45, hp: 180, fare: 1.2 },
+  { id: 'rallye', name: 'Teapot', blurb: 'Slippery when hot. Drifts score 50% more.', kind: 'teapot', price: 3800, accel: 300, top: 238, steer: 2.6, grip: 0.9, off: 0.8, mass: 1, hp: 110, fare: 1, drift: 1.5 },
+  { id: 'corsa', name: 'Comet Cloud', blurb: 'Fastest thing under the sky. Fragile.', kind: 'cloud', price: 6500, accel: 345, top: 290, steer: 2.5, grip: 1.22, off: 0.3, mass: 0.95, hp: 85, fare: 1.1 },
 ];
-const POLICE = { kind: 'sedan', siren: true, accel: 300, top: 232, steer: 2.5, grip: 1.1, off: 0.7, mass: 1.25, hp: 170 };
-const TRAFFIC = [{ kind: 'sedan', accel: 180, top: 150, steer: 2.3, grip: 1, off: 0.4, mass: 1, hp: 90 }, { kind: 'hatch', accel: 175, top: 145, steer: 2.5, grip: 1, off: 0.4, mass: 0.85, hp: 80 },
-  { kind: 'wagon', accel: 175, top: 150, steer: 2.2, grip: 1, off: 0.4, mass: 1.1, hp: 100 }, { kind: 'suv', accel: 185, top: 150, steer: 2.2, grip: 1, off: 0.8, mass: 1.4, hp: 140 },
-  { kind: 'van', accel: 170, top: 140, steer: 2.1, grip: 0.95, off: 0.4, mass: 1.5, hp: 150 }, { kind: 'pickup', accel: 190, top: 150, steer: 2.2, grip: 0.95, off: 0.7, mass: 1.25, hp: 120 }];
-const BUS = { kind: 'bus', accel: 120, top: 128, steer: 1.6, grip: 0.9, off: 0.3, mass: 3.2, hp: 300 }, TRACTOR = { kind: 'tractor', accel: 90, top: 62, steer: 2, grip: 1, off: 1, mass: 1.7, hp: 170 };
+const POLICE = { kind: 'beetle', siren: true, accel: 300, top: 232, steer: 2.5, grip: 1.1, off: 0.7, mass: 1.25, hp: 170 };
+const TRAFFIC = [{ kind: 'cart', accel: 180, top: 150, steer: 2.3, grip: 1, off: 0.4, mass: 1, hp: 90 }, { kind: 'beetle', accel: 175, top: 145, steer: 2.5, grip: 1, off: 0.4, mass: 0.85, hp: 80 },
+  { kind: 'pumpkin', accel: 175, top: 150, steer: 2.2, grip: 1, off: 0.4, mass: 1.1, hp: 100 }, { kind: 'turtle', accel: 185, top: 150, steer: 2.2, grip: 1, off: 0.8, mass: 1.4, hp: 140 },
+  { kind: 'snail', accel: 170, top: 140, steer: 2.1, grip: 0.95, off: 0.4, mass: 1.5, hp: 150 }, { kind: 'teapot', accel: 190, top: 150, steer: 2.2, grip: 0.95, off: 0.7, mass: 1.25, hp: 120 }];
+const BUS = { kind: 'caravan', accel: 120, top: 128, steer: 1.6, grip: 0.9, off: 0.3, mass: 3.2, hp: 300 }, TRACTOR = { kind: 'haycart', accel: 90, top: 62, steer: 2, grip: 1, off: 1, mass: 1.7, hp: 170 };
 for (const k of CARS) { k.top = Math.round(k.top * 1.2); k.accel = Math.round(k.accel * 1.3); }    // arcade gearing: everything is quick
 POLICE.top = Math.round(POLICE.top * 1.2); POLICE.accel = Math.round(POLICE.accel * 1.3);
 const TOP = Math.max(...CARS.map(k => k.top)), POWER = Math.max(...CARS.map(k => k.accel));
@@ -44,7 +44,7 @@ const toast = (text, kind) => { G.toasts.push({ text, kind: kind || '', t: 3.2 }
 const earn = (n, why) => { G.cash += n; toast(`${why} +$${n}`, 'cash'); sound.cash(); };
 
 function mkCar(spec, paint, x, y, heading) {
-  const fp = groundShape(OR_BODIES[spec.kind] ? spec.kind : 'car');
+  const full = groundShape(OR_BODIES[spec.kind] ? spec.kind : 'car'), fp = { cx: 0, cy: 0, hw: Math.min(full.hw || full.r || 8, 8), hl: clamp(full.hl || full.r || 14, 11, 22) };   // every ride is a box that fits a lane, whatever its shape
   return { spec, paint, x, y, heading, vx: 0, vy: 0, w: 0, vel: 0, vl: 0, mass: spec.mass, slip: 0, swing: 0, fp, br: Math.hypot(fp.hw, fp.hl) + 1, hp: spec.hp, endF: 0, endR: 0, f: 0, r: 0,
     z: 0, vz: 0, air: 0, spin: 0, boost: 0.5, boosting: 0, near: 0, g: 0, fld: null, flat: 0, ramps: [], model: null, ai: null, inp: null, surf: null, sliding: false, smoke: 0, dead: false };
 }
@@ -184,6 +184,7 @@ function collide(c) {
     if (dx * dx + dy * dy > reach * reach) return;
     const m = hit(carShape(c), o.shape);
     if (!m) return;
+    if (o.kind && o.kind.startsWith('bigshroom')) { c.z = Math.max(c.z, 3); c.vz = 145; c.air = 0; c.spin = 0; if (c === G.player) { skill('Bounce', 60); sound.knock(); } return; }   // toadstools are springy
     if (!o.breakable) { const j = bump(c, null, m, 0.2, 0.25); if (j > 0) crash(c, null, j, m); return; }
     const sp = speedOf(c) || 1, big = !SMALL.has(o.kind);
     o.fall = { dx: c.vx / sp, dy: c.vy / sp, t: 0, a: 0 }; o.ghost = true;         // flattened: it only costs some speed and a scratch
@@ -355,7 +356,7 @@ function effects(dt) {
     puff(o.x + Math.cos(o.rot) * dx, o.y + Math.sin(o.rot) * dx, 17, rnd(1, 7), rnd(-3, 3), rnd(8, 14), rnd(1.6, 2.8), '#f6f2ec', 3);
   });
   const S = G.ship || (G.ship = { x: 1e9, y: 0, a: 0 }), P0 = G.player;      // an airship is always crossing the sky somewhere near
-  if (Math.hypot(S.x - P0.x, S.y - P0.y) > 1100) { const a = Math.random() * TAU; S.x = P0.x + Math.cos(a) * 800; S.y = P0.y + Math.sin(a) * 800; S.a = a + Math.PI + rnd(-0.5, 0.5); }
+  if (Math.hypot(S.x - P0.x, S.y - P0.y) > 1100) { const a = Math.random() * TAU; S.x = P0.x + Math.cos(a) * 800; S.y = P0.y + Math.sin(a) * 800; S.a = a + Math.PI + rnd(-0.5, 0.5); S.kind = ['airship', 'whale', 'balloon', 'balloon'][Math.random() * 4 | 0]; }
   S.x += Math.cos(S.a) * 36 * dt; S.y += Math.sin(S.a) * 36 * dt;
   for (const c of G.cars) {
     const sp = speedOf(c), sf = c.surf, bx = c.x - Math.cos(c.heading) * 11, by = c.y - Math.sin(c.heading) * 11;
@@ -539,19 +540,20 @@ function render() {
   if (G.fare) { ring(G.fare.x, G.fare.y, 44, 'rgba(120,255,150,.95)', [10, 6]); g.fillStyle = 'rgba(120,255,150,.16)'; g.beginPath(); g.arc(G.fare.x, G.fare.y, 44, 0, TAU); g.fill(); }
   for (const car of G.cars) { const p = scr(car.x, car.y); if (p[0] > -40 && p[0] < W + 40 && p[1] > -40 && p[1] < H + 50) vis.push({ p, m: modelOf(car), rot: car.heading - Math.PI / 2 - cam.a, car }); }
   for (const w of G.waiting) { const p = scr(w.x, w.y); if (p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 30) vis.push({ p, m: orModel('walker' + w.look + ((G.t * 2 + w.t | 0) & 1 && G.fare == null ? 'b' : '')), rot: w.rot - cam.a, ped: w }); }
+  for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
   g.globalAlpha = 0.34;
   for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; g.setTransform(1, 0, 0, SQ, Math.round(v.p[0] + 3), Math.round(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
   for (const v of vis) {
     if (v.flat) { const sp = sprite(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, Math.round(v.p[0]) - sp.cx, Math.round(v.p[1]) - sp.cy); continue; }
-    const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : 0), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
+    const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   for (const p of G.parts) { const q = scr(p.x, p.y), a = p.life / p.max; g.globalAlpha = Math.min(1, a * 1.6) * 0.8; g.fillStyle = p.col; const sz = p.size * (p.grav ? 1 : 1 + (1 - a) * 1.6); g.fillRect(Math.round(q[0] - sz / 2), Math.round(q[1] - p.z * LIFT - sz / 2), Math.ceil(sz), Math.ceil(sz)); }
   g.globalAlpha = 1;
   { const S = G.ship, q = S && scr(S.x, S.y);                          // the airship sails over everything, its shadow on the ground far below
-    if (q && q[0] > -80 && q[0] < W + 80 && q[1] > -60 && q[1] < H + 160) { const m = orModel('airship'), rot = S.a - Math.PI / 2 - cam.a;
+    if (q && q[0] > -80 && q[0] < W + 80 && q[1] > -60 && q[1] < H + 160) { const m = orModel(S.kind || 'airship'), rot = S.a - Math.PI / 2 - cam.a;
       g.globalAlpha = 0.22; g.setTransform(1.15, 0, 0, 1.15 * SQ, q[0] + 6, q[1] + 6); g.rotate(rot); g.drawImage(m.shadow, -m.W / 2, -m.L / 2); g.globalAlpha = 1;
       drawStack(m, q[0], q[1] - (96 + Math.sin(G.t * 0.8) * 4) * LIFT, rot); g.setTransform(1, 0, 0, 1, 0, 0); } }
   if (!G.fare && !G.racing) for (const w of G.waiting) { const q = scr(w.x, w.y), y = q[1] - 24 - Math.abs(Math.sin(G.t * 3 + w.t)) * 5; g.fillStyle = '#ffcf5c'; g.beginPath(); g.moveTo(q[0] - 5, y - 7); g.lineTo(q[0] + 5, y - 7); g.lineTo(q[0], y); g.fill(); }
@@ -583,6 +585,7 @@ function render() {
         else if (v.o && v.o.kind === 'lighthouse') { g.globalAlpha = night; g.drawImage(GLOW.white, v.p[0] - 14, v.p[1] - 38 * LIFT - 14, 28, 28); }
         else if (v.car && v.car.spec.siren && v.car.ai && v.car.ai.chase) { g.globalAlpha = 0.9; g.drawImage((G.t * 5 | 0) & 1 ? GLOW.red : GLOW.blue, v.p[0] - 10, v.p[1] - 8 * LIFT - 10, 20, 20); }
       }
+      for (const p of G.parts) if (p.glow) { const q = scr(p.x, p.y), r = p.size * 3; g.globalAlpha = night * Math.min(1, p.life / p.max * 2); g.drawImage(GLOW[p.glow], q[0] - r, q[1] - p.z * LIFT - r, r * 2, r * 2); }   // lanterns let go into the night, wisps, fallen stars
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   } else for (const v of vis) if (v.car && v.car.spec.siren && v.car.ai && v.car.ai.chase) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8; g.drawImage((G.t * 5 | 0) & 1 ? GLOW.red : GLOW.blue, v.p[0] - 12, v.p[1] - 8 * LIFT - 12, 24, 24); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
 
@@ -673,7 +676,7 @@ function hud() {
   setText('speed', String(Math.round(sp * KMH)));
   $('hp').style.width = Math.round(hp * 100) + '%'; $('hp').style.background = hp > 0.5 ? '#78ff96' : hp > 0.25 ? '#ffcf5c' : '#ff5a5a';
   const hr = Math.floor(G.clock * 24), mn = Math.floor(G.clock * 24 * 60) % 60, wx = G.wx.amount > 0.3 ? { rain: 'Rain', snow: 'Snow', dust: 'Dust storm' }[G.wx.kind] : 'Clear';
-  setText('info', `${OR_SEASONS[G.season]} · ${String(hr).padStart(2, '0')}:${String(mn - mn % 10).padStart(2, '0')} · ${wx} · ${G.place || OR_BIOMES[P.surf.biome]}`);
+  setText('info', `${OR_SEASONS[G.season]} · ${String(hr).padStart(2, '0')}:${String(mn - mn % 10).padStart(2, '0')} · ${wx} · ${G.place || orBiomeName(P.x, P.y)}`);
   const stars = Math.floor(G.heat);
   setHtml('heat', stars ? '<b>' + '★'.repeat(stars) + '</b>' + '☆'.repeat(5 - stars) + (G.bust > 0.3 ? ' <i>BUSTED IN ' + Math.max(0, 2.2 - G.bust).toFixed(1) + '</i>' : G.evade > 1 ? ' <i>losing them…</i>' : '') : '');
   setHtml('job', hooks.job && hooks.job() || (F ? `<b>${F.name}</b> ${Math.round(Math.hypot(F.x - P.x, F.y - P.y))} m<br>Fare $${F.pay} · tip $${fareTip(F)}` : P.hp <= 0 ? 'Engine dead. <b>R</b> calls a tow truck'
@@ -693,11 +696,11 @@ function garage(open) {
       return `<div class="car${cur ? ' cur' : ''}"><canvas width="72" height="56" data-thumb="${k.id}"></canvas><h3>${k.name}</h3><p>${k.blurb}</p>
         <div class="bars">${bar('Speed', k.top / TOP)}${bar('Power', k.accel / POWER)}${bar('Grip', k.grip / 1.22)}${bar('Off-road', k.off)}${bar('Armour', k.hp / 200)}</div>
         <button data-car="${k.id}"${cur || (!own && G.cash < k.price) ? ' disabled' : ''}>${cur ? 'Driving' : own ? 'Drive' : 'Buy $' + k.price.toLocaleString('en-US')}</button></div>`; }).join('')}</div>
-    <div class="row"><span>Paint ($${PAINT_PRICE})</span>${OR_PAINTS.map((p, i) => `<button class="sw${P.paint === i ? ' on' : ''}" data-paint="${i}" title="${p[0]}" style="background:#${p[1].toString(16).padStart(6, '0')}"${P.spec.sign ? ' disabled' : ''}></button>`).join('')}</div>
+    <div class="row"><span>Paint ($${PAINT_PRICE})</span>${OR_PAINTS.map((p, i) => `<button class="sw${P.paint === i ? ' on' : ''}" data-paint="${i}" title="${p[0]}" style="background:#${p[1].toString(16).padStart(6, '0')}"></button>`).join('')}</div>
     <div class="row"><button data-repair${cost && G.cash > 0 ? '' : ' disabled'}>${cost ? 'Repair $' + Math.min(cost, Math.floor(G.cash)) : 'No damage'}</button>
       <span class="stat">Fares ${G.stats.fares} · Best drift ${G.stats.drift} · Escapes ${G.stats.escapes} · ${G.stats.km.toFixed(1)} km driven</span><button data-close>Back to the road (G)</button></div></div>`;
   el.querySelectorAll('canvas').forEach(t => { const k = CARS.find(q => q.id === t.dataset.thumb), x = t.getContext('2d'), m = orCarModel(k, G.paints[k.id] != null ? G.paints[k.id] : CARS.indexOf(k) % OR_PAINTS.length, 0, 0);
-    x.imageSmoothingEnabled = false; for (let i = 0; i < m.H; i++) { x.setTransform(2, 0, 0, 2 * SQ, 36, 40 - i * LIFT * 2); x.rotate(-0.9); x.drawImage(m.slices[i], -8, -15); } });
+    x.imageSmoothingEnabled = false; for (let i = 0; i < m.H; i++) { x.setTransform(2, 0, 0, 2 * SQ, 36, 40 - i * LIFT * 2); x.rotate(-0.9); x.drawImage(m.slices[i], -m.W / 2, -m.L / 2); } });
 }
 function garageClick(e) {
   const d = e.target.dataset, P = G.player; if (!d) return;
@@ -755,6 +758,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 begin(); bind();
-window.OR = { G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, resize, surface, follow, ground, hooks, earn, toast, skill, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
+window.OR = { G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, resize, surface, follow, ground, hooks, earn, toast, skill, eachObjNear, puff, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
 requestAnimationFrame(frame);
 })();

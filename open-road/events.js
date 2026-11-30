@@ -113,7 +113,7 @@ function startRace(r) {
   for (const c of G.cars) if (c !== P && Math.hypot(c.x - P.x, c.y - P.y) < 320) c.dead = true;      // clear the grid
   G.cars = G.cars.filter(c => !c.dead);
   const rivals = [0.95, 0.99, 1.03].map((k, j) => {                   // three rivals built to be about as quick as whatever you are driving
-    const q = r.e.pts[r.i + s * 4 * (j + 1)], side = j & 1 ? -1 : 1, spec = Object.assign({}, P.spec, { kind: ['hatch', 'sport', 'sedan'][j], stripe: j === 1, sign: false, top: P.spec.top * k, accel: P.spec.accel * k, grip: 1.15, mass: 1, hp: 1e6 });
+    const q = r.e.pts[r.i + s * 4 * (j + 1)], side = j & 1 ? -1 : 1, spec = Object.assign({}, P.spec, { kind: ['beetle', 'teapot', 'snail'][j], top: P.spec.top * k, accel: P.spec.accel * k, grip: 1.15, mass: 1, hp: 1e6 });
     const c = OR.mkCar(spec, (P.paint + 2 + j * 2) % OR_PAINTS.length, q.x - q.ty * s * lane * side, q.y + q.tx * s * lane * side, r.heading);
     c.ai = { e: r.e, i: r.i + s * 4 * (j + 1), fwd: r.fwd, slot: 0, shift: side < 0 ? -2 * lane : 0, speed: spec.top * 0.97, next: null, stuck: 0, rev: 0, wait: 0, push: 0, chase: false, racer: true, route: info.route, ri: 0, done: 0 };
     G.cars.push(c); return c;
