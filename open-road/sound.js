@@ -20,6 +20,17 @@ function OrSound() {
     eng.rain = gain(0, master); hiss(filter('highpass', 3000, 0.5, eng.rain));
     eng.siren = gain(0, master); eng.sirenOsc = osc('square', 700, filter('lowpass', 1800, 1, eng.siren));
     eng.horn = gain(0, master); osc('sawtooth', 392, eng.horn); osc('sawtooth', 494, eng.horn);
+    // a little music box that never plays the same tune twice: a wandering pentatonic melody over slow bass notes, with an echo
+    const echo = ctx.createDelay(1), back = gain(0.38, echo), tune = gain(0.5, master); echo.delayTime.value = 0.36; echo.connect(back); echo.connect(tune);
+    const SCALE = [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3, 784]; let at = 5, beat = 0, next = ctx.currentTime + 0.5;
+    const pluck = (hz, t, peak, dur, type) => { const g = ctx.createGain(), o = ctx.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(g); g.connect(tune); g.connect(echo); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.start(t); o.stop(t + dur + 0.05); };
+    setInterval(() => {
+      while (ctx.state === 'running' && next < ctx.currentTime + 0.3) {
+        if (Math.random() < (beat % 2 ? 0.45 : 0.8)) { at = Math.max(0, Math.min(SCALE.length - 1, at + [-2, -1, -1, 1, 1, 2, 3, -3][Math.random() * 8 | 0])); pluck(SCALE[at], next, 0.07, 1.4, 'triangle'); if (Math.random() < 0.2) pluck(SCALE[Math.min(SCALE.length - 1, at + 2)], next + 0.14, 0.04, 1.2, 'sine'); }
+        if (beat % 8 === 0) pluck(SCALE[[2, 0, 3, 1][(beat >> 3) % 4]] / 2, next, 0.09, 2.6, 'sine');
+        beat++; next += 0.3;
+      }
+    }, 100);
   }
   // One-shots: a burst of filtered noise and/or a tone with a quick attack and an exponential tail.
   const burst = (peak, dur, f0, f1) => { const g = gain(0, master), f = filter('lowpass', f0, 0.8, g), s = hiss(f), t = ctx.currentTime; f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.stop(t + dur + 0.05); };
@@ -32,7 +43,7 @@ function OrSound() {
       if (!ctx) return;
       const r = Math.min(1, s.speed / s.top) * 5, gear = Math.min(4, r | 0), rev = s.dead ? 0 : 0.25 + (r - gear) * 0.75, hz = 46 + rev * 95 + gear * 7;   // five gears: the note climbs, drops, climbs again
       to(eng.a.frequency, hz); to(eng.b.frequency, hz / 2); to(eng.c.frequency, hz * 1.012);
-      to(eng.lp.frequency, 260 + rev * 900 + s.gas * 700 + (s.boost ? 900 : 0)); to(eng.out.gain, s.dead ? 0 : 0.05 + s.gas * 0.05 + rev * 0.025 + (s.boost ? 0.04 : 0));
+      to(eng.lp.frequency, 260 + rev * 900 + s.gas * 700 + (s.boost ? 900 : 0)); to(eng.out.gain, s.dead ? 0 : 0.028 + s.gas * 0.03 + rev * 0.016 + (s.boost ? 0.03 : 0));   // kept low, under the music
       to(eng.squeal.gain, s.road ? s.slide * 0.1 : 0); to(eng.gravel.gain, s.boost ? 0.1 : s.road ? 0 : Math.min(0.12, s.speed / 1500 + s.slide * 0.08));
       to(eng.rain.gain, s.rain * 0.05);
       to(eng.siren.gain, s.siren * 0.07, 0.2); eng.sirenOsc.frequency.setTargetAtTime((ctx.currentTime * 1.6 | 0) & 1 ? 880 : 660, ctx.currentTime, 0.02);

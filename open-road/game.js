@@ -176,7 +176,7 @@ function addHeat(n, why) { if (G.grace > 0) return; if (G.heat < 1 && G.heat + n
 const eachObjNear = (x, y, pad, fn) => {
   for (let cy = Math.floor((y - pad) / CH); cy <= Math.floor((y + pad) / CH); cy++) for (let cx = Math.floor((x - pad) / CH); cx <= Math.floor((x + pad) / CH); cx++) for (const o of orChunk(cx, cy).objs) fn(o);
 };
-const SMALL = new Set(['lamp', 'scrub', 'bush', 'fern', 'reeds', 'flowers', 'agave', 'barrel', 'umbrella', 'speedcam']);
+const SMALL = new Set(['lamp', 'lantern', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'scrub', 'bush', 'fern', 'reeds', 'flowers', 'agave', 'barrel', 'umbrella', 'speedcam']);
 function collide(c) {
   eachObjNear(c.x, c.y, 48, o => {
     if (o.ghost || !o.shape || c.z > (o.breakable ? 6 : 22)) return;         // in the air you clear the small stuff
@@ -349,6 +349,14 @@ function tow() {                                                      // R: back
 function puff(x, y, z, vx, vy, vz, life, col, size, grav) { if (G.parts.length < 500) G.parts.push({ x, y, z, vx, vy, vz, life, max: life, col, size, grav: grav || 0 }); }
 const GROUND_DUST = ['#8a9a5a', '#6a7a4a', '#d9b56c', '#e9f0f4', '#e6d49a', '#bfe0f5'];
 function effects(dt) {
+  eachObjNear(G.player.x, G.player.y, 380, o => {                     // a thread of smoke from every chimney
+    if (!SMOKY.has(o.kind) || Math.random() > 0.04) return;
+    const dx = MODEL_DEFS[orLookName(o.kind, 1)].W / 2 - 5.5;
+    puff(o.x + Math.cos(o.rot) * dx, o.y + Math.sin(o.rot) * dx, 17, rnd(1, 7), rnd(-3, 3), rnd(8, 14), rnd(1.6, 2.8), '#f6f2ec', 3);
+  });
+  const S = G.ship || (G.ship = { x: 1e9, y: 0, a: 0 }), P0 = G.player;      // an airship is always crossing the sky somewhere near
+  if (Math.hypot(S.x - P0.x, S.y - P0.y) > 1100) { const a = Math.random() * TAU; S.x = P0.x + Math.cos(a) * 800; S.y = P0.y + Math.sin(a) * 800; S.a = a + Math.PI + rnd(-0.5, 0.5); }
+  S.x += Math.cos(S.a) * 36 * dt; S.y += Math.sin(S.a) * 36 * dt;
   for (const c of G.cars) {
     const sp = speedOf(c), sf = c.surf, bx = c.x - Math.cos(c.heading) * 11, by = c.y - Math.sin(c.heading) * 11;
     if (!sf) continue;
@@ -378,7 +386,7 @@ function mark(x, y, col) {                                            // tyre ma
 }
 
 // ---------- sky: clock, seasons, weather ----------
-const AMBIENT = [[0, 40, 48, 96], [0.2, 40, 48, 96], [0.27, 228, 152, 122], [0.34, 255, 255, 255], [0.7, 255, 255, 255], [0.77, 242, 152, 112], [0.85, 46, 52, 100], [1, 40, 48, 96]];
+const AMBIENT = [[0, 76, 70, 150], [0.2, 76, 70, 150], [0.27, 255, 176, 160], [0.34, 255, 255, 255], [0.68, 255, 255, 255], [0.77, 255, 168, 140], [0.85, 90, 74, 158], [1, 76, 70, 150]];   // moonlit violet nights, rose dawns and dusks
 function ambient() {
   let i = 1; while (AMBIENT[i][0] < G.clock) i++;
   const a = AMBIENT[i - 1], b = AMBIENT[i], u = (G.clock - a[0]) / (b[0] - a[0]), dim = 1 - 0.24 * G.wx.amount;
@@ -458,7 +466,12 @@ function update(dt) {
 const cv = $('scene'), g = cv.getContext('2d');
 let light = mkCanvas(cv.width, cv.height), lg = light.getContext('2d');
 const glow = (r, gr, b) => { const c = mkCanvas(64, 64), x = c.getContext('2d'), gd = x.createRadialGradient(32, 32, 0, 32, 32, 32); gd.addColorStop(0, `rgba(${r},${gr},${b},1)`); gd.addColorStop(0.4, `rgba(${r},${gr},${b},.45)`); gd.addColorStop(1, `rgba(${r},${gr},${b},0)`); x.fillStyle = gd; x.fillRect(0, 0, 64, 64); return c; };
-const GLOW = { warm: glow(255, 214, 150), white: glow(255, 250, 235), red: glow(255, 60, 60), blue: glow(70, 120, 255) };
+const GLOW = { warm: glow(255, 214, 150), white: glow(255, 250, 235), red: glow(255, 60, 60), blue: glow(70, 120, 255), cyan: glow(120, 230, 255), pink: glow(255, 150, 240) };
+// things that shine at night: [colour, reach of the light on the ground, strength, height of the bright spot]
+const SHINE = { lantern: ['warm', 58, 0.95, 11], crystal: ['cyan', 46, 0.8, 10], crystal_p: ['pink', 46, 0.8, 9], spire: ['cyan', 120, 1, 26], shroom_b: ['cyan', 26, 0.6, 8], bigshroom_b: ['cyan', 64, 0.8, 17], wizard: ['pink', 64, 0.85, 29] };
+const CLOUD = (() => { const c = mkCanvas(128, 128), x = c.getContext('2d'), gd = x.createRadialGradient(64, 64, 8, 64, 64, 64); gd.addColorStop(0, 'rgba(52,40,110,.6)'); gd.addColorStop(0.6, 'rgba(52,40,110,.4)'); gd.addColorStop(1, 'rgba(52,40,110,0)'); x.fillStyle = gd; x.fillRect(0, 0, 128, 128); return c; })();
+const VIGNETTE = (() => { const c = mkCanvas(96, 96), x = c.getContext('2d'), gd = x.createRadialGradient(48, 48, 26, 48, 48, 68); gd.addColorStop(0, 'rgba(60,30,90,0)'); gd.addColorStop(1, 'rgba(60,30,90,.24)'); x.fillStyle = gd; x.fillRect(0, 0, 96, 96); return c; })();
+const SMOKY = new Set(['cottage', 'plum', 'slate', 'logcabin', 'lodge', 'slogcabin', 'slodge']);
 const CONE = (() => { const c = mkCanvas(128, 96), x = c.getContext('2d'), gd = x.createRadialGradient(0, 48, 4, 0, 48, 128); gd.addColorStop(0, 'rgba(255,246,214,1)'); gd.addColorStop(0.5, 'rgba(255,246,214,.5)'); gd.addColorStop(1, 'rgba(255,246,214,0)');
   x.fillStyle = gd; x.beginPath(); x.moveTo(0, 44); x.lineTo(128, 6); x.lineTo(128, 90); x.lineTo(0, 52); x.fill(); return c; })();
 const FLAKES = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(0.5, 1.5) }));
@@ -507,6 +520,18 @@ function render() {
       vis.push({ p, m, rot: o.rot - cam.a, fall: o.fall, o });
     }
   }
+  // cloud shadows drift over the land, and the water glitters
+  for (let i = 0; i < 7; i++) {
+    const T = 1700, x = ((orHash(i, 1, 95) * T + G.t * 16 - cam.x) % T + T) % T - T / 2 + cam.x, y = ((orHash(i, 2, 95) * T + G.t * 6 - cam.y) % T + T) % T - T / 2 + cam.y, w = 320 + orHash(i, 3, 95) * 280;
+    g.globalAlpha = 0.36; g.drawImage(CLOUD, x - w / 2, y - w * 0.35, w, w * 0.7);
+  }
+  if (G.season < 3) { g.fillStyle = '#fff';
+    for (let gy = Math.floor((cam.y - R) / 56); gy <= (cam.y + R) / 56; gy++) for (let gx = Math.floor((cam.x - R) / 56); gx <= (cam.x + R) / 56; gx++) {
+      const hs = orHash(gx, gy, 96), tw = Math.sin(G.t * 2.4 + hs * 40); if (tw < 0.84) continue;
+      const x = (gx + orHash(gx, gy, 97)) * 56, y = (gy + hs) * 56; if (orBiome(x, y) !== 5) continue;
+      g.globalAlpha = (tw - 0.84) * 6; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 3, 1, 7);
+    } }
+  g.globalAlpha = 1;
   // job markers lie on the ground
   const ring = (x, y, r, col, dash) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.lineWidth = 3; g.strokeStyle = col; g.setLineDash(dash); g.lineDashOffset = -G.t * 20; g.stroke(); g.setLineDash([]); };
   for (const fn of hooks.ground) fn(g, ring);
@@ -515,16 +540,20 @@ function render() {
   for (const car of G.cars) { const p = scr(car.x, car.y); if (p[0] > -40 && p[0] < W + 40 && p[1] > -40 && p[1] < H + 50) vis.push({ p, m: modelOf(car), rot: car.heading - Math.PI / 2 - cam.a, car }); }
   for (const w of G.waiting) { const p = scr(w.x, w.y); if (p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 30) vis.push({ p, m: orModel('walker' + w.look + ((G.t * 2 + w.t | 0) & 1 && G.fare == null ? 'b' : '')), rot: w.rot - cam.a, ped: w }); }
   vis.sort((a, b) => a.p[2] - b.p[2]);
-  g.globalAlpha = 0.26;
+  g.globalAlpha = 0.34;
   for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; g.setTransform(1, 0, 0, SQ, Math.round(v.p[0] + 3), Math.round(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
   for (const v of vis) {
     if (v.flat) { const sp = sprite(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, Math.round(v.p[0]) - sp.cx, Math.round(v.p[1]) - sp.cy); continue; }
-    const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : 0), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
+    const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : 0), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   for (const p of G.parts) { const q = scr(p.x, p.y), a = p.life / p.max; g.globalAlpha = Math.min(1, a * 1.6) * 0.8; g.fillStyle = p.col; const sz = p.size * (p.grav ? 1 : 1 + (1 - a) * 1.6); g.fillRect(Math.round(q[0] - sz / 2), Math.round(q[1] - p.z * LIFT - sz / 2), Math.ceil(sz), Math.ceil(sz)); }
   g.globalAlpha = 1;
+  { const S = G.ship, q = S && scr(S.x, S.y);                          // the airship sails over everything, its shadow on the ground far below
+    if (q && q[0] > -80 && q[0] < W + 80 && q[1] > -60 && q[1] < H + 160) { const m = orModel('airship'), rot = S.a - Math.PI / 2 - cam.a;
+      g.globalAlpha = 0.22; g.setTransform(1.15, 0, 0, 1.15 * SQ, q[0] + 6, q[1] + 6); g.rotate(rot); g.drawImage(m.shadow, -m.W / 2, -m.L / 2); g.globalAlpha = 1;
+      drawStack(m, q[0], q[1] - (96 + Math.sin(G.t * 0.8) * 4) * LIFT, rot); g.setTransform(1, 0, 0, 1, 0, 0); } }
   if (!G.fare && !G.racing) for (const w of G.waiting) { const q = scr(w.x, w.y), y = q[1] - 24 - Math.abs(Math.sin(G.t * 3 + w.t)) * 5; g.fillStyle = '#ffcf5c'; g.beginPath(); g.moveTo(q[0] - 5, y - 7); g.lineTo(q[0] + 5, y - 7); g.lineTo(q[0], y); g.fill(); }
   if (G.fare) { const q = scr(G.fare.x, G.fare.y), gd = g.createLinearGradient(0, q[1] - 90, 0, q[1]); gd.addColorStop(0, 'rgba(120,255,150,0)'); gd.addColorStop(1, 'rgba(120,255,150,.55)'); g.fillStyle = gd; g.fillRect(q[0] - 4, q[1] - 90, 8, 90); }
 
@@ -542,7 +571,7 @@ function render() {
           lg.setTransform(1, 0, 0, SQ, nx, ny - 3); lg.rotate(hd); lg.globalAlpha = night * 0.85; lg.drawImage(CONE, 0, -48); lg.setTransform(1, 0, 0, 1, 0, 0);
           spot(GLOW.red, v.p[0] - Math.cos(hd) * len, v.p[1] - Math.sin(hd) * len * SQ, 14, night * 0.6);
           if (v.car.spec.siren && v.car.ai && v.car.ai.chase) spot((G.t * 5 | 0) & 1 ? GLOW.red : GLOW.blue, v.p[0], v.p[1] - 6, 70, 0.9);
-        } else if (v.o && !v.o.ghost && v.o.kind === 'lamp') spot(GLOW.warm, v.p[0], v.p[1], 58, night * 0.95);
+        } else if (v.o && !v.o.ghost && SHINE[v.o.kind]) { const q = SHINE[v.o.kind]; spot(GLOW[q[0]], v.p[0], v.p[1], q[1], night * q[2]); }
         else if (v.o && v.o.kind === 'lighthouse') { lg.setTransform(2.4, 0, 0, 2.4 * SQ, v.p[0], v.p[1] - 38 * LIFT); lg.rotate(G.t * 0.9); lg.globalAlpha = night; lg.drawImage(CONE, 0, -48); lg.setTransform(1, 0, 0, 1, 0, 0); spot(GLOW.warm, v.p[0], v.p[1], 50, night * 0.7); }
         else if (v.o && (OR_BUILDINGS[v.o.kind] || OR_BUILDINGS[v.o.kind.slice(1)])) spot(GLOW.warm, v.p[0], v.p[1] - 4, 34, night * 0.5);   // lit windows
       }
@@ -550,13 +579,28 @@ function render() {
     g.globalCompositeOperation = 'multiply'; g.drawImage(light, 0, 0); g.globalCompositeOperation = 'source-over';
     if (night > 0.05) { g.globalCompositeOperation = 'lighter';
       for (const v of vis) {
-        if (v.o && !v.o.ghost && v.o.kind === 'lamp') { g.globalAlpha = night * 0.9; g.drawImage(GLOW.warm, v.p[0] - 7, v.p[1] - 17 * LIFT - 7, 14, 14); }
+        if (v.o && !v.o.ghost && SHINE[v.o.kind]) { const q = SHINE[v.o.kind], r = q[1] > 100 ? 16 : 8; g.globalAlpha = night * 0.9; g.drawImage(GLOW[q[0]], v.p[0] - r, v.p[1] - q[3] * LIFT - r, r * 2, r * 2); }
         else if (v.o && v.o.kind === 'lighthouse') { g.globalAlpha = night; g.drawImage(GLOW.white, v.p[0] - 14, v.p[1] - 38 * LIFT - 14, 28, 28); }
         else if (v.car && v.car.spec.siren && v.car.ai && v.car.ai.chase) { g.globalAlpha = 0.9; g.drawImage((G.t * 5 | 0) & 1 ? GLOW.red : GLOW.blue, v.p[0] - 10, v.p[1] - 8 * LIFT - 10, 20, 20); }
       }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   } else for (const v of vis) if (v.car && v.car.spec.siren && v.car.ai && v.car.ai.chase) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8; g.drawImage((G.t * 5 | 0) & 1 ? GLOW.red : GLOW.blue, v.p[0] - 12, v.p[1] - 8 * LIFT - 12, 24, 24); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
 
+  // the air itself: a wash of warm light, soft dark corners, and whatever is drifting on the breeze
+  { const gd = g.createLinearGradient(0, 0, W, H); gd.addColorStop(0, 'rgba(255,214,170,.3)'); gd.addColorStop(1, 'rgba(150,190,255,.26)'); g.globalCompositeOperation = 'soft-light'; g.fillStyle = gd; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+  g.drawImage(VIGNETTE, 0, 0, W, H);
+  if (G.wx.amount < 0.3) for (let i = 0; i < 44; i++) {
+    const f = FLAKES[i], t = G.t;
+    if (night > 0.5) {                                                // fireflies
+      const a = Math.max(0, Math.sin(t * 1.7 * f.s + i * 3)); if (a < 0.1) continue;
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = a * 0.9; g.drawImage(i & 3 ? GLOW.warm : GLOW.cyan, (f.x + Math.sin(t * 0.3 * f.s + i) * 0.03) * W - 4, (f.y + Math.cos(t * 0.25 * f.s + i * 2) * 0.04) * H - 4, 8, 8); g.globalCompositeOperation = 'source-over';
+    } else {                                                          // petals in spring, pollen in summer, leaves in autumn, glints of frost in winter
+      const x = ((f.x + t * 0.02 * f.s + Math.sin(t * f.s + i) * 0.012) % 1) * W, y = ((f.y + t * (G.season === 1 ? 0.008 : 0.035) * f.s) % 1) * H;
+      g.globalAlpha = G.season === 3 ? Math.max(0, Math.sin(t * 3 * f.s + i)) * 0.8 : G.season === 1 ? 0.45 : 0.8;
+      g.fillStyle = [i & 1 ? '#ffc4dc' : '#ffffff', '#fff8c8', i & 1 ? '#f08a3a' : '#e8c040', '#ffffff'][G.season]; g.fillRect(x | 0, y | 0, G.season === 1 ? 1 : 2, G.season === 2 ? 2 : 1);
+    }
+  }
+  g.globalAlpha = 1;
   // weather falls in front of everything
   const wx = G.wx.amount;
   if (wx > 0.02) {

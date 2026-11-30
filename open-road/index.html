@@ -6,49 +6,49 @@
 <meta name="theme-color" content="#14151c">
 <title>Open Road</title>
 <style>
-  :root { --ink:#e8e6df; --dim:#a8abba; --acc:#ffcf5c; --panel:rgba(20,21,28,.78); --line:#3a3d4e; }
+  :root { --ink:#4a3350; --dim:#8a7390; --acc:#c9772a; --panel:rgba(253,244,222,.93); --line:#d9c29a; }
   * { box-sizing:border-box; }
-  html, body { height:100%; margin:0; overflow:hidden; background:#14151c; color:var(--ink); font:13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  html, body { height:100%; margin:0; overflow:hidden; background:#2a1f3d; color:var(--ink); font:14px/1.45 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; }
   #scene { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; touch-action:none; }
-  .hud { position:fixed; pointer-events:none; text-shadow:0 1px 0 #000; }
-  .box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:7px 11px; }
+  .hud { position:fixed; pointer-events:none; }
+  .box { background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:7px 13px; box-shadow:0 3px 0 rgba(74,51,80,.25); }
   #tl { left:12px; top:12px; } #cash { color:var(--acc); font-size:22px; font-weight:700; line-height:1.1; } #carname { color:var(--dim); }
   #tr { right:12px; top:12px; text-align:right; }
-  #heat { left:50%; top:12px; transform:translateX(-50%); font-size:20px; letter-spacing:3px; color:#565a6e; white-space:nowrap; }
-  #heat b { color:#ff5a5a; } #heat i { font-style:normal; font-size:12px; letter-spacing:0; color:#ffb0b0; }
+  #heat { left:50%; top:12px; transform:translateX(-50%); font-size:22px; letter-spacing:3px; color:rgba(253,244,222,.55); white-space:nowrap; text-shadow:0 2px 0 rgba(42,31,61,.6); }
+  #heat b { color:#ff6a5a; } #heat i { font-size:13px; letter-spacing:0; color:#fff0d8; }
   #bl { left:12px; bottom:12px; min-width:150px; }
-  #speed { font-size:34px; font-weight:700; line-height:1; } #bl small { color:var(--dim); }
-  .bar { height:7px; margin-top:6px; border-radius:4px; background:#33364a; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; } #boost { height:100%; width:50%; background:#6ab8ff; }
-  #job { pointer-events:auto; left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#78ff96; }
-  #drift { left:50%; top:24%; transform:translateX(-50%); white-space:nowrap; font-size:22px; font-weight:700; color:var(--acc); letter-spacing:2px; }
+  #speed { font-size:36px; font-weight:700; font-style:italic; line-height:1; } #bl small { color:var(--dim); }
+  .bar { height:8px; margin-top:6px; border-radius:5px; background:#e6d6b4; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; } #boost { height:100%; width:50%; background:#6ab8ff; }
+  #job { pointer-events:auto; left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#2f8f6a; }
+  #drift { left:50%; top:24%; transform:translateX(-50%); white-space:nowrap; font-size:24px; font-weight:700; font-style:italic; color:#fff3c8; letter-spacing:1px; text-shadow:0 2px 0 #7a3fa0, 0 0 12px rgba(122,63,160,.8); }
   #toasts { left:50%; top:56px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:5px; }
-  #toasts div { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:3px 12px; white-space:nowrap; }
-  #toasts .cash { color:var(--acc); border-color:#7a6426; } #toasts .bad { color:#ffb0b0; border-color:#7a3038; } #toasts .season { color:#bfe0ff; border-color:#35527a; }
-  #help { right:12px; top:52px; text-align:right; color:var(--dim); font-size:11px; }
-  kbd { background:#2a2d3d; border:1px solid var(--line); border-radius:3px; padding:0 4px; color:var(--ink); }
-  #title { position:fixed; inset:0; display:grid; place-items:center; background:rgba(12,13,18,.62); cursor:pointer; transition:opacity .4s; }
+  #toasts div { background:var(--panel); border:2px solid var(--line); border-radius:16px; padding:3px 14px; white-space:nowrap; box-shadow:0 2px 0 rgba(74,51,80,.25); }
+  #toasts .cash { color:#a85a10; border-color:#e8b860; } #toasts .bad { color:#b03a4a; border-color:#e8a8b0; } #toasts .season { color:#3a6a9a; border-color:#a8c8e8; font-style:italic; }
+  #help { right:12px; top:58px; text-align:right; color:#fdf4de; font-size:12px; text-shadow:0 1px 0 rgba(42,31,61,.8); }
+  kbd { background:rgba(253,244,222,.92); border:1px solid var(--line); border-radius:5px; padding:0 5px; color:var(--ink); font:inherit; text-shadow:none; }
+  #title { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle, rgba(60,36,90,.5), rgba(30,18,50,.82)); cursor:pointer; transition:opacity .4s; }
   #title.gone { opacity:0; pointer-events:none; }
   #title div { text-align:center; max-width:560px; padding:24px; }
-  #title h1 { margin:0; color:var(--acc); font-size:44px; letter-spacing:2px; } #title p { color:var(--ink); margin:10px 0; } #title .dim { color:var(--dim); }
-  #title a { color:#8fd0ff; }
-  #garage { position:fixed; inset:0; display:none; place-items:center; background:rgba(12,13,18,.8); overflow:auto; padding:16px; }
+  #title h1 { margin:0; color:#fff3c8; font-size:58px; font-style:italic; letter-spacing:1px; text-shadow:0 3px 0 #7a3fa0, 0 0 30px rgba(255,200,140,.6); } #title p { color:#fdf4de; margin:10px 0; font-size:16px; } #title .dim { color:#d8c8e8; font-size:14px; }
+  #title a { color:#ffd9a0; }
+  #garage { position:fixed; inset:0; display:none; place-items:center; background:rgba(42,31,61,.78); overflow:auto; padding:16px; }
   #garage.open { display:grid; }
-  .sheet { width:min(880px,100%); background:#1d1f2a; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .sheet { width:min(880px,100%); background:#fdf4de; border:3px solid var(--line); border-radius:18px; padding:16px 18px; box-shadow:0 6px 0 rgba(42,31,61,.4); }
   .sheet header { display:flex; justify-content:space-between; align-items:baseline; } .sheet h2 { margin:0 0 10px; color:var(--acc); } .money { color:var(--acc); font-size:20px; font-weight:700; }
   .cars { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
-  .car { border:1px solid var(--line); border-radius:8px; padding:10px; display:grid; grid-template-columns:72px 1fr; gap:2px 10px; background:#232634; }
+  .car { border:2px solid var(--line); border-radius:12px; padding:10px; display:grid; grid-template-columns:72px 1fr; gap:2px 10px; background:#fffaf0; }
   .car.cur { border-color:var(--acc); } .car canvas { grid-row:span 2; image-rendering:pixelated; } .car h3 { margin:0; font-size:15px; } .car p { margin:0; color:var(--dim); font-size:11px; }
   .bars { grid-column:span 2; display:grid; grid-template-columns:64px 1fr; gap:3px 8px; align-items:center; font-size:11px; color:var(--dim); margin:6px 0; }
-  .bars i { height:6px; background:#33364a; border-radius:3px; overflow:hidden; } .bars b { display:block; height:100%; background:#8fd0ff; }
+  .bars i { height:6px; background:#e6d6b4; border-radius:3px; overflow:hidden; } .bars b { display:block; height:100%; background:#5ab0a8; }
   .car button { grid-column:span 2; }
   .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; } .stat { color:var(--dim); flex:1; font-size:11px; }
-  button { font:inherit; color:var(--ink); background:#2f3346; border:1px solid var(--line); border-radius:5px; padding:6px 12px; cursor:pointer; }
+  button { font:inherit; color:var(--ink); background:#f4e4c0; border:2px solid var(--line); border-radius:10px; padding:6px 12px; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
   .sw { width:28px; height:28px; padding:0; border-radius:50%; } .sw.on { outline:2px solid var(--acc); outline-offset:2px; }
   #map { position:fixed; inset:0; width:100%; height:100%; display:none; cursor:crosshair; touch-action:none; } #map.open { display:block; }
   #maphelp { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); display:none; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 12px; max-width:92vw; text-align:center; } #maphelp.open { display:block; }
   #pad { position:fixed; left:0; right:0; bottom:84px; display:none; justify-content:space-between; padding:0 14px; user-select:none; -webkit-user-select:none; }
-  #pad div { display:flex; gap:10px; } #pad button { width:62px; height:58px; font-size:20px; border-radius:12px; background:rgba(47,51,70,.75); touch-action:none; } #pad button.down { background:var(--acc); color:#1a1300; }
+  #pad div { display:flex; gap:10px; } #pad button { width:62px; height:58px; font-size:20px; border-radius:12px; background:rgba(253,244,222,.8); touch-action:none; } #pad button.down { background:var(--acc); color:#fff; }
   @media (pointer:coarse) { #pad { display:flex; } #help { display:none; } }
   @media (max-width:640px) { #help { display:none; } #job { bottom:150px; } }
 </style>
@@ -70,8 +70,8 @@
 <div id="garage"></div>
 <canvas id="map"></canvas><div id="maphelp"></div>
 <div id="title"><div>
-  <h1>OPEN ROAD</h1>
-  <p>An endless map of meadows, forests, deserts, snowfields and lakes, built as you drive and different every season.</p>
+  <h1>Open Road</h1>
+  <p>An endless storybook country of meadows, forests, deserts, snowfields and lakes, with wizards' towers, crystal spires and islands that float. It is made as you drive and changes with the seasons.</p>
   <p class="dim">Take fares, race, find landmarks, hit jumps, outrun the police, buy better cars.<br>Your money and garage are saved in this browser.</p>
   <p class="dim">Grass, sand and snow are all fast: cut every corner. Chain drifts, jumps, near misses and wreckage, then hit <b>Shift</b> to boost.</p>
   <p><b>Press any key or tap to drive</b></p>

@@ -20,10 +20,14 @@ const orTree = (W, th, tr, bark, cz, rr, rz, L) => (x, y, z) => {
   const r = Math.hypot(d / rr, (z - cz) / rz);
   if (!L) return d < tr * 0.75 && z < cz + 1 ? tc : r < 0.92 && n > 0.84 ? (noise3(y, x, z) > 0.55 ? 0xf2f6fa : tc) : null;
   if (r > 1) return null;
-  return L[3] && n > 0.93 ? L[3] : n > 0.62 ? L[2] : n > 0.28 ? L[1] : L[0];
+  const u = (z - cz) / rz * 0.7 + (n - 0.5) * 0.9;                    // light on top of the crown, shade underneath, dappled between
+  return L[3] && n > 0.93 ? L[3] : u > 0.22 ? L[2] : u > -0.25 ? L[1] : L[0];
 };
 const orSpecies = (name, W, H, th, tr, bark, cz, rr, rz, looks) => { looks.forEach((L, i) => def(name + i, W, W, H, orTree(W, th, tr, bark, cz, rr, rz, L))); OR_LOOKS[name] = [0, 1, 2, 3].map(i => name + i); };
-orSpecies('oak', 18, 22, 10, 1.6, 0x6b4a2a, 14.5, 7.6, 6.9, [[0x5fae4e, 0x7cc463, 0xf5b7d0], [0x2f7d3a, 0x3f9a4b, 0x58b561], [0xb9501c, 0xe08a2a, 0xf0b83a], null]);
+orSpecies('oak', 18, 22, 10, 1.6, 0x6b4a2a, 14.5, 7.6, 6.9, [[0x4fa860, 0x7ed07a, 0xc4f0a0], [0x2f8a56, 0x56b86a, 0x9ade84], [0xc4502a, 0xf08a3a, 0xffd060], null]);
+orSpecies('elder', 44, 46, 16, 4.6, 0x6a4a3a, 30, 20.5, 13, [[0x3f9a6a, 0x6cc88a, 0xbff0b0, 0xfff0a0], [0x2a7a5a, 0x4aa874, 0x8fdc9a, 0xfff0a0], [0xc8642a, 0xf0a040, 0xffe080, 0xfff0a0], null]);   // an ancient tree the size of a hill
+orSpecies('blossom', 18, 20, 9, 1.5, 0x5a3a34, 13.5, 7.4, 6, [[0xe890b4, 0xf8b8d0, 0xffe4ee], [0xe07aa6, 0xf4a6c6, 0xffd6e6], [0xd88a5a, 0xf0b47a, 0xffdca8], null]);
+orSpecies('wisteria', 18, 22, 10, 1.5, 0x5a4a44, 14.5, 7.4, 6.6, [[0x8a6ad8, 0xab8eec, 0xd8c4fa], [0x7a5ac8, 0x9c7ee0, 0xc8b0f4], [0x9a6aa8, 0xc490c0, 0xe8c0d8], null]);
 orSpecies('birch', 14, 22, 9, 1.1, (x, y, z) => (x + z * 3) % 5 === 0 ? 0x2a2a2a : 0xe8e4d8, 14.5, 5, 6.5, [[0x8fd06a, 0xa6dc7c, 0xc4ea96], [0x5faa48, 0x77bd58, 0x93cf6e], [0xe0b020, 0xf0c83a, 0xf8dc6a], null]);
 orSpecies('poplar', 10, 30, 5, 1.1, 0x6b5a3a, 17, 3.3, 12, [[0x4f9a48, 0x62ad54, 0x7cc463], [0x2f6d3a, 0x3a8245, 0x4c9a52], [0xc89a20, 0xe0b430, 0xf0cc50], null]);
 orSpecies('apple', 16, 16, 6, 1.4, 0x6b4a2a, 10, 6.5, 5, [[0x5fae4e, 0x7cc463, 0xffffff, 0xf5b7d0], [0x3a8a3c, 0x4a9f48, 0x62b558, 0xd8363e], [0xa8842f, 0xc8a038, 0xe0b848, 0xd8363e], null]);
@@ -71,11 +75,13 @@ Object.assign(OR_LOOKS, { fir: ['fir', 'fir', 'fir', 'fir_w'], sfir: ['fir_w', '
 // A box of walls `h` high with a door on the +y side and windows, under a roof: 'gable' (ridge along x), 'hip' or 'flat'.
 const orBox = (W, L, h, o) => (x, y, z) => {
   const ax = Math.abs(x - (W - 1) / 2), ay = Math.abs(y - (L - 1) / 2), hx = W / 2 - 1.5, hy = L / 2 - 1.5, front = y > (L - 1) / 2;
+  if (o.chim && Math.abs(x - ((W - 1) / 2 + hx - 4)) < 1.1 && ay < 1.1 && z > 2 && z < h + 8) return z % 3 ? o.chim : orShade(o.chim, 0.8);   // a brick chimney
   if (o.awn && z === 6 && front && ay > hy && ax <= hx) return Math.round(ax) & 1 ? o.awn : 0xf4f1e6;                    // striped awning over the shop front
   if (z < h) {
     if (ax > hx || ay > hy) return null;
     if (ax <= hx - 1 && ay <= hy - 1) return z === h - 1 && o.roof === 'flat' ? o.top : o.wall;
     if (front && ay > hy - 1 && ax < 1.6 && z < 5) return o.door || 0x5a3d22;
+    if (o.beam && (z === h - 1 || (ay > hy - 1 ? Math.round(ax) % 5 === 0 : Math.round(ay) % 5 === 0))) return o.beam;   // half-timbering
     if (z >= 3 && z <= 5 && (ay > hy - 1 ? Math.round(ax) % 4 === 2 : Math.round(ay) % 4 === 2)) return o.glass || 0x8fc8f0;
     if (o.stripe && Math.round(ax + ay) & 1) return o.stripe;
     return o.logs && z & 1 ? orShade(o.wall, 0.8) : noise3(x, y, z) > 0.8 ? orShade(o.wall, 0.93) : o.wall;
@@ -88,11 +94,12 @@ const orBox = (W, L, h, o) => (x, y, z) => {
 };
 const orTurn = fn => (x, y, z) => fn(y, x, z);                        // the same building with its ridge the other way
 const OR_BUILDINGS = {
-  cottage: [26, 22, 17, orBox(26, 22, 9, { wall: 0xf0e9d8, top: 0xc8452e, roof: 'gable' })],
-  slate: [24, 22, 16, orBox(24, 22, 9, { wall: 0xcfc9bb, top: 0x55606e, roof: 'hip' })],
-  thatch: [22, 20, 16, orBox(22, 20, 8, { wall: 0xf4f1e6, top: 0xd9b84a, roof: 'gable', pitch: 1.25 })],
-  logcabin: [24, 20, 15, orBox(24, 20, 8, { wall: 0x7a5230, top: 0x3d6b3a, roof: 'gable', logs: true })],
-  lodge: [32, 26, 19, orBox(32, 26, 9, { wall: 0x6b4428, top: 0x8a3a2a, roof: 'gable', logs: true, pitch: 1.3, glass: 0xffe9a0 })],
+  cottage: [26, 22, 18, orBox(26, 22, 9, { wall: 0xf7edd6, top: 0xe0603a, roof: 'gable', beam: 0x7a5234, chim: 0xb5603a, glass: 0xffe9a0 })],
+  plum: [24, 22, 18, orBox(24, 22, 9, { wall: 0xf7edd6, top: 0x9a5ab0, roof: 'gable', beam: 0x6b4a5a, chim: 0xb5603a, glass: 0xffe9a0, door: 0x3f8f8a })],
+  slate: [24, 22, 17, orBox(24, 22, 9, { wall: 0xf2ead8, top: 0x3fa39a, roof: 'hip', chim: 0xc8a070, door: 0xb5603a })],
+  thatch: [22, 20, 16, orBox(22, 20, 8, { wall: 0xfaf4e4, top: 0xe6c458, roof: 'gable', pitch: 1.25, beam: 0x7a5234, door: 0x3f7a4a })],
+  logcabin: [24, 20, 15, orBox(24, 20, 8, { wall: 0x8a5e38, top: 0x4a8a5a, roof: 'gable', logs: true, chim: 0x9a968c, glass: 0xffe9a0 })],
+  lodge: [32, 26, 19, orBox(32, 26, 9, { wall: 0x6b4428, top: 0x8a3a2a, roof: 'gable', logs: true, pitch: 1.3, glass: 0xffe9a0, chim: 0x9a968c })],
   adobe: [22, 20, 10, orBox(22, 20, 9, { wall: 0xd9a066, top: 0xc48a52, roof: 'flat', door: 0x3f7a8a })],
   hut_a: [13, 13, 11, orBox(13, 13, 6, { wall: 0xf4f1e6, stripe: 0x3d7dd8, top: 0xf4f1e6, roof: 'gable' })],
   hut_b: [13, 13, 11, orBox(13, 13, 6, { wall: 0xf4f1e6, stripe: 0xd8363e, top: 0xfff0a0, roof: 'gable' })],
@@ -112,6 +119,12 @@ const OR_BUILDINGS = {
     const ax = Math.abs(x - 5.5), ay = Math.abs(y - 5.5), d = Math.hypot(ax, ay);
     if (z < 16) return Math.abs(ax - 4) < 0.8 && Math.abs(ay - 4) < 0.8 ? 0x6b4a2a : z % 8 === 7 && (Math.abs(ax - 4) < 0.8 || Math.abs(ay - 4) < 0.8) && ax < 4.8 && ay < 4.8 ? 0x5a3d22 : null;
     return z < 23 ? (d < 5.3 ? (z === 19 ? 0x4a4d5a : (x + y) & 1 ? 0x9a7248 : 0x86623c) : null) : d < 5.8 - (z - 23) * 1.9 ? 0x6e7480 : null;
+  }];
+  OR_BUILDINGS.burrow = [22, 20, 9, (x, y, z) => {                    // a house dug into a grassy mound, with a round door
+    const dx = x - 10.5, dy = y - 9.5, d = Math.hypot(dx / 10.4, dy / 9.4, z / 8.4), n = noise3(x, y, z);
+    if (d > 1) return null;
+    if (dy > 4.5 && z < 6) { const r = Math.hypot(dx, z - 2.5); if (r < 2.6) return r < 0.7 && dx > 0 ? 0xffe27a : r > 1.9 ? 0xe8d8b0 : 0x3f8f8a; if (Math.hypot(Math.abs(dx) - 5.5, z - 3) < 1.3) return 0xffe9a0; }
+    return d > 0.8 ? (n > 0.9 ? [0xf5b7d0, 0xfff0a0, 0xffffff][n * 30 % 3 | 0] : n > 0.5 ? 0x6cc86a : 0x56b05a) : 0x8a6238;
   }];
   OR_BUILDINGS.igloo = [14, 14, 7, (x, y, z) => { const dx = x - 6.5, dy = y - 6.5, d = Math.hypot(dx, dy, z * 1.25); return d > 6.6 ? null : dy > 4 && Math.abs(dx) < 1.6 && z < 3 ? 0x30384a : (x + (z & 1) * 2) % 4 === 0 || d < 5.4 ? 0xdfeaf2 : 0xf4f8fb; }]; }
 // Snow settles on every roof in winter; in the snowfields (the `s` kinds) it only melts in summer.
@@ -169,27 +182,59 @@ for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
     if (ax < 0.6 && y === 13) return 0x8a6238;                                                                           // mast
     return ax < 0.6 && y < 13 && y > 2 + (z - 4) * 0.55 ? ((z / 4 | 0) & 1 ? 0xf4f1e6 : 0xfff0a0) : null;                // sail
   });
+  // crystals: leaning shards, pale at the tip. `shards` are [x, y, height, lean x, lean y, thickness].
+  const crystal = (shards, lo, hi) => (x, y, z) => { for (const [cx, cy, h, lx, ly, r] of shards) { if (z >= h) continue; const dx = x - cx - lx * z, dy = y - cy - ly * z, w = r * Math.pow(1 - z / h, 0.6) + 0.5; if (Math.abs(dx) + Math.abs(dy) < w) return z > h * 0.72 ? 0xffffff : dx + dy > 0 ? hi : lo; } return null; };
+  def('crystal', 12, 12, 20, crystal([[6, 6, 20, 0, 0, 3.4], [3, 7, 12, -0.08, 0.05, 2.6], [8, 4, 14, 0.1, -0.06, 2.6]], 0x4fb8e8, 0x9ae6ff));
+  def('crystal_p', 12, 12, 18, crystal([[6, 6, 18, 0.03, 0, 3.2], [3, 4, 11, -0.1, -0.05, 2.4], [8, 8, 13, 0.08, 0.08, 2.6]], 0xc070e0, 0xf0b8ff));
+  def('spire', 28, 28, 46, crystal([[14, 14, 46, 0, 0, 7.5], [7, 16, 28, -0.1, 0.04, 5], [20, 10, 32, 0.1, -0.05, 5.4], [16, 21, 20, 0.04, 0.14, 4], [9, 8, 18, -0.12, -0.1, 3.6]], 0x4fb8e8, 0xaef0ff));
+  const shroom = (s, cap, spot) => (x, y, z) => {                      // a toadstool, `s` times life size
+    const c = 6.5 * s, d = Math.hypot(x - c, y - c);
+    if (z < 6 * s) return d < 1.8 * s ? (z > 4 * s && d > 1.2 * s ? 0xe8dcc8 : 0xf8f0e0) : z >= 5 * s && d < 6 * s && d > 1.8 * s && z < 6 * s ? 0xe8d8c0 : null;
+    return Math.hypot(d / (6.6 * s), (z - 6 * s) / (6 * s)) < 1 ? (noise3(x / s | 0, y / s | 0, z / s | 0) > 0.8 ? spot : cap) : null;
+  };
+  def('shroom', 14, 14, 13, shroom(1, 0xe0503a, 0xfff4e0)); def('shroom_b', 14, 14, 13, shroom(1, 0x4fc8d8, 0xd8fff8)); def('bigshroom', 28, 28, 25, shroom(2, 0xd8503a, 0xfff4e0)); def('bigshroom_b', 28, 28, 25, shroom(2, 0x6a8ae8, 0xe0f0ff));
+  def('wizard', 20, 20, 48, (x, y, z) => {                              // a wizard's tower: a thin shaft, a bulging study, a crooked hat of a roof
+    const dx = x - 9.5, dy = y - 9.5, d = Math.hypot(dx, dy), stone = noise3(x, y, z) > 0.75 ? 0xb8b0c8 : 0xd4cce0, k = z - 34;
+    if (z < 26) return d < 5.5 - z * 0.05 ? (z > 8 && z < 12 && dy > 3 && Math.abs(dx) < 1.2 ? 0xffe9a0 : z < 5 && dy > 4 && Math.abs(dx) < 1.4 ? 0x6a3fa0 : stone) : null;
+    if (z < 34) return d < 4.2 + Math.sin((z - 26) / 8 * Math.PI) * 3.2 ? ((z === 29 || z === 30) && d > 5 && (Math.abs(dx) < 1.3 || Math.abs(dy) < 1.3) ? 0xffe9a0 : stone) : null;
+    return Math.hypot(dx - k * 0.2, dy) < 8.2 - k * 0.6 ? (k >= 13 ? 0xffe27a : (z & 3) === 0 ? 0x5a3590 : 0x7d4fb8) : null;
+  });
+  def('isle', 34, 30, 25, (x, y, z) => {                                // a scrap of meadow adrift in the air, with one small tree
+    const dx = x - 16.5, dy = y - 14.5, n = noise3(x, y, z);
+    if (z < 16) return Math.hypot(dx / 15.5, dy / 13.5) < Math.pow(z / 16, 0.65) - n * 0.1 ? ((z / 3 | 0) & 1 ? 0x8a7a6a : 0x9a8a78) : null;
+    if (z < 18) return Math.hypot(dx / 15.5, dy / 13.5) < 1 ? (n > 0.92 ? 0xf5b7d0 : n > 0.5 ? 0x7ed07a : 0x62b864) : null;
+    return z < 21 && Math.hypot(dx + 5, dy) < 1.1 ? 0x6a4a3a : Math.hypot(dx + 5, dy, z - 21.5) < 3.6 ? (z > 21 ? 0xf8b8d0 : 0xe890b4) : null;
+  });
+  def('airship', 22, 52, 28, (x, y, z) => {                             // a wooden hull slung under a striped balloon, nose at +y
+    const dx = x - 10.5, dy = y - 25.5;
+    if (z < 7) { const w = 5.2 * Math.sqrt(Math.max(0, 1 - (dy / 15) * (dy / 15))) - (6 - z) * 0.45; return Math.abs(dx) < w ? (z === 6 ? (Math.abs(dx) < w - 1 ? 0xc8a070 : 0x7a5234) : z === 4 && Math.abs(dy) % 4 < 1 && Math.abs(dx) > w - 1.2 ? 0xffe9a0 : z & 1 ? 0x8a5e38 : 0x9a6c44) : null; }
+    if (z < 10) return Math.abs(Math.abs(dx) - 3.5) < 0.6 && Math.abs(Math.abs(dy) - 9) < 0.6 ? 0x5a3d22 : null;       // the ropes
+    if (dy < -19 && (Math.abs(dx) < 0.8 ? Math.abs(z - 18) < 9 + (dy + 19) : Math.abs(z - 18) < 0.8 && Math.abs(dx) < 10 + (dy + 19))) return 0xd8503a;   // tail fins
+    const r = Math.hypot(dx / 9.5, dy / 24.5, (z - 18) / 8.5);
+    return r < 1 ? (dy > 21 ? 0xffe27a : (Math.floor((dy + 26) / 5) & 1) ? 0xf7edd6 : 0xe0603a) : null;
+  });
+  def('lantern', 5, 5, 14, (x, y, z) => z < 10 ? (x === 2 && y === 2 ? 0x5a4234 : null) : z < 13 ? ((x === 1 || x === 3) && (y === 1 || y === 3) ? 0x3a2a24 : x > 0 && x < 4 && y > 0 && y < 4 ? 0xffe9a0 : null) : x > 0 && x < 4 && y > 0 && y < 4 ? 0x3a2a24 : null);
   def('ramp', 18, 28, 12, (x, y, z) => x < 1 || x > 16 || y < 1 ? null : z < (y - 1) * 0.42 ? (z + 1 >= (y - 1) * 0.42 ? (y % 4 === 0 ? 0x8a6238 : x === 1 || x === 16 ? 0xd8363e : 0xb08a5a) : y === 27 || x === 1 || x === 16 ? 0x7a5230 : 0x5a3d22) : null);
   def('board', 16, 4, 15, (x, y, z) => z < 6 ? ((x === 2 || x === 13) && y === 2 ? 0x6b4a2a : null) : y < 1 || y > 2 ? null : z === 6 || z === 14 || x === 0 || x === 15 ? 0xffcf5c : Math.abs(x - 7.5) + Math.abs(z - 10) < 3.6 ? 0xffcf5c : 0x8a3ad0);   // a bonus board: purple with a gold diamond
   def('speedcam', 5, 5, 16, (x, y, z) => z < 11 ? (x === 2 && y === 2 ? 0x9aa0ad : null) : z < 15 ? (y === 4 && x > 0 && x < 4 && z > 11 && z < 14 ? 0x23232b : 0xf0b429) : null);
 }
 // a car knocks these over; everything else is solid
-const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
+const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'lantern', 'blossom', 'wisteria', 'shroom', 'shroom_b', 'crystal', 'crystal_p', 'bale', 'crate', 'speedcam', 'board', 'rock', 'srock', 'rock_sand', 'stump', 'logpile']);
 
 // ---------- baking: one small canvas per horizontal slice, lower slices darker, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {
   const slices = [];
   for (let z = 0; z < H; z++) {
-    const c = mkCanvas(W, L), g = c.getContext('2d'), img = g.createImageData(W, L), k = 0.62 + 0.38 * (z / Math.max(1, H - 1));
+    const c = mkCanvas(W, L), g = c.getContext('2d'), img = g.createImageData(W, L), t = z / Math.max(1, H - 1), kr = 0.6 + 0.46 * t, kg = 0.6 + 0.42 * t, kb = 0.76 + 0.24 * t;   // lit warm from above, violet in the shade
     for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
       const col = fn(x, y, z); if (col == null) continue;
-      const i = (y * W + x) * 4; img.data[i] = (col >> 16 & 255) * k; img.data[i + 1] = (col >> 8 & 255) * k; img.data[i + 2] = (col & 255) * k; img.data[i + 3] = 255;
+      const i = (y * W + x) * 4; img.data[i] = Math.min(255, (col >> 16 & 255) * kr); img.data[i + 1] = Math.min(255, (col >> 8 & 255) * kg); img.data[i + 2] = Math.min(255, (col & 255) * kb); img.data[i + 3] = 255;
     }
     g.putImageData(img, 0, 0); slices.push(c);
   }
   const shadow = mkCanvas(W, L), sg = shadow.getContext('2d');
   slices.forEach(s => sg.drawImage(s, 0, 0));
-  sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#000'; sg.fillRect(0, 0, W, L);
+  sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#34245c'; sg.fillRect(0, 0, W, L);
   return { W, L, H, slices, shadow };
 }
 const orBaked = {};
