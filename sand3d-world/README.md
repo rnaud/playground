@@ -18,35 +18,50 @@ browser and meshed live. No 3D model files are shipped.
   jointed objects.
 - `look.js` is how surfaces look. Sand3D gives each part a material kind and a flat colour,
   with no textures or UVs. This keeps each part's roughness, metal, coat and glass, and adds
-  fine detail by kind (wood grain, weave, stone, bark, plaster, tiles) from noise, projected
-  without UVs. A brown part that names only plastic is treated as wood.
+  fine detail by kind, projected without UVs: for wood, floorboards, fabric, leather, stone,
+  bark, plaster, tiles, roof tiles and earth from photographs (`assets/photo/`), for leaves
+  and metals from noise. A photograph's colour is divided by its own average and tints the
+  part, so each part keeps the colour its program gave it. A brown part that names only
+  plastic is treated as wood.
+- `assets/` holds what is not made from code: eleven photographed surfaces and one
+  photographed sky, all from [Poly Haven](https://polyhaven.com) (CC0), 6 MB in all.
 - `grass.js` is the lawn: one patch of blades that follows the walker.
 - `layout.js` is the floor plan and the scatter rules.
 
-Lighting is a sun with soft shadows, a physical sky that fills the shade (about a fifth as
-strong as the sun, so shadows read), ambient occlusion and a light bloom. Indoors, each room
-is lit by itself: once the house is furnished its middle is photographed all round (windows,
-sunlit floor, wall colour) and that picture lights and is mirrored by everything in the room;
-it is taken twice, for one more bounce. Each window and outside door also lets in a soft
-light of its own size, worked out only while the walker is in the house. The floors darken
-under and around the furniture, from a picture of how near each piece hangs over them. By day
-the ceiling lamps only fill. The picture is developed with the AgX curve, the eye adapts
-between indoors and outdoors, and a lens's corner fall-off and a fine grain are added.
-Each room's ceiling
-lamp casts shadows, redrawn only when something indoors changes. Household parts get their
-extruded edges eased by 3.5 mm, a finish the programs do not ask for. `?quality=low` drops
-the ambient occlusion, bloom and anti-aliasing.
+It is drawn with three.js's WebGPU renderer. A browser without WebGPU gets the same picture
+through WebGL 2 (`?webgl` forces that), but takes several times longer to settle.
 
-Made by this page, not by Sand3D: the house shell, terrain, pond, grass, sky and the surface
-detail.
+Lighting is a sun with soft shadows and a photographed sky that fills the shade; the sun is
+found in the photograph and the lamp set to it. Indoors there are three layers. The house
+holds a grid of light probes, one every 90 cm: from each its surroundings are photographed
+all round and reduced to how much light arrives from each side, then twice more for bounced
+light, so a wall is brighter by a window and dimmer in a corner. Each room's middle is also
+photographed all round, and that picture is what the room's surfaces mirror. And the floors
+darken under and around the furniture, from a picture of how near each piece hangs over
+them. The probes are baked over the few seconds after the build, a handful a frame, and the
+rooms change over to them when they are done. By day the ceiling lamps only fill; each casts
+shadows, redrawn only when something indoors changes.
 
-A cold build takes about 15 seconds on the machine it was made on (Apple M5 Pro, with
-Pyodide already downloaded): 43 seconds of Python shared by four workers, 3 of meshing.
-Each program's result is then kept in IndexedDB, so later visits skip Python; `?fresh`
-ignores that cache. The scene is about 7.3 M triangles and draws in 7 to 18 ms a frame there
-at 1500 x 1125; it has not been measured on anything slower.
+After the scene is drawn: ambient occlusion, reflections of what is on screen in smooth
+surfaces (floors, worktops, water, metal), frames blended over time for steady edges, a
+light bloom, the AgX curve, an eye that adapts between indoors and outdoors, and a lens's
+corner fall-off and fine grain. Household parts get their extruded edges eased by 3.5 mm, a
+finish the programs do not ask for. `?quality=low` draws the scene alone, with none of
+these and no probes.
 
-What keeps it quick: the scene is drawn once and ambient occlusion reads that pass's depth;
+Made by this page, not by Sand3D: the house shell, terrain, pond and grass. The sky and most
+surface detail are Poly Haven photographs.
+
+On an Apple M3 Pro, in Chrome with WebGPU and Pyodide already downloaded, a first visit
+builds in about 22 seconds and the probes take 7 more; later visits skip Python (each
+program's result is kept in IndexedDB; `?fresh` ignores that) and build in about 7. The scene
+is about 7.3 M triangles and then holds 60 frames a second at 1200 x 800 indoors and out; its
+cost per frame beyond that has not been measured, nor has anything slower. Through WebGL 2
+the same machine needs 38 seconds to build and 23 for the probes.
+
+What keeps it quick: the scene is drawn once, and everything after reads that pass; the
+house shell and all the furniture that stands still are each one mesh per material; no light
+is added or removed after the first frame (under WebGPU that recompiles every material);
 sun shadows are redrawn only when the walker moves 8 m on or something outdoors changes;
 trees and rocks are separate objects, so those out of view are skipped; the crosshair is
 tested against a coarse grid of each object, not its triangles; and from indoors only 40% of

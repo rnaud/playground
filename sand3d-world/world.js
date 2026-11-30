@@ -3,19 +3,18 @@
 // this file bakes them into light templates, lays them out, and lets you walk and open things.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { Fn, dot, float, fract, metalness, mix, mrt, normalView, output, packNormalToRGB, pass, positionViewDirection, positionWorld, renderOutput, roughness, sample, screenCoordinate, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { TexturePass } from 'three/addons/postprocessing/TexturePass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 import { build, loadCsg } from '../sand3d-live/build.js';
 import { PLACE, SCATTER } from './layout.js';
 import { makeGrass } from './grass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { detailed, grounded, lookKey, lookMaterial, plain, setIndoorLight, inRoom, setRoomLight } from './look.js';
+import { detailed, grounded, lookKey, lookMaterial, plain, standard, loadPhotos, setIndoorLight, inRoom, setRoomFill, setRoomLight } from './look.js';
 
 const $ = (id) => document.getElementById(id);
 const CACHE_VERSION = 'v8';      // (bump when sand3d.py changes what a program builds)
@@ -25,6 +24,7 @@ const QUALITY = new URLSearchParams(location.search).get('quality') || 'high';  
 const HOUSE = { x0: -7, x1: 7, z0: -5, z1: 5, wall: 2.8, thick: 0.16, floor: 0.12 };
 const POND = { x: -24, z: 16, r: 7.5 };
 // The rooms, and where each is looked at from when its light is captured (clear of the furniture).
+const PROBE_SPACING = 0.9, PROBE_BOUNCES = 2, PROBE_CHUNK = 8;      // (see probing(), far below)
 const ROOMS = [
   { name: 'living', x0: -7, x1: 0, z0: -5, z1: 1, eye: [-2.2, -2.9] },
   { name: 'kitchen', x0: 0, x1: 7, z0: -5, z1: 1, eye: [2.2, -2.6] },
@@ -53,37 +53,48 @@ function rng(seed) {
 }
 
 // ---------------------------------------------------------------- renderer, sky, light
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+// The WebGPU renderer. Where a browser has no WebGPU it draws with WebGL 2 instead; ?webgl forces that.
+const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('webgl') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY === 'low' ? 1 : 1.25));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.AgXToneMapping;          // (rolls off the way film does; ACES burned the colours)
 renderer.toneMappingExposure = 0.6;
 document.body.prepend(renderer.domElement);
+await renderer.init();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1400);
 camera.rotation.order = 'YXZ';
 
-// A physical sky: it is the backdrop, and its light (blurred) is what every surface reflects.
-const SUN_DIR = new THREE.Vector3(0.62, 0.5, 0.45).normalize();
-const sky = new Sky();
-sky.scale.setScalar(1200);
-Object.assign(sky.material.uniforms.turbidity, { value: 2.6 });
-Object.assign(sky.material.uniforms.rayleigh, { value: 0.9 });
-Object.assign(sky.material.uniforms.mieCoefficient, { value: 0.004 });
-Object.assign(sky.material.uniforms.mieDirectionalG, { value: 0.82 });
-sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
-scene.add(sky);
-sky.userData.backdrop = true;
+// The sky is a photograph of one (Poly Haven, CC0): it is the backdrop, and its light (blurred, and
+// without its sun, which is the lamp below) is what every outdoor surface reflects. The sun is
+// found in the photograph, and the photograph is turned so that it stands to the south-east.
+const [heavens] = await Promise.all([new HDRLoader().setDataType(THREE.FloatType).loadAsync('assets/sky_2k.hdr'), loadPhotos()]);
+heavens.mapping = THREE.EquirectangularReflectionMapping;
+const SUN_DIR = new THREE.Vector3();
+const SKY = { turn: 0, backdrop: 3, fill: 1.3 };
 {
-  const pmrem = new THREE.PMREMGenerator(renderer), only = new THREE.Scene(), copy = new Sky();
-  copy.scale.setScalar(5000);
-  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) copy.material.uniforms[k].value = sky.material.uniforms[k].value;
-  copy.material.uniforms.sunPosition.value.copy(SUN_DIR);
-  only.add(copy);
-  scene.environment = pmrem.fromScene(only, 0.02).texture;
-  scene.environmentIntensity = 0.22;      // the sky fills the shade; the sun below does the lighting (the other way round, nothing showed a shadow)
-  setIndoorLight(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);     // rooms reflect a room, not the sky
+  const { data, width, height } = heavens.image;
+  let best = 0, at = 0;
+  for (let i = 0; i < width * height; i++) { const l = data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]; if (l > best) { best = l; at = i; } }
+  const u = (at % width + 0.5) / width, row = (Math.floor(at / width) + 0.5) / height;
+  const lift = Math.abs(0.5 - row) * Math.PI, round = (u - 0.5) * 2 * Math.PI;            // (the sun is in the upper half, whichever way up the rows are stored)
+  const wanted = Math.atan2(0.45, 0.62);                                                  // south-east, as the house was laid out for
+  SKY.turn = round - wanted;
+  SUN_DIR.set(Math.cos(wanted) * Math.cos(lift), Math.sin(lift), Math.sin(wanted) * Math.cos(lift));
+  // the same sky with its sun taken out, to light by
+  const capped = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) capped[i] = Math.min(data[i], 12);
+  const sunless = new THREE.DataTexture(capped, width, height, THREE.RGBAFormat, THREE.FloatType);
+  Object.assign(sunless, { mapping: THREE.EquirectangularReflectionMapping, colorSpace: THREE.LinearSRGBColorSpace, flipY: heavens.flipY, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.background = heavens;
+  scene.backgroundIntensity = SKY.backdrop;
+  scene.backgroundRotation.y = SKY.turn;
+  scene.environment = pmrem.fromEquirectangular(sunless).texture;
+  scene.environmentRotation.y = SKY.turn;
+  scene.environmentIntensity = SKY.fill;      // the sky fills the shade; the sun below does the lighting (the other way round, nothing showed a shadow)
+  setIndoorLight(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);     // until a room has its own picture, it reflects a studio room
 }
 scene.fog = new THREE.FogExp2('#9fb6c6', 0.0022);
 const sun = new THREE.DirectionalLight('#fff0d8', 15);
@@ -96,49 +107,65 @@ sun.shadow.radius = 2.5;
 sun.shadow.autoUpdate = false;                 // the land holds still: redrawn when the walker moves on or something outdoors changes
 let sunStale = true;
 scene.add(sun, sun.target);
+// While the rooms' probes are baked (below) the shadows already drawn are kept: the bake would
+// redraw every one of them for each handful of probes.
+let shadowsHeld = false;
+function holdable(shadow) {
+  let stale = shadow.needsUpdate;
+  Object.defineProperty(shadow, 'needsUpdate', { get: () => stale, set: (value) => { if (!(shadowsHeld && value)) stale = value; } });
+}
+holdable(sun.shadow);
 scene.add(new THREE.HemisphereLight('#cfe0ff', '#5d5a44', 0.12));
 
-// Ambient occlusion grounds things where they meet; bloom lets the sky, lamps and bright metal glow.
-// The scene is drawn once into its own target; ambient occlusion reads that target's depth, so
-// the land is not drawn a second time for it. Bloom lets the sky, lamps and bright metal glow.
-const sceneTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: QUALITY === 'low' ? 0 : 4, depthTexture: new THREE.DepthTexture(1, 1) });
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
-composer.addPass(new TexturePass(sceneTarget.texture));
-let ao = null;
-if (QUALITY !== 'low') {
-  ao = new GTAOPass(scene, camera, 1, 1, { depthTexture: sceneTarget.depthTexture });
-  ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.3, thickness: 1.2, scale: 1.15, samples: 12 });
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-  ao.blendIntensity = 1;
-  composer.addPass(ao);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.07, 0.35, 3.0));
+// The scene is drawn once, giving its colour, depth, normals, how shiny each surface is and how
+// each point moved since the last frame. From those: ambient occlusion grounds things where they
+// meet, smooth surfaces mirror what is on screen around them, the frames are blended over time
+// into a steady, smooth-edged picture, and bloom lets the sky, lamps and bright metal glow.
+const pipeline = new THREE.RenderPipeline(renderer);
+const scenePass = pass(scene, camera);
+const grain = uniform(0);
+if (QUALITY === 'low') pipeline.outputNode = scenePass;
+else {
+  // How much a surface mirrors: a metal fully, anything else the little it does face on and more
+  // and more toward a glancing view (a polished floor seen across a room); and only if it is smooth.
+  const glance = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus().pow(5);
+  const mirrors = mix(float(0.04).add(glance.mul(0.96)), 1, metalness).mul(smoothstep(0.2, 0.5, roughness).oneMinus());
+  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity, shine: vec2(mirrors, roughness.mul(0.5)) }));
+  scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+  const colour = scenePass.getTextureNode('output'), depth = scenePass.getTextureNode('depth'), packed = scenePass.getTextureNode('normal');
+  const normal = sample((uv) => unpackRGBToNormal(packed.sample(uv)));
+  const occlusion = ao(depth, normal, camera);
+  occlusion.radius.value = 0.55;
+  occlusion.thickness.value = 1.2;
+  occlusion.distanceExponent.value = 1.3;
+  occlusion.scale.value = 1.15;
+  occlusion.samples.value = 12;
+  occlusion.useTemporalFiltering = true;      // its noise changes each frame and is averaged away with the rest
+  const shine = scenePass.getTextureNode('shine');
+  const mirrored = ssr(colour, depth, normal, { metalnessNode: shine.r, roughnessNode: shine.g });
+  mirrored.maxDistance.value = 8;
+  mirrored.thickness.value = 0.15;
+  mirrored.resolutionScale = 0.5;
+  const grounded = vec4(colour.rgb.mul(occlusion.getTextureNode().sample(screenUV).r).add(mirrored.rgb.mul(0.7)), colour.a);
+  const steady = traa(grounded, depth, scenePass.getTextureNode('velocity'), camera);
+  const glowing = steady.add(bloom(steady, 0.07, 0.35, 3.0));
+  // What a lens and a sensor add, after the picture is developed: a print's colour and contrast,
+  // corners that fall off a little, and a fine grain.
+  pipeline.outputColorTransform = false;
+  pipeline.outputNode = Fn(() => {
+    const c = vec3(renderOutput(glowing).rgb).toVar(), d = screenUV.sub(0.5);
+    c.assign(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.12));
+    c.assign(c.sub(0.5).mul(1.06).add(0.5));
+    c.mulAssign(float(1).sub(smoothstep(0.2, 1.0, dot(d, d).mul(2.4)).mul(0.3)));
+    c.addAssign(fract(sin(dot(screenCoordinate, vec2(12.9898, 78.233)).add(grain)).mul(43758.5453)).sub(0.5).mul(0.016));
+    return vec4(c, 1);
+  })();
 }
-composer.addPass(new OutputPass());
-// What a lens and a sensor add: the corners fall off a little, and there is a fine grain.
-const finish = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5;
-      c.rgb = mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, 1.12);      // a print's colour and contrast
-      c.rgb = (c.rgb - 0.5) * 1.06 + 0.5;
-      c.rgb *= 1.0 - 0.3 * smoothstep(0.2, 1.0, dot(d, d) * 2.4);
-      c.rgb += (hash(gl_FragCoord.xy) - 0.5) * 0.016;
-      gl_FragColor = c;
-    }`,
-});
-if (QUALITY !== 'low') composer.addPass(finish);
 // The eye adapts: it opens up indoors, where the windows then burn out as they do in a photograph.
-const EXPOSURE = { outdoors: 0.6, indoors: 1.1 };
+const EXPOSURE = { outdoors: 0.6, indoors: 1.3 };
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  sceneTarget.setSize(Math.round(innerWidth * renderer.getPixelRatio()), Math.round(innerHeight * renderer.getPixelRatio()));
-  if (ao) ao.setGBuffer(sceneTarget.depthTexture);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -152,9 +179,8 @@ const lamps = [];
 let lampsStale = 0;
 const colliders = [];            // what the walker cannot enter: {x0, x1, z0, z1} walls, and objects by the cells they fill
 const floorPaints = [];          // the floors' materials: their colour counts for less in the light a room gives itself
-const floorShade = new THREE.WebGLRenderTarget(896, 640, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+const floorShade = new THREE.RenderTarget(896, 640, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
 const floorShadeInto = new THREE.Matrix4();
-const dayLights = [];            // the light each window and outside door lets in
 let shell = null;                // the house itself
 const walls = [];                // the house shell: the crosshair does not name things through it
 
@@ -179,9 +205,10 @@ function makeTerrain() {
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, detailed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'ground'));
+  const mesh = new THREE.Mesh(g, detailed(standard({ vertexColors: true, roughness: 0.95 }), 'ground'));
   mesh.receiveShadow = true;
-  outdoors.add(mesh);
+  scene.add(mesh);
+  land = mesh;
 
   // Water that mirrors the sky, with a slow ripple.
   const N = 128, data = new Uint8Array(N * N * 4);
@@ -205,11 +232,10 @@ function makeTerrain() {
   water.receiveShadow = true;
   outdoors.add(water);
 }
-let ripple = null;
+let ripple = null, land = null;
 
 // ---------------------------------------------------------------- the house shell (the only part not from the dataset)
 function makeHouse() {
-  RectAreaLightUniformsLib.init();
   const { x0, x1, z0, z1, wall: H, thick: T, floor } = HOUSE;
   const house = new THREE.Group();
   // What a room is made of is its own material, so that each room can be lit by itself.
@@ -222,7 +248,7 @@ function makeHouse() {
   const trim = plain('#f4f1ea', 'smooth', { roughness: 0.55 });
   const timber = plain('#6a4a32', 'wood', { roughness: 0.6 });
   const doorPaint = inRoom(plain('#f2efe8', 'smooth', { roughness: 0.45 }), 'living');
-  const brass = inRoom(new THREE.MeshStandardMaterial({ color: '#b8935a', metalness: 1, roughness: 0.3 }), 'living', 0.6);
+  const brass = inRoom(standard({ color: '#b8935a', metalness: 1, roughness: 0.3 }), 'living', 0.6);
   const box = (w, h, d, x, y, z, m, solid = true) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x, y + h / 2, z);
@@ -254,18 +280,6 @@ function makeHouse() {
     let cursor = a;
     for (const o of [...openings].sort((p, q) => p.a - q.a)) {
       piece(cursor, o.a, 0, H);
-      // Daylight comes in at every opening in an outside wall: a soft light the size of the opening,
-      // so what is near a window is brighter on the side that faces it.
-      if (m === plaster && QUALITY !== 'low') for (const side of [-1, 1]) {
-        const c = (o.a + o.b) / 2, room = axis === 'x' ? roomAt(c, at + side * 0.3) : roomAt(at + side * 0.3, c);
-        if (!room) continue;
-        const tall = o.kind === 'door' ? 2.1 : 1.2, y = o.kind === 'door' ? 1.05 : 1.5, off = at + side * (T / 2 + 0.03);
-        const day = new THREE.RectAreaLight('#eaf1ff', 5, o.b - o.a, tall);
-        day.position.set(axis === 'x' ? c : off, y, axis === 'x' ? off : c);
-        day.lookAt(day.position.x + (axis === 'x' ? 0 : side), y, day.position.z + (axis === 'x' ? side : 0));
-        house.add(day);
-        dayLights.push(day);
-      }
       const F = 0.07, D = T + 0.06;
       if (o.kind === 'door') {
         piece(o.a, o.b, 2.1, H);
@@ -311,13 +325,13 @@ function makeHouse() {
   wallRun('z', -1, 1, z1, [], inner);
   wallRun('z', 2.5, 1, z1, [D(2.6, 3.5, -100)], inner);
   // Floors: boards in the living rooms, tiles in the kitchen and bathroom, a skirting board round each.
-  const boards = () => plain('#b09474', 'planks', { roughness: 0.42 }), tiles = () => plain('#c9c4b8', 'tiles', { roughness: 0.3 }), bath = () => plain('#b9cdd2', 'tiles', { roughness: 0.25 });
+  const boards = () => plain('#b09474', 'planks', { roughness: 0.34 }), tiles = () => plain('#c9c4b8', 'tiles', { roughness: 0.25 }), bath = () => plain('#b9cdd2', 'tiles', { roughness: 0.2 });
   const skirt = perRoom(() => plain('#f1ede4', 'smooth', { roughness: 0.5 }));
   const floors = { living: boards, kitchen: tiles, bedroom: boards, bathroom: bath, study: boards };
   for (const { name, x0: a, x1: b, z0: c, z1: d } of ROOMS) {
     const skirting = skirt(name);
     const ground = inRoom(floors[name](), name);
-    floorPaints.push(grounded(ground, floorShade.texture, floorShadeInto, new THREE.Vector3((a + b) / 2, floor / 2, (c + d) / 2)));
+    floorPaints.push(grounded(ground, floorShade.texture, floorShadeInto, new THREE.Vector3()));
     box(b - a, floor, d - c, (a + b) / 2, 0, (c + d) / 2, ground, false).castShadow = false;
     box(b - a - T, 0.02, d - c - T, (a + b) / 2, H - 0.02, (c + d) / 2, ceilingPaint(name), false).castShadow = false;
     const i = T / 2 + 0.008;
@@ -369,6 +383,7 @@ function makeHouse() {
     lamp.shadow.normalBias = 0.02;
     lamp.shadow.radius = 3;
     lamp.shadow.autoUpdate = false;        // redrawn only when something indoors changes
+    holdable(lamp.shadow);
     lamps.push(lamp);
     house.add(lamp);
     const fitting = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.07, 24), shade);
@@ -378,7 +393,25 @@ function makeHouse() {
   }
   shell = house;
   house.updateMatrixWorld(true);
-  house.traverse((o) => { if (o.isMesh && o.material !== glass) walls.push(o); });
+  // The shell is some four hundred boxes. Drawn as one mesh per material it costs a fraction as
+  // much, which matters most when the rooms' probes each photograph it.
+  const byLook = new Map(), boxes = [];
+  house.traverse((o) => {
+    if (!o.isMesh) return;
+    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
+    if (!byLook.has(key)) byLook.set(key, { like: o, parts: [] });
+    byLook.get(key).parts.push((o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld));
+    boxes.push(o);
+  });
+  for (const o of boxes) { o.removeFromParent(); o.geometry.dispose(); }
+  for (const { like, parts } of byLook.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts, false), like.material);
+    parts.forEach((g) => g.dispose());
+    mesh.castShadow = like.castShadow;
+    mesh.receiveShadow = like.receiveShadow;
+    house.add(mesh);
+    if (like.material !== glass) walls.push(mesh);
+  }
   scene.add(house);
 }
 
@@ -918,11 +951,8 @@ buildAll().catch((error) => { $('building').textContent = `Could not start: ${er
 // lowest thing hangs over each spot is kept as a picture. The floors darken by it (look.js), so a
 // sofa sits on the boards and does not float over them. Taken once the house is furnished.
 const SHADE_REACH = 1.1;           // metres over the floor that count
-const heightOver = new THREE.ShaderMaterial({
-  side: THREE.DoubleSide, uniforms: { uFloor: { value: HOUSE.floor }, uReach: { value: SHADE_REACH } },
-  vertexShader: 'varying float vUp; uniform float uFloor, uReach; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vUp = (w.y - uFloor) / uReach; gl_Position = projectionMatrix * viewMatrix * w; }',
-  fragmentShader: 'varying float vUp; void main() { gl_FragColor = vec4(vec3(clamp(vUp, 0.0, 1.0)), 1.0); }',
-});
+const heightOver = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+heightOver.colorNode = vec4(vec3(positionWorld.y.sub(HOUSE.floor).div(SHADE_REACH).clamp(0, 1)), 1);
 function shadeFloors() {
   const up = new THREE.OrthographicCamera(HOUSE.x0, HOUSE.x1, -HOUSE.z0, -HOUSE.z1, 0, SHADE_REACH);
   up.position.set(0, HOUSE.floor + 0.004, 0);
@@ -930,25 +960,26 @@ function shadeFloors() {
   up.lookAt(0, 10, 0);
   up.updateMatrixWorld(true);
   floorShadeInto.multiplyMatrices(up.projectionMatrix, up.matrixWorldInverse);
-  const hidden = [outdoors, shell, sky].filter((o) => o.visible), colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+  const hidden = [outdoors, land, shell].filter((o) => o.visible), backdrop = scene.background, colour = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
   hidden.forEach((o) => { o.visible = false; });
   scene.overrideMaterial = heightOver;
+  scene.background = null;
   renderer.setClearColor('#ffffff', 1);
   renderer.setRenderTarget(floorShade);
-  renderer.clear();
   renderer.render(scene, up);
   renderer.setRenderTarget(null);
   renderer.setClearColor(colour, alpha);
   scene.overrideMaterial = null;
+  scene.background = backdrop;
   hidden.forEach((o) => { o.visible = true; });
 }
 
 // Each room is lit by itself: its middle is photographed all round (windows, sunlit floor, the
 // colour of its walls) and that picture, blurred, is what lights and is mirrored by everything in
 // the room. Taken twice, so the second picture holds the first one's light: one bounce more.
-const roomEye = new THREE.CubeCamera(0.05, 400, new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }));
+const roomEye = new THREE.CubeCamera(0.05, 400, new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType }));
 const roomBlur = new THREE.PMREMGenerator(renderer);
-let roomsStale = false, roomGain = QUALITY === 'low' ? 1 : 0.6;      // (the windows' own light, where there is any, is the rest)
+let roomsStale = false, roomGain = 1;
 function lightRooms(bounces = 2) {
   // One picture from the middle of a room over-counts the floor, which fills half of it: with the
   // floor at full colour the ceilings came out orange. It is photographed half as saturated.
@@ -959,24 +990,88 @@ function lightRooms(bounces = 2) {
     roomEye.update(renderer, scene);
     const was = room.light;
     room.light = roomBlur.fromCubemap(roomEye.renderTarget.texture);
-    setRoomLight(room.name, room.light.texture, roomGain);
+    setRoomLight(room.name, room.light.texture, roomGain, room.fill ?? 1);
     was?.dispose();
   }
   floorPaints.forEach((m, i) => m.color.copy(kept[i]));
 }
 
+// Once everything has arrived, what stands still indoors is drawn as one mesh per material, not
+// one per part of each piece: several times fewer things to draw, each frame and for each probe.
+function settle() {
+  const byMaterial = new Map(), gone = [];
+  for (const holder of indoors.children) {
+    if (lives.some((l) => l.holder === holder)) continue;
+    holder.updateMatrixWorld(true);
+    for (const mesh of holder.children) {
+      if (!mesh.isMesh) continue;
+      if (!byMaterial.has(mesh.material)) byMaterial.set(mesh.material, []);
+      byMaterial.get(mesh.material).push((mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld));
+    }
+    gone.push(holder);
+  }
+  for (const holder of gone) indoors.remove(holder);
+  for (const [material, parts] of byMaterial) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts, false), material);
+    parts.forEach((g) => g.dispose());
+    mesh.castShadow = !material.transparent;
+    mesh.receiveShadow = true;
+    indoors.add(mesh);
+  }
+}
+
+// The diffuse light in a room varies from place to place: brighter by a window, dimmer in a
+// corner, tinted near a coloured wall. The house holds a grid of probes, one every 90 cm or so:
+// from each its surroundings are photographed all round and reduced to how much light comes from
+// each side, then twice more so that each round holds the one before (bounced light). A surface
+// reads the probes around it, from a little way off the wall so as to read its own room's. The
+// bake is spread over the frames after the build, a handful of probes at a time, with the land
+// put aside (trees and grass matter little to a room, and each probe draws all it can see); the
+// rooms change over to it when it is done.
+// (The grid is in the scene from the start, unlit: under WebGPU a light that arrives later makes
+// every material be compiled again, which takes many seconds.)
+const probes = new LightProbeGrid(HOUSE.x1 - HOUSE.x0, HOUSE.wall - HOUSE.floor, HOUSE.z1 - HOUSE.z0,
+  Math.round((HOUSE.x1 - HOUSE.x0) / PROBE_SPACING), Math.round((HOUSE.wall - HOUSE.floor) / PROBE_SPACING), Math.round((HOUSE.z1 - HOUSE.z0) / PROBE_SPACING));
+probes.position.set((HOUSE.x0 + HOUSE.x1) / 2, (HOUSE.floor + HOUSE.wall) / 2, (HOUSE.z0 + HOUSE.z1) / 2);
+probes.intensity = 0;
+probes._ensureTextures();
+probes.updateBoundingBox();
+scene.add(probes);
+let probeJob = null, probeStarted = 0;
+function* probing() {
+  const total = probes.resolution.x * probes.resolution.y * probes.resolution.z;
+  for (let pass = 0; pass <= PROBE_BOUNCES; pass++) for (let start = 0; start < total; start += PROBE_CHUNK) {
+    yield () => probes.bake(renderer, scene, { cubemapSize: 16, near: 0.03, far: 90, start, count: Math.min(PROBE_CHUNK, total - start), pass });
+  }
+  yield () => { probes.intensity = 1; for (const room of ROOMS) room.fill = 0; };      // the probes take over the diffuse light from each room's one picture
+}
+function probeStep() {
+  const step = probeJob.next();
+  if (step.done) {
+    probeJob = null;
+    lightRooms(1);                         // the mirrored pictures again, now that the rooms are lit by their probes
+    stats.lighting = Math.round(performance.now() - probeStarted);
+    return;
+  }
+  outdoors.visible = false;
+  shadowsHeld = true;
+  for (const room of ROOMS) setRoomFill(room.name, 0);      // (a probe must not photograph the stand-in for itself)
+  step.value();
+  for (const room of ROOMS) setRoomFill(room.name, room.fill ?? 1);
+  shadowsHeld = false;
+  outdoors.visible = true;
+}
+
 // The lamps' shadows are drawn rarely, with the outdoors hidden: five lamps look six ways each,
 // and the trees have no business in that.
-const tiny = new THREE.WebGLRenderTarget(4, 4);
+const tiny = new THREE.RenderTarget(4, 4);
 function redrawLampShadows(which = lamps) {
   outdoors.visible = false;
-  sky.visible = false;
   for (const lamp of which) lamp.shadow.needsUpdate = true;
   renderer.setRenderTarget(tiny);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   outdoors.visible = true;
-  sky.visible = true;
 }
 function followSun() {
   // (it moves on only once the walker is well past the halfway line, so pacing across one does not redraw the shadows each time)
@@ -987,20 +1082,18 @@ function followSun() {
   sun.target.updateMatrixWorld();
   sunStale = true;
 }
-// The windows' light is only worked out while the walker is in the house: it reaches every
-// surface in the world, and outdoors that cost a third of each frame for nothing to see.
-function daylight() {
-  const on = roomsStale || inHouse(me.x, me.z, 0.6);
-  if (dayLights.length && dayLights[0].visible !== on) for (const light of dayLights) light.visible = on;
-}
 const draw = () => {
   if (lampsStale && performance.now() - lampsStale > 400) { lampsStale = 0; redrawLampShadows(); }
   if (sunStale) { sunStale = false; sun.shadow.needsUpdate = true; }
-  if (roomsStale && !lampsStale) { roomsStale = false; shadeFloors(); lightRooms(); }
-  renderer.setRenderTarget(sceneTarget);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  composer.render();
+  if (roomsStale && !lampsStale) {
+    roomsStale = false;
+    settle();
+    shadeFloors();
+    lightRooms(2);
+    probeStarted = performance.now();
+    if (QUALITY === 'low') stats.lighting = 0; else probeJob = probing();
+  } else if (probeJob) probeStep();
+  pipeline.render();
 };
 let last = performance.now();
 function frame(now) {
@@ -1013,8 +1106,7 @@ function frame(now) {
   if (ripple) ripple.offset.set(now * 0.000012, now * 0.000007);
   const goal = inHouse(me.x, me.z) ? EXPOSURE.indoors : EXPOSURE.outdoors;
   renderer.toneMappingExposure += (goal - renderer.toneMappingExposure) * Math.min(1, dt * 2.2);
-  finish.uniforms.uTime.value = (now / 1000) % 10;
-  daylight();
+  grain.value = (now / 1000) % 10;
   grass.update(camera.position, now / 1000, inHouse(me.x, me.z) ? 0.4 : 1);
   followSun();
   draw();
@@ -1032,8 +1124,7 @@ window.stand = (x, z, yawDegrees = 0, pitch = -0.1) => {
   followSun();
   sun.target.updateMatrixWorld();
   renderer.toneMappingExposure = inHouse(me.x, me.z) ? EXPOSURE.indoors : EXPOSURE.outdoors;
-  daylight();
   draw();
   return `${$('name').textContent} | ${$('about').textContent}`;
 };
-Object.assign(window, { me, colliders, scene, camera, renderer, lives, interact, walk, blocked, lamps, EXPOSURE, floorShade, relight: (gain = roomGain) => { roomGain = gain; lightRooms(); } });
+Object.assign(window, { me, colliders, scene, camera, renderer, lives, interact, walk, blocked, lamps, EXPOSURE, floorShade, ROOMS, probes, SKY, SUN_DIR, sun, relight: () => { probeStarted = performance.now(); stats.lighting = undefined; probeJob = probing(); } });

@@ -3,6 +3,7 @@
 // and adds fine surface detail by kind (grain, weave, pores, ridges) with a projection that needs
 // no UVs. The detail is made here from noise: it is this page's addition, not part of the dataset.
 import * as THREE from 'three';
+import { abs, cross, dFdx, dFdy, dot, faceDirection, float, materialColor, materialRoughness, mix, normalGeometry, normalView, normalize, positionGeometry, positionView, sign, texture as sampled, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // ---------------------------------------------------------------- tileable noise
 function lattice(period, seed) {
@@ -98,47 +99,94 @@ const SURFACE_OF = {
   painted_metal: 'smooth', plastic: 'smooth', glossy_plastic: 'smooth', rubber: 'smooth', ceramic: 'smooth', snow: 'earth', foam: 'smooth',
 };
 
+// Photographed surfaces (Poly Haven, CC0) replace the noise where there is one for the kind: the
+// photograph's colour, divided by its own average, tints the part's colour (so a part keeps the
+// colour its program gave it and gains the photograph's grain and variation), and its height map
+// roughens and bumps as the noise did. The number is how many metres each photograph spans.
+const PHOTO = { planks: [1.7, 0.9, 0.5, 0.12], wood: [1.83, 0.9, 0.4, 0.15], plaster: [2.0, 0.3, 0.35, 0.06], tiles: [3.0, 0.55, 0.5, 0.1],
+  roof: [2.5, 1, 1.2, 0.12], fabric: [0.27, 0.8, 0.6, 0.08], leather: [0.4, 0.7, 0.45, 0.15], stone: [1.8, 0.9, 1.0, 0.2], bark: [1.0, 1, 1.3, 0.08],
+  ground: [2.0, 0.8, 0.6, 0.04], earth: [2.07, 0.8, 0.8, 0.08] };
+const picture = (url) => new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = reject; image.src = url; });
+function photographed(colour, height) {
+  const size = colour.width, canvas = document.createElement('canvas'), pen = canvas.getContext('2d', { willReadFrequently: true });
+  canvas.width = canvas.height = size;
+  const pixels = (image) => { pen.drawImage(image, 0, 0, size, size); return pen.getImageData(0, 0, size, size).data; };
+  const c = pixels(colour).slice(), h = pixels(height), n = size * size, data = new Uint8Array(n * 4);
+  const linear = new Float32Array(256).map((_, v) => (v / 255) ** 2.2), mean = [0, 0, 0];
+  let high = 0, spread = 0;
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) mean[k] += linear[c[i * 4 + k]] / n; high += h[i * 4] / 255 / n; }
+  for (let i = 0; i < n; i++) spread += (h[i * 4] / 255 - high) ** 2 / n;
+  const deep = 0.2 / Math.max(Math.sqrt(spread), 0.01);          // heights are spread to a fifth of the range, whatever the photograph's own
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.min(255, 127.5 * linear[c[i * 4 + k]] / mean[k]);
+    data[i * 4 + 3] = Math.max(0, Math.min(255, 255 * (0.5 + (h[i * 4] / 255 - high) * deep)));
+  }
+  const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  return map;
+}
+// To be awaited before any material is made. A photograph that does not load leaves the noise in place.
+export function loadPhotos(base = 'assets/photo/') {
+  return Promise.all(Object.entries(PHOTO).map(async ([surface, [metres, tint, bump, rough]]) => {
+    try {
+      const [colour, height] = await Promise.all([picture(`${base}${surface}_diff.jpg`), picture(`${base}${surface}_disp.jpg`)]);
+      made.set(surface, photographed(colour, height));
+      SURFACE[surface] = [1 / metres, tint, bump, rough];
+    } catch { /* the noise stays */ }
+  }));
+}
+
 function texture(surface) {
   if (!made.has(surface)) made.set(surface, detail(S, PAINT[surface]()));
   return made.get(surface);
 }
 
-// Adds the detail to a standard or physical material: projected along the three axes of the
-// object's own space (so it stays put on instances), blended by the facing of the surface.
+// Materials are node materials (the WebGPU renderer's kind). Indoors, a surface takes its
+// reflections from its own room's picture, but its diffuse light from the room's grid of probes
+// once that is baked (world.js): `fill` is how much of the picture's diffuse light still counts,
+// 1 before the bake and 0 after.
+class RoomLight extends THREE.EnvironmentNode {
+  constructor(envNode, fill) { super(envNode); this.fill = fill; }
+  setup(builder) {
+    const all = builder.context.iblIrradiance, mine = vec3(0).toVar();
+    builder.context.iblIrradiance = mine;
+    super.setup(builder);
+    builder.context.iblIrradiance = all;
+    all.addAssign(mine.mul(this.fill));
+  }
+}
+const roomed = (Base) => class extends Base {
+  setupEnvironment(builder) {
+    const node = super.setupEnvironment(builder), fill = this.userData.fill;
+    return node && fill ? new RoomLight(node.envNode, fill) : node;
+  }
+};
+const Physical = roomed(THREE.MeshPhysicalNodeMaterial), Standard = roomed(THREE.MeshStandardNodeMaterial);
+export const standard = (options) => new Standard(options);
+
+// Adds the detail to a material: projected along the three axes of the object's own space (so it
+// stays put on instances), blended by the facing of the surface. The texture's colour tints, its
+// height roughens and bumps.
 export function detailed(material, surface, strength = 1, unit = 1) {
   const [scale, tint, bump, rough] = SURFACE[surface];
-  const uniforms = { uDetail: { value: texture(surface) }, uDetailScale: { value: scale * unit }, uDetailTint: { value: tint * strength },
-    uDetailBump: { value: bump * strength }, uDetailRough: { value: rough * strength } };
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetailPos = position;\nvDetailNormal = normal;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec3 vDetailPos; varying vec3 vDetailNormal;
-        uniform sampler2D uDetail; uniform float uDetailScale, uDetailTint, uDetailBump, uDetailRough;
-        float detailHeight = 0.5;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec3 w = pow(abs(normalize(vDetailNormal)), vec3(4.0)); w /= (w.x + w.y + w.z);
-          vec3 p = vDetailPos * uDetailScale;
-          vec4 d = texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z;
-          diffuseColor.rgb *= mix(vec3(1.0), d.rgb * 2.0, uDetailTint);
-          detailHeight = d.a;
-        }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (0.5 - detailHeight) * uDetailRough, 0.04, 1.0);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          vec2 dH = vec2(dFdx(detailHeight), dFdy(detailHeight)) * uDetailBump * 0.004;   // heights are a few millimetres
-          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1) * faceDirection;
-          normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
-        }`);
-  };
-  material.customProgramCacheKey = () => `detail:${surface}`;
+  const map = sampled(texture(surface));
+  const facing = abs(normalGeometry).pow(4.0), w = facing.div(facing.x.add(facing.y).add(facing.z));
+  const p = positionGeometry.mul(scale * unit);
+  const d = map.sample(p.zy).mul(w.x).add(map.sample(p.xz).mul(w.y)).add(map.sample(p.xy).mul(w.z));
+  const height = d.a;
+  material.colorNode = vec4(materialColor.rgb.mul(mix(vec3(1), d.rgb.mul(2), tint * strength)), 1);
+  material.roughnessNode = materialRoughness.add(float(0.5).sub(height).mul(rough * strength)).clamp(0.04, 1);
+  // the height tilts the normal: its slope across the screen, a few millimetres deep
+  const slope = vec2(dFdx(height), dFdy(height)).mul(bump * strength * 0.004);
+  const sx = dFdx(positionView), sy = dFdy(positionView), r1 = cross(sy, normalView), r2 = cross(normalView, sx);
+  const det = dot(sx, r1).mul(faceDirection);
+  material.normalNode = normalize(abs(det).mul(normalView).sub(sign(det).mul(slope.x.mul(r1).add(slope.y.mul(r2)))));
+  material.userData.tint = material.colorNode;
   return material;
 }
 
@@ -156,28 +204,32 @@ export function surfaceOf(material) {
 // and sunlit floor included (world.js captures it once the house is furnished). Until then, and
 // for anything not yet captured, a neutral studio room stands in.
 let standIn = null;
-const roomLights = new Map();      // room → { texture, gain, materials }
+const roomLights = new Map();      // room → { texture, gain, fill, materials }
 export const setIndoorLight = (texture) => { standIn = texture; };
 function roomOf(name) {
-  if (!roomLights.has(name)) roomLights.set(name, { texture: null, gain: 1, materials: new Set() });
+  if (!roomLights.has(name)) roomLights.set(name, { texture: null, gain: 1, fill: uniform(1), materials: new Set() });
   return roomLights.get(name);
 }
 function wear(material, light) {
   material.envMap = light.texture || standIn;
   material.envMapIntensity = light.texture ? light.gain : material.userData.standIn;
-  material.needsUpdate = true;
 }
 // Says which room a material is in; `standIn` is how strongly the studio room lights it meanwhile.
 export function inRoom(material, name, standInGain = 0.65) {
   material.userData.standIn = standInGain;
   const light = roomOf(name);
+  material.userData.fill = light.fill;
   light.materials.add(material);
   wear(material, light);
   return material;
 }
-export function setRoomLight(name, texture, gain = 1) {
+// A room's picture, how strongly it is mirrored, and how much of its diffuse light counts (none
+// once the room's probes are baked).
+export const setRoomFill = (name, fill) => { roomOf(name).fill.value = fill; };
+export function setRoomLight(name, texture, gain = 1, fill = 1) {
   const light = roomOf(name);
   Object.assign(light, { texture, gain });
+  light.fill.value = fill;
   for (const material of light.materials) wear(material, light);
 }
 
@@ -192,7 +244,7 @@ export function lookKey(material, where = 'o', unit = 1) {
 export function lookMaterial(key) {
   if (shared.has(key)) return shared.get(key);
   const [surface, rough, metal, coat, glass, two, where, unit] = key.split('|');
-  const m = new THREE.MeshPhysicalMaterial({
+  const m = new Physical({
     vertexColors: true, roughness: Math.max(0.05, Number(rough) / 10), metalness: metal === 'm' ? 1 : 0,
     clearcoat: coat ? 0.6 : 0, clearcoatRoughness: 0.2,
     side: two || glass ? THREE.DoubleSide : THREE.FrontSide,
@@ -208,26 +260,15 @@ export function lookMaterial(key) {
 // lowest thing is at each spot (white: nothing), `into` takes a place in the world to that picture,
 // `origin` is where the floor's own mesh stands. Added to a material that already has its detail.
 export function grounded(material, shade, into, origin) {
-  const detail = material.onBeforeCompile, key = material.customProgramCacheKey();
-  const uniforms = { uShade: { value: shade }, uShadeInto: { value: into }, uShadeOrigin: { value: origin } };
-  material.onBeforeCompile = (shader, renderer) => {
-    detail(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uShade; uniform mat4 uShadeInto; uniform vec3 uShadeOrigin;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec2 at = (uShadeInto * vec4(vDetailPos + uShadeOrigin, 1.0)).xy * 0.5 + 0.5;
-          // tight where a leg touches, then two wider blurs that spill out round the piece as a soft halo
-          float tight = 1.0 - texture2D(uShade, at, 2.0).r, halo = 1.0 - texture2D(uShade, at, 5.0).r, far = 1.0 - texture2D(uShade, at, 6.5).r;
-          diffuseColor.rgb *= 1.0 - 0.6 * pow(clamp(0.5 * tight + halo + 0.9 * far, 0.0, 1.0), 0.8);
-        }`);
-  };
-  material.customProgramCacheKey = () => `${key}:grounded`;
-  material.needsUpdate = true;
+  const spot = uniform(into).mul(vec4(positionGeometry.add(origin), 1)).xy.mul(0.5).add(0.5), map = sampled(shade);
+  const at = vec2(spot.x, spot.y.oneMinus());          // (the renderer keeps such pictures top down)
+  // tight where a leg touches, then two wider blurs that spill out round the piece as a soft halo
+  const tight = float(1).sub(map.sample(at).bias(2).r), halo = float(1).sub(map.sample(at).bias(5).r), far = float(1).sub(map.sample(at).bias(6.5).r);
+  const shadow = float(1).sub(tight.mul(0.5).add(halo).add(far.mul(0.9)).clamp(0, 1).pow(0.8).mul(0.6));
+  material.colorNode = vec4(material.userData.tint.rgb.mul(shadow), 1);
   return material;
 }
 
 export function plain(color, surface, { strength = 1, ...options } = {}) {
-  return detailed(new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...options }), surface, strength);
+  return detailed(new Standard({ color, roughness: 0.9, ...options }), surface, strength);
 }

@@ -1,12 +1,13 @@
 // Grass underfoot: one patch of blades that follows the walker, each blade wrapping round to the
 // far side as it falls behind, so the lawn never ends. Made here, not from the dataset.
 import * as THREE from 'three';
+import { Fn, abs, attribute, cos, distance, float, fract, length, max, mix, mod, normalize, positionGeometry, sin, smoothstep, step, transformNormalToView, uniform, uv, vec2, vec3 } from 'three/tsl';
 
 const PATCH = 48, TUFTS = 80000, BLADES = 5, BURIED = 100;
 
 export function makeGrass({ pond, house }) {
   // One tuft: a few tapering blades leaning outward.
-  const position = [], uv = [], index = [];
+  const position = [], uvs = [], index = [];
   let seed = 7;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let b = 0; b < BLADES; b++) {
@@ -16,69 +17,59 @@ export function makeGrass({ pond, house }) {
       const out = lean * t * t;
       for (const side of half ? [-1, 1] : [0]) {
         position.push(ox + dx * out - dz * side * half, t * h - BURIED, oz + dz * out + dx * side * half);
-        uv.push(side * 0.5 + 0.5, t);
+        uvs.push(side * 0.5 + 0.5, t);
       }
     }
     index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
   }
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(index);
   const offsets = new Float32Array(TUFTS * 3);
   for (let i = 0; i < TUFTS; i++) offsets.set([rand() * PATCH, rand() * PATCH, rand()], i * 3);
   geometry.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
   geometry.instanceCount = TUFTS;
 
-  const uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 } };
-  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec3 aOffset; uniform vec3 uCam; uniform float uTime; varying vec2 vBlade;
-        float hills(vec2 p) { return 1.7 * sin(p.x * 0.045 + 1.3) * cos(p.y * 0.04) + 0.8 * sin(p.x * 0.11 + p.y * 0.07) + 0.3 * sin(p.x * 0.23 - p.y * 0.19); }
-        float groundAt(vec2 p) {
-          float lift = smoothstep(0.0, 16.0, length(max(abs(p) - vec2(10.0, 8.0), 0.0)));
-          float dp = distance(p, vec2(${pond.x.toFixed(2)}, ${pond.z.toFixed(2)}));
-          return lift * hills(p) * (1.0 - 0.85 * (1.0 - smoothstep(${pond.r.toFixed(2)}, ${(pond.r + 9).toFixed(2)}, dp))) - 1.5 * (1.0 - smoothstep(0.0, ${pond.r.toFixed(2)}, dp));
-        }
-        float grows(vec2 p) {
-          float inHouse = step(abs(p.x), ${(house.x1 + 0.45).toFixed(2)}) * step(abs(p.y), ${(house.z1 + 0.45).toFixed(2)});
-          float edge = abs(p.x - 4.75 - 2.2 * sin(p.y * 0.12));
-          float path = (1.0 - smoothstep(0.6, 1.5, edge)) * step(4.0, p.y) * step(p.y, 47.0);
-          float water = 1.0 - smoothstep(${(pond.r + 0.3).toFixed(2)}, ${(pond.r + 2.5).toFixed(2)}, distance(p, vec2(${pond.x.toFixed(2)}, ${pond.z.toFixed(2)})));
-          return (1.0 - inHouse) * (1.0 - path) * (1.0 - water) * step(abs(p.x), 150.0) * step(abs(p.y), 150.0);
-        }`)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(position.x * 2.0, 1.0, position.z * 2.0));')
-      .replace('#include <begin_vertex>', `
-        vec2 cell = mod(aOffset.xy - uCam.xz, ${PATCH.toFixed(1)}) - ${(PATCH / 2).toFixed(1)};
-        vec2 spot = cell + uCam.xz;
-        float r = aOffset.z, turn = r * 6.2831853;
-        float lawn = smoothstep(4.0, 22.0, length(max(abs(spot) - vec2(7.0, 5.0), 0.0)));
-        float tall = mix(0.5, 1.3, fract(r * 7.13)) * mix(0.4, 1.0, lawn);
-        float keep = grows(spot) * smoothstep(${(PATCH * 0.5).toFixed(1)}, ${(PATCH * 0.34).toFixed(1)}, length(cell));
-        vec3 transformed = position + vec3(0.0, ${BURIED.toFixed(1)}, 0.0);
-        transformed.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * transformed.xz;
-        transformed *= vec3(1.0, tall, 1.0) * keep;
-        float wind = sin(uTime * 1.6 + spot.x * 0.33 + spot.y * 0.26) * 0.07 + sin(uTime * 3.1 + spot.x * 1.3 - spot.y * 0.8) * 0.02;
-        transformed.xz += vec2(wind, wind * 0.6) * uv.y * uv.y * tall;
-        transformed += vec3(spot.x, groundAt(spot), spot.y);
-        vBlade = vec2(uv.y, r);`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vBlade;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 low = mix(vec3(0.04, 0.10, 0.022), vec3(0.055, 0.11, 0.026), vBlade.y);      // (darker roots read as black specks from afar)
-        vec3 high = mix(vec3(0.10, 0.21, 0.04), vec3(0.20, 0.25, 0.07), fract(vBlade.y * 3.7));
-        diffuseColor.rgb = mix(low, high, vBlade.x);`);
+  // The same land as world.js's ground(), worked out on the graphics card for each tuft.
+  const eye = uniform(new THREE.Vector3()), seconds = uniform(0), tuft = attribute('aOffset', 'vec3'), water = vec2(pond.x, pond.z);
+  const hills = (p) => sin(p.x.mul(0.045).add(1.3)).mul(cos(p.y.mul(0.04))).mul(1.7).add(sin(p.x.mul(0.11).add(p.y.mul(0.07))).mul(0.8)).add(sin(p.x.mul(0.23).sub(p.y.mul(0.19))).mul(0.3));
+  const groundAt = (p) => {
+    const lift = smoothstep(0, 16, length(max(abs(p).sub(vec2(10, 8)), 0))), dp = distance(p, water);
+    return lift.mul(hills(p)).mul(float(1).sub(float(0.85).mul(float(1).sub(smoothstep(pond.r, pond.r + 9, dp))))).sub(float(1.5).mul(float(1).sub(smoothstep(0, pond.r, dp))));
   };
+  const grows = (p) => {
+    const indoors = step(abs(p.x), house.x1 + 0.45).mul(step(abs(p.y), house.z1 + 0.45));
+    const edge = abs(p.x.sub(4.75).sub(sin(p.y.mul(0.12)).mul(2.2)));
+    const path = float(1).sub(smoothstep(0.6, 1.5, edge)).mul(step(4, p.y)).mul(step(p.y, 47));
+    const wet = float(1).sub(smoothstep(pond.r + 0.3, pond.r + 2.5, distance(p, water)));
+    return float(1).sub(indoors).mul(float(1).sub(path)).mul(float(1).sub(wet)).mul(step(abs(p.x), 150)).mul(step(abs(p.y), 150));
+  };
+  const material = new THREE.MeshStandardNodeMaterial({ color: '#ffffff', roughness: 0.75, side: THREE.DoubleSide });
+  material.positionNode = Fn(() => {
+    const cell = mod(tuft.xy.sub(eye.xz), PATCH).sub(PATCH / 2).toVar(), spot = cell.add(eye.xz).toVar();
+    const r = tuft.z, turn = r.mul(6.2831853), c = cos(turn), s = sin(turn);
+    const lawn = smoothstep(4, 22, length(max(abs(spot).sub(vec2(7, 5)), 0)));
+    const tall = mix(0.5, 1.3, fract(r.mul(7.13))).mul(mix(0.4, 1.0, lawn)).toVar();
+    const keep = grows(spot).mul(float(1).sub(smoothstep(PATCH * 0.34, PATCH * 0.5, length(cell))));
+    const blade = positionGeometry.add(vec3(0, BURIED, 0)).toVar();
+    const stood = vec3(c.mul(blade.x).add(s.mul(blade.z)), blade.y.mul(tall), c.mul(blade.z).sub(s.mul(blade.x))).mul(keep).toVar();
+    const wind = sin(seconds.mul(1.6).add(spot.x.mul(0.33)).add(spot.y.mul(0.26))).mul(0.07).add(sin(seconds.mul(3.1).add(spot.x.mul(1.3)).sub(spot.y.mul(0.8))).mul(0.02));
+    const sway = wind.mul(uv().y).mul(uv().y).mul(tall);
+    return stood.add(vec3(sway, 0, sway.mul(0.6))).add(vec3(spot.x, groundAt(spot), spot.y));
+  })();
+  material.normalNode = transformNormalToView(normalize(vec3(positionGeometry.x.mul(2), 1, positionGeometry.z.mul(2))));
+  // (darker roots read as black specks from afar)
+  const low = mix(vec3(0.04, 0.10, 0.022), vec3(0.055, 0.11, 0.026), tuft.z), high = mix(vec3(0.10, 0.21, 0.04), vec3(0.20, 0.25, 0.07), fract(tuft.z.mul(3.7)));
+  material.colorNode = mix(low, high, uv().y);
+
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   return {
     mesh,
     // `share` of the tufts to draw: fewer when the walker is indoors and sees the lawn only through windows.
-    update(eye, seconds, share = 1) { uniforms.uCam.value.copy(eye); uniforms.uTime.value = seconds; geometry.instanceCount = Math.round(TUFTS * share); },
+    update(at, time, share = 1) { eye.value.copy(at); seconds.value = time; geometry.instanceCount = Math.round(TUFTS * share); },
     triangles: TUFTS * BLADES * 3,
   };
 }

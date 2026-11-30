@@ -36,7 +36,9 @@
   a { color:var(--accent); }
 </style>
 <script type="importmap">{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
   "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js",
   "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.17/build/index.module.js"
@@ -58,7 +60,7 @@
 </div>
 <dialog id="credits">
   <h2>Credits</h2>
-  <p>Objects are programs from the <a href="https://sandflow.ai/sand3d/">Sand3D</a> datasets by Sandflow on Hugging Face, CC BY 4.0, rebuilt here by a browser port of the <a href="https://github.com/Sandflow-ai/sand3d">sand3d</a> library (Apache-2.0). The house shell, terrain and pond are made for this page.</p>
+  <p>Objects are programs from the <a href="https://sandflow.ai/sand3d/">Sand3D</a> datasets by Sandflow on Hugging Face, CC BY 4.0, rebuilt here by a browser port of the <a href="https://github.com/Sandflow-ai/sand3d">sand3d</a> library (Apache-2.0). The house shell, terrain and pond are made for this page. The sky (Kloofendal 43d Clear Pure Sky, Greg Zaal) and the photographed surfaces are from <a href="https://polyhaven.com">Poly Haven</a>, CC0: Laminate Floor 02 (Dario Barresi, Charlotte Baglioni), Oak Veneer 01 (Jenelle van Heerden), Painted Plaster Wall and Clay Roof Tiles 02 (Amal Kumar), Large Floor Tiles 02, Brown Leather, Bark Brown 02 and Forest Ground 01 (Rob Tuytel), Hessian 230 (colormass, Rico Cilliers), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Dirt Floor (eye-candy.xyz).</p>
   <ul id="creditlist"></ul>
   <form method="dialog" style="margin-top:12px"><button>Close</button></form>
 </dialog>
