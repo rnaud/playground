@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Million Trees · octahedral impostors in WebGPU</title>
+<meta name="description" content="A WebGPU open world with about a million trees, drawn up close as full meshes and in the distance as octahedral impostors.">
+<style>
+  html, body { margin:0; height:100%; background:#0d1014; color:#e8e6df; font:13px/1.45 system-ui, sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  canvas:active { cursor:grabbing; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; background:#0d1014; z-index:5; }
+  #loading div { text-align:center; }
+  #loading h1 { margin:0 0 6px; font-size:28px; letter-spacing:-.03em; color:#b9e08a; }
+  #loading.error p { color:#ff9a7a; max-width:420px; }
+  .hud { position:fixed; top:14px; left:14px; width:300px; padding:14px 16px 12px; background:rgba(12,16,20,.78); border:1px solid rgba(255,255,255,.09); border-radius:10px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  .hud h1 { margin:0; font-size:17px; letter-spacing:-.02em; color:#b9e08a; }
+  .hud .sub { margin:2px 0 10px; color:#9aa3a8; font-size:12px; }
+  .stats { display:grid; grid-template-columns:1fr auto; gap:1px 12px; margin:0 0 10px; font-variant-numeric:tabular-nums; }
+  .stats dt { color:#9aa3a8; white-space:nowrap; } .stats dd { margin:0; text-align:right; }
+  .big { font-size:22px; font-weight:600; color:#fff; }
+  .row { display:flex; gap:6px; margin:6px 0; }
+  .row button { flex:1; padding:5px 0; border:1px solid #3b4450; border-radius:6px; background:#1a2129; color:#d6dde2; font:inherit; cursor:pointer; }
+  .row button[aria-pressed="true"] { background:#33502a; border-color:#7fae5a; color:#fff; }
+  label.t { display:flex; align-items:center; gap:7px; padding:2px 0; cursor:pointer; }
+  label.t kbd { margin-left:auto; }
+  kbd { padding:0 5px; border:1px solid #3b4450; border-radius:4px; color:#9aa3a8; font:11px ui-monospace, Menlo, monospace; }
+  .slider { display:grid; grid-template-columns:86px 1fr 46px; align-items:center; gap:8px; margin:6px 0; }
+  .slider output { text-align:right; color:#9aa3a8; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:#9fd36f; }
+  select { background:#1a2129; color:#d6dde2; border:1px solid #3b4450; border-radius:5px; font:inherit; }
+  .help { margin:10px 0 0; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); color:#8d969c; font-size:11.5px; }
+  .help a { color:#b9e08a; }
+  #hideHud { position:fixed; top:14px; right:14px; padding:5px 10px; border:1px solid #3b4450; border-radius:6px; background:rgba(12,16,20,.7); color:#d6dde2; font:inherit; cursor:pointer; }
+  .hud-hidden .hud { display:none; }
+  .back { position:fixed; right:14px; bottom:12px; color:#9aa3a8; font-size:12px; text-decoration:none; }
+  .back:hover { color:#fff; }
+  @media (max-width:640px) { .hud { width:auto; right:14px; max-height:45vh; overflow:auto; } }
+</style>
+</head>
+<body>
+<canvas id="gfx"></canvas>
+<div id="loading"><div><h1>Million Trees</h1><p id="loadingText">Starting WebGPU…</p></div></div>
+
+<aside class="hud" aria-label="Demo controls">
+  <h1>Million Trees</h1>
+  <p class="sub">Octahedral impostors · WebGPU</p>
+  <dl class="stats">
+    <dt>Frame</dt><dd><span class="big" id="fps">–</span> fps · <span id="ms">–</span> ms</dd>
+    <dt id="gpuRow">GPU</dt><dd id="gpu">–</dd>
+    <dt>Trees in world</dt><dd id="sTrees">–</dd>
+    <dt>Full meshes</dt><dd id="sMesh">–</dd>
+    <dt>Impostors</dt><dd id="sImp">–</dd>
+    <dt>Shadow casters</dt><dd id="sShadow">–</dd>
+    <dt>Terrain patches</dt><dd id="sNodes">–</dd>
+    <dt>Atlas</dt><dd id="sAtlas">–</dd>
+    <dt>Above ground</dt><dd id="alt">–</dd>
+  </dl>
+  <div class="row" role="group" aria-label="Camera">
+    <button data-mode="tour">Tour <kbd>T</kbd></button>
+    <button data-mode="fly">Fly</button>
+    <button data-mode="walk">Walk <kbd>G</kbd></button>
+  </div>
+  <div class="slider"><label for="time">Time of day</label><input id="time" type="range" min="0.02" max="0.98" step="0.005"><output></output></div>
+  <div class="slider"><label for="meshDist">Mesh range</label><input id="meshDist" type="range" min="15" max="250" step="5"><output id="meshDistOut"></output></div>
+  <label class="t"><input type="checkbox" id="tLod"> Colour by LOD and frame weights <kbd>1</kbd></label>
+  <label class="t"><input type="checkbox" id="tBlend"> Blend three frames <kbd>2</kbd></label>
+  <label class="t"><input type="checkbox" id="tParallax"> Depth parallax <kbd>3</kbd></label>
+  <label class="t"><input type="checkbox" id="tShadows"> Shadows <kbd>4</kbd></label>
+  <label class="t"><input type="checkbox" id="tAtlas"> Show atlas <select id="atlasSpecies" aria-label="Atlas species"></select> <kbd>5</kbd></label>
+  <label class="t"><input type="checkbox" id="tWind"> Wind <kbd>6</kbd></label>
+  <label class="t"><input type="checkbox" id="tFreeze"> Freeze culling <kbd>F</kbd></label>
+  <p class="help">Drag to look. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, <kbd>Q</kbd>/<kbd>E</kbd> down/up, <kbd>Shift</kbd> faster, wheel sets speed (<span id="speed">40 m/s</span>). <kbd>H</kbd> hides this panel.<span id="sRes"></span><br>
+  Trees near you are real meshes. Past the mesh range each tree becomes one quad that picks the three closest of <span id="views">144</span> pre-rendered views, blends them, and relights them with baked normals and depth.</p>
+</aside>
+<button id="hideHud" type="button">Panel</button>
+<a class="back" href="../">← Playground</a>
+<script type="module" src="main.js"></script>
+</body>
+</html>

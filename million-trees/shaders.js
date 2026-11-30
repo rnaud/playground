@@ -1,0 +1,734 @@
+// WGSL sources. Everything is generated on the GPU: terrain, tree placement, culling and the impostor atlases.
+
+export const consts = (C) => /* wgsl */ `
+const WORLD: f32 = ${C.world.toFixed(1)};
+const HM: f32 = ${C.hm.toFixed(1)};
+const WATER: f32 = ${C.water.toFixed(2)};
+`;
+
+export const noise = /* wgsl */ `
+fn hashU(x: u32) -> u32 {
+  let v = x * 747796405u + 2891336453u;
+  let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn hash2i(c: vec2i) -> u32 { return hashU((bitcast<u32>(c.x) * 1597334677u) ^ hashU(bitcast<u32>(c.y))); }
+fn grad2(c: vec2i) -> vec2f {
+  let a = f32(hash2i(c)) * (6.2831853 / 4294967296.0);
+  return vec2f(cos(a), sin(a));
+}
+fn gnoise(p: vec2f) -> f32 {
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let a = dot(grad2(i), f);
+  let b = dot(grad2(i + vec2i(1, 0)), f - vec2f(1.0, 0.0));
+  let c = dot(grad2(i + vec2i(0, 1)), f - vec2f(0.0, 1.0));
+  let d = dot(grad2(i + vec2i(1, 1)), f - vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.41;
+}
+fn fbm(p0: vec2f, oct: i32) -> f32 {
+  var p = p0; var amp = 0.5; var sum = 0.0; var nrm = 0.0;
+  for (var i = 0; i < oct; i++) {
+    sum += amp * gnoise(p); nrm += amp;
+    p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p + vec2f(5.3, 1.7);
+    amp *= 0.5;
+  }
+  return sum / nrm;
+}
+fn ridged(p0: vec2f, oct: i32) -> f32 {
+  var p = p0; var amp = 0.5; var sum = 0.0; var nrm = 0.0; var prev = 1.0;
+  for (var i = 0; i < oct; i++) {
+    var n = 1.0 - abs(gnoise(p));
+    n = n * n;
+    sum += amp * n * prev; nrm += amp;
+    prev = n;
+    p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p + vec2f(3.1, 7.7);
+    amp *= 0.5;
+  }
+  return sum / nrm;
+}
+`;
+
+const heightFns = /* wgsl */ `
+fn terrainHeight(p: vec2f) -> f32 {
+  let warp = vec2f(fbm(p * 0.00045 + vec2f(1.7, 9.2), 3), fbm(p * 0.00045 + vec2f(8.3, 2.8), 3));
+  let q = p + warp * 380.0;
+  let cont = fbm(q * 0.00032, 4);
+  let mountain = smoothstep(-0.02, 0.42, cont);
+  var h = 34.0 + cont * 90.0;
+  let r = ridged(q * 0.0011, 5);
+  h += r * r * 340.0 * mountain;
+  h += fbm(q * 0.0045, 4) * (7.0 + 22.0 * mountain);
+  let lake = fbm(p * 0.0007 + vec2f(40.0, 13.0), 3);
+  h -= smoothstep(0.12, 0.42, lake) * 80.0 * (1.0 - mountain);
+  let e = max(abs(p.x), abs(p.y)) / (WORLD * 0.5);
+  h += smoothstep(0.8, 0.99, e) * (240.0 + r * 160.0);
+  return h;
+}
+fn forestDensity(p: vec2f, h: f32, slope: f32) -> f32 {
+  let n = fbm(p * 0.0013 + vec2f(31.7, 11.3), 5) * 0.5 + 0.5;
+  var d = smoothstep(0.33, 0.47, n);
+  let treeline = 335.0 + fbm(p * 0.003 + vec2f(3.0, 5.0), 2) * 45.0;
+  d *= 1.0 - smoothstep(treeline - 50.0, treeline, h);
+  d *= smoothstep(WATER + 1.5, WATER + 5.0, h);
+  d *= 1.0 - smoothstep(0.65, 1.05, slope);
+  return clamp(d, 0.0, 1.0);
+}
+`;
+
+export const sampleHM = /* wgsl */ `
+fn sampleHM(tex: texture_2d<f32>, p: vec2f) -> vec2f {
+  let t = clamp((p / WORLD + 0.5) * (HM - 1.0), vec2f(0.0), vec2f(HM - 1.001));
+  let i = vec2i(floor(t));
+  let f = t - floor(t);
+  let a = textureLoad(tex, i, 0).xy;
+  let b = textureLoad(tex, i + vec2i(1, 0), 0).xy;
+  let c = textureLoad(tex, i + vec2i(0, 1), 0).xy;
+  let d = textureLoad(tex, i + vec2i(1, 1), 0).xy;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+`;
+
+export const heightGen = (C) => consts(C) + noise + heightFns + /* wgsl */ `
+@group(0) @binding(0) var outTex: texture_storage_2d<rg32float, write>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= u32(HM) || id.y >= u32(HM)) { return; }
+  let p = (vec2f(id.xy) / (HM - 1.0) - 0.5) * WORLD;
+  let e = WORLD / (HM - 1.0);
+  let h = terrainHeight(p);
+  let hx = terrainHeight(p + vec2f(e, 0.0));
+  let hz = terrainHeight(p + vec2f(0.0, e));
+  let slope = length(vec2f(hx - h, hz - h)) / e;
+  textureStore(outTex, id.xy, vec4f(h, forestDensity(p, h, slope), 0.0, 0.0));
+}
+`;
+
+const instStruct = /* wgsl */ `
+struct Inst { pos: vec3f, pk: u32 };
+`;
+
+export const place = (C) => consts(C) + noise + sampleHM + instStruct + /* wgsl */ `
+const GRID: u32 = ${C.grid}u;
+const SPACING: f32 = ${C.spacing.toFixed(3)};
+@group(0) @binding(0) var hm: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> instances: array<Inst>;
+@group(0) @binding(2) var<storage, read_write> counter: array<atomic<u32>>;
+fn rnd(s: ptr<function, u32>) -> f32 { *s = hashU(*s); return f32(*s) / 4294967296.0; }
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= GRID || id.y >= GRID) { return; }
+  var seed = hashU(id.x * 73856093u) ^ hashU(id.y * 19349663u + 83492791u);
+  let p = (vec2f(id.xy) + 0.1 + 0.8 * vec2f(rnd(&seed), rnd(&seed))) * SPACING - WORLD * 0.5;
+  let s = sampleHM(hm, p);
+  if (rnd(&seed) > s.y) { return; }
+  let patch_ = gnoise(p * 0.0022) * 0.55 + gnoise(p * 0.009) * 0.25;
+  let pineP = smoothstep(90.0, 230.0, s.x + patch_ * 140.0);
+  var species = 0u;
+  if (rnd(&seed) > pineP) {
+    species = select(1u, 2u, gnoise(p * 0.004 + vec2f(9.0, 2.0)) + 0.25 * gnoise(p * 0.02) > 0.05);
+  }
+  let scale = rnd(&seed);
+  let yaw = rnd(&seed);
+  let tint = rnd(&seed);
+  let pk = species | (u32(yaw * 1023.0) << 2u) | (u32(scale * 1023.0) << 12u) | (u32(tint * 1023.0) << 22u);
+  let idx = atomicAdd(&counter[0], 1u);
+  if (idx >= GRID * GRID) { return; }
+  instances[idx] = Inst(vec3f(p.x, s.x - 0.2, p.y), pk);
+}
+`;
+
+export const cull = instStruct + /* wgsl */ `
+struct Cull {
+  planes: array<vec4f, 6>,
+  lodRef: vec4f,   // xyz camera, w mesh distance
+  params: vec4f,   // band, max distance
+  caps: vec4u,     // mesh cap, impostor cap, list base, record base
+  bounds: array<vec4f, 3>,
+};
+@group(0) @binding(0) var<uniform> C: Cull;
+@group(0) @binding(1) var<storage, read> instances: array<Inst>;
+@group(0) @binding(2) var<storage, read> counter: array<u32>;
+@group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(4) var<storage, read_write> visible: array<u32>;
+
+var<workgroup> lcount: array<atomic<u32>, 6>;
+var<workgroup> lbase: array<u32, 6>;
+
+fn regionStart(rec: u32) -> u32 {
+  return C.caps.z + (rec / 2u) * (C.caps.x + C.caps.y) + select(0u, C.caps.x, (rec % 2u) == 1u);
+}
+fn emit(rec: u32, idx: u32, v: u32) {
+  let cap = select(C.caps.x, C.caps.y, (rec % 2u) == 1u);
+  if (idx < cap) { visible[regionStart(rec) + idx] = v; }
+}
+
+@compute @workgroup_size(256)
+fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
+  if (li < 6u) { atomicStore(&lcount[li], 0u); }
+  workgroupBarrier();
+  let i = gid.x;
+  var recA = 99u; var recB = 99u; var ia = 0u; var ib = 0u;
+  if (i < counter[0]) {
+    let inst = instances[i];
+    let sp = inst.pk & 3u;
+    let sc = 0.7 + 0.6 * f32((inst.pk >> 12u) & 1023u) / 1023.0;
+    let b = C.bounds[sp];
+    let center = inst.pos + vec3f(0.0, b.y * sc, 0.0);
+    let rad = (b.w + length(b.xz)) * sc;
+    var vis = true;
+    for (var k = 0; k < 6; k++) {
+      if (dot(C.planes[k].xyz, center) + C.planes[k].w < -rad) { vis = false; }
+    }
+    let dist = distance(center, C.lodRef.xyz);
+    if (dist > C.params.y) { vis = false; }
+    if (vis) {
+      let md = C.lodRef.w;
+      if (dist < md + C.params.x) { recA = sp * 2u; ia = atomicAdd(&lcount[recA], 1u); }
+      if (dist >= md) { recB = sp * 2u + 1u; ib = atomicAdd(&lcount[recB], 1u); }
+    }
+  }
+  workgroupBarrier();
+  if (li < 6u) {
+    let n = atomicLoad(&lcount[li]);
+    var base = 0u;
+    if (n > 0u) { base = atomicAdd(&args[(C.caps.w + li) * 5u + 1u], n); }
+    lbase[li] = base;
+  }
+  workgroupBarrier();
+  if (recA != 99u) { emit(recA, lbase[recA] + ia, i); }
+  if (recB != 99u) { emit(recB, lbase[recB] + ib, i); }
+}
+
+@compute @workgroup_size(6)
+fn finalize(@builtin(local_invocation_index) li: u32) {
+  let cap = select(C.caps.x, C.caps.y, (li % 2u) == 1u);
+  let at = (C.caps.w + li) * 5u + 1u;
+  atomicStore(&args[at], min(atomicLoad(&args[at]), cap));
+}
+`;
+
+const meshIn = /* wgsl */ `
+struct VIn {
+  @location(0) pos: vec3f,
+  @location(1) nrm: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) col: vec4f,
+  @location(4) wnd: vec4f,
+};
+`;
+
+// Hemi-octahedral mapping shared by the baker and the runtime.
+const octa = /* wgsl */ `
+fn hemiOctEncode(d: vec3f) -> vec2f {
+  let p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+  return vec2f(p.x + p.y, p.x - p.y);
+}
+fn hemiOctDecode(e: vec2f) -> vec3f {
+  let p = vec2f(e.x + e.y, e.x - e.y) * 0.5;
+  return normalize(vec3f(p.x, 1.0 - abs(p.x) - abs(p.y), p.y));
+}
+fn frameDir(f: vec2f, n: f32) -> vec3f { return hemiOctDecode(f / (n - 1.0) * 2.0 - 1.0); }
+fn frameBasis(d: vec3f) -> mat3x3f {
+  var r = vec3f(1.0, 0.0, 0.0);
+  if (abs(d.y) < 0.999) { r = normalize(cross(vec3f(0.0, 1.0, 0.0), d)); }
+  return mat3x3f(r, cross(d, r), d);
+}
+`;
+
+export const bake = meshIn + /* wgsl */ `
+struct BakeU { R: vec4f, U: vec4f, D: vec4f, C: vec4f };
+@group(0) @binding(0) var<uniform> B: BakeU;
+@group(0) @binding(1) var treeTex: texture_2d_array<f32>;
+@group(0) @binding(2) var samp: sampler;
+struct BOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) nrm: vec3f,
+  @location(2) col: vec4f,
+  @location(3) d: f32,
+};
+@vertex fn vsBake(v: VIn) -> BOut {
+  var o: BOut;
+  let P = v.pos - B.C.xyz;
+  let r = B.C.w;
+  o.d = dot(P, B.D.xyz) / r;
+  o.pos = vec4f(dot(P, B.R.xyz) / r, dot(P, B.U.xyz) / r, 0.5 - 0.5 * o.d, 1.0);
+  o.uv = v.uv; o.nrm = v.nrm; o.col = v.col;
+  return o;
+}
+struct BTargets { @location(0) albedo: vec4f, @location(1) normal: vec4f };
+@fragment fn fsBake(i: BOut) -> BTargets {
+  let t = textureSampleBias(treeTex, samp, i.uv, i32(i.col.a * 255.0 + 0.5), -1.0);
+  if (t.a < 0.5) { discard; }
+  var o: BTargets;
+  // Albedo stored gamma-2 encoded for 8-bit precision; premultiplied by (binary) coverage.
+  o.albedo = vec4f(sqrt(t.rgb * i.col.rgb), 1.0);
+  o.normal = vec4f(normalize(i.nrm) * 0.5 + 0.5, i.d * 0.5 + 0.5);
+  return o;
+}
+`;
+
+// 2x2 box filter of premultiplied colour + "premultiplied" normal/depth (0.5 = empty).
+export const downsample = /* wgsl */ `
+@group(0) @binding(0) var srcA: texture_2d<f32>;
+@group(0) @binding(1) var srcN: texture_2d<f32>;
+@group(0) @binding(2) var dstA: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(3) var dstN: texture_storage_2d<rgba8unorm, write>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let dims = textureDimensions(dstA);
+  if (id.x >= dims.x || id.y >= dims.y) { return; }
+  let s = vec2i(id.xy) * 2;
+  var a = vec4f(0.0); var n = vec4f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1u);
+    a += textureLoad(srcA, s + o, 0);
+    n += textureLoad(srcN, s + o, 0);
+  }
+  textureStore(dstA, id.xy, a * 0.25);
+  textureStore(dstN, id.xy, n * 0.25);
+}
+`;
+
+const frame = /* wgsl */ `
+struct Frame {
+  viewProj: mat4x4f,
+  invViewProj: mat4x4f,
+  shadowMat: mat4x4f,
+  camPos: vec4f,      // xyz, time
+  camFwd: vec4f,
+  sunDir: vec4f,
+  sunColor: vec4f,
+  skyZenith: vec4f,
+  skyHorizon: vec4f,
+  groundColor: vec4f,
+  fog: vec4f,         // density, height falloff, max distance, shadows on
+  lod: vec4f,         // mesh distance, band, impostor max distance
+  wind: vec4f,        // dir x, dir z, strength, enabled
+  view: vec4f,        // mode (0 perspective, 1 directional), dir xyz
+  opts: vec4f,        // debug lod, frame blend, shadow pass, atlas species
+  screen: vec4f,      // w, h, shadow extent, parallax
+};
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var heightTex: texture_2d<f32>;
+@group(0) @binding(2) var shadowTex: texture_depth_2d;
+@group(0) @binding(3) var shadowSamp: sampler_comparison;
+@group(0) @binding(4) var linSamp: sampler;
+@group(0) @binding(5) var repSamp: sampler;
+
+fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
+
+fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
+  if (F.fog.w < 0.5) { return 1.0; }
+  let sp = F.shadowMat * vec4f(wp + n * 0.2 + F.sunDir.xyz * 0.15, 1.0);
+  let e = max(abs(sp.x), abs(sp.y));
+  if (e >= 1.0) { return 1.0; }
+  let uv = sp.xy * vec2f(0.5, -0.5) + 0.5;
+  let zr = sp.z - 0.00025;
+  let ts = 1.5 / ${2048}.0;
+  var s = textureSampleCompareLevel(shadowTex, shadowSamp, uv + vec2f(-ts, -ts), zr);
+  s += textureSampleCompareLevel(shadowTex, shadowSamp, uv + vec2f(ts, -ts), zr);
+  s += textureSampleCompareLevel(shadowTex, shadowSamp, uv + vec2f(-ts, ts), zr);
+  s += textureSampleCompareLevel(shadowTex, shadowSamp, uv + vec2f(ts, ts), zr);
+  return mix(s * 0.25, 1.0, smoothstep(0.75, 1.0, e));
+}
+
+fn skyAmbient(n: vec3f) -> vec3f {
+  let a = mix(F.groundColor.rgb, F.skyZenith.rgb, n.y * 0.5 + 0.5);
+  return mix(a, vec3f(dot(a, vec3f(0.3, 0.5, 0.2))), 0.45);
+}
+
+fn fogColor(v: vec3f) -> vec3f {
+  let s = pow(max(dot(v, F.sunDir.xyz), 0.0), 6.0);
+  return mix(F.skyHorizon.rgb, F.skyHorizon.rgb * 0.55 + F.sunColor.rgb * 0.22, s);
+}
+
+fn applyFog(c: vec3f, wp: vec3f) -> vec3f {
+  let d = wp - F.camPos.xyz;
+  let dist = max(length(d), 0.001);
+  let k = F.fog.y;
+  var hf = 1.0;
+  if (abs(d.y) > 0.5) { hf = (1.0 - exp(-k * d.y)) / (k * d.y); }
+  let amt = 1.0 - exp(-F.fog.x * exp(-k * max(F.camPos.y, 0.0)) * dist * hf);
+  return mix(c, fogColor(d / dist), clamp(amt, 0.0, 1.0));
+}
+
+fn tonemap(c: vec3f) -> vec3f {
+  let x = c;
+  let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
+  return pow(t, vec3f(1.0 / 2.2));
+}
+
+fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
+  let L = F.sunDir.xyz;
+  let V = normalize(F.camPos.xyz - wp);
+  let ndl = dot(n, L);
+  let diff = mix(max(ndl, 0.0), clamp((ndl + 0.5) / 1.5, 0.0, 1.0), leaf);
+  let sh = shadowAt(wp, n);
+  let trans = pow(clamp(dot(-V, L), 0.0, 1.0), 5.0) * 0.35 * leaf;
+  let c = albedo * (F.sunColor.rgb * (diff * sh + trans * (0.35 + 0.65 * sh)) + skyAmbient(n) * 0.85);
+  return applyFog(c, wp);
+}
+`;
+
+const trees = /* wgsl */ `
+struct Species { center: vec4f, info: vec4f };  // center xyz + radius; layer, frames, height
+@group(1) @binding(0) var<storage, read> instances: array<Inst>;
+@group(1) @binding(1) var<storage, read> visible: array<u32>;
+@group(1) @binding(2) var<uniform> SP: Species;
+@group(1) @binding(3) var albedoAtlas: texture_2d_array<f32>;
+@group(1) @binding(4) var normalAtlas: texture_2d_array<f32>;
+@group(1) @binding(5) var treeTex: texture_2d_array<f32>;
+
+fn unpackInst(pk: u32) -> vec4f {
+  return vec4f(
+    f32(pk & 3u),
+    f32((pk >> 2u) & 1023u) / 1023.0 * 6.2831853,
+    0.7 + 0.6 * f32((pk >> 12u) & 1023u) / 1023.0,
+    f32(pk >> 22u) / 1023.0);
+}
+fn rotY(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }
+fn rotYInv(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(c * v.x - s * v.z, v.y, s * v.x + c * v.z); }
+fn tintColor(t: f32) -> vec3f { return mix(vec3f(0.8, 1.0, 0.78), vec3f(1.15, 0.97, 0.72), t); }
+
+fn trunkSway(base: vec3f, phase: f32) -> vec3f {
+  if (F.wind.w < 0.5) { return vec3f(0.0); }
+  let t = F.camPos.w;
+  let gust = 0.55 + 0.45 * sin(t * 0.45 + dot(base.xz, vec2f(0.006, 0.009)));
+  let sway = (sin(t * 1.05 + phase * 6.2831) * 0.5 + 0.65) * gust * F.wind.z;
+  return vec3f(F.wind.x, 0.0, F.wind.y) * sway * 0.45;
+}
+
+fn lodFade(dist: f32) -> f32 {
+  if (F.opts.z > 0.5) { return select(0.0, 1.0, dist >= F.lod.x); }
+  let f = clamp((dist - F.lod.x) / F.lod.y, 0.0, 1.0);
+  return f * (1.0 - smoothstep(F.lod.z * 0.9, F.lod.z, dist));
+}
+
+// ------------------------------------------------------------ full meshes
+struct MOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) nrm: vec3f,
+  @location(2) col: vec3f,
+  @location(3) wpos: vec3f,
+  @location(4) @interpolate(flat) misc: vec4f,  // fade, tint, leaf, layer
+};
+@vertex fn vsMesh(v: VIn, @builtin(instance_index) ii: u32) -> MOut {
+  let inst = instances[visible[ii]];
+  let u = unpackInst(inst.pk);
+  let c = cos(u.y); let s = sin(u.y);
+  var wp = inst.pos + rotY(v.pos, c, s) * u.z;
+  let t = F.camPos.w;
+  wp += trunkSway(inst.pos, u.w) * v.wnd.x;
+  if (F.wind.w > 0.5) {
+    let ph = v.wnd.z * 6.2831 + u.w * 3.0;
+    let g = F.wind.z;
+    wp += vec3f(sin(t * 2.3 + ph), sin(t * 1.9 + ph * 1.3) * 0.4, cos(t * 2.1 + ph)) * v.wnd.y * 0.12 * g;
+    wp += vec3f(sin(t * 7.0 + ph * 5.0 + v.pos.y), cos(t * 6.3 + ph * 3.0 + v.pos.x), sin(t * 6.7 + ph * 2.0)) * v.wnd.w * 0.035 * g;
+  }
+  let centerW = inst.pos + vec3f(0.0, SP.center.y * u.z, 0.0);
+  var o: MOut;
+  o.pos = F.viewProj * vec4f(wp, 1.0);
+  o.uv = v.uv;
+  o.nrm = rotY(v.nrm, c, s);
+  o.col = v.col.rgb;
+  o.wpos = wp;
+  o.misc = vec4f(lodFade(distance(centerW, F.camPos.xyz)), u.w, v.wnd.w, v.col.a * 255.0);
+  return o;
+}
+@fragment fn fsMesh(i: MOut) -> @location(0) vec4f {
+  let tex = textureSample(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5));
+  let fw = fwidth(tex.a);
+  if (ign(i.pos.xy) < i.misc.x) { discard; }
+  let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
+  if (a < 0.02) { discard; }
+  var alb = tex.rgb * i.col * tintColor(i.misc.y);
+  if (F.opts.x > 0.5) { alb = vec3f(0.95, 0.35, 0.2) * (0.3 + 0.7 * i.col.r); }
+  let c = shade(alb, normalize(i.nrm), i.wpos, i.misc.z);
+  return vec4f(tonemap(c), a);
+}
+@fragment fn fsMeshShadow(i: MOut) {
+  let tex = textureSampleLevel(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5), 2.0);
+  if (tex.a < 0.5) { discard; }
+}
+
+// ------------------------------------------------------------ octahedral impostors
+struct IOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv0: vec4f,   // frame-local uv, parallax direction
+  @location(1) uv1: vec4f,
+  @location(2) uv2: vec4f,
+  @location(3) @interpolate(flat) w: vec3f,
+  @location(4) @interpolate(flat) fr: vec3u,
+  @location(5) wpos: vec3f,
+  @location(6) @interpolate(flat) misc: vec4f,  // fade, cos, sin, tint
+  @location(7) @interpolate(flat) vdir: vec4f,  // view vector (world), world radius
+};
+
+fn frameUV(fc: vec2f, Po: vec3f, Vo: vec3f, R: f32, n: f32) -> vec4f {
+  let D = frameDir(fc, n);
+  let b = frameBasis(D);
+  let dv = max(dot(Vo, D), 0.2);
+  // Project the billboard vertex along the view ray onto this frame's plane.
+  let X = Po - Vo * (dot(Po, D) / dv);
+  let uv = vec2f(dot(X, b[0]), -dot(X, b[1])) / (2.0 * R) + 0.5;
+  let off = vec2f(dot(Vo, b[0]), -dot(Vo, b[1])) / dv;
+  return vec4f(uv, off);
+}
+fn packFr(f: vec2f) -> u32 { return u32(f.x) | (u32(f.y) << 16u); }
+fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
+
+@vertex fn vsImp(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> IOut {
+  let inst = instances[visible[ii]];
+  let u = unpackInst(inst.pk);
+  let c = cos(u.y); let s = sin(u.y); let sc = u.z;
+  let R = SP.center.w;
+  let n = SP.info.y;
+  let centerW = inst.pos + rotY(SP.center.xyz, c, s) * sc;
+  var Vw = F.view.yzw;
+  if (F.view.x < 0.5) { Vw = normalize(F.camPos.xyz - centerW); }
+  var Vo = rotYInv(Vw, c, s);
+  Vo = normalize(vec3f(Vo.x, max(Vo.y, 0.0), Vo.z) + vec3f(0.0, 1e-4, 0.0));
+
+  var quad = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let q = quad[vi];
+  let bb = frameBasis(Vo);
+  let Po = (bb[0] * q.x + bb[1] * q.y) * R;
+
+  // Which three frames surround this view direction, and their barycentric weights.
+  let g = (hemiOctEncode(Vo) * 0.5 + 0.5) * (n - 1.0);
+  let base = min(floor(g), vec2f(n - 2.0));
+  let f = g - base;
+  var f1 = vec2f(0.0, 1.0);
+  var w = vec3f(1.0 - f.y, f.y - f.x, f.x);
+  if (f.x > f.y) { f1 = vec2f(1.0, 0.0); w = vec3f(1.0 - f.x, f.x - f.y, f.y); }
+  var fa = base; var fb = base + f1; var fc = base + vec2f(1.0);
+  if (F.opts.y < 0.5) {
+    var best = fa;
+    if (w.y > w.x && w.y >= w.z) { best = fb; }
+    if (w.z > w.x && w.z > w.y) { best = fc; }
+    fa = best; fb = best; fc = best; w = vec3f(1.0, 0.0, 0.0);
+  }
+
+  var o: IOut;
+  o.uv0 = frameUV(fa, Po, Vo, R, n);
+  o.uv1 = frameUV(fb, Po, Vo, R, n);
+  o.uv2 = frameUV(fc, Po, Vo, R, n);
+  o.w = w;
+  o.fr = vec3u(packFr(fa), packFr(fb), packFr(fc));
+  let local = rotY(SP.center.xyz + Po, c, s) * sc;
+  let hgt = clamp(local.y / (SP.info.z * sc), 0.0, 1.0);
+  let wp = inst.pos + local + trunkSway(inst.pos, u.w) * hgt * hgt;
+  o.wpos = wp;
+  o.pos = F.viewProj * vec4f(wp, 1.0);
+  o.misc = vec4f(lodFade(distance(centerW, F.camPos.xyz)), c, s, u.w);
+  o.vdir = vec4f(Vw, R * sc);
+  return o;
+}
+
+@fragment fn fsImp(i: IOut) -> @location(0) vec4f {
+  let layer = i32(SP.info.x + 0.5);
+  let n = SP.info.y;
+  let par = F.screen.w;
+  let fa = unpackFr(i.fr.x); let fb = unpackFr(i.fr.y); let fc = unpackFr(i.fr.z);
+  let ua = clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0));
+  let ub = clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0));
+  let uc = clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0));
+  // Depth-based parallax: shift each frame's lookup to where the view ray actually hits the baked surface.
+  let da = textureSample(normalAtlas, linSamp, (fa + ua) / n, layer).w;
+  let db = textureSample(normalAtlas, linSamp, (fb + ub) / n, layer).w;
+  let dc = textureSample(normalAtlas, linSamp, (fc + uc) / n, layer).w;
+  let pa = (fa + clamp(ua + i.uv0.zw * (da - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
+  let pb = (fb + clamp(ub + i.uv1.zw * (db - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
+  let pc = (fc + clamp(uc + i.uv2.zw * (dc - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
+  let w = i.w;
+  let alb4 = textureSample(albedoAtlas, linSamp, pa, layer) * w.x
+           + textureSample(albedoAtlas, linSamp, pb, layer) * w.y
+           + textureSample(albedoAtlas, linSamp, pc, layer) * w.z;
+  let nrm4 = textureSample(normalAtlas, linSamp, pa, layer) * w.x
+           + textureSample(normalAtlas, linSamp, pb, layer) * w.y
+           + textureSample(normalAtlas, linSamp, pc, layer) * w.z;
+  let fw = fwidth(alb4.a);
+  if (ign(i.pos.xy) >= i.misc.x) { discard; }
+  let a = clamp((alb4.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
+  if (a < 0.02) { discard; }
+  let g = alb4.rgb / max(alb4.a, 0.002);
+  var alb = g * g * tintColor(i.misc.w);
+  if (F.opts.x > 0.5) { alb = (w * 0.75 + 0.08) * (0.4 + 0.6 * sqrt(dot(g, vec3f(0.33)))) ; }
+  let no = (nrm4.xyz - 0.5) * 2.0;
+  let nw = normalize(rotY(no, i.misc.y, i.misc.z) + vec3f(0.0, 0.001, 0.0));
+  let dep = (nrm4.w - 0.5) * 2.0 / max(alb4.a, 0.05);
+  let wp = i.wpos + i.vdir.xyz * dep * i.vdir.w;
+  let col = shade(alb, nw, wp, 0.6);
+  return vec4f(tonemap(col), a);
+}
+
+@fragment fn fsImpShadow(i: IOut) {
+  let layer = i32(SP.info.x + 0.5);
+  let n = SP.info.y;
+  let a = textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.x) + clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.x
+        + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.y) + clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.y
+        + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.z) + clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.z;
+  if (a < 0.5) { discard; }
+}
+
+// ------------------------------------------------------------ atlas viewer
+struct OOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vsOverlay(@builtin(vertex_index) vi: u32) -> OOut {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: OOut;
+  o.pos = vec4f(p[vi], 0.0, 1.0);
+  o.uv = vec2f((p[vi].x * 0.5 + 0.5) * 2.0, 0.5 - p[vi].y * 0.5);
+  return o;
+}
+@fragment fn fsOverlay(i: OOut) -> @location(0) vec4f {
+  let layer = i32(SP.info.x + 0.5);
+  let n = SP.info.y;
+  let side = floor(i.uv.x);
+  let uv = vec2f(fract(i.uv.x), i.uv.y);
+  let a = textureSampleLevel(albedoAtlas, linSamp, uv, layer, 0.0);
+  let nm = textureSampleLevel(normalAtlas, linSamp, uv, layer, 0.0);
+  let px = uv * F.screen.y * 0.0;
+  let chk = select(0.10, 0.14, (u32(uv.x * n * 4.0) + u32(uv.y * n * 4.0)) % 2u == 0u);
+  var col = vec3f(0.0);
+  if (side < 0.5) { col = a.rgb + vec3f(chk) * (1.0 - a.a); }
+  else { col = nm.rgb; }
+  // Frame grid, plus the three frames the camera's view direction would blend right now.
+  let g = uv * n;
+  let cell = floor(g);
+  let edge = min(min(fract(g.x), 1.0 - fract(g.x)), min(fract(g.y), 1.0 - fract(g.y)));
+  let ew = fwidth(g.x) * 1.2;
+  col = mix(col, vec3f(0.35), select(0.0, 0.6, edge < ew));
+  let Vo = normalize(vec3f(-F.camFwd.x, max(-F.camFwd.y, 0.0), -F.camFwd.z) + vec3f(0.0, 1e-4, 0.0));
+  let gg = (hemiOctEncode(Vo) * 0.5 + 0.5) * (n - 1.0);
+  let base = min(floor(gg), vec2f(n - 2.0));
+  let f = gg - base;
+  var f1 = vec2f(0.0, 1.0);
+  var w = vec3f(1.0 - f.y, f.y - f.x, f.x);
+  if (f.x > f.y) { f1 = vec2f(1.0, 0.0); w = vec3f(1.0 - f.x, f.x - f.y, f.y); }
+  var hw = 0.0;
+  if (all(cell == base)) { hw = w.x; }
+  if (all(cell == base + f1)) { hw = w.y; }
+  if (all(cell == base + vec2f(1.0))) { hw = w.z; }
+  if (hw > 0.0 && edge < ew * 2.5) { col = mix(col, vec3f(1.0, 0.85, 0.2), 0.35 + 0.65 * hw); }
+  return vec4f(col, 1.0);
+}
+`;
+
+export const treeModule = (C) => consts(C) + instStruct + meshIn + octa + frame + trees;
+export const bakeModule = () => bake;
+
+export const worldModule = (C) => consts(C) + noise + sampleHM + frame + /* wgsl */ `
+fn hAt(p: vec2f) -> vec2f { return sampleHM(heightTex, p); }
+
+struct Node { a: vec4f, b: vec4f };  // origin x, origin z, size, morph start | morph end
+@group(1) @binding(0) var<storage, read> nodes: array<Node>;
+
+struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
+@vertex fn vsTerrain(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TOut {
+  let nd = nodes[ii];
+  let g = vec2f(f32(vi % 33u), f32(vi / 33u));
+  let stp = nd.a.z / 32.0;
+  var p = nd.a.xy + g * stp;
+  let d = distance(p, F.camPos.xz);
+  let m = clamp((d - nd.a.w) / (nd.b.x - nd.a.w), 0.0, 1.0);
+  p = nd.a.xy + (g - fract(g * 0.5) * 2.0 * m) * stp;
+  var o: TOut;
+  o.wpos = vec3f(p.x, hAt(p).x, p.y);
+  o.pos = F.viewProj * vec4f(o.wpos, 1.0);
+  return o;
+}
+@fragment fn fsTerrain(i: TOut) -> @location(0) vec4f {
+  let p = i.wpos.xz;
+  let e = WORLD / (HM - 1.0);
+  let hl = hAt(p - vec2f(e, 0.0)).x; let hr = hAt(p + vec2f(e, 0.0)).x;
+  let hd = hAt(p - vec2f(0.0, e)).x; let hu = hAt(p + vec2f(0.0, e)).x;
+  let n = normalize(vec3f(hl - hr, 2.0 * e, hd - hu));
+  let s = hAt(p);
+  let h = i.wpos.y;
+  let dens = s.y;
+  let n1 = gnoise(p * 0.013) * 0.6 + gnoise(p * 0.05) * 0.3 + gnoise(p * 0.23) * 0.15;
+  let n2 = gnoise(p * 0.9) * 0.5 + gnoise(p * 2.7) * 0.25;
+  let grass = mix(vec3f(0.05, 0.09, 0.02), vec3f(0.14, 0.15, 0.045), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
+  let litter = mix(vec3f(0.11, 0.08, 0.04), vec3f(0.17, 0.13, 0.06), clamp(n1 + 0.5 + n2, 0.0, 1.0));
+  var col = mix(grass, litter, smoothstep(0.15, 0.7, dens));
+  let rock = smoothstep(0.8, 0.66, n.y + n1 * 0.04);
+  col = mix(col, vec3f(0.15, 0.135, 0.12) * (0.8 + 0.5 * n1 + 0.3 * n2), rock);
+  let snowLine = 380.0 + n1 * 30.0;
+  col = mix(col, vec3f(0.85, 0.88, 0.93), smoothstep(snowLine, snowLine + 30.0, h) * smoothstep(0.5, 0.75, n.y));
+  col = mix(vec3f(0.2, 0.18, 0.13), col, smoothstep(WATER + 0.3, WATER + 1.6, h));
+  col = mix(col, col * 0.45, smoothstep(WATER, WATER - 4.0, h));
+  let dxz = distance(p, F.camPos.xz);
+  // Beyond the shadow map, darken forest floor by canopy density so distant forests keep their weight.
+  var occl = 1.0 - 0.65 * dens;
+  if (F.fog.w > 0.5) { occl = mix(1.0, occl, smoothstep(F.screen.z * 0.7, F.screen.z, dxz)); }
+  let L = F.sunDir.xyz;
+  let sh = shadowAt(i.wpos, n);
+  var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + skyAmbient(n) * 0.8 * (1.0 - 0.3 * dens));
+  if (F.opts.x > 0.5) { c *= 0.6; }
+  c = applyFog(c, i.wpos);
+  return vec4f(tonemap(c), 1.0);
+}
+
+fn skyColor(v: vec3f) -> vec3f {
+  let up = max(v.y, 0.0);
+  var c = mix(F.skyHorizon.rgb, F.skyZenith.rgb, pow(up, 0.5));
+  let sd = max(dot(v, F.sunDir.xyz), 0.0);
+  c += F.sunColor.rgb * (pow(sd, 900.0) * 40.0 + pow(sd, 10.0) * 0.16);
+  if (v.y > 0.01) {
+    let t = 1800.0 / v.y;
+    let cp = (F.camPos.xz + v.xz * t) * 0.00025 + vec2f(F.camPos.w * 0.004, 0.0);
+    let cov = smoothstep(0.05, 0.45, fbm(cp, 5)) * smoothstep(0.01, 0.12, v.y);
+    let cloud = F.sunColor.rgb * 0.3 * (0.6 + 0.4 * max(F.sunDir.y, 0.0)) + F.skyZenith.rgb * 0.7;
+    c = mix(c, cloud, cov * 0.85);
+  }
+  return mix(c, F.groundColor.rgb * 0.8 + F.skyHorizon.rgb * 0.2, smoothstep(0.0, -0.15, v.y));
+}
+
+struct SOut { @builtin(position) pos: vec4f, @location(0) ndc: vec2f };
+@vertex fn vsSky(@builtin(vertex_index) vi: u32) -> SOut {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: SOut;
+  o.pos = vec4f(p[vi], 0.0, 1.0);
+  o.ndc = p[vi];
+  return o;
+}
+@fragment fn fsSky(i: SOut) -> @location(0) vec4f {
+  let w = F.invViewProj * vec4f(i.ndc, 0.5, 1.0);
+  let v = normalize(w.xyz / w.w - F.camPos.xyz);
+  return vec4f(tonemap(skyColor(v)), 1.0);
+}
+
+struct WOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
+@vertex fn vsWater(@builtin(vertex_index) vi: u32) -> WOut {
+  var q = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(-1.0, 1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(1.0, -1.0));
+  let p = F.camPos.xz + q[vi] * F.lod.z;
+  var o: WOut;
+  o.wpos = vec3f(p.x, WATER, p.y);
+  o.pos = F.viewProj * vec4f(o.wpos, 1.0);
+  return o;
+}
+@fragment fn fsWater(i: WOut) -> @location(0) vec4f {
+  let depth = WATER - hAt(i.wpos.xz).x;
+  let t = F.camPos.w;
+  let p = i.wpos.xz;
+  let wa = 1.0 - smoothstep(60.0, 900.0, distance(F.camPos.xyz, i.wpos)) * 0.85;
+  let n = normalize(vec3f(wa * (
+    0.05 * sin(p.x * 0.21 + t * 1.3) + 0.03 * sin(p.y * 0.37 - t * 1.7 + p.x * 0.11) + 0.02 * sin(p.x * 1.3 + p.y * 0.9 + t * 3.0)),
+    1.0,
+    wa * (0.05 * cos(p.y * 0.23 + t * 1.1) + 0.03 * sin(p.x * 0.31 + t * 1.9 - p.y * 0.17) + 0.02 * cos(p.y * 1.1 - p.x * 0.7 + t * 2.6))));
+  let V = normalize(F.camPos.xyz - i.wpos);
+  let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  let sh = shadowAt(i.wpos, vec3f(0.0, 1.0, 0.0));
+  let refl = skyColor(reflect(-V, n));
+  let body = mix(vec3f(0.03, 0.09, 0.08), vec3f(0.006, 0.025, 0.04), clamp(depth / 12.0, 0.0, 1.0)) * (skyAmbient(vec3f(0.0, 1.0, 0.0)) + F.sunColor.rgb * 0.25 * sh);
+  let spec = pow(max(dot(reflect(-F.sunDir.xyz, n), V), 0.0), 400.0) * F.sunColor.rgb * 8.0 * sh;
+  var c = mix(body, refl, fres) + spec;
+  c = applyFog(c, i.wpos);
+  let alpha = clamp(depth / 2.0, 0.0, 1.0) * (0.8 + 0.2 * fres);
+  return vec4f(tonemap(c), alpha);
+}
+`;
