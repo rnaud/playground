@@ -417,6 +417,9 @@ fn cloudShadow(wp: vec3f) -> f32 {
   return textureSampleLevel(cloudTex, linSamp, (ph.xz - F.camPos.xz) / CLOUD_SPAN + 0.5, 0.0).r;
 }
 fn cloudCoverage(xz: vec2f) -> f32 {
+  return cloudCoverageRaw(xz) + F.view.z * 0.07;
+}
+fn cloudCoverageRaw(xz: vec2f) -> f32 {
   let q = (xz + vec2f(F.camPos.w * 7.0, F.camPos.w * 2.5)) * 0.00022;
   return textureSampleLevel(coverTex, repSamp, q / 8.0, 0.0).r;
 }
@@ -817,7 +820,7 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   col = mix(vec3f(0.2, 0.18, 0.13), col, smoothstep(WATER + 0.3, WATER + 1.6, h));
   col = mix(col, col * 0.45, smoothstep(WATER, WATER - 4.0, h));
   // Wet ground along the shore.
-  let damp = 1.0 - smoothstep(0.0, 1.6, h - WATER);
+  let damp = max(1.0 - smoothstep(0.0, 1.6, h - WATER), F.view.z * 0.55);
   col *= mix(1.0, 0.55, damp);
   let dxz = distance(p, F.camPos.xz);
   // Far away, paint the forest floor with canopy colour so gaps between impostors read as forest.
@@ -898,7 +901,7 @@ fn cumulus(v: vec3f, bg: vec3f, px: vec2f) -> vec3f {
   if (v.y < 0.015) { return bg; }
   let o = F.camPos.xyz;
   let t0 = max((CB - o.y) / v.y, 0.0);
-  let t1 = min((CT - o.y) / v.y, t0 + 5000.0);
+  let t1 = min((CT - o.y) / v.y, t0 + 3200.0);
   if (t0 > 60000.0) { return bg; }
   let n = 26;
   let dt = (t1 - t0) / f32(n);
@@ -944,6 +947,33 @@ fn cumulus(v: vec3f, bg: vec3f, px: vec2f) -> vec3f {
   var bg = skyBase(v);
   bg += F.sunColor.rgb * smoothstep(0.9996, 0.99995, max(dot(v, F.sunDir.xyz), 0.0)) * 12.0;
   bg = mix(bg, F.groundColor.rgb * 0.8 + F.skyHorizon.rgb * 0.2, smoothstep(0.0, -0.15, v.y));
+  let L = F.sunDir.xyz;
+  if (v.y > 0.02) {
+    // Cirrus: thin streaks on a high deck, patchy.
+    let tc = (8500.0 - F.camPos.y) / v.y;
+    let cp = F.camPos.xz + v.xz * tc + vec2f(F.camPos.w * 14.0, F.camPos.w * 4.0);
+    let streak = textureSampleLevel(billowTex, repSamp, vec3f(cp.x * 0.000035, cp.y * 0.00016, 0.61), 0.0).r;
+    let patchy = textureSampleLevel(coverTex, repSamp, cp * 0.000021 + vec2f(0.37, 0.71), 0.0).r;
+    let cirrus = smoothstep(0.55, 0.85, streak) * smoothstep(0.45, 0.7, patchy) * smoothstep(0.03, 0.25, v.y) * 0.8;
+    // 22 degree halo (cirrus ice halo study): minimum deviation of a 60 degree ice prism per channel, a sharp
+    // inner edge, a long outer tail, reddish inside.
+    let ths = degrees(acos(clamp(dot(v, L), -1.0, 1.0)));
+    let x = vec3f(ths) - vec3f(21.6, 21.9, 22.4);
+    let halo = select(vec3f(0.0), exp(-x / 2.5) * (1.0 - exp(-x / 0.35)), x > vec3f(0.0));
+    bg = mix(bg, F.skyZenith.rgb * 0.9 + F.sunColor.rgb * 0.35, cirrus * 0.5);
+    bg += cirrus * halo * vec3f(0.33, 0.3, 0.27) * F.sunColor.rgb * 1.6;
+  }
+  if (F.view.z > 0.01 && v.y > -0.02) {
+    // Rainbow (fogbow-to-rainbow study, large drops): primary bow ~41 degrees from the antisolar point, red
+    // outermost, brighter inside the bow, Alexander's dark band outside, two faint supernumeraries.
+    let th = degrees(acos(clamp(dot(v, -L), -1.0, 1.0)));
+    var c = vec3f(0.058, 0.063, 0.065) * exp(-pow((vec3f(th) - vec3f(41.1, 40.8, 40.3)) / vec3f(0.9, 0.85, 0.8), vec3f(2.0)));
+    c += 0.012 * smoothstep(44.0, 40.0, th) * smoothstep(26.0, 30.0, th);
+    c += 0.01 * exp(-pow((th - 38.8) / 0.5, 2.0)) + 0.006 * exp(-pow((th - 37.0) / 0.5, 2.0));
+    // Secondary bow at ~51 degrees, colours reversed, ~0.43x.
+    c += 0.43 * vec3f(0.058, 0.063, 0.065) * exp(-pow((vec3f(th) - vec3f(50.4, 51.0, 51.6)) / vec3f(1.1), vec3f(2.0)));
+    bg += 4.3 * c * F.sunColor.rgb * F.view.z * 0.55 * smoothstep(-0.02, 0.06, v.y);
+  }
   return vec4f(tonemap(cumulus(v, bg, i.pos.xy)), 1.0);
 }
 
@@ -956,15 +986,45 @@ struct WOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   o.pos = F.viewProj * vec4f(o.wpos, 1.0);
   return o;
 }
+// Rain rings (liquids/14_rain_rings_on_a_pond): expanding dispersive wave packets from random drops on a
+// jittered grid, plus the splash crown; faded with the pixel footprint so it doesn't shimmer in the distance.
+fn rh(c: vec2f, k: f32) -> f32 { return f32(hashU(hash2i(vec2i(c)) ^ u32(k * 977.0))) / 4294967296.0; }
+fn rainSlope(p: vec2f, time: f32, footprint: f32) -> vec2f {
+  var slope = vec2f(0.0);
+  let base = floor(p);
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let id = base + vec2f(f32(i), f32(j));
+      let tick = 0.39 * time * 2.2 + rh(id, 9.7);
+      let ev = id + floor(tick) * 13.37;
+      let tt = fract(tick);
+      let delta = p - id - 0.13 - 0.74 * vec2f(rh(ev, 1.1), rh(ev, 7.8));
+      let r = length(delta);
+      let wave = r - 1.26 * tt;
+      let packet = exp(-pow((wave + 0.086) / (0.08 + 0.07 * tt), 2.0));
+      let phase = (59.0 + 12.0 * rh(ev, 3.3)) * wave + 24.0 * wave * wave;
+      let life = smoothstep(0.0, 0.09, tt) * (1.0 - smoothstep(0.51, 0.97, tt));
+      slope += delta / max(r, 0.001) * (0.15 * life * packet * cos(phase)
+             + 0.33 * exp(-pow((r - 0.062 * tt / 0.13) / 0.035, 2.0)) * exp(-21.0 * tt));
+    }
+  }
+  return slope * exp(-pow(footprint * 36.0, 2.0));
+}
+
 @fragment fn fsWater(i: WOut) -> @location(0) vec4f {
   let depth = WATER - hAt(i.wpos.xz).x;
   let t = F.camPos.w;
   let p = i.wpos.xz;
   let wa = 1.0 - smoothstep(60.0, 900.0, distance(F.camPos.xyz, i.wpos)) * 0.85;
-  let n = normalize(vec3f(wa * (
+  var n = normalize(vec3f(wa * (
     0.05 * sin(p.x * 0.21 + t * 1.3) + 0.03 * sin(p.y * 0.37 - t * 1.7 + p.x * 0.11) + 0.02 * sin(p.x * 1.3 + p.y * 0.9 + t * 3.0)),
     1.0,
     wa * (0.05 * cos(p.y * 0.23 + t * 1.1) + 0.03 * sin(p.x * 0.31 + t * 1.9 - p.y * 0.17) + 0.02 * cos(p.y * 1.1 - p.x * 0.7 + t * 2.6))));
+  if (F.view.z > 0.01) {
+    let fp = length(fwidth(p));
+    let rs = rainSlope(p / 0.9, t, fp / 0.9) + rainSlope(p / 1.4 + vec2f(17.3, 4.1), t + 0.37, fp / 1.4) * 0.7;
+    n = normalize(mix(n, vec3f(0.0, 1.0, 0.0), F.view.z * 0.6) + vec3f(-rs.x, 0.0, -rs.y) * F.view.z * 1.6);
+  }
   let V = normalize(F.camPos.xyz - i.wpos);
   let dist = distance(F.camPos.xyz, i.wpos);
   let fres = 0.033 + 0.87 * pow(1.0 - max(dot(n, V), 0.0), 4.0);

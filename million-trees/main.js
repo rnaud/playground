@@ -672,7 +672,7 @@ let msColor, msDepth, hdrTex, shaftTex, shaftBG, postBG, bloomTex, bloomPasses =
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 24, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1,
+  meshDist: 70, band: 24, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1, rain: qs.get('rain') === '1', rainAmt: 0,
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
@@ -815,7 +815,7 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([opts.style ? 0.00033 : 0.00026, 0.0032, CFG.maxDist, opts.shadows ? 1 : 0], 76);
   fdata.set([opts.meshDist, opts.band, CFG.maxDist, opts.style ? 1 : 0], 80);
   fdata.set([0.8, 0.6, 1.0, opts.wind ? 1 : 0], 84);
-  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, opts.shafts ? opts.shaftGain : 0, 0, 0], 88);
+  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, opts.shafts ? opts.shaftGain : 0, opts.rainAmt, 0], 88);
   fdata.set([opts.debugLod ? 1 : 0, opts.blend ? 1 : 0, shadowPass ? 1 : 0, opts.atlasSpecies], 92);
   fdata.set([width, height, CFG.shadowExtent, opts.parallax ? 1 : 0], 96);
   device.queue.writeBuffer(ubo, 0, fdata);
@@ -836,6 +836,7 @@ function render(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!opts.pause) elapsed += dt;
+  opts.rainAmt = lerp(opts.rainAmt, opts.rain ? 1 : 0, Math.min(1, dt * 0.6));
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   resize();
@@ -1064,13 +1065,13 @@ $('sRes').textContent = '';
 $('views').textContent = N * N;
 if (!hasTS) $('gpuRow').hidden = $('gpu').hidden = true;
 
-const toggles = { shafts: 'tShafts', style: 'tStyle', cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
+const toggles = { rain: 'tRain', shafts: 'tShafts', style: 'tStyle', cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
 for (const [k, id] of Object.entries(toggles)) {
   const el = $(id);
   el.checked = opts[k];
   el.addEventListener('change', () => { opts[k] = el.checked; });
 }
-const keyToggles = { Digit8: 'shafts', KeyP: 'style', Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
+const keyToggles = { KeyR: 'rain', Digit8: 'shafts', KeyP: 'style', Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
 $('time').value = opts.time;
 $('time').addEventListener('input', (e) => { opts.time = +e.target.value; });
 $('meshDist').value = opts.meshDist;
