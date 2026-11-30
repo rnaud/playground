@@ -139,7 +139,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   let scale = rnd(&seed);
   let yaw = rnd(&seed);
-  let tint = rnd(&seed);
+  let tint = clamp(0.5 + gnoise(p * 0.0045 + vec2f(3.0, 8.0)) * 0.75 + (rnd(&seed) - 0.5) * 0.35, 0.0, 1.0);
   let pk = species | (u32(yaw * 511.0) << 3u) | (u32(scale * 1023.0) << 12u) | (u32(tint * 1023.0) << 22u);
   let idx = atomicAdd(&counter[0], 1u);
   if (idx >= GRID * GRID) { return; }
@@ -328,6 +328,19 @@ struct Frame {
 
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 
+// Alpha-to-coverage done by hand, so it works on HDR formats without an alpha channel.
+struct CoverageOut { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 };
+fn withCoverage(c: vec3f, a: f32, p: vec2f) -> CoverageOut {
+  let k = u32(clamp(floor(a * 4.0 + ign(p + vec2f(17.0, 5.0))), 0.0, 4.0));
+  let m = (1u << k) - 1u;
+  let r = u32(ign(p * 1.7 + vec2f(3.0, 11.0)) * 4.0) & 3u;
+  var o: CoverageOut;
+  o.color = vec4f(c, 1.0);
+  o.mask = ((m << r) | (m >> ((4u - r) & 3u))) & 15u;
+  if (r == 0u) { o.mask = m; }
+  return o;
+}
+
 fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
   if (F.fog.w < 0.5) { return 1.0; }
   let sp = F.shadowMat * vec4f(wp + n * 0.2 + F.sunDir.xyz * 0.15, 1.0);
@@ -347,10 +360,26 @@ fn skyAmbient(n: vec3f) -> vec3f {
   let a = mix(F.groundColor.rgb, F.skyZenith.rgb, n.y * 0.5 + 0.5);
   return mix(a, vec3f(dot(a, vec3f(0.3, 0.5, 0.2))), 0.45);
 }
+// Hemispheric sky light that dims on downward faces, plus warm bounce from the ground (cool/warm split).
+fn ambientLight(n: vec3f) -> vec3f {
+  let bounce = F.groundColor.rgb * vec3f(1.5, 1.0, 0.45);
+  return skyAmbient(n) * (0.45 + 0.55 * n.y) + bounce * (0.5 - 0.5 * n.y);
+}
 
+// Sky without clouds: square-root gradient, altitude-faded forward glow, tight halo, HDR disc.
+fn skyBase(v: vec3f) -> vec3f {
+  let y = clamp(v.y, 0.001, 1.0);
+  let s = max(dot(v, F.sunDir.xyz), 0.0);
+  var c = mix(F.skyHorizon.rgb, F.skyZenith.rgb, pow(y, 0.5));
+  c += F.sunColor.rgb * (vec3f(0.24, 0.15, 0.055) * pow(s, 5.0) * (1.0 - 0.55 * y) + vec3f(0.25, 0.16, 0.065) * pow(s, 26.0));
+  return c;
+}
+
+// Aerial perspective: the haze takes the colour of the sky near the horizon in the view direction,
+// so ridges toward the sun glow warm and the rest go blue.
 fn fogColor(v: vec3f) -> vec3f {
-  let s = pow(max(dot(v, F.sunDir.xyz), 0.0), 6.0);
-  return mix(F.skyHorizon.rgb, F.skyHorizon.rgb * 0.55 + F.sunColor.rgb * 0.22, s);
+  let h = normalize(vec3f(v.x, 0.04, v.z));
+  return mix(F.skyHorizon.rgb * vec3f(0.72, 0.8, 0.92), skyBase(h) * 0.84, 0.6);
 }
 
 fn applyFog(c: vec3f, wp: vec3f) -> vec3f {
@@ -359,24 +388,27 @@ fn applyFog(c: vec3f, wp: vec3f) -> vec3f {
   let k = F.fog.y;
   var hf = 1.0;
   if (abs(d.y) > 0.5) { hf = (1.0 - exp(-k * d.y)) / (k * d.y); }
-  let amt = 1.0 - exp(-F.fog.x * exp(-k * max(F.camPos.y, 0.0)) * dist * hf);
-  return mix(c, fogColor(d / dist), clamp(amt, 0.0, 1.0));
+  let amt = 1.0 - exp(-F.fog.x * exp(-k * max(F.camPos.y, 0.0)) * max(dist - 12.0, 0.0) * hf);
+  // Mist pooled in the valleys and over the lakes.
+  let mist = (1.0 - exp(-dist / 1600.0)) * exp(-max(wp.y - 10.0, 0.0) / 75.0) * 0.3;
+  return mix(c, fogColor(d / dist), clamp(amt + mist, 0.0, 1.0));
 }
 
-fn tonemap(c: vec3f) -> vec3f {
-  let x = c;
-  let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
-  return pow(t, vec3f(1.0 / 2.2));
-}
+// Scene shaders write linear HDR; the post pass does exposure, tonemapping and grading.
+fn tonemap(c: vec3f) -> vec3f { return max(c, vec3f(0.0)); }
 
 fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
   let L = F.sunDir.xyz;
   let V = normalize(F.camPos.xyz - wp);
   let ndl = dot(n, L);
-  let diff = mix(max(ndl, 0.0), clamp((ndl + 0.5) / 1.5, 0.0, 1.0), leaf);
+  let wrapD = 0.1 + 0.9 * clamp((ndl + 0.36) / 1.36, 0.0, 1.0);
+  let diff = mix(max(ndl, 0.0), wrapD, leaf);
   let sh = shadowAt(wp, n);
-  let trans = pow(clamp(dot(-V, L), 0.0, 1.0), 5.0) * 0.35 * leaf;
-  let c = albedo * (F.sunColor.rgb * (diff * sh + trans * (0.35 + 0.65 * sh)) + skyAmbient(n) * 0.85);
+  let toSun = clamp(dot(-V, L), 0.0, 1.0);
+  // Light through the leaves when looking toward the sun: green boosted, blue absorbed.
+  let sss = albedo * vec3f(1.65, 1.35, 0.5) * pow(toSun, 2.8) * (0.35 + 0.65 * sh) * 0.5 * leaf;
+  let rim = pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 3.5) * toSun * toSun * 0.09 * leaf * sh;
+  let c = albedo * (F.sunColor.rgb * diff * sh + ambientLight(n) * 0.95) + F.sunColor.rgb * (sss + rim);
   return applyFog(c, wp);
 }
 `;
@@ -447,7 +479,7 @@ struct MOut {
   o.misc = vec4f(lodFade(distance(centerW, F.camPos.xyz)), u.w, v.wnd.w, v.col.a * 255.0);
   return o;
 }
-@fragment fn fsMesh(i: MOut) -> @location(0) vec4f {
+@fragment fn fsMesh(i: MOut) -> CoverageOut {
   let tex = textureSample(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5));
   let fw = fwidth(tex.a);
   if (ign(i.pos.xy) < i.misc.x) { discard; }
@@ -456,7 +488,7 @@ struct MOut {
   var alb = tex.rgb * i.col * tintColor(i.misc.y);
   if (F.opts.x > 0.5) { alb = vec3f(0.95, 0.35, 0.2) * (0.3 + 0.7 * i.col.r); }
   let c = shade(alb, normalize(i.nrm), i.wpos, i.misc.z);
-  return vec4f(tonemap(c), a);
+  return withCoverage(tonemap(c), a, i.pos.xy);
 }
 @fragment fn fsMeshShadow(i: MOut) {
   let tex = textureSampleLevel(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5), 2.0);
@@ -537,7 +569,7 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   return o;
 }
 
-@fragment fn fsImp(i: IOut) -> @location(0) vec4f {
+@fragment fn fsImp(i: IOut) -> CoverageOut {
   let layer = i32(SP.info.x + 0.5);
   let n = SP.info.y;
   let par = F.screen.w;
@@ -571,7 +603,7 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   let dep = (nrm4.w - 0.5) * 2.0 / max(alb4.a, 0.05);
   let wp = i.wpos + i.vdir.xyz * dep * i.vdir.w;
   let col = shade(alb, nw, wp, 0.6);
-  return vec4f(tonemap(col), a);
+  return withCoverage(tonemap(col), a, i.pos.xy);
 }
 
 @fragment fn fsImpShadow(i: IOut) {
@@ -663,35 +695,52 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   let grass = mix(vec3f(0.04, 0.07, 0.016), vec3f(0.1, 0.115, 0.034), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
   let litter = mix(vec3f(0.085, 0.06, 0.03), vec3f(0.15, 0.1, 0.045), clamp(n1 + 0.5 + n2, 0.0, 1.0));
   var col = mix(grass, litter, smoothstep(0.15, 0.7, dens));
+  // Moss on flat, sheltered forest floor.
+  let moss = smoothstep(0.1, 0.6, n2 + 0.3 * n1) * smoothstep(0.75, 0.92, n.y) * smoothstep(0.3, 0.8, dens);
+  col = mix(col, vec3f(0.045, 0.075, 0.02), moss * 0.7);
   let rock = smoothstep(0.8, 0.66, n.y + n1 * 0.04);
   col = mix(col, vec3f(0.15, 0.135, 0.12) * (0.8 + 0.5 * n1 + 0.3 * n2), rock);
-  let snowLine = 380.0 + n1 * 30.0;
-  col = mix(col, vec3f(0.85, 0.88, 0.93), smoothstep(snowLine, snowLine + 30.0, h) * smoothstep(0.5, 0.75, n.y));
+  // Snow line drops on the shaded (north-facing, +z) slopes and needs ledges to settle on.
+  let snowLine = 385.0 + n1 * 35.0 - 60.0 * smoothstep(0.3, 0.7, n.z);
+  col = mix(col, vec3f(0.85, 0.88, 0.93), smoothstep(snowLine - 20.0, snowLine + 35.0, h) * smoothstep(0.42, 0.74, n.y + 0.1 * n1));
   col = mix(vec3f(0.2, 0.18, 0.13), col, smoothstep(WATER + 0.3, WATER + 1.6, h));
   col = mix(col, col * 0.45, smoothstep(WATER, WATER - 4.0, h));
+  // Wet ground along the shore.
+  let damp = 1.0 - smoothstep(0.0, 1.6, h - WATER);
+  col *= mix(1.0, 0.55, damp);
   let dxz = distance(p, F.camPos.xz);
+  // Far away, paint the forest floor with canopy colour so gaps between impostors read as forest.
+  let tap = mix(vec3f(0.028, 0.055, 0.018), vec3f(0.06, 0.075, 0.028), clamp(n1 + 0.5, 0.0, 1.0));
+  col = mix(col, tap, dens * smoothstep(450.0, 1100.0, dxz) * 0.85);
   // Beyond the shadow map, darken forest floor by canopy density so distant forests keep their weight.
   var occl = 1.0 - 0.65 * dens;
   if (F.fog.w > 0.5) { occl = mix(1.0, occl, smoothstep(F.screen.z * 0.7, F.screen.z, dxz)); }
   let L = F.sunDir.xyz;
+  let V = normalize(F.camPos.xyz - i.wpos);
   let sh = shadowAt(i.wpos, n);
-  var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + skyAmbient(n) * 0.8 * (1.0 - 0.3 * dens));
+  let sheen = pow(max(dot(n, normalize(L + V)), 0.0), 36.0) * damp * 0.45;
+  var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + ambientLight(n) * 0.9 * (1.0 - 0.45 * dens))
+        + F.sunColor.rgb * sheen * sh;
   if (F.opts.x > 0.5) { c *= 0.6; }
   c = applyFog(c, i.wpos);
   return vec4f(tonemap(c), 1.0);
 }
 
 fn skyColor(v: vec3f) -> vec3f {
-  let up = max(v.y, 0.0);
-  var c = mix(F.skyHorizon.rgb, F.skyZenith.rgb, pow(up, 0.5));
+  var c = skyBase(v);
   let sd = max(dot(v, F.sunDir.xyz), 0.0);
-  c += F.sunColor.rgb * (pow(sd, 900.0) * 40.0 + pow(sd, 10.0) * 0.16);
+  c += F.sunColor.rgb * smoothstep(0.9996, 0.99995, sd) * 12.0;
   if (v.y > 0.01) {
-    let t = 1800.0 / v.y;
-    let cp = (F.camPos.xz + v.xz * t) * 0.00025 + vec2f(F.camPos.w * 0.004, 0.0);
-    let cov = smoothstep(0.05, 0.45, fbm(cp, 5)) * smoothstep(0.01, 0.12, v.y);
-    let cloud = F.sunColor.rgb * 0.3 * (0.6 + 0.4 * max(F.sunDir.y, 0.0)) + F.skyZenith.rgb * 0.7;
-    c = mix(c, cloud, cov * 0.85);
+    // Plane clouds, stretched along the wind, with a second sample toward the sun for lit edges and grey bellies.
+    let t = 1800.0 / (v.y + 0.065);
+    let q = mat2x2f(0.8, 0.6, -0.6, 0.8) * ((F.camPos.xz + v.xz * t) * 0.00025) * vec2f(0.68, 1.38) + vec2f(F.camPos.w * 0.004, 0.0);
+    let cloud = fbm(q, 5);
+    let cLit = fbm(q + normalize(F.sunDir.xz + vec2f(1e-4)) * 0.12, 4);
+    let vapor = smoothstep(0.14, 0.5, cloud) * smoothstep(0.01, 0.16, v.y);
+    let lit = clamp(0.45 + 3.0 * (cloud - cLit) + 0.4 * sd * sd, 0.0, 1.0);
+    let belly = F.skyZenith.rgb * 0.95 + F.sunColor.rgb * 0.1 + F.groundColor.rgb * 0.15;
+    let top = F.sunColor.rgb * 0.55 + F.skyZenith.rgb * 0.3;
+    c = mix(c, mix(belly, top, lit), vapor * 0.9);
   }
   return mix(c, F.groundColor.rgb * 0.8 + F.skyHorizon.rgb * 0.2, smoothstep(0.0, -0.15, v.y));
 }
@@ -729,14 +778,28 @@ struct WOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
     1.0,
     wa * (0.05 * cos(p.y * 0.23 + t * 1.1) + 0.03 * sin(p.x * 0.31 + t * 1.9 - p.y * 0.17) + 0.02 * cos(p.y * 1.1 - p.x * 0.7 + t * 2.6))));
   let V = normalize(F.camPos.xyz - i.wpos);
-  let fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  let dist = distance(F.camPos.xyz, i.wpos);
+  let fres = 0.033 + 0.87 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
   let sh = shadowAt(i.wpos, vec3f(0.0, 1.0, 0.0));
-  let refl = skyColor(reflect(-V, n));
-  let body = mix(vec3f(0.03, 0.09, 0.08), vec3f(0.006, 0.025, 0.04), clamp(depth / 12.0, 0.0, 1.0)) * (skyAmbient(vec3f(0.0, 1.0, 0.0)) + F.sunColor.rgb * 0.25 * sh);
-  let spec = pow(max(dot(reflect(-F.sunDir.xyz, n), V), 0.0), 400.0) * F.sunColor.rgb * 8.0 * sh;
-  var c = mix(body, refl, fres) + spec;
+  let r = reflect(-V, n);
+  let refl = skyColor(vec3f(r.x, abs(r.y), r.z));
+  let light = ambientLight(vec3f(0.0, 1.0, 0.0)) + F.sunColor.rgb * max(F.sunDir.y, 0.0) * sh;
+  // Light travels down to the bed and back, losing red first; shallows show the sand.
+  let path = max(depth, 0.0) / max(0.62, -refract(-V, n, 0.75).y);
+  var bed = vec3f(0.2, 0.17, 0.11) * (0.93 + 0.15 * exp(-pow(sin(p.y * 1.9 + n.z * 22.0 + p.x * 0.5) / 0.2, 2.0)));
+  let ext = exp(-path * vec3f(0.42, 0.13, 0.1));
+  let deep = vec3f(0.012, 0.05, 0.065);
+  var body = (bed * ext + deep * (1.0 - ext)) * light;
+  // Two-scale foam along the shoreline.
+  let clusters = fbm(p * 0.35 + vec2f(0.057, -0.068) * t, 3);
+  let bubbles = fbm(p * 2.1 + 1.9 * clusters + vec2f(0.038, -0.047) * t, 3);
+  let mask = exp(-max(depth, 0.0) / 0.45) * (0.75 + 0.25 * sin(t * 0.9 + dot(p, vec2f(0.05, 0.03))));
+  let foam = smoothstep(0.18, 0.78, mask * 0.89 + 0.55 * clusters + 0.44 * bubbles - 0.4) * (1.0 - smoothstep(150.0, 400.0, dist));
+  var c = mix(body, refl, clamp(fres * 1.25, 0.0, 0.93));
+  c += F.sunColor.rgb * pow(max(dot(r, F.sunDir.xyz), 0.0), 180.0) * 2.5 * exp(-0.0012 * dist) * sh;
+  c = mix(c, vec3f(0.72, 0.76, 0.72) * light, foam);
   c = applyFog(c, i.wpos);
-  let alpha = clamp(depth / 2.0, 0.0, 1.0) * (0.8 + 0.2 * fres);
+  let alpha = clamp(depth / 0.25, 0.0, 1.0);
   return vec4f(tonemap(c), alpha);
 }
 `;
@@ -916,12 +979,42 @@ struct COut {
   o.layer = v.col.a * 255.0;
   return o;
 }
-@fragment fn fsCover(i: COut) -> @location(0) vec4f {
+@fragment fn fsCover(i: COut) -> CoverageOut {
   let tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
   let fw = fwidth(tex.a);
   let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
   let c = shade(tex.rgb * i.col, normalize(i.nrm), i.wpos, 0.9);
-  return vec4f(tonemap(c), a);
+  return withCoverage(tonemap(c), a, i.pos.xy);
+}
+`;
+
+export const postModule = (C) => consts(C) + frame + /* wgsl */ `
+@group(1) @binding(0) var hdrTex: texture_2d<f32>;
+@group(1) @binding(1) var depthTex: texture_depth_multisampled_2d;
+struct POut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vsPost(@builtin(vertex_index) vi: u32) -> POut {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: POut;
+  o.pos = vec4f(p[vi], 0.0, 1.0);
+  o.uv = vec2f(p[vi].x * 0.5 + 0.5, 0.5 - p[vi].y * 0.5);
+  return o;
+}
+// Stephen Hill's fitted ACES (RRT + ODT), which desaturates bright sky and sun more gracefully.
+fn aces(c: vec3f) -> vec3f {
+  let m1 = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+  let m2 = mat3x3f(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+  let v = m1 * c;
+  let a = v * (v + 0.0245786) - 0.000090537;
+  let b = v * (0.983729 * v + 0.432951) + 0.238081;
+  return clamp(m2 * (a / b), vec3f(0.0), vec3f(1.0));
+}
+@fragment fn fsPost(i: POut) -> @location(0) vec4f {
+  let raw = textureLoad(hdrTex, vec2i(i.pos.xy), 0).rgb * 1.2;
+  let c = max(mix(vec3f(dot(raw, vec3f(0.2126, 0.7152, 0.0722))), raw, 1.18), vec3f(0.0));
+  var o = pow(aces(c), vec3f(1.0 / 2.2));
+  let q = i.uv - 0.5;
+  o *= 1.0 - 0.22 * dot(q, q) * 1.6;
+  return vec4f(o, 1.0);
 }
 `;

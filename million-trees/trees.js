@@ -105,9 +105,12 @@ function finish(B, crown) {
     f32[o] = p[0]; f32[o + 1] = p[1]; f32[o + 2] = p[2];
     f32[o + 3] = n[0]; f32[o + 4] = n[1]; f32[o + 5] = n[2];
     f32[o + 6] = B.UV[i][0]; f32[o + 7] = B.UV[i][1];
+    // Crown depth gradient: dark inside, lighter and yellower at the sunlit outer tips.
+    const outer = leaf && cr.outer !== undefined ? cr.outer : 0.5;
+    const tint = leaf ? lerp3([0.86, 0.86, 0.86], [0.93, 1.0, 0.66], outer) : [1, 1, 1];
     const c = clamp(cr.ao * B.S[i], 0, 1) * 255;
     const b = i * 40 + 32;
-    u8[b] = c; u8[b + 1] = c; u8[b + 2] = c; u8[b + 3] = B.L[i];
+    u8[b] = c * tint[0]; u8[b + 1] = c * tint[1]; u8[b + 2] = c * tint[2]; u8[b + 3] = B.L[i];
     const w = B.W[i];
     u8[b + 4] = clamp(w[0]) * 255; u8[b + 5] = clamp(w[1]) * 255; u8[b + 6] = (w[2] % 1) * 255; u8[b + 7] = w[3] * 255;
   }
@@ -130,7 +133,7 @@ function ellipsoidCrown(B) {
     const rr = len(q);
     const g = norm([q[0] / r[0], q[1] / r[1] + 0.15 / r[1], q[2] / r[2]]);
     const ao = (0.3 + 0.7 * clamp(rr) ** 1.4) * (0.8 + 0.2 * clamp(q[1] * 0.5 + 0.5));
-    return { n: g, ao };
+    return { n: g, ao, outer: clamp(rr) };
   };
 }
 
@@ -243,7 +246,7 @@ function conifer(seed, P) {
     const rr = rl / (reach(p[1]) + 0.25);
     const n = norm(add(rl > 1e-3 ? mul(radial, 1 / rl) : [0, 0, 0], [0, 0.5, 0]));
     const ao = (0.3 + 0.7 * clamp(rr) ** 1.2) * (0.72 + 0.28 * clamp(p[1] / H));
-    return { n, ao };
+    return { n, ao, outer: clamp(rr) };
   };
   return finish(B, crown);
 }

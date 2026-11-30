@@ -39,8 +39,9 @@ if (!navigator.gpu) fail('This demo needs WebGPU. Try a recent Chrome, Edge or S
 const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
 if (!adapter) fail('No WebGPU adapter is available on this device.');
 const hasTS = adapter.features.has('timestamp-query');
+const hasRG11 = adapter.features.has('rg11b10ufloat-renderable');
 const device = await adapter.requestDevice({
-  requiredFeatures: hasTS ? ['timestamp-query'] : [],
+  requiredFeatures: [...(hasTS ? ['timestamp-query'] : []), ...(hasRG11 ? ['rg11b10ufloat-renderable'] : [])],
   requiredLimits: {
     maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 512 << 20),
     maxBufferSize: Math.min(adapter.limits.maxBufferSize, 512 << 20),
@@ -301,9 +302,10 @@ const worldMod = shader(W.worldModule(CFG), 'world');
 const cullMod = shader(W.cull, 'cull');
 const SAMPLES = 4;
 const DEPTH = 'depth32float';
-const colorT = (blend) => [{ format, ...(blend ? { blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } } : {}) }];
+const HDR = hasRG11 ? 'rg11b10ufloat' : 'rgba16float';
+const colorT = (blend, fmt = HDR) => [{ format: fmt, ...(blend ? { blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } } : {}) }];
 const mainMS = { count: SAMPLES };
-const a2c = { count: SAMPLES, alphaToCoverageEnabled: true };
+const a2c = { count: SAMPLES };
 const depthMain = (write = true, cmp = 'greater') => ({ format: DEPTH, depthWriteEnabled: write, depthCompare: cmp });
 
 const pipes = {
@@ -334,8 +336,7 @@ const pipes = {
   overlay: device.createRenderPipeline({
     layout: PL(g0Layout, treeLayout),
     vertex: { module: treeMod, entryPoint: 'vsOverlay' },
-    fragment: { module: treeMod, entryPoint: 'fsOverlay', targets: colorT() },
-    depthStencil: depthMain(false, 'always'), multisample: mainMS,
+    fragment: { module: treeMod, entryPoint: 'fsOverlay', targets: colorT(false, format) },
   }),
   terrain: device.createRenderPipeline({
     layout: PL(g0Layout, terrainLayout),
@@ -358,6 +359,21 @@ const pipes = {
   cull: device.createComputePipeline({ layout: PL(cullLayout), compute: { module: cullMod, entryPoint: 'cullMain' } }),
   finalize: device.createComputePipeline({ layout: PL(cullLayout), compute: { module: cullMod, entryPoint: 'finalize' } }),
 };
+
+const postLayout = device.createBindGroupLayout({
+  entries: [
+    { binding: 0, visibility: FS, texture: { sampleType: 'float' } },
+    { binding: 1, visibility: FS, texture: { sampleType: 'depth', multisampled: true } },
+  ],
+});
+{
+  const pm = shader(W.postModule(CFG), 'post');
+  pipes.post = device.createRenderPipeline({
+    layout: PL(g0Layout, postLayout),
+    vertex: { module: pm, entryPoint: 'vsPost' },
+    fragment: { module: pm, entryPoint: 'fsPost', targets: colorT(false, format) },
+  });
+}
 
 // ------------------------------------------------------------------ buffers + bind groups
 const frameUBO = buf(512, U.UNIFORM), shadowUBO = buf(512, U.UNIFORM);
@@ -526,7 +542,7 @@ function selectNodes(cam, planes) {
 }
 
 // ------------------------------------------------------------------ render targets
-let msColor, msDepth, width = 0, height = 0;
+let msColor, msDepth, hdrTex, postBG, width = 0, height = 0;
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
@@ -537,9 +553,14 @@ function resize() {
   if (w === width && h === height) return;
   width = w; height = h;
   canvas.width = w; canvas.height = h;
-  msColor?.destroy(); msDepth?.destroy();
-  msColor = device.createTexture({ size: [w, h], format, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT });
-  msDepth = device.createTexture({ size: [w, h], format: DEPTH, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT });
+  msColor?.destroy(); msDepth?.destroy(); hdrTex?.destroy();
+  msColor = device.createTexture({ size: [w, h], format: HDR, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT });
+  msDepth = device.createTexture({ size: [w, h], format: DEPTH, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  hdrTex = device.createTexture({ size: [w, h], format: HDR, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  postBG = device.createBindGroup({
+    layout: postLayout,
+    entries: [{ binding: 0, resource: hdrTex.createView() }, { binding: 1, resource: msDepth.createView() }],
+  });
 }
 
 // ------------------------------------------------------------------ camera
@@ -732,8 +753,8 @@ function render(now) {
   }
   {
     const pass = enc.beginRenderPass({
-      colorAttachments: [{ view: msColor.createView(), resolveTarget: ctx.getCurrentTexture().createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'discard' }],
-      depthStencilAttachment: { view: msDepth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      colorAttachments: [{ view: msColor.createView(), resolveTarget: hdrTex.createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: msDepth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' },
       ...(hasTS ? { timestampWrites: { querySet: tsQuery, endOfPassWriteIndex: 1 } } : {}),
     });
     pass.setBindGroup(0, g0Main);
@@ -755,6 +776,16 @@ function render(now) {
     pass.draw(3);
     pass.setPipeline(pipes.water);
     pass.draw(6);
+    pass.end();
+  }
+  {
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }],
+    });
+    pass.setBindGroup(0, g0Main);
+    pass.setPipeline(pipes.post);
+    pass.setBindGroup(1, postBG);
+    pass.draw(3);
     if (opts.atlas) {
       const size = Math.min(Math.floor(height * 0.42), Math.floor(width * 0.3));
       pass.setPipeline(pipes.overlay);
