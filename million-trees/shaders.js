@@ -325,6 +325,7 @@ struct Frame {
 @group(0) @binding(3) var shadowSamp: sampler_comparison;
 @group(0) @binding(4) var linSamp: sampler;
 @group(0) @binding(5) var repSamp: sampler;
+@group(0) @binding(6) var cloudTex: texture_2d<f32>;
 
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 
@@ -341,7 +342,55 @@ fn withCoverage(c: vec3f, a: f32, p: vec2f) -> CoverageOut {
   return o;
 }
 
+// Cloud shadows: the same noise as the cumulus layer (sky shader), sampled where the sun ray through this
+// point crosses the middle of the cloud deck.
+fn csHash(x: u32) -> u32 {
+  let v = x * 747796405u + 2891336453u;
+  let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn csGrad(c: vec2i) -> vec2f {
+  let a = f32(csHash((bitcast<u32>(c.x) * 1597334677u) ^ csHash(bitcast<u32>(c.y)))) * (6.2831853 / 4294967296.0);
+  return vec2f(cos(a), sin(a));
+}
+fn csNoise(p: vec2f) -> f32 {
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let a = dot(csGrad(i), f);
+  let b = dot(csGrad(i + vec2i(1, 0)), f - vec2f(1.0, 0.0));
+  let c = dot(csGrad(i + vec2i(0, 1)), f - vec2f(0.0, 1.0));
+  let d = dot(csGrad(i + vec2i(1, 1)), f - vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.41;
+}
+// Cloud shadow lookup: the deck is baked each frame into a 512x512 map covering 12 km around the camera.
+const CLOUD_SPAN: f32 = 12000.0;
+fn cloudShadow(wp: vec3f) -> f32 {
+  let L = F.sunDir.xyz;
+  let ph = wp + L * ((2100.0 - wp.y) / max(L.y, 0.08));
+  return textureSampleLevel(cloudTex, linSamp, (ph.xz - F.camPos.xz) / CLOUD_SPAN + 0.5, 0.0).r;
+}
+fn cloudShadowAtDeck(xz: vec2f) -> f32 {
+  let q = (xz + vec2f(F.camPos.w * 7.0, F.camPos.w * 2.5)) * 0.00022;
+  // fbm(q, 4) unrolled with the same rotation and offsets.
+  var p = q; var amp = 0.5; var sum = 0.0;
+  for (var k = 0; k < 4; k++) { sum += amp * csNoise(p); p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p + vec2f(5.3, 1.7); amp *= 0.5; }
+  let base = sum / 0.9375 * 0.5 + 0.5 + 0.18 * csNoise(q * 0.31 + vec2f(5.0, 1.0));
+  let d = clamp((base - 0.55) * 5.0, 0.0, 1.0);
+  return 1.0 - 0.55 * smoothstep(0.0, 1.0, d);
+}
+
+// Raw shadow-map visibility at a point (no offsets, single tap), for the light-shaft march.
+fn shadowVis(p: vec3f) -> f32 {
+  let sp = F.shadowMat * vec4f(p, 1.0);
+  if (max(abs(sp.x), abs(sp.y)) >= 1.0) { return 1.0; }
+  return textureSampleCompareLevel(shadowTex, shadowSamp, sp.xy * vec2f(0.5, -0.5) + 0.5, sp.z - 0.0003);
+}
+
 fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
+  return shadowMapAt(wp, n) * cloudShadow(wp);
+}
+fn shadowMapAt(wp: vec3f, n: vec3f) -> f32 {
   if (F.fog.w < 0.5) { return 1.0; }
   let sp = F.shadowMat * vec4f(wp + n * 0.2 + F.sunDir.xyz * 0.15, 1.0);
   let e = max(abs(sp.x), abs(sp.y));
@@ -411,7 +460,7 @@ fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
   // Light through the leaves when looking toward the sun: green boosted, blue absorbed.
   let sss = albedo * vec3f(1.65, 1.35, 0.5) * pow(toSun, 2.8) * (0.35 + 0.65 * sh) * 0.5 * leaf;
   let rim = pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 3.5) * toSun * toSun * 0.09 * leaf * sh;
-  var c = albedo * (F.sunColor.rgb * diff * sh + ambientLight(n) * 0.95) + F.sunColor.rgb * (sss + rim);
+  var c = albedo * (F.sunColor.rgb * diff * sh + ambientLight(n) * 1.35) + F.sunColor.rgb * (sss + rim);
   if (F.lod.w > 0.5) {
     // Painted: a soft two-tone step instead of a smooth falloff, warm light, cool blue shadows, and a sky rim.
     let band = smoothstep(-0.08 - 0.3 * leaf, 0.22 - 0.06 * leaf, ndl) * mix(0.32, 1.0, smoothstep(0.25, 0.75, sh));
@@ -732,7 +781,7 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   let V = normalize(F.camPos.xyz - i.wpos);
   let sh = shadowAt(i.wpos, n);
   let sheen = pow(max(dot(n, normalize(L + V)), 0.0), 36.0) * damp * 0.45;
-  var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + ambientLight(n) * 0.9 * (1.0 - 0.45 * dens))
+  var c = col * (F.sunColor.rgb * max(dot(n, L), 0.0) * sh * occl + ambientLight(n) * 1.25 * (1.0 - 0.35 * dens))
         + F.sunColor.rgb * sheen * sh;
   if (F.lod.w > 0.5) {
     let band = smoothstep(-0.02, 0.25, dot(n, L)) * mix(0.32, 1.0, smoothstep(0.25, 0.75, sh)) * occl;
@@ -1022,7 +1071,7 @@ const BLADE_VERTS: u32 = 15u;
   let wd = vec2f(F.wind.x, F.wind.y);
   let gust = smoothstep(0.55, 1.0, sin(F.camPos.w * 1.4 - dot(base.xz, wd) * 0.09 + sin(dot(base.xz, vec2f(-wd.y, wd.x)) * 0.03) * 2.0) * 0.5 + 0.5) * F.wind.w;
   let wv = windVec(base, 0.7) * (1.0 + 1.2 * gust);
-  let wp = base + side * (e.y * 0.028 * (1.0 - t) * keep) + vec3f(0.0, ht * t, 0.0) + (bend + wv) * ht * t * t;
+  let wp = base + side * (e.y * 0.028 * (1.0 - t) * keep * select(1.0, 2.6, F.opts.z > 0.5)) + vec3f(0.0, ht * t, 0.0) + (bend + wv) * ht * t * t;
   var o: GOut;
   o.wpos = wp;
   o.pos = F.viewProj * vec4f(wp, 1.0);
@@ -1085,6 +1134,10 @@ struct COut {
   o.layer = v.col.a * 255.0;
   return o;
 }
+@fragment fn fsCoverShadow(i: COut) {
+  let a = textureSampleLevel(treeTex, repSamp, i.uv, i32(i.layer + 0.5), 1.0).a;
+  if (a < 0.5) { discard; }
+}
 @fragment fn fsCover(i: COut) -> CoverageOut {
   var tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
   let fw = fwidth(tex.a);
@@ -1101,6 +1154,8 @@ export const postModule = (C) => consts(C) + frame + /* wgsl */ `
 @group(1) @binding(0) var hdrTex: texture_2d<f32>;
 @group(1) @binding(1) var depthTex: texture_depth_multisampled_2d;
 @group(1) @binding(2) var bloomTex: texture_2d<f32>;
+@group(1) @binding(3) var shaftTex: texture_2d<f32>;
+@group(1) @binding(4) var expoTex: texture_2d<f32>;
 struct POut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vsPost(@builtin(vertex_index) vi: u32) -> POut {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -1109,6 +1164,47 @@ struct POut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
   o.uv = vec2f(p[vi].x * 0.5 + 0.5, 0.5 - p[vi].y * 0.5);
   return o;
 }
+// Light shafts, at half resolution: march the view ray through the first 200 m, testing the sun's shadow map,
+// so air in sunlight scatters toward the camera and gaps in the canopy turn into beams.
+fn hgPhase(c: f32, g: f32) -> f32 { return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
+@fragment fn fsShafts(i: POut) -> @location(0) vec4f {
+  if (F.fog.w < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  let hi = vec2i(textureDimensions(depthTex)) - 1;
+  let d = textureLoad(depthTex, min(vec2i(i.pos.xy * 2.0), hi), 0);
+  let w = F.invViewProj * vec4f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, max(d, 1e-5), 1.0);
+  let ro = F.camPos.xyz;
+  var rd = w.xyz / w.w - ro;
+  let dist = min(length(rd), 140.0);
+  rd = normalize(rd);
+  let n = 20;
+  let dt = dist / f32(n);
+  var t = dt * ign(i.pos.xy);
+  var lit = 0.0; var total = 0.0;
+  for (var k = 0; k < n; k++) {
+    let p = ro + rd * t;
+    let dens = exp(-max(p.y - ro.y + 8.0, 0.0) / 90.0) * dt;
+    lit += shadowVis(p) * dens;
+    total += dens;
+    t += dt;
+  }
+  let mu = dot(rd, F.sunDir.xyz);
+  let phase = min(mix(1.0, hgPhase(mu, 0.7) * 12.566, 0.6), 5.0);
+  return vec4f(F.sunColor.rgb * lit * 0.00036 * phase * cloudShadow(ro), 1.0);
+}
+
+// Average log luminance of the frame on a 16x16 grid, blended into a 1x1 target over time.
+@fragment fn fsExpo(i: POut) -> @location(0) vec4f {
+  let dims = vec2f(textureDimensions(hdrTex));
+  var s = 0.0;
+  for (var y = 0; y < 16; y++) {
+    for (var x = 0; x < 16; x++) {
+      let c = textureLoad(hdrTex, vec2i((vec2f(f32(x), f32(y)) + 0.5) / 16.0 * dims), 0).rgb;
+      s += log(max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-4));
+    }
+  }
+  return vec4f(s / 256.0, 0.0, 0.0, 1.0);
+}
+
 // Stephen Hill's fitted ACES (RRT + ODT), which desaturates bright sky and sun more gracefully.
 fn aces(c: vec3f) -> vec3f {
   let m1 = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -1161,9 +1257,18 @@ fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 4375
     let edge = smoothstep(0.25, 0.9, e / max(z, 0.3)) * (1.0 - smoothstep(150.0, 900.0, z));
     src *= 1.0 - 0.3 * edge;
   }
+  // Light shafts, softened a little on the way up from half resolution.
+  let st = 1.0 / vec2f(textureDimensions(shaftTex));
+  src += (textureSampleLevel(shaftTex, linSamp, i.uv + st * vec2f(-0.7, -0.7), 0.0).rgb
+        + textureSampleLevel(shaftTex, linSamp, i.uv + st * vec2f(0.7, -0.7), 0.0).rgb
+        + textureSampleLevel(shaftTex, linSamp, i.uv + st * vec2f(-0.7, 0.7), 0.0).rgb
+        + textureSampleLevel(shaftTex, linSamp, i.uv + st * vec2f(0.7, 0.7), 0.0).rgb) * 0.25 * F.view.y;
   // Bloom: the sun, sky and backlit leaves bleed soft light into their surroundings.
   src += textureSampleLevel(bloomTex, linSamp, i.uv, 0.0).rgb * 0.12;
-  let raw = src * 1.32;
+  // Eye adaptation, partial so dark woods stay a little darker than open meadows.
+  let avgL = exp(textureLoad(expoTex, vec2i(0, 0), 0).r);
+  let adapt = clamp(pow(0.16 / max(avgL, 1e-4), 0.65), 0.8, 3.2);
+  let raw = max(src, vec3f(0.0)) * 1.32 * adapt;
   let c = max(mix(vec3f(dot(raw, vec3f(0.2126, 0.7152, 0.0722))), raw, 1.24), vec3f(0.0));
   var o = pow(aces(c), vec3f(1.0 / 2.2));
   // Gentle S-curve for punch, warm highlights, slightly cool shadows.
@@ -1212,5 +1317,19 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb; 
   c += (tap(i.uv + vec2f(t.x, 0.0)) + tap(i.uv - vec2f(t.x, 0.0)) + tap(i.uv + vec2f(0.0, t.y)) + tap(i.uv - vec2f(0.0, t.y))) * 2.0;
   c += tap(i.uv + t) + tap(i.uv - t) + tap(i.uv + vec2f(t.x, -t.y)) + tap(i.uv + vec2f(-t.x, t.y));
   return vec4f(c / 16.0 * P.w, 1.0);
+}
+`;
+
+export const cloudBakeModule = (C) => consts(C) + frame + /* wgsl */ `
+struct CO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vsCloud(@builtin(vertex_index) vi: u32) -> CO {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: CO;
+  o.pos = vec4f(p[vi], 0.0, 1.0);
+  o.uv = vec2f(p[vi].x * 0.5 + 0.5, 0.5 - p[vi].y * 0.5);
+  return o;
+}
+@fragment fn fsCloud(i: CO) -> @location(0) vec4f {
+  return vec4f(cloudShadowAtDeck(F.camPos.xz + (i.uv - 0.5) * CLOUD_SPAN), 0.0, 0.0, 1.0);
 }
 `;

@@ -273,8 +273,11 @@ const g0Layout = device.createBindGroupLayout({
     { binding: 3, visibility: FS, sampler: { type: 'comparison' } },
     { binding: 4, visibility: FS, sampler: {} },
     { binding: 5, visibility: FS, sampler: {} },
+    { binding: 6, visibility: FS, texture: { sampleType: 'float' } },
   ],
 });
+const cloudTex = device.createTexture({ size: [512, 512], format: 'r16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+const cloudLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: VS | FS, buffer: { type: 'uniform' } }] });
 const treeLayout = device.createBindGroupLayout({
   entries: [
     { binding: 0, visibility: VS, buffer: { type: 'read-only-storage' } },
@@ -365,7 +368,20 @@ const postLayout = device.createBindGroupLayout({
     { binding: 0, visibility: FS, texture: { sampleType: 'float' } },
     { binding: 1, visibility: FS, texture: { sampleType: 'depth', multisampled: true } },
     { binding: 2, visibility: FS, texture: { sampleType: 'float' } },
+    { binding: 3, visibility: FS, texture: { sampleType: 'float' } },
+    { binding: 4, visibility: FS, texture: { sampleType: 'unfilterable-float' } },
   ],
+});
+const expoLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: FS, texture: { sampleType: 'float' } }] });
+const expoTex = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+{
+  const enc = device.createCommandEncoder();
+  enc.beginRenderPass({ colorAttachments: [{ view: expoTex.createView(), loadOp: 'clear', clearValue: [Math.log(0.16), 0, 0, 1], storeOp: 'store' }] }).end();
+  device.queue.submit([enc.finish()]);
+}
+let expoBG;
+const shaftLayout = device.createBindGroupLayout({
+  entries: [{ binding: 1, visibility: FS, texture: { sampleType: 'depth', multisampled: true } }],
 });
 const bloomLayout = device.createBindGroupLayout({
   entries: [
@@ -388,6 +404,19 @@ const bloomLayout = device.createBindGroupLayout({
 }
 {
   const pm = shader(W.postModule(CFG), 'post');
+  pipes.expo = device.createRenderPipeline({
+    layout: PL(g0Layout, expoLayout),
+    vertex: { module: pm, entryPoint: 'vsPost' },
+    fragment: {
+      module: pm, entryPoint: 'fsExpo',
+      targets: [{ format: 'rgba16float', blend: { color: { srcFactor: 'constant', dstFactor: 'one-minus-constant' }, alpha: { srcFactor: 'one', dstFactor: 'zero' } } }],
+    },
+  });
+  pipes.shafts = device.createRenderPipeline({
+    layout: PL(g0Layout, shaftLayout),
+    vertex: { module: pm, entryPoint: 'vsPost' },
+    fragment: { module: pm, entryPoint: 'fsShafts', targets: [{ format: HDR }] },
+  });
   pipes.post = device.createRenderPipeline({
     layout: PL(g0Layout, postLayout),
     vertex: { module: pm, entryPoint: 'vsPost' },
@@ -406,9 +435,19 @@ const g0 = (ubo, sh) => device.createBindGroup({
     { binding: 0, resource: { buffer: ubo } }, { binding: 1, resource: heightTex.createView() },
     { binding: 2, resource: sh.createView() }, { binding: 3, resource: cmpSamp },
     { binding: 4, resource: linSamp }, { binding: 5, resource: repSamp },
+    { binding: 6, resource: cloudTex.createView() },
   ],
 });
 const g0Main = g0(frameUBO, shadowTex), g0Shadow = g0(shadowUBO, dummyShadow);
+const cloudBG = device.createBindGroup({ layout: cloudLayout, entries: [{ binding: 0, resource: { buffer: frameUBO } }] });
+{
+  const cm2 = shader(W.cloudBakeModule(CFG), 'cloudBake');
+  pipes.cloudBake = device.createRenderPipeline({
+    layout: PL(cloudLayout),
+    vertex: { module: cm2, entryPoint: 'vsCloud' },
+    fragment: { module: cm2, entryPoint: 'fsCloud', targets: [{ format: 'r16float' }] },
+  });
+}
 
 const impCap = Math.ceil(treeCount / 64) * 64 || 64;
 const SETS = [
@@ -521,6 +560,18 @@ const coverBGs = {
     fragment: { module: cm, entryPoint: 'fsGrass', targets: colorT() },
     primitive: { cullMode: 'none' }, depthStencil: depthMain(), multisample: mainMS,
   });
+  const shadowDepth = { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.5 };
+  pipes.grassShadow = device.createRenderPipeline({
+    layout: PL(g0Layout, coverLayout),
+    vertex: { module: cm, entryPoint: 'vsGrass' },
+    primitive: { cullMode: 'none' }, depthStencil: shadowDepth,
+  });
+  pipes.coverShadow = device.createRenderPipeline({
+    layout: PL(g0Layout, coverLayout),
+    vertex: { module: cm, entryPoint: 'vsCover', buffers: meshLayout },
+    fragment: { module: cm, entryPoint: 'fsCoverShadow', targets: [] },
+    primitive: { cullMode: 'none' }, depthStencil: shadowDepth,
+  });
   pipes.cover = device.createRenderPipeline({
     layout: PL(g0Layout, coverLayout),
     vertex: { module: cm, entryPoint: 'vsCover', buffers: meshLayout },
@@ -563,21 +614,23 @@ function selectNodes(cam, planes) {
 }
 
 // ------------------------------------------------------------------ render targets
-let msColor, msDepth, hdrTex, postBG, bloomTex, bloomPasses = [], width = 0, height = 0;
+let msColor, msDepth, hdrTex, shaftTex, shaftBG, postBG, bloomTex, bloomPasses = [], width = 0, height = 0;
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1',
+  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1,
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
   if (w === width && h === height) return;
   width = w; height = h;
   canvas.width = w; canvas.height = h;
-  msColor?.destroy(); msDepth?.destroy(); hdrTex?.destroy(); bloomTex?.destroy();
+  msColor?.destroy(); msDepth?.destroy(); hdrTex?.destroy(); bloomTex?.destroy(); shaftTex?.destroy();
   msColor = device.createTexture({ size: [w, h], format: HDR, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT });
   msDepth = device.createTexture({ size: [w, h], format: DEPTH, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
   hdrTex = device.createTexture({ size: [w, h], format: HDR, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  shaftTex = device.createTexture({ size: [Math.max(1, w >> 1), Math.max(1, h >> 1)], format: HDR, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  shaftBG = device.createBindGroup({ layout: shaftLayout, entries: [{ binding: 1, resource: msDepth.createView() }] });
   // Bloom chain: progressively halved mips, downsampled with a threshold, then summed back up.
   const bw = Math.max(1, w >> 1), bh = Math.max(1, h >> 1);
   const levels = Math.max(1, Math.min(6, Math.floor(Math.log2(Math.min(bw, bh))) - 2));
@@ -603,8 +656,13 @@ function resize() {
   }
   postBG = device.createBindGroup({
     layout: postLayout,
-    entries: [{ binding: 0, resource: hdrTex.createView() }, { binding: 1, resource: msDepth.createView() }, { binding: 2, resource: mip(0) }],
+    entries: [
+      { binding: 0, resource: hdrTex.createView() }, { binding: 1, resource: msDepth.createView() },
+      { binding: 2, resource: mip(0) }, { binding: 3, resource: shaftTex.createView() },
+      { binding: 4, resource: expoTex.createView() },
+    ],
   });
+  expoBG = device.createBindGroup({ layout: expoLayout, entries: [{ binding: 0, resource: hdrTex.createView() }] });
 }
 
 // ------------------------------------------------------------------ camera
@@ -703,7 +761,7 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([opts.style ? 0.00033 : 0.00026, 0.0032, CFG.maxDist, opts.shadows ? 1 : 0], 76);
   fdata.set([opts.meshDist, opts.band, CFG.maxDist, opts.style ? 1 : 0], 80);
   fdata.set([0.8, 0.6, 1.0, opts.wind ? 1 : 0], 84);
-  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, 0, 0, 0], 88);
+  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, opts.shafts ? opts.shaftGain : 0, 0, 0], 88);
   fdata.set([opts.debugLod ? 1 : 0, opts.blend ? 1 : 0, shadowPass ? 1 : 0, opts.atlasSpecies], 92);
   fdata.set([width, height, CFG.shadowExtent, opts.parallax ? 1 : 0], 96);
   device.queue.writeBuffer(ubo, 0, fdata);
@@ -791,6 +849,13 @@ function render(now) {
   };
 
   {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: cloudTex.createView(), loadOp: 'clear', clearValue: [1, 0, 0, 1], storeOp: 'store' }] });
+    pass.setPipeline(pipes.cloudBake);
+    pass.setBindGroup(0, cloudBG);
+    pass.draw(3);
+    pass.end();
+  }
+  {
     const pass = enc.beginRenderPass({
       colorAttachments: [],
       depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
@@ -799,6 +864,17 @@ function render(now) {
     if (opts.shadows) {
       pass.setBindGroup(0, g0Shadow);
       drawTrees(pass, 1, pipes.meshShadow, pipes.impShadow);
+      if (opts.cover) {
+        // Grass, ferns, bushes and rocks cast shadows too (blades are widened in this pass so the map catches them).
+        pass.setPipeline(pipes.coverShadow);
+        pass.setVertexBuffer(0, vbo);
+        pass.setIndexBuffer(ibo, 'uint32');
+        pass.setBindGroup(1, coverBGs.fern); pass.drawIndexedIndirect(coverArgs, 20);
+        pass.setBindGroup(1, coverBGs.bush); pass.drawIndexedIndirect(coverArgs, 40);
+        pass.setBindGroup(1, coverBGs.rock); pass.drawIndexedIndirect(coverArgs, 60);
+        pass.setPipeline(pipes.grassShadow);
+        pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
+      }
     }
     pass.end();
   }
@@ -828,6 +904,23 @@ function render(now) {
     pass.draw(3);
     pass.setPipeline(pipes.water);
     pass.draw(6);
+    pass.end();
+  }
+  {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: shaftTex.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    pass.setPipeline(pipes.shafts);
+    pass.setBindGroup(0, g0Main);
+    pass.setBindGroup(1, shaftBG);
+    pass.draw(3);
+    pass.end();
+  }
+  {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: expoTex.createView(), loadOp: 'load', storeOp: 'store' }] });
+    pass.setPipeline(pipes.expo);
+    pass.setBindGroup(0, g0Main);
+    pass.setBindGroup(1, expoBG);
+    pass.setBlendConstant([Math.min(1, dt * 2.5), 0, 0, 0].map((v, i) => (i === 0 ? v : Math.min(1, dt * 2.5))));
+    pass.draw(3);
     pass.end();
   }
   for (const b of bloomPasses) {
@@ -912,13 +1005,13 @@ $('sRes').textContent = '';
 $('views').textContent = N * N;
 if (!hasTS) $('gpuRow').hidden = $('gpu').hidden = true;
 
-const toggles = { style: 'tStyle', cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
+const toggles = { shafts: 'tShafts', style: 'tStyle', cover: 'tCover', debugLod: 'tLod', blend: 'tBlend', parallax: 'tParallax', shadows: 'tShadows', atlas: 'tAtlas', wind: 'tWind', freeze: 'tFreeze' };
 for (const [k, id] of Object.entries(toggles)) {
   const el = $(id);
   el.checked = opts[k];
   el.addEventListener('change', () => { opts[k] = el.checked; });
 }
-const keyToggles = { KeyP: 'style', Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
+const keyToggles = { Digit8: 'shafts', KeyP: 'style', Digit7: 'cover', Digit1: 'debugLod', Digit2: 'blend', Digit3: 'parallax', Digit4: 'shadows', Digit5: 'atlas', Digit6: 'wind', KeyF: 'freeze' };
 $('time').value = opts.time;
 $('time').addEventListener('input', (e) => { opts.time = +e.target.value; });
 $('meshDist').value = opts.meshDist;
