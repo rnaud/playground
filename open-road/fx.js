@@ -13,6 +13,7 @@ const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uScene;
+uniform float uRS;                      // scene pixels to the unit: everything below works in units
 uniform vec2 uView;                     // how much of the scene is shown, about its middle: the scene is drawn a little bigger than the view
 uniform vec2 uRes, uSize, uAnchor;      // output size, scene size, and where the camera's target sits in the scene (all px)
 uniform vec3 uCam;                      // camera x, y in the world and its turn
@@ -94,7 +95,7 @@ void main() {
   float keep = 1.0 - step(length(px - uMini.xy), uMini.z + 2.0), edge = 0.0;   // 0 inside the minimap
   px = clamp(px + uShift * keep, vec2(0.0), uSize - 0.01);
   vec3 col;
-  if (uPaint > 0.5 && keep > 0.5) col = mix(texture(uScene, px / uSize).rgb, brushed(px, edge), 0.6); else col = texelFetch(uScene, ivec2(px), 0).rgb;   // half brushed, half as drawn: steadier when everything is moving
+  if (uPaint > 0.5 && keep > 0.5) col = mix(texture(uScene, px / uSize).rgb, brushed(px, edge), 0.6); else col = texelFetch(uScene, ivec2(px * uRS), 0).rgb;   // half brushed, half as drawn: steadier when everything is moving
   // which bit of the world is under this pixel
   vec2 r = vec2(px.x - uAnchor.x, (px.y - uAnchor.y) / uSQ); float cs = cos(-uCam.z), sn = sin(-uCam.z);
   vec2 w = uCam.xy + vec2(r.x * cs + r.y * sn, -r.x * sn + r.y * cs);
@@ -193,7 +194,7 @@ function build() {
   const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  for (const n of ['uScene', 'uRes', 'uSize', 'uAnchor', 'uCam', 'uTime', 'uSQ', 'uNight', 'uRain', 'uRainbow', 'uDawn', 'uPaint', 'uWinter', 'uSeason', 'uMini', 'uShift', 'uView', 'uPlayer', 'uWading', 'uFx', 'uFxN']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uScene', 'uRes', 'uSize', 'uAnchor', 'uCam', 'uTime', 'uSQ', 'uNight', 'uRain', 'uRainbow', 'uDawn', 'uPaint', 'uWinter', 'uSeason', 'uMini', 'uShift', 'uView', 'uRS', 'uPlayer', 'uWading', 'uFx', 'uFxN']) U[n] = gl.getUniformLocation(prog, n);
   return true;
 }
 const show = () => { const on = !!gl && mode < 2; cv.style.display = on ? 'block' : 'none'; G.fxOn = on; };
@@ -223,7 +224,7 @@ hooks.frame.push(() => {
   const q = V.scr(P.x, P.y);
   gl.uniform1i(U.uScene, 0); gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uSize, V.W, V.H); gl.uniform2f(U.uAnchor, V.ax, V.ay); gl.uniform3f(U.uCam, V.cam.x, V.cam.y, V.cam.a);
   gl.uniform1f(U.uTime, G.t % 3600); gl.uniform1f(U.uSQ, OR.SQ); gl.uniform1f(U.uNight, V.night); gl.uniform1f(U.uRain, raining); gl.uniform1f(U.uRainbow, rainbow * (1 - raining)); gl.uniform1f(U.uDawn, dawn);
-  gl.uniform1f(U.uPaint, mode === 0 ? 1 : 0); gl.uniform1f(U.uWinter, G.season === 3 ? 1 : 0); gl.uniform1i(U.uSeason, G.season); gl.uniform4f(U.uMini, V.mx, V.my, V.mr, 0); gl.uniform2f(U.uShift, V.shift[0], V.shift[1]); gl.uniform2f(U.uView, V.vw, V.vh);
+  gl.uniform1f(U.uPaint, mode === 0 ? 1 : 0); gl.uniform1f(U.uWinter, G.season === 3 ? 1 : 0); gl.uniform1i(U.uSeason, G.season); gl.uniform4f(U.uMini, V.mx, V.my, V.mr, 0); gl.uniform2f(U.uShift, V.shift[0], V.shift[1]); gl.uniform2f(U.uView, V.vw, V.vh); gl.uniform1f(U.uRS, scene.width / V.W);
   gl.uniform4f(U.uPlayer, q[0], q[1] - P.z * OR.LIFT, P.heading - V.cam.a, OR.speedOf(P)); gl.uniform1f(U.uWading, P.surf && P.surf.water ? 1 : 0);
   const n = magic(V); gl.uniform4fv(U.uFx, fx); gl.uniform1i(U.uFxN, n);
   gl.drawArrays(gl.TRIANGLES, 0, 3);

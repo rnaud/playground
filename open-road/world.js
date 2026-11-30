@@ -301,11 +301,14 @@ function orTarmac(colour, season) {
   return orPaving[key] = t;
 }
 const orMix = (a, b, t) => ((a >> 16 & 255) + ((b >> 16 & 255) - (a >> 16 & 255)) * t) << 16 | ((a >> 8 & 255) + ((b >> 8 & 255) - (a >> 8 & 255)) * t) << 8 | ((a & 255) + ((b & 255) - (a & 255)) * t);
-function orPaint(c, season) {
-  const N = OR_CH + 1, cv = c.ground || (c.ground = mkCanvas(N, N)), g = cv.getContext('2d'), img = g.createImageData(N, N), px = new Uint32Array(img.data.buffer);
+function orPaint(c, season) { for (const step of orPaintJob(c, season)); }                         // all at once, when it cannot wait
+// The ground is painted OR_RS pixels to the unit, which is a lot of pixels: so it is a job done a few rows at a time
+// (it yields between bands), on a fresh canvas that only replaces the chunk's ground once it is finished.
+function* orPaintJob(c, season) {
+  const RS = OR_RS, N = OR_CH * RS + 1, cv = mkCanvas(N, N), g = cv.getContext('2d'), img = g.createImageData(N, N), px = new Uint32Array(img.data.buffer);
   const Q = 8, M = OR_CH / Q + 2, F = c.lat || (c.lat = orLattice(c));
-  for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) {     // in 2x2 blocks: a quarter of the work, and chunky pixels suit the art
-    const i = x >> 3, j = y >> 3, u = (x & 7) / 8, v = (y & 7) / 8, o = (j * M + i) * 6, o2 = o + M * 6, wx = c.x + x, wy = c.y + y, n = orHash(wx, wy, 77), n2 = n * 61.7 % 1;
+  for (let y = 0; y < N; y += 2) { if (y && (y & 31) === 0) yield; for (let x = 0; x < N; x += 2) {     // in 2x2 blocks: one to the unit
+    const xw = x / RS, yw = y / RS, i = xw >> 3, j = yw >> 3, u = (xw - i * 8) / 8, v = (yw - j * 8) / 8, o = (j * M + i) * 6, o2 = o + M * 6, wx = c.x + xw, wy = c.y + yw, n = orHash(c.x * RS + x, c.y * RS + y, 77), n2 = n * 61.7 % 1;
     const k00 = (1 - u) * (1 - v), k10 = u * (1 - v), k01 = (1 - u) * v, k11 = u * v, lat = k => F[o + k] * k00 + F[o + 6 + k] * k10 + F[o2 + k] * k01 + F[o2 + 6 + k] * k11;
     const lake = lat(2), b = orPick(lat(0) + (n - 0.5) * 0.012, lat(1) + (n - 0.5) * 0.012, lake + (n2 - 0.5) * 0.005), h = lat(3), brush = lat(4), vr = orVariant(b, lat(5) + (n - 0.5) * 0.02);
     const sx = (F[o + 9] - F[o + 3] + F[o2 + 9] - F[o2 + 3]) / (2 * Q), sy = (F[o2 + 3] - F[o + 3] + F[o2 + 9] - F[o + 9]) / (2 * Q);   // which way the ground slopes here
@@ -330,7 +333,7 @@ function orPaint(c, season) {
     else if (b === 2) k += Math.sin((wx + wy * 0.6) / 7 + orNoise(wx, wy, 90, 8) * 6) * 0.03;                          // wind ripples in the sand
     else if (b === 5 && season < 3) {                                                                                  // water: pale and clear at the shore, deepening further out
       col = orMix(col, OR_DEEP[season], clamp((0.275 - lake) / 0.07, 0, 1)); k = 0.97 + n * 0.04;
-      if (lake > 0.268 && n2 > 0.55) { col = 0xffffff; k = 1; } else if (n2 > 0.8 && (wy + (orHash(wx >> 3, 0, 9) * 6 | 0)) % 6 === 0) k += 0.1;   // foam, and wavelets
+      if (lake > 0.268 && n2 > 0.55) { col = 0xffffff; k = 1; } else if (n2 > 0.8 && (Math.floor(wy) + (orHash(wx >> 3, 0, 9) * 6 | 0)) % 6 === 0) k += 0.1;   // foam, and wavelets
     }
     else if (b === 5 && n2 < 0.012) k -= 0.08;                                                                         // cracks in the ice
     else if (b === 3 && n2 < 0.012) k = 1.06;
@@ -338,9 +341,10 @@ function orPaint(c, season) {
     const p = orPack(col, k), at = y * N + x;
     px[at] = p; if (x + 1 < N) px[at + 1] = p;
     if (y + 1 < N) { px[at + N] = p; if (x + 1 < N) px[at + N + 1] = p; }
-  }
+  } }
   g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(img, 0, 0);
-  g.setTransform(1, 0, 0, 1, -c.x, -c.y); g.lineCap = 'butt'; g.lineJoin = 'round';
+  g.setTransform(RS, 0, 0, RS, -c.x * RS, -c.y * RS); g.lineCap = 'butt'; g.lineJoin = 'round';
+  const fine = p => { p.setTransform(new DOMMatrix().scale(1 / RS)); return p; };                 // tiles are drawn a pixel to the pixel, not to the unit
   const line = (e, from, to, w, col, dash, off) => {                  // a stroke along a road, optionally `off` px to one side of its centre
     g.beginPath(); for (let i = from; i <= to; i++) { const p = e.pts[i]; g.lineTo(p.x - p.ty * (off || 0), p.y + p.tx * (off || 0)); }
     g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash || []); g.stroke();
@@ -352,7 +356,7 @@ function orPaint(c, season) {
   }
   all(0, (e, n) => { const w = e.hw * 2; line(e, 0, n, w + 6, 'rgba(46,38,26,.16)'); line(e, 0, n, w, OR_DIRT[season]); line(e, 0, n, w - 10, 'rgba(255,240,210,.1)'); for (const o of [-e.hw * 0.36, e.hw * 0.36]) line(e, 0, n, 3, 'rgba(40,28,16,.22)', [14, 5], o); });
   // roads are tarmac: a dashed white line down the middle, a solid one along each edge, and red and white kerbs round the bends
-  const tarmac = g.createPattern(orTarmac(tar, season), 'repeat'), walk = g.createPattern(orPave(OR_WALK[season], season, 9, 8), 'repeat'), white = OR_LINE[season];
+  const tarmac = fine(g.createPattern(orTarmac(tar, season), 'repeat')), walk = g.createPattern(orPave(OR_WALK[season], season, 9, 8), 'repeat'), white = OR_LINE[season];
   const under = (e, n, w) => { line(e, 0, n, w + 14, season === 3 ? 'rgba(255,255,255,.18)' : 'rgba(30,40,24,.12)'); line(e, 0, n, w + 6, season === 3 ? 'rgba(255,255,255,.35)' : 'rgba(30,40,24,.3)'); };
   all(1, (e, n) => under(e, n, e.hw * 2));
   all(1, (e, n) => {
@@ -386,5 +390,5 @@ function orPaint(c, season) {
   }
   for (let i = 0; i < 900; i++) { const s = c.road[orHash(i, c.cx, 60 + c.cy) * c.road.length | 0]; if (!s) break; const o = (orHash(i, c.cy, 61) - 0.5) * (s.e.hw * 2 - 4); g.fillStyle = orHash(i, 3, 62) > 0.5 ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.1)'; g.fillRect(s.x - s.ty * o | 0, s.y + s.tx * o | 0, 3, 2); }   // individual stones
   g.setTransform(1, 0, 0, 1, 0, 0);
-  c.gv = season;
+  c.ground = cv; c.gv = season; c.pj = null;
 }

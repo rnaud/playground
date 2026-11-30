@@ -283,43 +283,109 @@ const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfi
 // surface gets a normal from which of its neighbours are missing, and one of four tones from how squarely that faces the
 // sun, warm in the light and blue in the shade. That is what gives a crown, a roof or a rock its lit side and its dark one.
 const OR_LIGHTS = 24, OR_TONES = [[0.56, 0.64, 0.86], [0.8, 0.85, 0.95], [1.02, 1.02, 0.98], [1.22, 1.17, 0.9]];
-function orShadeVox(m, k) {
-  const { W, L, H, vox } = m, a = -3 * Math.PI / 4 - k / OR_LIGHTS * Math.PI * 2, lx = Math.cos(a) * 0.72, ly = Math.sin(a) * 0.72, lz = 0.69, slices = [];
+// A model's slices for one sun are kept side by side on a single sheet (a browser copes badly with thousands of small
+// canvases, well with a few large ones), each with a clear pixel round it; orSlice draws one of them.
+function orSheet(m, reuse) {
+  const cols = Math.ceil(Math.sqrt(m.H)), cw = m.W + 2, ch = m.L + 2, c = reuse ? reuse.c : mkCanvas(cols * cw, Math.ceil(m.H / cols) * ch), g = c.getContext('2d');
+  return { c, g, cols, cw, ch, img: g.createImageData(c.width, c.height) };
+}
+const orSlice = (ctx, A, m, z) => ctx.drawImage(A.c, 1 + (z % A.cols) * A.cw, 1 + (z / A.cols | 0) * A.ch, m.W, m.L, -m.W / 2, -m.L / 2, m.W, m.L);
+function orShadeVox(m, k, reuse) {
+  const { W, L, H, vox } = m, a = -3 * Math.PI / 4 - k / OR_LIGHTS * Math.PI * 2, lx = Math.cos(a) * 0.72, ly = Math.sin(a) * 0.72, lz = 0.69, A = orSheet(m, reuse), d8 = A.img.data, AW = A.c.width;
   const at = (x, y, z) => z < 0 ? 1 : x < 0 || y < 0 || x >= W || y >= L || z >= H ? 0 : vox[(z * L + y) * W + x];
   for (let z = 0; z < H; z++) {
-    const c = mkCanvas(W, L), g = c.getContext('2d'), img = g.createImageData(W, L), t = z / Math.max(1, H - 1), base = 0.84 + 0.18 * t;
+    const base = 0.84 + 0.18 * z / Math.max(1, H - 1), ox = 1 + (z % A.cols) * A.cw, oy = 1 + (z / A.cols | 0) * A.ch;
     for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
       const col = vox[(z * L + y) * W + x]; if (!col) continue;
       let nx = 0, ny = 0, nz = 0;
       for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy || dz) && !at(x + dx, y + dy, z + dz)) { nx += dx; ny += dy; nz += dz; }
       const n = Math.hypot(nx, ny, nz), d = n > 0.5 ? (nx * lx + ny * ly + nz * lz) / n : 0.3, T = OR_TONES[d > 0.62 ? 3 : d > 0.2 ? 2 : d > -0.3 ? 1 : 0];
-      const i = (y * W + x) * 4; img.data[i] = Math.min(255, (col >> 16 & 255) * T[0] * base); img.data[i + 1] = Math.min(255, (col >> 8 & 255) * T[1] * base); img.data[i + 2] = Math.min(255, (col & 255) * T[2] * base); img.data[i + 3] = 255;
+      const i = ((oy + y) * AW + ox + x) * 4; d8[i] = Math.min(255, (col >> 16 & 255) * T[0] * base); d8[i + 1] = Math.min(255, (col >> 8 & 255) * T[1] * base); d8[i + 2] = Math.min(255, (col & 255) * T[2] * base); d8[i + 3] = 255;
     }
-    g.putImageData(img, 0, 0); slices.push(c);
   }
-  return slices;
+  A.g.putImageData(A.img, 0, 0); A.img = null; return A;
 }
-// The slices of model `m` as lit when it is drawn turned by `rot` on the screen.
-const orLit = (m, rot) => { if (!m.vox) return m.slices; const k = ((Math.round(rot / (Math.PI * 2) * OR_LIGHTS) % OR_LIGHTS) + OR_LIGHTS) % OR_LIGHTS; return m.lit[k] || (m.lit[k] = orShadeVox(m, k)); };
+// Only a few suns' worth of slices are kept per model, and the canvases of the one dropped are painted over for the new
+// one: a thing that turns (or a wood full of trees each facing its own way) would otherwise leave thousands behind it.
+function orLit(m, rot) {
+  const k = ((Math.round(rot / (Math.PI * 2) * OR_LIGHTS) % OR_LIGHTS) + OR_LIGHTS) % OR_LIGHTS;
+  let S = m.lit.get(k);
+  if (!S) { let old = null; if (m.lit.size >= m.cap) { const k0 = m.lit.keys().next().value; old = m.lit.get(k0); m.lit.delete(k0); } m.lit.set(k, S = m.rs ? orShadeSurf(m, k, old) : orShadeVox(m, k, old)); }
+  return S;
+}
+// ---------- twice the detail ----------
+// The screen shows OR_RS pixels to the unit, so every model is wanted with OR_RS times the voxels each way. Those are big
+// (a giant oak is over half a million cells), so they are made a slice at a time in the background (orWork, a few ms a
+// frame) and the coarse model stands in until its fine one is ready. A model with a formula (OR_SCALERS) is simply drawn
+// again finer; any other is rounded off from its coarse voxels, so its edges are smoother though its details are no smaller.
+// Only the voxels on the surface are kept (where in the slice, colour, normal): the rest can never be seen.
+const OR_RS = 2, orJobs = [];
+function orWork(ms) { const t = performance.now(); while (orJobs.length && performance.now() - t < ms) if (orJobs[0].next().done) orJobs.shift(); }
+function orHi(m) { if (m.rs) return m; if (m.hi) return m.hi; if (!m.job) { m.job = 1; orJobs.push(orHiJob(m)); } return null; }
+function* orHiJob(m) {
+  const R = OR_RS, W = m.W * R, L = m.L * R, H = m.H * R, vox = new Uint32Array(W * L * H), fn = m.name && OR_SCALERS[m.name] ? OR_SCALERS[m.name]((m.k || 1) * R) : null, lo = m.vox, w = m.W, l = m.L, h = m.H;
+  const at0 = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= w || y >= l || z >= h ? 0 : lo[(z * l + y) * w + x];
+  for (let z = 0; z < H; z++) {
+    for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
+      let col = 0;
+      if (fn) { const c = fn(x, y, z); col = c == null ? 0 : c || 0x010101; }
+      else {                                                          // how much of the coarse model surrounds this point; its colour from the nearest solid cell
+        const u = (x + 0.5) / R - 0.5, v = (y + 0.5) / R - 0.5, t = (z + 0.5) / R - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), z0 = Math.floor(t), fx = u - x0, fy = v - y0, fz = t - z0; let occ = 0, bw = 0;
+        for (let q = 0; q < 8; q++) { const c = at0(x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)); if (!c) continue; const wt = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy) * (q & 4 ? fz : 1 - fz); occ += wt; if (wt > bw) { bw = wt; col = c; } }
+        if (occ < 0.4) col = 0;
+      }
+      vox[(z * L + y) * W + x] = col;
+    }
+    yield;
+  }
+  const at = (x, y, z) => z < 0 ? 1 : x < 0 || y < 0 || x >= W || y >= L || z >= H ? 0 : vox[(z * L + y) * W + x];
+  const idx = [], col = [], nrm = [], zs = new Uint32Array(H + 1), top = new Uint8Array(W * L);
+  for (let z = 0; z < H; z++) {
+    zs[z] = idx.length;
+    for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
+      const i = (z * L + y) * W + x, c = vox[i]; if (!c) continue;
+      top[y * W + x] = 1;
+      if (x > 0 && x < W - 1 && y > 0 && y < L - 1 && z < H - 1) { const u = i + W * L; if (vox[u] && vox[u - 1] && vox[u + 1] && vox[u - W] && vox[u + W] && vox[u - W - 1] && vox[u - W + 1] && vox[u + W - 1] && vox[u + W + 1]) continue; }   // roofed over by the slice above: never seen
+      let nx = 0, ny = 0, nz = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy || dz) && !at(x + dx, y + dy, z + dz)) { nx += dx; ny += dy; nz += dz; }
+      idx.push(y * W + x); col.push(c); nrm.push(nx, ny, nz);
+    }
+    yield;
+  }
+  zs[H] = idx.length;
+  const shadow = mkCanvas(W, L), sg = shadow.getContext('2d'), img = sg.createImageData(W, L), px = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < W * L; i++) if (top[i]) px[i] = 0xff40241c;       // #1c2440, as the coarse models' shadows
+  sg.putImageData(img, 0, 0);
+  m.hi = { W, L, H, rs: R, lo: m, idx: Uint32Array.from(idx), col: Uint32Array.from(col), nrm: Int8Array.from(nrm), zs, shadow, lit: new Map(), cap: W * L * H > 60000 ? 2 : OR_LIGHTS };
+}
+function orShadeSurf(m, k, reuse) {
+  const { W, H, idx, col, nrm, zs } = m, a = -3 * Math.PI / 4 - k / OR_LIGHTS * Math.PI * 2, lx = Math.cos(a) * 0.72, ly = Math.sin(a) * 0.72, lz = 0.69, A = orSheet(m, reuse), d8 = A.img.data, AW = A.c.width;
+  for (let z = 0; z < H; z++) {
+    const base = 0.84 + 0.18 * z / Math.max(1, H - 1), ox = 1 + (z % A.cols) * A.cw, oy = 1 + (z / A.cols | 0) * A.ch;
+    for (let j = zs[z]; j < zs[z + 1]; j++) {
+      const nx = nrm[j * 3], ny = nrm[j * 3 + 1], nz = nrm[j * 3 + 2], n = Math.hypot(nx, ny, nz), d = n > 0.5 ? (nx * lx + ny * ly + nz * lz) / n : 0.3, T = OR_TONES[d > 0.62 ? 3 : d > 0.2 ? 2 : d > -0.3 ? 1 : 0], cl = col[j], q = idx[j], i = ((oy + (q / W | 0)) * AW + ox + q % W) * 4;
+      d8[i] = Math.min(255, (cl >> 16 & 255) * T[0] * base); d8[i + 1] = Math.min(255, (cl >> 8 & 255) * T[1] * base); d8[i + 2] = Math.min(255, (cl & 255) * T[2] * base); d8[i + 3] = 255;
+    }
+  }
+  A.g.putImageData(A.img, 0, 0); A.img = null; return A;
+}
+
 // ---------- baking: one small canvas per horizontal slice, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {
-  const vox = new Uint32Array(W * L * H);
-  for (let z = 0; z < H; z++) for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) { const col = fn(x, y, z); if (col != null) vox[(z * L + y) * W + x] = col || 0x010101; }
-  const m = { W, L, H, vox, lit: [] }; m.slices = orLit(m, 0);
-  const shadow = mkCanvas(W, L), sg = shadow.getContext('2d');
-  m.slices.forEach(s => sg.drawImage(s, 0, 0));
-  sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#1c2440'; sg.fillRect(0, 0, W, L);
-  m.shadow = shadow; return m;
+  const vox = new Uint32Array(W * L * H), shadow = mkCanvas(W, L), sg = shadow.getContext('2d'), img = sg.createImageData(W, L), px = new Uint32Array(img.data.buffer);
+  for (let z = 0; z < H; z++) for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) { const col = fn(x, y, z); if (col != null) { vox[(z * L + y) * W + x] = col || 0x010101; px[y * W + x] = 0xff40241c; } }
+  sg.putImageData(img, 0, 0);
+  return { W, L, H, vox, shadow, lit: new Map(), cap: W * L * H > 6000 ? 3 : OR_LIGHTS };
 }
 const orBaked = {};
-const orModel = name => orBaked[name] || (orBaked[name] = orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn));
+const orModel = name => orBaked[name] || (orBaked[name] = Object.assign(orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn), { name, k: 1 }));
 const orLook = (kind, season) => orModel(orLookName(kind, season));
 function orModelS(name, k) {                                          // the same model at k times the size
   if (!k || k === 1) return orModel(name);
   const key = name + '@' + k; if (orBaked[key]) return orBaked[key];
   const d = MODEL_DEFS[name], W = Math.max(3, Math.round(d.W * k)), L = Math.max(3, Math.round(d.L * k)), H = Math.max(2, Math.round(d.H * k));
   const fn = OR_SCALERS[name] ? OR_SCALERS[name](k) : (x, y, z) => d.fn(Math.min(d.W - 1, (x + 0.5) * d.W / W | 0), Math.min(d.L - 1, (y + 0.5) * d.L / L | 0), Math.min(d.H - 1, (z + 0.5) * d.H / H | 0));
-  return orBaked[key] = orBake(W, L, H, fn);
+  return orBaked[key] = Object.assign(orBake(W, L, H, fn), { name, k });
 }
 const orLookS = (kind, season, k) => orModelS(orLookName(kind, season), k);
 // what is left of anything you drive through: a low heap of stone and splintered timber

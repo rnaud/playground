@@ -403,7 +403,7 @@ function effects(dt) {
 function mark(x, y, col) {                                            // tyre marks are painted straight onto the ground and stay there
   const k = orChunks.get(Math.floor(x / CH) + ',' + Math.floor(y / CH));
   if (!k || !k.ground) return;
-  const g = k.ground.getContext('2d'); g.fillStyle = col; g.fillRect((x - k.x) | 0, (y - k.y) | 0, 2, 2);
+  const g = k.ground.getContext('2d'); g.fillStyle = col; g.fillRect(((x - k.x) * RS) | 0, ((y - k.y) * RS) | 0, 2 * RS, 2 * RS);
 }
 
 // ---------- sky: clock, seasons, weather ----------
@@ -491,8 +491,11 @@ function update(dt) {
 }
 
 // ---------- drawing ----------
-const cv = $('scene'), g = cv.getContext('2d');
-let light = mkCanvas(cv.width, cv.height), lg = light.getContext('2d');
+const cv = $('scene'), g = cv.getContext('2d'), RS = OR_RS;
+// The canvas holds RS pixels to the unit, and everything here still draws in units: every transform set on it is scaled up
+// on the way in. Only pictures made at the finer scale (sprites, fine models, the ground) say so, by drawing at 1/RS size.
+{ const set = g.setTransform.bind(g); g.setTransform = (a, b, c, d, e, f) => set(a * RS, b * RS, c * RS, d * RS, e * RS, f * RS); }
+let light = mkCanvas(cv.width / RS, cv.height / RS), lg = light.getContext('2d');
 const glow = (r, gr, b) => { const c = mkCanvas(64, 64), x = c.getContext('2d'), gd = x.createRadialGradient(32, 32, 0, 32, 32, 32); gd.addColorStop(0, `rgba(${r},${gr},${b},1)`); gd.addColorStop(0.4, `rgba(${r},${gr},${b},.45)`); gd.addColorStop(1, `rgba(${r},${gr},${b},0)`); x.fillStyle = gd; x.fillRect(0, 0, 64, 64); return c; };
 const GLOW = { warm: glow(255, 214, 150), white: glow(255, 250, 235), red: glow(255, 60, 60), blue: glow(70, 120, 255), cyan: glow(120, 230, 255), pink: glow(255, 150, 240) };
 // things that shine at night: [colour, reach of the light on the ground, strength, height of the bright spot]
@@ -505,38 +508,66 @@ const CONE = (() => { const c = mkCanvas(128, 96), x = c.getContext('2d'), gd = 
 const FLAKES = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(0.5, 1.5) }));
 let px = Math.round;                                                  // where a thing lands on screen: on a pixel, unless the view is turned (see render)
 function drawStack(m, x, y, rot, lean) {
-  const lx = lean ? lean[0] : 0, ly = lean ? lean[1] : 0, lk = lean ? lean[2] : 1, sub = lean ? Math.min(4, Math.max(1, Math.ceil(Math.hypot(lx, ly)))) : 1;
+  m = orHi(m) || m;                                                   // the fine model once it is ready
+  const R = m.rs || 1, lx = lean ? lean[0] / R : 0, ly = lean ? lean[1] / R : 0, lk = lean ? lean[2] : 1, lift = LIFT / R, sub = lean ? Math.min(4, Math.max(1, Math.ceil(Math.hypot(lx, ly) * RS))) : 1;
   const S = orLit(m, rot);
   for (let i = 0; i < m.H; i++) for (let s = 0; s < sub; s++) {
-    g.setTransform(1, 0, 0, SQ, px(x + (i + s / sub) * lx), px(y - (i + s / sub) * (LIFT * lk - ly)));
-    g.rotate(rot); g.drawImage(S[i], -m.W / 2, -m.L / 2);
+    g.setTransform(1, 0, 0, SQ, px(x + (i + s / sub) * lx), px(y - (i + s / sub) * (lift * lk - ly)));
+    g.rotate(rot); if (R > 1) g.scale(1 / R, 1 / R); orSlice(g, S, m, i);
   }
 }
 // Plants and rocks never move, so each is stacked once per season and per 1/64 of a turn into a single picture (with its
 // shadow) and drawn from then on with one drawImage instead of twenty. Cars, buildings and falling things stay live stacks.
-const SPRITES = new Map(), TURNS = 64, turnOf = rot => ((Math.round(rot / TAU * TURNS) % TURNS) + TURNS) % TURNS;
-// A shadow is the thing itself laid over on the ground away from the sun: every slice slid a little further than the one
-// below. So a tall tree throws a long shadow and a bush a short one, each in its own shape. Kept per model and turn.
-const SHADES = new Map(), SUN = [0.55, 0.24];
-function shadowOf(m, rot) {
-  const i = turnOf(rot); let set = SHADES.get(m);
-  if (!set) SHADES.set(m, set = []);
-  if (set[i]) return set[i];
-  const D = Math.ceil(Math.hypot(m.W, m.L)) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]) + 2, Math.ceil(D * SQ + m.H * SUN[1]) + 4), x = c.getContext('2d'), cx = D / 2 | 0, cy = Math.ceil(D * SQ / 2) + 1, a = i / TURNS * TAU;
-  x.imageSmoothingEnabled = false;
-  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx + Math.round(k * SUN[0]), cy + Math.round(k * SUN[1])); x.rotate(a); x.drawImage(m.slices[k], -m.W / 2, -m.L / 2); }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1c2440'; x.fillRect(0, 0, c.width, c.height);
-  return set[i] = { c, cx, cy };
+// Sprites are measured in the model's own pixels; `rs` says how many of those go to a unit, and cx, cy are in units.
+const SPRITES = new Map(), turnsOf = m => m.W * m.L * m.H > 20000 ? 32 : 64, turnOf = (rot, T) => ((Math.round(rot / TAU * T) % T) + T) % T;
+let spriteDue = 0, frameNo = 0;
+// Every picture lives on one of a few big sheets, packed in rows, rather than on a canvas of its own. When the sheets are
+// full the oldest is wiped and used again; whatever was on it is stacked afresh if it is ever wanted.
+const PAGES = [], PAGE = 2048, scratch = mkCanvas(64, 64), sx = scratch.getContext('2d');
+function pageRoom(w, h) {
+  w += 2; h += 2; let p = PAGES[PAGES.length - 1];
+  if (p && p.x + w > PAGE) { p.x = 0; p.y += p.row; p.row = 0; }
+  if (!p || p.y + h > PAGE) {
+    const old = PAGES.length >= 10 ? PAGES.shift() : null;
+    if (old) { for (const [set, i] of old.refs) set[i] = undefined; old.g.setTransform(1, 0, 0, 1, 0, 0); old.g.clearRect(0, 0, PAGE, PAGE); }
+    const c = old ? old.c : mkCanvas(PAGE, PAGE); p = { c, g: old ? old.g : c.getContext('2d'), x: 0, y: 0, row: 0, refs: [] }; p.g.imageSmoothingEnabled = false; PAGES.push(p);
+  }
+  const at = { p, x: p.x + 1, y: p.y + 1 }; p.x += w; p.row = Math.max(p.row, h); return at;
 }
-function sprite(m, rot) {
-  const i = turnOf(rot); let set = SPRITES.get(m);
+// A shadow is the thing itself laid over on the ground away from the sun: every slice slid a little further than the one
+// below. So a tall tree throws a long shadow and a bush a short one, each in its own shape. Drawn on the scratch canvas.
+const SUN = [0.55, 0.24];
+function shadowOf(m, a) {
+  const S = orLit(m, a), D = Math.ceil(Math.hypot(m.W, m.L)) + 4, w = D + Math.ceil(m.H * SUN[0]) + 2, h = Math.ceil(D * SQ + m.H * SUN[1]) + 4, cx = D / 2 | 0, cy = Math.ceil(D * SQ / 2) + 1;
+  if (scratch.width < w || scratch.height < h) { scratch.width = Math.max(scratch.width, w); scratch.height = Math.max(scratch.height, h); }
+  sx.setTransform(1, 0, 0, 1, 0, 0); sx.globalCompositeOperation = 'source-over'; sx.clearRect(0, 0, w, h); sx.imageSmoothingEnabled = false;
+  for (let k = 0; k < m.H; k++) { sx.setTransform(1, 0, 0, SQ, cx + Math.round(k * SUN[0]), cy + Math.round(k * SUN[1])); sx.rotate(a); orSlice(sx, S, m, k); }
+  sx.setTransform(1, 0, 0, 1, 0, 0); sx.globalCompositeOperation = 'source-in'; sx.fillStyle = '#1c2440'; sx.fillRect(0, 0, w, h);
+  return { w, h, cx, cy };
+}
+// Nothing that stands still is stacked more than once: each model is stacked per season and per turn into a single picture
+// (with its shadow) and drawn from then on with one drawImage. Fine models take a while to stack, so only a few ms of that
+// is done per frame; until its picture is ready a thing shows the nearest turn it has, or its coarse model.
+// Pictures are measured in the model's own pixels; cx, cy, w and h are in units.
+function sprite(m0, rot) {
+  const m = orHi(m0) || m0, T = turnsOf(m), i = turnOf(rot, T); let set = SPRITES.get(m);
   if (!set) SPRITES.set(m, set = []);
   if (set[i]) return set[i];
-  const sh = shadowOf(m, rot), D = Math.ceil(Math.hypot(m.W, m.L)) + 6, h = Math.ceil(D * SQ + m.H * LIFT) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]), h + Math.ceil(m.H * SUN[1])), x = c.getContext('2d'), cx = D / 2 | 0, cy = h - Math.ceil(D * SQ / 2) - 2, a = i / TURNS * TAU;
-  x.imageSmoothingEnabled = false; x.globalAlpha = 0.42; x.drawImage(sh.c, cx - sh.cx, cy - sh.cy); x.globalAlpha = 1;
-  const S = orLit(m, a);
-  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx, Math.round(cy - k * LIFT)); x.rotate(a); x.drawImage(S[k], -m.W / 2, -m.L / 2); }
-  return set[i] = { c, cx, cy };
+  if (m.rs && performance.now() > spriteDue) { for (let d = 1; d <= 3; d++) { const near = set[(i + d) % T] || set[(i - d + T) % T]; if (near) return near; } return sprite1(m.lo, rot); }
+  return sprite1(m, rot);
+}
+function sprite1(m, rot) {
+  const T = turnsOf(m), i = turnOf(rot, T), R = m.rs || 1; let set = SPRITES.get(m);
+  if (!set) SPRITES.set(m, set = []);
+  if (set[i]) return set[i];
+  const a = i / T * TAU, sh = shadowOf(m, a), D = Math.ceil(Math.hypot(m.W, m.L)) + 6, h0 = Math.ceil(D * SQ + m.H * LIFT) + 4, w = D + Math.ceil(m.H * SUN[0]), h = h0 + Math.ceil(m.H * SUN[1]), cx = D / 2 | 0, cy = h0 - Math.ceil(D * SQ / 2) - 2;
+  const at = pageRoom(w, h), x = at.p.g, S = orLit(m, a);
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(at.x, at.y, w, h); x.clip();
+  x.globalAlpha = 0.42; x.drawImage(scratch, 0, 0, sh.w, sh.h, at.x + cx - sh.cx, at.y + cy - sh.cy, sh.w, sh.h); x.globalAlpha = 1;
+  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, at.x + cx, at.y + Math.round(cy - k * LIFT)); x.rotate(a); orSlice(x, S, m, k); }
+  x.restore();
+  at.p.refs.push([set, i]);
+  return set[i] = { c: at.p.c, sx: at.x, sy: at.y, sw: w, sh: h, cx: cx / R, cy: cy / R, w: w / R, h: h / R };
 }
 // Ease obj[key] towards `to`, arriving in about T seconds: a critically damped spring (it keeps its speed in obj[key + 'V']),
 // so unlike a plain blend it starts gently as well as stopping gently, and gives the same motion at any frame rate.
@@ -544,26 +575,35 @@ function damp(obj, key, to, T, dt) {
   const w = 2 / T, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), d = (obj[key] || 0) - to, v = obj[key + 'V'] || 0, t = (v + w * d) * dt;
   obj[key + 'V'] = (v - w * t) * e; return obj[key] = to + (d + t) * e;
 }
+// Ground waiting to be painted, nearest the camera first, for a few ms a frame. Ground left far behind is let go.
+const painting = [];
+function paintWork(ms) {
+  const t = performance.now(), d = k => Math.hypot(k.x + CH / 2 - G.cam.x, k.y + CH / 2 - G.cam.y);
+  if (painting.length > 1) painting.sort((a, b) => d(a[0]) - d(b[0]));
+  while (painting.length && performance.now() - t < ms) if (painting[0][1].next().done) painting.shift();
+  if (frameNo % 90 === 0) for (const k of orChunks.values()) if (k.ground && d(k) > 1100) { k.ground = null; k.gv = -1; }
+}
 function resize() {
   // More pixels across the same screen is a wider view. The canvas only comes in steps, so it is made a little bigger than the
   // view and the middle of it is shown (G.vw by G.vh px, as fractions): the zoom then glides instead of ticking over.
   const vw = G.vw = 640 * G.zoom, vh = G.vh = clamp(vw * innerHeight / innerWidth, 300, 720), W = Math.ceil((vw + 2) / 8) * 8, H = Math.ceil((vh + 2) / 2) * 2;
-  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (cv.width !== W * RS || cv.height !== H * RS) { cv.width = W * RS; cv.height = H * RS; }
   if (light.width !== W || light.height !== H) { light.width = W; light.height = H; }
   g.imageSmoothingEnabled = false;
 }
 function render() {
   // Shake is a short sway rather than noise: whole pixels here, the fraction left over through the same slide as the camera's (below). The camera itself is held to the pixel grid as
   // well: every object is rounded to a pixel on its own, so a camera between two pixels makes them tick over one at a time.
-  const W = cv.width, H = cv.height, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), shx = Math.sin(G.t * 34) * sh, shy = Math.cos(G.t * 27) * sh * 0.7, ax = W / 2 + Math.round(shx), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(shy);
-  const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), ut = C0.x * c - C0.y * s, vt = (C0.x * s + C0.y * c) * SQ, cu = Math.round(ut), cw = Math.round(vt) / SQ;
+  const W = cv.width / RS, H = cv.height / RS, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), shx = Math.sin(G.t * 34) * sh, shy = Math.cos(G.t * 27) * sh * 0.7, ax = W / 2 + Math.round(shx), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(shy);
+  const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), ut = C0.x * c - C0.y * s, vt = (C0.x * s + C0.y * c) * SQ, snap = v => Math.round(v * RS) / RS, cu = snap(ut), cw = snap(vt) / SQ;
   // A turned view cannot sit on the pixel grid: hard pixels crawl as it swings. So the chase camera draws filtered and between pixels instead.
   const turned = ca !== 0, cam = turned ? { x: C0.x, y: C0.y, a: ca, mode: C0.mode } : { x: cu * c + cw * s, y: cw * c - cu * s, a: ca, mode: C0.mode };
   // Held to the grid, the view would scroll in uneven whole steps. So the fraction it was rounded by is kept, and the finished picture
   // is slid by it when shown (fx.js, or the canvas's own transform); things that move are drawn between pixels, as they do not share it.
-  const shift = [(turned ? 0 : ut - cu) + Math.round(shx) - shx, (turned ? 0 : vt - Math.round(vt)) + Math.round(shy) - shy], exact = v => v, crisp = live => { px = turned || live ? exact : Math.round; g.imageSmoothingEnabled = turned || live; };
+  const shift = [(turned ? 0 : ut - cu) + Math.round(shx) - shx, (turned ? 0 : vt - snap(vt)) + Math.round(shy) - shy], exact = v => v, crisp = live => { px = turned || live ? exact : snap; g.imageSmoothingEnabled = turned || live; };
   crisp(false);
   const scr = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [ax + dx * c - dy * s, ay + (dx * s + dy * c) * SQ, dx * s + dy * c]; };
+  frameNo++; spriteDue = performance.now() + 5;
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, W, H);
   const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ax, ay); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
   ground();
@@ -571,9 +611,10 @@ function render() {
   for (let cy = Math.floor((cam.y - R - 200) / CH); cy <= Math.floor((cam.y + R + 200) / CH); cy++) for (let cx = Math.floor((cam.x - R - 200) / CH); cx <= Math.floor((cam.x + R + 200) / CH); cx++) {
     const k = orChunk(cx, cy), seen = k.x < cam.x + R && k.x + CH > cam.x - R && k.y < cam.y + R && k.y + CH > cam.y - R;
     if (!k.lat && budget > 0) { budget--; k.lat = orLattice(k); }           // one piece of groundwork a frame, ahead of where you are looking
-    else if (k.gv !== G.season && (budget-- > 0 || (seen && !k.ground))) orPaint(k, G.season);   // repaint a chunk a frame, so a new season sweeps in
+    if (k.gv !== G.season && !k.pj && (k.lat || seen)) painting.push([k, k.pj = orPaintJob(k, G.season)]);   // painted a little each frame (paintWork), so a new season sweeps in
+    if (seen && !k.ground && k.pj) for (const step of k.pj);         // unless it is already in view with nothing to show
     if (!seen || !k.ground) continue;
-    g.drawImage(k.ground, k.x, k.y);
+    g.drawImage(k.ground, k.x, k.y, k.ground.width / RS, k.ground.height / RS);
     for (const o of k.objs) {
       if (!o.kind) continue;
       const p = scr(o.x, o.y), m = orLookS(o.kind, G.season, o.s), far = 14 + m.W;
@@ -603,12 +644,15 @@ function render() {
   for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
   g.globalAlpha = 0.42;
-  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; crisp(!v.o); if (v.o) { const sh = shadowOf(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sh.c, px(v.p[0]) - sh.cx, px(v.p[1]) - sh.cy); continue; }
-    g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
+  for (const v of vis) {                                               // shadows of whatever is stacked live: cars, creatures, things falling over
+    if (v.flat = v.o && !v.fall && !v.o.float) continue;
+    const m = orHi(v.m) || v.m, R = m.rs || 1; crisp(true);
+    g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); if (R > 1) g.scale(1 / R, 1 / R); g.drawImage(m.shadow, -m.W / 2, -m.L / 2);
+  }
   g.globalAlpha = 1;
   for (const v of vis) {
-    if (v.flat) { const sp = sprite(v.m, v.rot); crisp(false); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy); continue; }
-    const f = v.fall, k = f ? Math.sin(f.a) : 0; crisp(!v.o); drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
+    if (v.flat) { const sp = sprite(v.m, v.rot); crisp(false); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, sp.sx, sp.sy, sp.sw, sp.sh, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy, sp.w, sp.h); continue; }
+    const f = v.fall, k = f ? Math.sin(f.a) : 0; crisp(true); drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
   }
   g.setTransform(1, 0, 0, 1, 0, 0); crisp(true);
   for (const p of G.parts) { const q = scr(p.x, p.y), a = p.life / p.max; g.globalAlpha = Math.min(1, a * 1.6) * 0.8; g.fillStyle = p.col; const sz = p.size * (p.grav ? 1 : 1 + (1 - a) * 1.6); g.fillRect(q[0] - sz / 2, q[1] - p.z * LIFT - sz / 2, sz, sz); }
@@ -762,7 +806,7 @@ function garage(open) {
     <div class="row"><button data-repair${cost && G.cash > 0 ? '' : ' disabled'}>${cost ? 'Repair $' + Math.min(cost, Math.floor(G.cash)) : 'No damage'}</button>
       <span class="stat">Fares ${G.stats.fares} · Best drift ${G.stats.drift} · Escapes ${G.stats.escapes} · ${G.stats.km.toFixed(1)} km driven</span><button data-close>Back to the road (G)</button></div></div>`;
   el.querySelectorAll('canvas').forEach(t => { const k = CARS.find(q => q.id === t.dataset.thumb), x = t.getContext('2d'), m = orCarModel(k, G.paints[k.id] != null ? G.paints[k.id] : CARS.indexOf(k) % OR_PAINTS.length, 0, 0);
-    x.imageSmoothingEnabled = false; for (let i = 0; i < m.H; i++) { x.setTransform(2, 0, 0, 2 * SQ, 36, 40 - i * LIFT * 2); x.rotate(-0.9); x.drawImage(m.slices[i], -m.W / 2, -m.L / 2); } });
+    x.imageSmoothingEnabled = false; const S = orLit(m, -0.9); for (let i = 0; i < m.H; i++) { x.setTransform(2, 0, 0, 2 * SQ, 36, 40 - i * LIFT * 2); x.rotate(-0.9); orSlice(x, S, m, i); } });
 }
 function garageClick(e) {
   const d = e.target.dataset, P = G.player; if (!d) return;
@@ -815,11 +859,11 @@ let last = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (!G.paused) update(dt);
-  resize(); render(); hud();
+  resize(); render(); hud(); paintWork(4); orWork(5);
   for (const fn of hooks.frame) fn();
   requestAnimationFrame(frame);
 }
 begin(); bind();
-window.OR = { G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, resize, surface, follow, ground, hooks, earn, toast, skill, eachObjNear, puff, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
+window.OR = { stats: () => ({ pages: PAGES.length, models: SPRITES.size, painting: painting.length, baking: orJobs.length }), paintWork, G, CARS, POLICE, update, render, hud, garage, garageClick, setSeason, switchCar, spawnOn, roadSpot, addHeat, repair, tow, mkCar, step, resize, surface, follow, ground, hooks, earn, toast, skill, eachObjNear, puff, speedOf, persist, laneOf, TRAFFIC, cv, SQ, LIFT };
 requestAnimationFrame(frame);
 })();
