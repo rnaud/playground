@@ -36,7 +36,7 @@ orSpecies('wisteria', 18, 22, 10, 1.5, 0x5a4a44, 14.5, 7.4, 6.6, [[0x8a6ad8, 0xa
 orSpecies('birch', 14, 22, 9, 1.1, (x, y, z) => (x + z * 3) % 5 === 0 ? 0x2a2a2a : 0xe8e4d8, 14.5, 5, 6.5, [[0x8fd06a, 0xa6dc7c, 0xc4ea96], [0x5faa48, 0x77bd58, 0x93cf6e], [0xe0b020, 0xf0c83a, 0xf8dc6a], null]);
 orSpecies('poplar', 10, 30, 5, 1.1, 0x6b5a3a, 17, 3.3, 12, [[0x4f9a48, 0x62ad54, 0x7cc463], [0x2f6d3a, 0x3a8245, 0x4c9a52], [0xc89a20, 0xe0b430, 0xf0cc50], null]);
 orSpecies('apple', 16, 16, 6, 1.4, 0x6b4a2a, 10, 6.5, 5, [[0x5fae4e, 0x7cc463, 0xffffff, 0xf5b7d0], [0x3a8a3c, 0x4a9f48, 0x62b558, 0xd8363e], [0xa8842f, 0xc8a038, 0xe0b848, 0xd8363e], null]);
-def('yucca', 14, 14, 18, orTree(14, 11, 1.2, 0x8a7a52, 14, 4.5, 3.4, [0x6a8a4a, 0x7c9c58, 0x9ab06a]));
+def('yucca', 14, 14, 18, orTree(14, 11, 1.2, 0x8a7a52, 14, 4.5, 3.4, [0x6a8a4a, 0x7c9c58, 0x9ab06a])); OR_SCALERS.yucca = k => orTree(Math.round(14 * k), 11 * k, 1.2 * k, 0x8a7a52, 14 * k, 4.5 * k, 3.4 * k, [0x6a8a4a, 0x7c9c58, 0x9ab06a]);
 const orFir = (H, skirt, taper, c = (H > 30 ? 19 : 15) / 2, s = 1) => (x, y, z) => {                    // skirts of branches, each wider towards its hem
   const d = Math.hypot(x - c, y - c), k = H - 1 - z, r = s + (k % skirt) * 0.85 + k * taper;
   if (z < 5 * s) return d < 1.4 * s ? 0x5a3d22 : null;
@@ -477,10 +477,14 @@ function* orHiJob(m) {
   const R = OR_RS, W = m.W * R, L = m.L * R, H = m.H * R, vox = new Uint32Array(W * L * H), fn = m.name && OR_SCALERS[m.name] ? OR_SCALERS[m.name]((m.k || 1) * R) : null, lo = m.vox, w = m.W, l = m.L, h = m.H;
   const sx = W / (m.bw || w), sy = L / (m.bl || l), sz = H / (m.bh || h), fine = !fn && m.fine, fn0 = !fn && !fine && m.fn0;
   const at0 = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= w || y >= l || z >= h ? 0 : lo[(z * l + y) * w + x];
-  // With no formula of its own, a model is tried two ways. `again`: its coarse function asked about points between its
-  // voxels (whole numbers kept whole where they fall, so a test like z === 6 still finds a slice). `round`: its coarse
-  // voxels rounded off. Asking again gives true curves and finer grain, but can lose what was written for whole voxels.
+  // With no formula of its own, a model's coarse function is asked again about the middle of each fine voxel, which lies
+  // between the voxels it was written for. Anything it draws by comparing distances comes out truly finer: curves,
+  // slopes, grain. Its colour is asked for a quarter-voxel away, where every other fine voxel lands on a whole number,
+  // so stripes and courses written as `z % 3` come out at half the width. What it draws only AT whole numbers
+  // (`z === 6`) cannot be found between them: a coarse voxel none of whose eight fine ones turned up is kept as it was,
+  // and so is anything deep inside the coarse model.
   const snap = (v, k) => { const c = v / k, r = Math.round(c); return Math.abs(c - r) * k < 0.5 ? r : c; };
+  const ask = (x, y, z) => { try { const c = fn0(x, y, z); return c == null || c !== c || typeof c !== 'number' ? 0 : c || 0x010101; } catch (e) { return 0; } };
   const round = fn0 ? new Uint32Array(W * L * H) : null, deep = fn0 ? new Uint8Array(W * L * H) : null;
   for (let z = 0; z < H; z++) {
     for (let y = 0; y < L; y++) for (let x = 0; x < W; x++) {
@@ -490,22 +494,19 @@ function* orHiJob(m) {
         const u = (x + 0.5) / R - 0.5, v = (y + 0.5) / R - 0.5, t = (z + 0.5) / R - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), z0 = Math.floor(t), fx = u - x0, fy = v - y0, fz = t - z0; let occ = 0, bw = 0;
         for (let q = 0; q < 8; q++) { const c = at0(x0 + (q & 1), y0 + (q >> 1 & 1), z0 + (q >> 2)); if (!c) continue; const wt = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy) * (q & 4 ? fz : 1 - fz); occ += wt; if (wt > bw) { bw = wt; col = c; } }
         if (occ < 0.4) col = 0;
-        if (fn0) { round[i] = col; deep[i] = occ > 0.97 ? 1 : 0; const c = fn0(snap(x, sx), snap(y, sy), snap(z, sz)); col = c == null || c !== c ? 0 : c || 0x010101; }
+        if (fn0) { round[i] = col; deep[i] = occ > 0.97 ? 1 : 0; col = ask((x + 0.5) / sx - 0.5, (y + 0.5) / sy - 0.5, (z + 0.5) / sz - 0.5); if (col) col = ask(snap(x, sx), snap(y, sy), snap(z, sz)) || col; }
       }
       vox[i] = col;
     }
     yield;
   }
-  if (fn0) {                                                          // keep the finer asking only if it kept the model: its bulk, and its thin parts
-    let bulk = 0, lost = 0, cells = 0, thin = 0;
-    for (let i = 0; i < vox.length; i++) if (deep[i]) { bulk++; if (!vox[i]) lost++; }
+  if (fn0) {
     for (let z = 0; z < h; z++) { for (let y = 0; y < l; y++) for (let x = 0; x < w; x++) {
-      if (!lo[(z * l + y) * w + x]) continue;
+      const c = lo[(z * l + y) * w + x]; if (!c) continue;
       let n = 0; for (let q = 0; q < 8; q++) if (vox[((z * R + (q >> 2)) * L + y * R + (q >> 1 & 1)) * W + x * R + (q & 1)]) n++;
-      cells++; if (n < 4) thin++;
+      if (!n) for (let q = 0; q < 8; q++) vox[((z * R + (q >> 2)) * L + y * R + (q >> 1 & 1)) * W + x * R + (q & 1)] = c;
     } if (!(z & 7)) yield; }
-    const again = lost <= bulk * 0.02 && thin <= cells * 0.03; m.how = again ? 'again' : 'round';
-    for (let i = 0; i < vox.length; i++) if (!vox[i] && (again ? deep[i] : 1)) vox[i] = round[i];
+    for (let i = 0; i < vox.length; i++) if (!vox[i] && deep[i]) vox[i] = round[i];
     yield;
   }
   const at = (x, y, z) => z < 0 ? 1 : x < 0 || y < 0 || x >= W || y >= L || z >= H ? 0 : vox[(z * L + y) * W + x];
@@ -560,6 +561,105 @@ function orModelS(name, k) {                                          // the sam
 const orLookS = (kind, season, k) => orModelS(orLookName(kind, season), k);
 // what is left of anything you drive through: a low heap of stone and splintered timber
 def('rubble', 16, 16, 5, (x, y, z) => { const d = Math.hypot(x - 7.5, y - 7.5), h = (0.25 + noise3(x >> 1, y >> 1, 3) * 0.75) * 5.5 * (1 - d / 8.5); return d < 8 && z < h ? (noise3(x >> 1, y, 9) > 0.86 ? 0x8a6238 : noise3(x, y, z) > 0.5 ? 0xa39a92 : 0x7f766f) : null; });
+// The built landmarks again as formulas over real coordinates, with masonry in courses, doors, windows, railings and sails.
+{ const course = (t, Z, c, h = 1.5, w = 3) => Z % h < 0.2 || (t + ((Z / h | 0) & 1) * w / 2 + 99) % w < 0.2 ? orShade(c, 0.8) : c;   // blocks laid in staggered courses, `t` along the wall
+  OR_FINE.lighthouse = (X, Y, Z) => {
+    const dx = X - 9, dy = Y - 9, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    if (Z < 34) {
+      const R = 7 - (Z - 0.5) * 0.085; if (d >= R) return null;
+      if (Z < 1.3) return 0x8a867c;
+      if (d > R - 1.1 && dy > 0) {
+        if (Z < 4.8 - dx * dx * 0.5 && Math.abs(dx) < 1.6) return Math.abs(dx) > 1.2 || Z > 4.3 - dx * dx * 0.5 ? 0xf4f1e6 : dx > 0.5 && Math.abs(Z - 2.4) < 0.25 ? 0xffe27a : 0x5a3d22;
+        for (const c of [11, 20, 28.5]) if (Math.abs(dx) < 0.95 && Math.abs(Z - c) < 1.35) return Math.abs(dx) > 0.6 || Math.abs(Z - c) > 1 ? 0xf4f1e6 : 0x30384a;
+      }
+      const band = (Z / 6 | 0) & 1 ? 0xd8363e : 0xf4f1e6; return Z % 6 < 0.2 || Z % 1.5 < 0.14 ? orShade(band, 0.86) : band;
+    }
+    if (Z < 36) return d < 6 ? (Z > 35.5 ? 0x3a4458 : 0x30384a) : null;
+    if (d > 5.5 && d < 6 && Z < 37.5) return Z > 37.1 || (a * 7 + 50) % 1 < 0.22 ? 0x30384a : null;                        // gallery rail
+    if (Z < 42) return d < 3.4 ? (d > 2.6 ? ((a * 2.55 + 50) % 1 < 0.2 || Z < 36.5 || Z > 41.5 ? 0x30384a : 0xffe9a0) : d < 1.3 ? 0xfff8d8 : 0xffeeb4) : null;
+    return d < (46 - Z) * 1.1 ? ((a * 2.55 + 50) % 1 < 0.14 ? 0xb02a32 : 0xd8363e) : null;
+  };
+  OR_FINE.windmill = (X, Y, Z) => {
+    const dx = X - 13, dy = Y - 13, d = Math.hypot(dx, dy), dz = Z - 24.5, p = (dx + dz) * 0.7071, q = (dx - dz) * 0.7071;
+    if (Y >= 19.4 && Y < 22 && Math.hypot(dx, dz) < 1.3) return 0x3a2a22;                                                 // the hub
+    if (Y >= 20 && Y < 21.5 && Math.hypot(dx, dz) < 12) {                                                                // four sails: a spar, and cloth on battens to one side of it
+      if (Y < 20.7 && (Math.abs(q) < 0.42 || Math.abs(p) < 0.42)) return 0x8a6238;
+      const cloth = (along, across) => Math.abs(along) > 2.6 && Math.abs(along) < 11.6 && across * Math.sign(along) > 0.42 && across * Math.sign(along) < 2.6;
+      if (Y >= 20.7 && (cloth(p, q) || cloth(q, -p))) { const along = Math.abs(cloth(p, q) ? p : q); return along % 1.5 < 0.26 ? 0xa88050 : 0xf4f1e6; }
+    }
+    if (Z < 24) {
+      const R = 7 - (Z - 0.5) * 0.1; if (d >= R) return null;
+      if (d > R - 1.1 && dy > 0) {
+        if (Math.abs(dx) < 1.8 && Z < 5.6 - dx * dx * 0.45) return Math.abs(dx) > 1.4 || Z > 5.1 - dx * dx * 0.45 ? 0x8a867c : (dx + 9) % 0.9 < 0.16 ? 0x4a3018 : 0x5a3d22;
+        for (const c of [12, 18]) if (Math.abs(dx) < 1 && Math.abs(Z - c) < 1.3) return Math.abs(dx) > 0.65 || Math.abs(Z - c) > 0.95 || Math.abs(dx) < 0.1 ? 0x8a867c : 0x30384a;
+      }
+      return Z < 1.2 ? 0x9a968c : course(Math.atan2(dy, dx) * R, Z, noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0) > 0.78 ? 0xc8bfa8 : 0xd8cfb8);
+    }
+    return Math.hypot(d, (Z - 23.5) * 1.2) < 5.4 ? ((Z * 2 | 0) & 1 ? 0x5a4a3a : 0x4c3e30) : null;                         // shingled cap
+  };
+  OR_FINE.castle = (X, Y, Z) => {
+    const ax = Math.abs(X - 23), ay = Math.abs(Y - 23), xi = X | 0, yi = Y | 0, n = noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0);
+    const stone = t => n > 0.93 ? 0x6f8a5a : course(t, Z, n > 0.62 ? 0x8a867c : 0x9a968c);
+    const td = Math.hypot(ax - 18, ay - 18), th = X < 22.5 && Y < 22.5 ? 13 : 21;
+    if (td < 5.5) {
+      const ta = Math.atan2(ay - 18, ax - 18), t = ta * 5.5;
+      if (Z < th) return td > 4.5 && Z > th - 7.5 && Z < th - 4 && (ta * 1.9 + 20) % 1 < 0.1 ? 0x23232b : stone(t);          // arrow slits
+      return Z < th + 1.3 && td > 3.9 && (ta * 2.5 + 20 | 0) & 1 ? stone(t) : null;                                       // battlements
+    }
+    const xw = ax > 16.5 && ax < 19.5 && ay < 18, yw = ay > 16.5 && ay < 19.5 && ax < 18;
+    if (xw || yw) {
+      const top = 12 - (noise3(xi >> 2, yi >> 2, 5) > 0.68 ? 7 : 0), t = xw ? Y : X, out = xw ? ax : ay;
+      if (Y > 22.5 && ax < 3.2 && Z < 8.4 - ax * ax * 0.3) return ax > 2.6 || Z > 7.6 - ax * ax * 0.3 ? stone(Z) : null;     // the gate, arched
+      return Z < top ? stone(t) : Z < top + 1.3 && out > 18.5 && (t / 1.5 | 0) & 1 ? stone(t) : null;
+    }
+    if (ax < 6 && ay < 6) {
+      const h = 15 - (noise3(xi >> 1, yi >> 1, 9) > 0.6 ? 5 : 0), shell = ax > 4 || ay > 4;
+      if (Z >= h) return null;
+      if (!shell) return Z < 2 ? 0x8a867c : null;
+      return Z > 5 && Z < 8.5 && Math.min(ax, ay) < 0.45 ? 0x23232b : stone(ax > ay ? Y : X);
+    }
+    return null;
+  };
+  OR_FINE.watchtower = (X, Y, Z) => {
+    const dx = X - 8, dy = Y - 8, ax = Math.abs(dx), ay = Math.abs(dy), m = Math.max(ax, ay);
+    if (Z < 24) {
+      if (Math.abs(ax - 5) < 0.8 && Math.abs(ay - 5) < 0.8) return 0x6b4a2a;
+      const onX = Math.abs(ay - 5) < 0.32 && ax < 5, onY = Math.abs(ax - 5) < 0.32 && ay < 5; if (!onX && !onY) return null;
+      const t = (onX ? dx : dy) + 5, u = Z % 8;
+      return u > 7.2 || Math.abs(u - t * 0.72) < 0.34 || Math.abs(u - (10 - t) * 0.72) < 0.34 ? 0x5a3d22 : null;            // rails and cross-braces
+    }
+    if (Z < 30) {
+      if (m > 6.6) return m < 7.4 && Z < 26.3 && (Z < 24.5 || Z > 25.9 || Math.min(ax, ay) % 2 < 0.35) ? 0x7a5230 : null;   // a catwalk with a rail
+      if (Z < 25) return (X * 1.0) % 1.4 < 0.2 ? 0x6a4628 : 0x7a5230;
+      if (m <= 5.6) return null;
+      const t = Math.min(ax, ay);
+      if (Z > 26.1 && Z < 29) return t > 5.2 || t % 2.2 < 0.22 || Z < 26.4 || Z > 28.7 ? 0x5a3d22 : 0xbfe8ff;               // windows all round
+      return (ax > ay ? Y : X) % 1.2 < 0.18 ? 0x7a5230 : 0x8a6238;
+    }
+    return m < 8 - (Z - 30) * 2 ? ((Z * 2 | 0) & 1 ? 0x3d6b3a : 0x335c31) : null;
+  };
+  OR_FINE.wizard = (X, Y, Z) => {
+    const dx = X - 10, dy = Y - 10, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx), k = Z - 34;
+    const stone = () => course(a * 5, Z, noise3(X * 2 | 0, Y * 2 | 0, Z * 2 | 0) > 0.78 ? 0xb8b0c8 : 0xd4cce0, 1.5, 2.6);
+    if (Z < 26) {
+      const R = 5.5 - (Z - 0.5) * 0.05; if (d >= R) return null;
+      if (d > R - 1.1) {
+        if (dy > 3 && Math.abs(dx) < 1.6 && Z < 5.6 - dx * dx * 0.5) return Math.abs(dx) > 1.25 || Z > 5.1 - dx * dx * 0.5 ? 0xffe27a : dx > 0.5 && Math.abs(Z - 2.5) < 0.25 ? 0xffe27a : 0x6a3fa0;
+        if (dy > 3 && Math.abs(dx) < 1.4 && Z > 8.2 && Z < 12.8 - dx * dx * 0.5) return Math.abs(dx) > 1.05 || Z < 8.6 || Math.abs(dx) < 0.1 || Math.abs(Z - 10.4) < 0.1 ? 0x7a6a8a : 0xffe9a0;
+        if (Z > 13 && (a + Z * 0.33 + 60) % 2.0944 < 0.24 && Z % 4.4 < 1.5) return 0xffe9a0;                              // small lights up the winding stair
+      }
+      return Z < 1.2 ? 0x9a94a8 : stone();
+    }
+    if (Z < 34) {
+      if (d >= 4.2 + Math.sin((Z - 26) / 8 * Math.PI) * 3.2) return null;
+      if (Z > 28.8 && Z < 31.4 && d > 5 && (Math.abs(dx) < 1.5 || Math.abs(dy) < 1.5)) return Math.min(Math.abs(dx), Math.abs(dy)) > 1.15 || Z < 29.15 || Z > 31.05 ? 0x7a6a8a : 0xffe9a0;
+      return (a * 3.82 + 40) % 1 < 0.1 ? 0x8a80a0 : stone();
+    }
+    const r = Math.hypot(dx - k * 0.2, dy); if (r >= 8.2 - k * 0.6) return null;
+    if (k >= 13) return 0xffe27a;
+    return k < 0.7 ? 0x4a2a78 : noise3(X | 0, Y | 0, Z | 0) > 0.955 ? 0xffe27a : Z % 4 < 1 ? 0x5a3590 : 0x7d4fb8;            // a brim, bands, and a few stars
+  };
+}
 
 // ---------- vehicles: a body style, a paint job, and how crumpled each end is (0 to 3) ----------
 const OR_PAINTS = [['Signal red', 0xd8363e], ['Sky blue', 0x3d7dd8], ['Forest', 0x3f9a5b], ['Sunflower', 0xf0b429], ['Pearl', 0xe8eaf0], ['Graphite', 0x4a4d5a], ['Tangerine', 0xf07a2a], ['Violet', 0x8a5ad0]];
