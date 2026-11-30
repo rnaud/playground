@@ -505,13 +505,16 @@ function resize() {
   g.imageSmoothingEnabled = false;
 }
 function render() {
-  // Shake is a short sway rather than noise, and it moves the view by whole pixels. The camera itself is held to the pixel grid as
+  // Shake is a short sway rather than noise: whole pixels here, the fraction left over through the same slide as the camera's (below). The camera itself is held to the pixel grid as
   // well: every object is rounded to a pixel on its own, so a camera between two pixels makes them tick over one at a time.
-  const W = cv.width, H = cv.height, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), ax = W / 2 + Math.round(Math.sin(G.t * 34) * sh), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(Math.cos(G.t * 27) * sh * 0.7);
-  const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), cu = Math.round(C0.x * c - C0.y * s), cw = Math.round((C0.x * s + C0.y * c) * SQ) / SQ;
+  const W = cv.width, H = cv.height, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), shx = Math.sin(G.t * 34) * sh, shy = Math.cos(G.t * 27) * sh * 0.7, ax = W / 2 + Math.round(shx), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(shy);
+  const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), ut = C0.x * c - C0.y * s, vt = (C0.x * s + C0.y * c) * SQ, cu = Math.round(ut), cw = Math.round(vt) / SQ;
   // A turned view cannot sit on the pixel grid: hard pixels crawl as it swings. So the chase camera draws filtered and between pixels instead.
   const turned = ca !== 0, cam = turned ? { x: C0.x, y: C0.y, a: ca, mode: C0.mode } : { x: cu * c + cw * s, y: cw * c - cu * s, a: ca, mode: C0.mode };
-  px = turned ? v => v : Math.round; g.imageSmoothingEnabled = turned;
+  // Held to the grid, the view would scroll in uneven whole steps. So the fraction it was rounded by is kept, and the finished picture
+  // is slid by it when shown (fx.js, or the canvas's own transform); things that move are drawn between pixels, as they do not share it.
+  const shift = [(turned ? 0 : ut - cu) + Math.round(shx) - shx, (turned ? 0 : vt - Math.round(vt)) + Math.round(shy) - shy], exact = v => v, crisp = live => { px = turned || live ? exact : Math.round; g.imageSmoothingEnabled = turned || live; };
+  crisp(false);
   const scr = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [ax + dx * c - dy * s, ay + (dx * s + dy * c) * SQ, dx * s + dy * c]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, W, H);
   const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ax, ay); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
@@ -552,19 +555,20 @@ function render() {
   for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
   g.globalAlpha = 0.34;
-  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
+  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; crisp(!v.o); g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
   for (const v of vis) {
-    if (v.flat) { const sp = sprite(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy); continue; }
-    const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
+    if (v.flat) { const sp = sprite(v.m, v.rot); crisp(false); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy); continue; }
+    const f = v.fall, k = f ? Math.sin(f.a) : 0; crisp(!v.o); drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
   }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  for (const p of G.parts) { const q = scr(p.x, p.y), a = p.life / p.max; g.globalAlpha = Math.min(1, a * 1.6) * 0.8; g.fillStyle = p.col; const sz = p.size * (p.grav ? 1 : 1 + (1 - a) * 1.6); g.fillRect(Math.round(q[0] - sz / 2), Math.round(q[1] - p.z * LIFT - sz / 2), Math.ceil(sz), Math.ceil(sz)); }
+  g.setTransform(1, 0, 0, 1, 0, 0); crisp(true);
+  for (const p of G.parts) { const q = scr(p.x, p.y), a = p.life / p.max; g.globalAlpha = Math.min(1, a * 1.6) * 0.8; g.fillStyle = p.col; const sz = p.size * (p.grav ? 1 : 1 + (1 - a) * 1.6); g.fillRect(q[0] - sz / 2, q[1] - p.z * LIFT - sz / 2, sz, sz); }
   g.globalAlpha = 1;
   { const S = G.ship, q = S && scr(S.x, S.y);                          // the airship sails over everything, its shadow on the ground far below
     if (q && q[0] > -80 && q[0] < W + 80 && q[1] > -60 && q[1] < H + 160) { const m = orModel(S.kind || 'airship'), rot = S.a - Math.PI / 2 - cam.a;
       g.globalAlpha = 0.22; g.setTransform(1.15, 0, 0, 1.15 * SQ, q[0] + 6, q[1] + 6); g.rotate(rot); g.drawImage(m.shadow, -m.W / 2, -m.L / 2); g.globalAlpha = 1;
       drawStack(m, q[0], q[1] - (96 + Math.sin(G.t * 0.8) * 4) * LIFT, rot); g.setTransform(1, 0, 0, 1, 0, 0); } }
+  crisp(false);
   if (!G.fare && !G.racing) for (const w of G.waiting) { const q = scr(w.x, w.y), y = q[1] - 24 - Math.abs(Math.sin(G.t * 3 + w.t)) * 5; g.fillStyle = '#ffcf5c'; g.beginPath(); g.moveTo(q[0] - 5, y - 7); g.lineTo(q[0] + 5, y - 7); g.lineTo(q[0], y); g.fill(); }
   if (G.fare) { const q = scr(G.fare.x, G.fare.y), gd = g.createLinearGradient(0, q[1] - 90, 0, q[1]); gd.addColorStop(0, 'rgba(120,255,150,0)'); gd.addColorStop(1, 'rgba(120,255,150,.55)'); g.fillStyle = gd; g.fillRect(q[0] - 4, q[1] - 90, 8, 90); }
 
@@ -634,7 +638,7 @@ function render() {
     g.globalAlpha = 1;
   }
   hudCanvas(W, H, scr);
-  const mr = Math.round(44 * W / 640); G.view = { W, H, ax, ay, cam, night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
+  const mr = Math.round(44 * W / 640); G.view = { W, H, ax, ay, cam, shift, night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
 }
 // Arrows to the job, and a small map that turns with the camera.
 function hudCanvas(W, H, scr) {
