@@ -672,7 +672,7 @@ let msColor, msDepth, hdrTex, shaftTex, shaftBG, postBG, bloomTex, bloomPasses =
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1,
+  meshDist: 70, band: 24, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1,
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
@@ -835,7 +835,7 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 0, elapsed = 0, frameN
 function render(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  elapsed += dt;
+  if (!opts.pause) elapsed += dt;
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   resize();
@@ -865,7 +865,7 @@ function render(now) {
   const enc = device.createCommandEncoder();
   if (!opts.freeze) {
     writeCull(0, planes, CFG.maxDist, opts.band);
-    writeCull(1, frustumPlanes(shadowMat, false), E * 2.2, 0);
+    writeCull(1, frustumPlanes(shadowMat, false), E * 2.2, opts.band);
     enc.copyBufferToBuffer(argsTemplateBuf, 0, argsBuf, 0, argsTemplate.byteLength);
     enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 80);
     const cp = enc.beginComputePass(hasTS ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {});

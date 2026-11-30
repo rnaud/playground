@@ -367,6 +367,16 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
 
 // Alpha-to-coverage done by hand, so it works on HDR formats without an alpha channel.
 struct CoverageOut { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 };
+// Mesh <-> impostor crossfade: of each pixel's 4 MSAA samples, the impostor takes round(4 * fade) (dithered)
+// and the mesh takes exactly the others, so the two never overlap or leave holes.
+fn lodMask(fade: f32, p: vec2f, impostor: bool) -> u32 {
+  let k = u32(clamp(floor(fade * 4.0 + ign(p + vec2f(31.0, 17.0))), 0.0, 4.0));
+  let m = (1u << k) - 1u;
+  let r = u32(ign(p * 1.3 + vec2f(7.0, 2.0)) * 4.0) & 3u;
+  var rot = ((m << r) | (m >> ((4u - r) & 3u))) & 15u;
+  if (r == 0u) { rot = m; }
+  return select((~rot) & 15u, rot, impostor);
+}
 fn withCoverage(c: vec3f, a: f32, p: vec2f) -> CoverageOut {
   let k = u32(clamp(floor(a * 4.0 + ign(p + vec2f(17.0, 5.0))), 0.0, 4.0));
   let m = (1u << k) - 1u;
@@ -537,7 +547,6 @@ fn trunkSway(base: vec3f, phase: f32) -> vec3f {
 }
 
 fn lodFade(dist: f32) -> f32 {
-  if (F.opts.z > 0.5) { return select(0.0, 1.0, dist >= F.lod.x); }
   let f = clamp((dist - F.lod.x) / F.lod.y, 0.0, 1.0);
   return f * (1.0 - smoothstep(F.lod.z * 0.9, F.lod.z, dist));
 }
@@ -577,17 +586,21 @@ struct MOut {
 @fragment fn fsMesh(i: MOut) -> CoverageOut {
   let tex = textureSample(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5));
   let fw = fwidth(tex.a);
-  if (ign(i.pos.xy) < i.misc.x) { discard; }
+  let lm = lodMask(i.misc.x, i.pos.xy, false);
+  if (lm == 0u) { discard; }
   let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
   var alb = tex.rgb * i.col * tintColor(i.misc.y);
   if (F.opts.x > 0.5) { alb = vec3f(0.95, 0.35, 0.2) * (0.3 + 0.7 * i.col.r); }
   let c = shade(alb, normalize(i.nrm), i.wpos, i.misc.z);
-  return withCoverage(tonemap(c), a, i.pos.xy);
+  var out = withCoverage(tonemap(c), a, i.pos.xy);
+  out.mask = out.mask & lm;
+  return out;
 }
 @fragment fn fsMeshShadow(i: MOut) {
   let tex = textureSampleLevel(treeTex, repSamp, i.uv, i32(i.misc.w + 0.5), 2.0);
-  if (tex.a < 0.5) { discard; }
+  // Shadow casters crossfade in the same band as the visible trees (dithered in the shadow map; PCF blurs it).
+  if (tex.a < 0.5 || ign(i.pos.xy) < i.misc.x) { discard; }
 }
 
 // ------------------------------------------------------------ octahedral impostors
@@ -687,7 +700,8 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
            + textureSample(normalAtlas, linSamp, pb, layer) * w.y
            + textureSample(normalAtlas, linSamp, pc, layer) * w.z;
   let fw = fwidth(alb4.a);
-  if (ign(i.pos.xy) >= i.misc.x) { discard; }
+  let lm = lodMask(i.misc.x, i.pos.xy, true);
+  if (lm == 0u) { discard; }
   let a = clamp((alb4.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
   let g = alb4.rgb / max(alb4.a, 0.002);
@@ -698,7 +712,9 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   let dep = (nrm4.w - 0.5) * 2.0 / max(alb4.a, 0.05);
   let wp = i.wpos + i.vdir.xyz * dep * i.vdir.w;
   let col = shade(alb, nw, wp, 0.6);
-  return withCoverage(tonemap(col), a, i.pos.xy);
+  var out = withCoverage(tonemap(col), a, i.pos.xy);
+  out.mask = out.mask & lm;
+  return out;
 }
 
 @fragment fn fsImpShadow(i: IOut) {
@@ -707,7 +723,7 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   let a = textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.x) + clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.x
         + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.y) + clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.y
         + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.z) + clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.z;
-  if (a < 0.5) { discard; }
+  if (a < 0.5 || ign(i.pos.xy) >= i.misc.x) { discard; }
 }
 
 // ------------------------------------------------------------ atlas viewer
@@ -995,6 +1011,12 @@ fn inFrustum(p: vec3f, r: f32) -> bool {
   return true;
 }
 fn u01(h: u32) -> f32 { return f32(h) / 4294967296.0; }
+// Distance thinning shared by the placement pass and the draw: each item has a stable random threshold, and the
+// draw shrinks it to nothing as it approaches that threshold, so nothing ever disappears in one frame.
+fn thinU(seed: u32) -> f32 { return f32(hashU(seed ^ 0xa511e9b3u)) / 4294967296.0; }
+fn keepGrass(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.7; }
+fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.4, R, d) * 0.6; }
+
 fn slopeAt(p: vec2f, h: f32) -> f32 {
   let e = 3.0;
   return length(vec2f(sampleHM(hm, p + vec2f(e, 0.0)).x - h, sampleHM(hm, p + vec2f(0.0, e)).x - h)) / e;
@@ -1013,9 +1035,10 @@ fn grassMain(@builtin(global_invocation_id) id: vec3u) {
   if (f32(id.x) >= n || f32(id.y) >= n) { return; }
   var h = 0u;
   let p = cellPos(id.xy, n, C.grid.x, &h);
+  let seed = hashU(hashU(h) ^ 0x68e31da4u);
   let d = distance(p, C.cam.xz);
   let R = C.radius.x;
-  if (d > R || u01(h) > 1.0 - smoothstep(R * 0.3, R, d) * 0.7) { return; }
+  if (d > R || thinU(seed) > keepGrass(d, R)) { return; }
   let s = sampleHM(hm, p);
   if (s.x < WATER + 0.7 || s.x > 380.0) { return; }
   let amt = (1.0 - smoothstep(0.25, 0.85, s.y) * 0.85) * (1.0 - smoothstep(0.45, 0.7, slopeAt(p, s.x)));
@@ -1024,7 +1047,7 @@ fn grassMain(@builtin(global_invocation_id) id: vec3u) {
   let pos = vec3f(p.x, s.x, p.y);
   if (!inFrustum(pos + vec3f(0.0, 0.4, 0.0), 1.0)) { return; }
   let i = atomicAdd(&args[1], 1u);
-  if (i < u32(C.radius.z)) { grass[i] = vec4f(pos, bitcast<f32>(hashU(h))); }
+  if (i < u32(C.radius.z)) { grass[i] = vec4f(pos, bitcast<f32>(seed)); }
 }
 
 @compute @workgroup_size(8, 8)
@@ -1035,7 +1058,8 @@ fn coverMain(@builtin(global_invocation_id) id: vec3u) {
   let p = cellPos(id.xy, n, C.grid.z, &h);
   let d = distance(p, C.cam.xz);
   let R = C.radius.y;
-  if (d > R || u01(h) > 1.0 - smoothstep(R * 0.4, R, d) * 0.6) { return; }
+  let seed = hashU(hashU(h) ^ 0x1b873593u);
+  if (d > R || thinU(seed) > keepCover(d, R)) { return; }
   let s = sampleHM(hm, p);
   if (s.x < WATER + 1.0 || s.x > 370.0 || slopeAt(p, s.x) > 0.75) { return; }
   let fernP = smoothstep(0.3, 0.8, s.y) * 0.8;
@@ -1050,7 +1074,7 @@ fn coverMain(@builtin(global_invocation_id) id: vec3u) {
   if (!inFrustum(pos + vec3f(0.0, 0.8, 0.0), 2.0)) { return; }
   let cap = u32(C.radius.w);
   let i = atomicAdd(&args[6u + kind * 5u], 1u);
-  if (i < cap) { cover[kind * cap + i] = vec4f(pos, bitcast<f32>(hashU(h))); }
+  if (i < cap) { cover[kind * cap + i] = vec4f(pos, bitcast<f32>(seed)); }
 }
 
 @compute @workgroup_size(1)
@@ -1073,6 +1097,11 @@ fn hashU(x: u32) -> u32 {
   let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
   return (w >> 22u) ^ w;
 }
+// Distance thinning shared by the placement pass and the draw: each item has a stable random threshold, and the
+// draw shrinks it to nothing as it approaches that threshold, so nothing ever disappears in one frame.
+fn thinU(seed: u32) -> f32 { return f32(hashU(seed ^ 0xa511e9b3u)) / 4294967296.0; }
+fn keepGrass(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.7; }
+fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.4, R, d) * 0.6; }
 fn windVec(base: vec3f, id: u32, k: f32) -> vec4f {
   let w = windAt(base, id);
   let wd = vec3f(F.wind.x, 0.0, F.wind.y);
@@ -1104,9 +1133,10 @@ const BLADE_VERTS: u32 = 15u;
   let off = vec2f(cos(r1 * 6.2831853), sin(r1 * 6.2831853)) * sqrt(r2) * 0.24;
   let base = g.xyz + vec3f(off.x, 0.0, off.y);
   let d = distance(base, F.camPos.xyz);
-  let fade = 1.0 - smoothstep(GRASS_R * 0.6, GRASS_R, d);
-  // Fewer blades per clump with distance: the extra blades collapse to nothing.
-  let keep = select(1.0, 0.0, f32(vi / BLADE_VERTS) >= mix(5.0, 2.0, smoothstep(12.0, 28.0, d)));
+  let dc = distance(g.xz, F.camPos.xz);
+  let fade = (1.0 - smoothstep(GRASS_R * 0.6, GRASS_R, d)) * smoothstep(0.0, 0.06, keepGrass(dc, GRASS_R) - thinU(bitcast<u32>(g.w)));
+  // Fewer blades per clump with distance; each extra blade shrinks away continuously.
+  let keep = clamp(mix(5.0, 2.0, smoothstep(12.0, 28.0, d)) - f32(vi / BLADE_VERTS), 0.0, 1.0);
   let ht = (0.25 + 0.5 * r3 * r3 + 0.15 * r2) * fade * keep;
   let t = e.x / 3.0;
   let facing = vec3f(cos(ang), 0.0, sin(ang));
@@ -1202,7 +1232,8 @@ struct COut {
   let g = list[ii];
   let h = bitcast<u32>(g.w);
   let yaw = f32(h & 1023u) / 1023.0 * 6.2831853;
-  let fade = 1.0 - smoothstep(COVER_R * 0.7, COVER_R, distance(g.xyz, F.camPos.xyz));
+  let fade = (1.0 - smoothstep(COVER_R * 0.7, COVER_R, distance(g.xyz, F.camPos.xyz)))
+           * smoothstep(0.0, 0.06, keepCover(distance(g.xz, F.camPos.xz), COVER_R) - thinU(h));
   let sc = (0.65 + 0.7 * f32((h >> 10u) & 1023u) / 1023.0) * fade;
   let c = cos(yaw); let s = sin(yaw);
   let lp = vec3f(c * v.pos.x + s * v.pos.z, v.pos.y, -s * v.pos.x + c * v.pos.z) * sc;
