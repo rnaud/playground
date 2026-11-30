@@ -478,16 +478,17 @@ const SMOKY = new Set(['cottage', 'plum', 'slate', 'logcabin', 'lodge', 'slogcab
 const CONE = (() => { const c = mkCanvas(128, 96), x = c.getContext('2d'), gd = x.createRadialGradient(0, 48, 4, 0, 48, 128); gd.addColorStop(0, 'rgba(255,246,214,1)'); gd.addColorStop(0.5, 'rgba(255,246,214,.5)'); gd.addColorStop(1, 'rgba(255,246,214,0)');
   x.fillStyle = gd; x.beginPath(); x.moveTo(0, 44); x.lineTo(128, 6); x.lineTo(128, 90); x.lineTo(0, 52); x.fill(); return c; })();
 const FLAKES = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(0.5, 1.5) }));
+let px = Math.round;                                                  // where a thing lands on screen: on a pixel, unless the view is turned (see render)
 function drawStack(m, x, y, rot, lean) {
   const lx = lean ? lean[0] : 0, ly = lean ? lean[1] : 0, lk = lean ? lean[2] : 1, sub = lean ? Math.min(4, Math.max(1, Math.ceil(Math.hypot(lx, ly)))) : 1;
   for (let i = 0; i < m.H; i++) for (let s = 0; s < sub; s++) {
-    g.setTransform(1, 0, 0, SQ, Math.round(x + (i + s / sub) * lx), Math.round(y - (i + s / sub) * (LIFT * lk - ly)));
+    g.setTransform(1, 0, 0, SQ, px(x + (i + s / sub) * lx), px(y - (i + s / sub) * (LIFT * lk - ly)));
     g.rotate(rot); g.drawImage(m.slices[i], -m.W / 2, -m.L / 2);
   }
 }
-// Plants and rocks never move, so each is stacked once per season and per 1/32 of a turn into a single picture (with its
+// Plants and rocks never move, so each is stacked once per season and per 1/64 of a turn into a single picture (with its
 // shadow) and drawn from then on with one drawImage instead of twenty. Cars, buildings and falling things stay live stacks.
-const SPRITES = new Map(), TURNS = 32;
+const SPRITES = new Map(), TURNS = 64;
 function sprite(m, rot) {
   const i = ((Math.round(rot / TAU * TURNS) % TURNS) + TURNS) % TURNS; let set = SPRITES.get(m);
   if (!set) SPRITES.set(m, set = []);
@@ -508,7 +509,9 @@ function render() {
   // well: every object is rounded to a pixel on its own, so a camera between two pixels makes them tick over one at a time.
   const W = cv.width, H = cv.height, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), ax = W / 2 + Math.round(Math.sin(G.t * 34) * sh), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(Math.cos(G.t * 27) * sh * 0.7);
   const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), cu = Math.round(C0.x * c - C0.y * s), cw = Math.round((C0.x * s + C0.y * c) * SQ) / SQ;
-  const cam = { x: cu * c + cw * s, y: cw * c - cu * s, a: ca, mode: C0.mode };
+  // A turned view cannot sit on the pixel grid: hard pixels crawl as it swings. So the chase camera draws filtered and between pixels instead.
+  const turned = ca !== 0, cam = turned ? { x: C0.x, y: C0.y, a: ca, mode: C0.mode } : { x: cu * c + cw * s, y: cw * c - cu * s, a: ca, mode: C0.mode };
+  px = turned ? v => v : Math.round; g.imageSmoothingEnabled = turned;
   const scr = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [ax + dx * c - dy * s, ay + (dx * s + dy * c) * SQ, dx * s + dy * c]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, W, H);
   const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ax, ay); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
@@ -549,10 +552,10 @@ function render() {
   for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
   g.globalAlpha = 0.34;
-  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; g.setTransform(1, 0, 0, SQ, Math.round(v.p[0] + 3), Math.round(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
+  for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
   for (const v of vis) {
-    if (v.flat) { const sp = sprite(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, Math.round(v.p[0]) - sp.cx, Math.round(v.p[1]) - sp.cy); continue; }
+    if (v.flat) { const sp = sprite(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sp.c, px(v.p[0]) - sp.cx, px(v.p[1]) - sp.cy); continue; }
     const f = v.fall, k = f ? Math.sin(f.a) : 0; drawStack(v.m, v.p[0], v.p[1] - (v.car ? v.car.z * LIFT : v.o && v.o.float ? (v.o.float + Math.sin(G.t * 1.1 + v.o.x) * 2.5) * LIFT : (v.lift || 0) * LIFT), v.rot, f ? [(f.dx * c - f.dy * s) * k, (f.dx * s + f.dy * c) * SQ * k, Math.cos(f.a)] : null);
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
