@@ -10,6 +10,7 @@
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; overflow:hidden; background:#2a1f3d; color:var(--ink); font:14px/1.45 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; }
   #scene { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; touch-action:none; }
+  #fx { position:fixed; inset:0; width:100%; height:100%; display:none; pointer-events:none; }
   .hud { position:fixed; pointer-events:none; }
   .box { background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:7px 13px; box-shadow:0 3px 0 rgba(74,51,80,.25); }
   #tl { left:12px; top:12px; } #cash { color:var(--acc); font-size:22px; font-weight:700; line-height:1.1; } #carname { color:var(--dim); }
@@ -55,10 +56,11 @@
 </head>
 <body>
 <canvas id="scene" width="640" height="400"></canvas>
+<canvas id="fx"></canvas>
 <div id="tl" class="hud box"><div id="cash">$0</div><div id="carname"></div></div>
 <div id="heat" class="hud"></div>
 <div id="tr" class="hud box"><span id="info"></span></div>
-<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>Shift</kbd> boost (drift, jump and smash to fill it)<br><kbd>V</kbd> map · <kbd>G</kbd> garage · <kbd>R</kbd> tow<br><kbd>Enter</kbd> start a race · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
+<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>Shift</kbd> boost (drift, jump and smash to fill it)<br><kbd>V</kbd> map · <kbd>G</kbd> garage · <kbd>R</kbd> tow<br><kbd>Enter</kbd> start a race · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute<br><kbd>P</kbd> painted look on / off</div>
 <div id="toasts" class="hud"></div>
 <div id="drift" class="hud"></div>
 <div id="bl" class="hud box"><span id="speed">0</span> <small>km/h</small><div class="bar"><div id="hp"></div></div><div class="bar" title="Boost"><div id="boost"></div></div></div>
@@ -84,5 +86,6 @@
 <script src="sound.js"></script>
 <script src="game.js"></script>
 <script src="events.js"></script>
+<script src="fx.js"></script>
 </body>
 </html>

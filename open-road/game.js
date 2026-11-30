@@ -521,7 +521,7 @@ function render() {
     }
   }
   // cloud shadows drift over the land, and the water glitters
-  for (let i = 0; i < 7; i++) {
+  if (!G.fxOn) for (let i = 0; i < 7; i++) {                          // (the shader layer draws softer ones of its own)
     const T = 1700, x = ((orHash(i, 1, 95) * T + G.t * 16 - cam.x) % T + T) % T - T / 2 + cam.x, y = ((orHash(i, 2, 95) * T + G.t * 6 - cam.y) % T + T) % T - T / 2 + cam.y, w = 320 + orHash(i, 3, 95) * 280;
     g.globalAlpha = 0.36; g.drawImage(CLOUD, x - w / 2, y - w * 0.35, w, w * 0.7);
   }
@@ -622,6 +622,7 @@ function render() {
     g.globalAlpha = 1;
   }
   hudCanvas(W, H, scr);
+  const mr = Math.round(44 * W / 640); G.view = { W, H, ax: Math.round(ax), ay: Math.round(ay), night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
 }
 // Arrows to the job, and a small map that turns with the camera.
 function hudCanvas(W, H, scr) {
@@ -709,7 +710,7 @@ function garageClick(e) {
 }
 
 // ---------- start ----------
-const sound = OrSound(), hooks = { update: [], ground: [], map: [], job: null, target: null };
+const sound = OrSound(), hooks = { update: [], ground: [], map: [], frame: [], magic: [], vis: [], job: null, target: null };
 function begin() {
   let n = [0, 0];                                                     // start in the nearest village that is not in a lake
   search: for (let r = 0; r < 12; r++) for (let iy = -r; iy <= r; iy++) for (let ix = -r; ix <= r; ix++) {
@@ -750,6 +751,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   if (!G.paused) update(dt);
   resize(); render(); hud();
+  for (const fn of hooks.frame) fn();
   requestAnimationFrame(frame);
 }
 begin(); bind();
