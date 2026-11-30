@@ -547,34 +547,146 @@ function makeGround() {
 function makeWorld(MODELS) {
   const objects = [], blocks = [], r = mulberry32(11), n = TRACK.length;
   const clear = (x, y, rad) => !objects.some(o => !o.ghost && Math.hypot(o.x - x, o.y - y) < o.rad + rad);
-  const put = (kind, x, y, rot, extra) => { const m = MODELS[kind], o = { m, x, y, rot, rad: Math.max(m.W, m.L) * 0.5, breakable: BREAKABLE.has(kind), ...extra }; objects.push(o); return o; };
+  const put = (kind, x, y, rot, extra) => { const m = MODELS[kind], o = { m, x, y, rot, rad: Math.max(m.W, m.L) * 0.5, breakable: BREAKABLE.has(kind), fp: groundShape(kind), ...extra }; objects.push(o); return o; };
   const beside = (i, off) => { const p = TRACK[(i + n) % n]; return { x: p.x - p.ty * off, y: p.y + p.tx * off, facing: Math.atan2(-p.tx * Math.sign(off), p.ty * Math.sign(off)) - Math.PI / 2 }; };
   const head = i => Math.atan2(TRACK[i].ty, TRACK[i].tx);
   DEF.populate({ put, clear, beside, head, r, n, blocks, MODELS });
-  const lap = n * STEP, car = { car: true, vel: 0, heading: 0, manual: false, rad: 14 };
-  DEF.traffic.forEach((k, i) => put(k, 0, 0, 0, { ...car, auto: lap * (0.12 + i * 0.19), speed: 78, lane: 9 }));
-  const player = put('car', 0, 0, 0, { ...car, auto: 30, speed: 150, lane: -9 });
+  // everything a car can run into, frozen in place: scenery (its ground-level footprint) and the extra circles
+  const statics = objects.filter(o => o.fp && !o.ghost).map(o => placeShape(o.fp, o.x, o.y, o.rot, o)).concat(blocks.map(b => ({ x: b.x, y: b.y, r: b.rad, br: b.rad })));
+  const lap = n * STEP, car = { car: true, vel: 0, vx: 0, vy: 0, w: 0, heading: 0, manual: false, rad: 14, rest: 0, slip: 0, swing: 0 };
+  const mass = { van: 1.5, truck: 1.25 };
+  DEF.traffic.forEach((k, i) => put(k, 0, 0, 0, { ...car, auto: lap * (0.12 + i * 0.19), speed: 78, cur: 78, lane: 9, mass: mass[k] || 1 }));
+  const player = put('car', 0, 0, 0, { ...car, auto: 30, speed: 150, cur: 150, lane: -9, mass: 1 });
   for (const o of objects) if (o.auto != null) Object.assign(o, trackAt(o.auto, o.lane));
-  return { objects, blocks, player, foot: null };
+  return { objects, blocks, statics, cars: objects.filter(o => o.car), player, foot: null };
+}
+
+// ---------- collision shapes ----------
+// What a model occupies at bumper height: the bounding box of its lowest slices, or a circle if that outline is round.
+// So a tree is only its trunk, a building is its real rectangle, and nothing is a fat circle round its centre.
+const SHAPES = {};
+function groundShape(kind) {
+  if (kind in SHAPES) return SHAPES[kind];
+  const d = MODEL_DEFS[kind]; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, n = 0;
+  for (let y = 0; y < d.L; y++) for (let x = 0; x < d.W; x++) for (let z = 0; z < Math.min(d.H, 6); z++) if (d.fn(x, y, z) != null) {
+    n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; break;
+  }
+  if (!n) return SHAPES[kind] = null;
+  const w = x1 - x0 + 1, l = y1 - y0 + 1, cx = (x0 + x1 + 1 - d.W) / 2, cy = (y0 + y1 + 1 - d.L) / 2;
+  return SHAPES[kind] = Math.abs(w - l) <= 2 && n / (w * l) < 0.86 ? { cx, cy, r: (w + l) / 4 } : { cx, cy, hw: w / 2, hl: l / 2 };
+}
+// A footprint put in the world: centre, the cos/sin of its turn, half-sizes (or a radius) and a bounding radius.
+function placeShape(f, x, y, rot, o) {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  return { x: x + f.cx * c - f.cy * s, y: y + f.cx * s + f.cy * c, c, s, hw: f.hw, hl: f.hl, r: f.r, br: f.r || Math.hypot(f.hw, f.hl), o };
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const QUAD = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+function circleBox(C, B) {                                          // contact pushing the circle out of the box
+  const dx = C.x - B.x, dy = C.y - B.y, lx = dx * B.c + dy * B.s, ly = -dx * B.s + dy * B.c;
+  const qx = clamp(lx, -B.hw, B.hw), qy = clamp(ly, -B.hl, B.hl);
+  let ex = lx - qx, ey = ly - qy, depth; const d = Math.hypot(ex, ey);
+  if (d >= C.r) return null;
+  if (d > 1e-6) { ex /= d; ey /= d; depth = C.r - d; }
+  else {                                                            // centre inside the box: leave by the nearest face
+    const fx = B.hw - Math.abs(lx), fy = B.hl - Math.abs(ly);
+    if (fx < fy) { ex = lx < 0 ? -1 : 1; ey = 0; depth = C.r + fx; } else { ex = 0; ey = ly < 0 ? -1 : 1; depth = C.r + fy; }
+  }
+  return { nx: ex * B.c - ey * B.s, ny: ex * B.s + ey * B.c, depth, px: B.x + qx * B.c - qy * B.s, py: B.y + qx * B.s + qy * B.c };
+}
+function boxBox(A, B) {                                             // separating-axis test; the shallowest axis is the way out
+  const dx = A.x - B.x, dy = A.y - B.y; let depth = 1e9, nx = 0, ny = 0;
+  for (let i = 0; i < 4; i++) {
+    const S = i < 2 ? A : B, ax = i & 1 ? -S.s : S.c, ay = i & 1 ? S.c : S.s;
+    const ra = A.hw * Math.abs(ax * A.c + ay * A.s) + A.hl * Math.abs(-ax * A.s + ay * A.c);
+    const rb = B.hw * Math.abs(ax * B.c + ay * B.s) + B.hl * Math.abs(-ax * B.s + ay * B.c);
+    const d = dx * ax + dy * ay, pen = ra + rb - Math.abs(d);
+    if (pen <= 0) return null;
+    if (pen < depth) { depth = pen; nx = d < 0 ? -ax : ax; ny = d < 0 ? -ay : ay; }
+  }
+  let px = 0, py = 0, k = 0;                                        // contact point: the corners of each box that poke into the other
+  for (let t = 0; t < 2; t++) { const P = t ? B : A, Q = t ? A : B; for (const [i, j] of QUAD) {
+    const x = P.x + P.c * P.hw * i - P.s * P.hl * j, y = P.y + P.s * P.hw * i + P.c * P.hl * j;
+    const lx = (x - Q.x) * Q.c + (y - Q.y) * Q.s, ly = -(x - Q.x) * Q.s + (y - Q.y) * Q.c;
+    if (Math.abs(lx) <= Q.hw + 0.01 && Math.abs(ly) <= Q.hl + 0.01) { px += x; py += y; k++; }
+  } }
+  return k ? { nx, ny, depth, px: px / k, py: py / k } : { nx, ny, depth, px: (A.x + B.x) / 2, py: (A.y + B.y) / 2 };
+}
+// Contact between two shapes, or null. The normal (nx, ny) points from B towards A: move A along it by `depth` to separate.
+function hit(A, B) {
+  const dx = A.x - B.x, dy = A.y - B.y, reach = A.br + B.br;
+  if (dx * dx + dy * dy >= reach * reach) return null;
+  if (A.r && B.r) { const d = Math.sqrt(dx * dx + dy * dy) || 1e-6; return { nx: dx / d, ny: dy / d, depth: reach - d, px: B.x + dx / d * B.r, py: B.y + dy / d * B.r }; }
+  if (A.r) return circleBox(A, B);
+  if (B.r) { const m = circleBox(B, A); if (m) { m.nx = -m.nx; m.ny = -m.ny; } return m; }
+  return boxBox(A, B);
+}
+// Crash response. Car `a` meets `b` (another car, or null for something that cannot move) at contact `m`: push them apart,
+// then trade an impulse at the contact point, so a hit off-centre also spins the car. Returns how hard the hit was.
+const SPIN = 170;                                                   // moment of inertia per unit of mass
+function bump(a, b, m, bounce, grip) {
+  const ima = 1 / a.mass, imb = b ? 1 / b.mass : 0, iIa = ima / SPIN, iIb = imb / SPIN, { nx, ny } = m, share = ima / (ima + imb);
+  a.x += nx * m.depth * share; a.y += ny * m.depth * share;
+  if (b) { b.x -= nx * m.depth * (1 - share); b.y -= ny * m.depth * (1 - share); }
+  const rax = m.px - a.x, ray = m.py - a.y, rbx = b ? m.px - b.x : 0, rby = b ? m.py - b.y : 0;
+  const rel = () => [a.vx - a.w * ray - (b ? b.vx - b.w * rby : 0), a.vy + a.w * rax - (b ? b.vy + b.w * rbx : 0)];
+  const push = (j, x, y) => {
+    a.vx += j * x * ima; a.vy += j * y * ima; a.w += (rax * y - ray * x) * j * iIa;
+    if (b) { b.vx -= j * x * imb; b.vy -= j * y * imb; b.w -= (rbx * y - rby * x) * j * iIb; }
+  };
+  const along = (x, y) => { const ca = rax * y - ray * x, cb = rbx * y - rby * x; return ima + imb + ca * ca * iIa + cb * cb * iIb; };
+  let [vx, vy] = rel(); const vn = vx * nx + vy * ny;
+  if (vn >= 0) return 0;                                            // already moving apart
+  const j = -(1 + (vn < -25 ? bounce : 0)) * vn / along(nx, ny);
+  push(j, nx, ny);
+  [vx, vy] = rel(); const tx = -ny, ty = nx;                         // friction: scraping costs speed and turns the car
+  push(clamp(-(vx * tx + vy * ty) / along(tx, ty), -grip * j, grip * j), tx, ty);
+  a.w = clamp(a.w, -7, 7); a.slip = 0.3;                            // knocked loose: the tyres let go for a moment
+  if (b) { b.w = clamp(b.w, -7, 7); b.slip = 0.3; } else a.swing = 0.3;
+  return j;
+}
+// One small step of a free car: spin, engine and steering, tyre grip, then move.
+function driveCar(c, h, input, onRoad) {
+  if (!input && Math.hypot(c.vx, c.vy) < 1 && Math.abs(c.w) < 0.05) { c.vx = c.vy = c.w = c.vel = 0; c.rest += h; c.awake = false; return; }
+  c.awake = true; c.rest = 0;
+  c.heading += c.w * h; c.w *= Math.pow(0.004, h);
+  let fx = Math.cos(c.heading), fy = Math.sin(c.heading), vf = c.vx * fx + c.vy * fy, vl = c.vy * fx - c.vx * fy;   // speed along the car, and sideways
+  const loose = c.slip > 0; if (loose) c.slip -= h;
+  if (c.swing > 0) {                                                // glancing off a wall: the nose swings round to follow where the car is now going
+    c.swing -= h;
+    if (vf > 15) {                                                  // (a car thrown back off the wall keeps facing it)
+      const d = Math.atan2(c.vy, c.vx) - c.heading;
+      c.heading += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, 9 * h);
+      fx = Math.cos(c.heading); fy = Math.sin(c.heading); vf = c.vx * fx + c.vy * fy; vl = c.vy * fx - c.vx * fy;
+    }
+  }
+  if (input) {
+    vf += input.gas * h; c.heading += input.steer * 2.6 * h * clamp(vf / 60, -1, 1);
+    fx = Math.cos(c.heading); fy = Math.sin(c.heading);             // the tyres carry the forward speed round with the nose
+  }
+  vf *= Math.pow(input ? (onRoad ? 0.35 : 0.07) : 0.12, h); vl *= Math.pow(loose ? 0.3 : onRoad ? 0.002 : 0.03, h);   // sideways speed: tyres grip hard on tarmac, less on grass, hardly at all just after a crash
+  c.vx = fx * vf - fy * vl; c.vy = fy * vf + fx * vl; c.vel = vf;
+  c.x += c.vx * h; c.y += c.vy * h;
 }
 
 // ---------- first-person constants (shared so both renderers frame the same view) ----------
 const FP = { eye: 9, focal: 274, near: 2, far: 620, fog0: 160, fog: [207, 230, 242], sky: '#cfe6f2' };
 
 // ---------- getting in and out ----------
-const touches = (o, x, y, pad) => Math.hypot(o.x - x, o.y - y) < o.rad * 0.8 + pad;
-const solidAt = (world, x, y, pad, skip, hardOnly) => world.objects.some(o => o !== skip && !o.ghost && !(hardOnly && o.breakable) && touches(o, x, y, pad)) || world.blocks.some(b => Math.hypot(b.x - x, b.y - y) < b.rad + pad);
+const carShape = c => placeShape(c.fp, c.x, c.y, c.heading - Math.PI / 2);
+// Is a circle (someone on foot) touching anything solid? `skip` is a car to ignore.
+const blockedAt = (world, x, y, r, skip) => { const me = { x, y, r, br: r }; return world.statics.some(s => !(s.o && s.o.ghost) && hit(me, s)) || world.cars.some(c => c !== skip && hit(me, carShape(c))); };
 const nearestCar = world => world.foot && world.objects.filter(o => o.car).map(o => [Math.hypot(o.x - world.foot.x, o.y - world.foot.y), o]).filter(e => e[0] < 30).sort((a, b) => a[0] - b[0]).map(e => e[1])[0];
 function act(world) {
   if (!world.foot) {                                               // step out of the driver's door (or the other side if that is blocked)
     const c = world.player, h = c.heading;
-    c.manual = true; c.vel = 0;
-    const spot = [16, -16, 24, -24].map(d => ({ x: c.x + Math.sin(h) * d, y: c.y - Math.cos(h) * d })).find(p => !solidAt(world, p.x, p.y, 3, c)) || { x: c.x + Math.sin(h) * 16, y: c.y - Math.cos(h) * 16 };
+    c.manual = true;                                                // the car rolls on by itself and coasts to a stop
+    const spot = [16, -16, 24, -24].map(d => ({ x: c.x + Math.sin(h) * d, y: c.y - Math.cos(h) * d })).find(p => !blockedAt(world, p.x, p.y, 3, c)) || { x: c.x + Math.sin(h) * 16, y: c.y - Math.cos(h) * 16 };
     world.foot = { x: spot.x, y: spot.y, yaw: h };
   } else {
     const c = nearestCar(world);
     if (!c) return;
-    if (!c.manual) { c.vel = c.speed; c.manual = true; }           // jumping into moving traffic keeps its momentum
+    c.manual = true;                                                // jumping into moving traffic keeps its momentum
     world.player = c; world.foot = null;
   }
 }
@@ -623,7 +735,7 @@ function tickHud(world, now, ms) {
 
 // ---------- simulation ----------
 function updateWorld(dt, world, cam, opt) {
-  const { objects, player, foot } = world;
+  const { objects, player, foot, cars, statics } = world;
   const up = keys.w || keys.arrowup, dn = keys.s || keys.arrowdown, lf = keys.a || keys.arrowleft, rt = keys.d || keys.arrowright;
   if (!foot) { if (keys.q) cam.a -= 1.8 * dt; if (keys.e) cam.a += 1.8 * dt; if (opt.orbit) cam.a += 0.35 * dt; }
   const scare = !foot && Math.abs(player.vel) > 15 ? player : null;      // a moving car you are driving makes people step back
@@ -657,47 +769,81 @@ function updateWorld(dt, world, cam, opt) {
       continue;
     }
     if (o.auto == null || o.manual) continue;
-    o.auto += o.speed * dt;
+    // traffic follows the road, and brakes for whatever sits in its lane ahead: a wreck, a queue, you on foot
+    const fx = Math.cos(o.heading), fy = Math.sin(o.heading), look = 38 + o.cur * 0.4;
+    const ahead = (q, wide) => { const dx = q.x - o.x, dy = q.y - o.y, f = dx * fx + dy * fy; return f > 0 && f < look && Math.abs(dy * fx - dx * fy) < wide; };
+    const stop = cars.some(q => q !== o && ahead(q, 12)) || (foot && ahead(foot, 10));
+    o.cur += clamp((stop ? 0 : o.speed) - o.cur, -300 * dt, 90 * dt);
+    o.auto += o.cur * dt;
     Object.assign(o, trackAt(o.auto, o.lane));
+    o.vx = Math.cos(o.heading) * o.cur; o.vy = Math.sin(o.heading) * o.cur; o.vel = o.cur; o.w = 0;   // so it keeps its momentum when hit or taken over
   }
   if (foot) {                                                       // walking: A/D turn, W/S walk, Q/E sidestep
     foot.yaw += ((rt ? 1 : 0) - (lf ? 1 : 0)) * 2.3 * dt;
     const fwd = ((up ? 1 : 0) - (dn ? 1 : 0)) * 52 * dt, side = ((keys.e ? 1 : 0) - (keys.q ? 1 : 0)) * 40 * dt;
     const mx = Math.cos(foot.yaw) * fwd - Math.sin(foot.yaw) * side, my = Math.sin(foot.yaw) * fwd + Math.cos(foot.yaw) * side;
-    const ok = (x, y) => x > 6 && y > 6 && x < WORLD - 6 && y < WORLD - 6 && !solidAt(world, x, y, 3) && !(isWater(x, y, 0) && trackDist(x, y) > ROAD_HALF + 6);
-    if (ok(foot.x + mx, foot.y)) foot.x += mx;                      // test each axis on its own so you slide along walls
+    const ok = (x, y) => x > 6 && y > 6 && x < WORLD - 6 && y < WORLD - 6 && !(isWater(x, y, 0) && trackDist(x, y) > ROAD_HALF + 6);
+    const ox = foot.x, oy = foot.y;
+    if (ok(foot.x + mx, foot.y)) foot.x += mx;                      // test each axis on its own so you slide along the shore
     if (ok(foot.x, foot.y + my)) foot.y += my;
-    player.vel *= Math.pow(0.05, dt);
+    foot.push = () => {                                             // walls and cars push you back out, which also slides you along them
+      for (let k = 0; k < 2; k++) {
+        const me = { x: foot.x, y: foot.y, r: 3, br: 3 };
+        for (const s of statics) { if (s.o && s.o.ghost) continue; const m = hit(me, s); if (m) { me.x = foot.x += m.nx * m.depth; me.y = foot.y += m.ny * m.depth; } }
+        for (const c of cars) { const m = hit(me, carShape(c)); if (m) { me.x = foot.x += m.nx * m.depth; me.y = foot.y += m.ny * m.depth; } }
+      }
+      if (!ok(foot.x, foot.y)) { foot.x = ox; foot.y = oy; }
+    };
+    foot.push();
   }
-  for (const c of objects) {                                        // every car you have touched keeps rolling to a stop; the one you sit in takes the keys
-    if (!c.car || !c.manual) continue;
-    const driving = c === player && !foot;
-    if (!driving && Math.abs(c.vel) < 1) { c.vel = 0; continue; }
-    const onRoad = trackDist(c.x, c.y) < ROAD_HALF + 3;
-    if (driving) {
-      c.vel += ((up ? 280 : 0) - (dn ? 200 : 0)) * dt;
-      c.heading += ((rt ? 1 : 0) - (lf ? 1 : 0)) * 2.6 * dt * Math.max(-1, Math.min(1, c.vel / 60));
+  // Free cars: the one you drive, and any that has been hit, left or taken over. Each has a real velocity and spin, a box
+  // for a body, and is moved in steps small enough that it cannot skip through a wall.
+  const input = foot ? null : { gas: (up ? 280 : 0) - (dn ? 200 : 0), steer: (rt ? 1 : 0) - (lf ? 1 : 0) };
+  let fastest = 0;
+  for (const c of cars) { if (c.manual) c.onRoad = trackDist(c.x, c.y) < ROAD_HALF + 3; fastest = Math.max(fastest, Math.hypot(c.vx, c.vy)); }
+  const steps = clamp(Math.ceil(fastest * dt / 3), 1, 8), h = dt / steps;
+  for (let k = 0; k < steps; k++) {
+    for (const c of cars) if (c.manual) driveCar(c, h, c === player ? input : null, c.onRoad);
+    for (const c of cars) {                                         // against scenery and the edge of the map
+      if (!c.manual || !c.awake) continue;
+      for (const s of statics) {
+        if (s.o && s.o.ghost) continue;
+        const dx = s.x - c.x, dy = s.y - c.y, reach = s.br + 18;
+        if (dx * dx + dy * dy > reach * reach) continue;
+        const m = hit(carShape(c), s);
+        if (!m) continue;
+        if (s.o && s.o.breakable) {                                 // trees, poles and other small things get flattened and only cost some speed
+          const sp = Math.hypot(c.vx, c.vy) || 1, k = s.o.m.W >= 10 ? 0.8 : 0.93;
+          s.o.fall = { dx: c.vx / sp, dy: c.vy / sp, t: 0, a: 0 }; s.o.ghost = true;
+          c.vx *= k; c.vy *= k;
+        } else bump(c, null, m, 0.2, 0.25);
+      }
+      const A = carShape(c);
+      for (const [i, j] of QUAD) {                                  // each corner against the four edges of the world
+        const x = A.x + A.c * A.hw * i - A.s * A.hl * j, y = A.y + A.s * A.hw * i + A.c * A.hl * j;
+        if (x < 10) bump(c, null, { nx: 1, ny: 0, depth: 10 - x, px: x, py: y }, 0.2, 0.25);
+        if (x > WORLD - 10) bump(c, null, { nx: -1, ny: 0, depth: x - WORLD + 10, px: x, py: y }, 0.2, 0.25);
+        if (y < 10) bump(c, null, { nx: 0, ny: 1, depth: 10 - y, px: x, py: y }, 0.2, 0.25);
+        if (y > WORLD - 10) bump(c, null, { nx: 0, ny: -1, depth: y - WORLD + 10, px: x, py: y }, 0.2, 0.25);
+      }
     }
-    c.vel *= Math.pow(driving ? (onRoad ? 0.35 : 0.07) : 0.05, dt);
-    const nx = c.x + Math.cos(c.heading) * c.vel * dt, ny = c.y + Math.sin(c.heading) * c.vel * dt;
-    for (const o of objects) {                                      // trees, poles and other small things get flattened and only cost some speed
-      if (!o.breakable || o.ghost || !touches(o, nx, ny, 7)) continue;
-      const dir = Math.sign(c.vel) || 1;
-      o.fall = { dx: Math.cos(c.heading) * dir, dy: Math.sin(c.heading) * dir, t: 0, a: 0 }; o.ghost = true;
-      c.vel *= o.m.W >= 10 ? 0.8 : 0.93;
+    for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {   // car against car: both move, the heavier one less
+      const a = cars[i], b = cars[j];
+      if (!(a.manual && a.awake) && !(b.manual && b.awake)) continue;  // two parked cars, or two still on the road's rails
+      const m = hit(carShape(a), carShape(b));
+      if (!m) continue;
+      a.manual = b.manual = true;                                   // a car that is hit leaves the traffic and becomes a free body
+      bump(a, b, m, 0.3, 0.35);
     }
-    const inside = (x, y) => x > 10 && y > 10 && x < WORLD - 10 && y < WORLD - 10, free = (x, y) => inside(x, y) && !solidAt(world, x, y, 7, c, true);
-    if (free(nx, ny)) { c.x = nx; c.y = ny; continue; }
-    // Something solid: glance off it. Drop the part of the velocity that points into the obstacle and steer along
-    // what is left, so the car slides round buildings instead of stopping dead.
-    const h = objects.find(o => o !== c && !o.ghost && !o.breakable && touches(o, nx, ny, 7)) || world.blocks.find(b => Math.hypot(b.x - nx, b.y - ny) < b.rad + 7);
-    let ax = h ? c.x - h.x : (nx <= 10 ? 1 : nx >= WORLD - 10 ? -1 : 0), ay = h ? c.y - h.y : (ny <= 10 ? 1 : ny >= WORLD - 10 ? -1 : 0);
-    const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
-    const dir = Math.sign(c.vel) || 1, speed = Math.abs(c.vel), vx = Math.cos(c.heading) * dir, vy = Math.sin(c.heading) * dir, into = Math.min(0, vx * ax + vy * ay);
-    let tx = vx - into * ax, ty = vy - into * ay, along = Math.hypot(tx, ty);
-    if (along < 0.35) { const side = -ay * vx + ax * vy >= 0 ? 1 : -1; tx = -ay * side; ty = ax * side; along = 0.35; }   // head-on: peel off to one side
-    c.heading = Math.atan2(ty * dir, tx * dir); c.vel = dir * speed * Math.max(0.35, along * 0.9);
-    if (free(c.x + ax * 1.5, c.y + ay * 1.5)) { c.x += ax * 1.5; c.y += ay * 1.5; }
+  }
+  if (foot) foot.push();                                            // a car that rolled into you shoves you aside
+  for (const c of cars) {                                           // wrecks you have left far behind pull themselves back into traffic
+    if (!c.manual || c === player || c.auto == null || c.rest < 8 || Math.hypot(c.x - (foot ? foot.x : player.x), c.y - (foot ? foot.y : player.y)) < 320) continue;
+    let best = 1e9, at = 0;
+    TRACK.forEach((p, i) => { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < best) { best = d; at = i; } });
+    const spot = trackAt(at * STEP, c.lane);
+    if (cars.some(q => q !== c && Math.hypot(q.x - spot.x, q.y - spot.y) < 60)) { c.rest = 5; continue; }
+    Object.assign(c, spot, { manual: false, auto: at * STEP, cur: 0, rest: 0 });
   }
   const px = foot ? foot.x : player.x, py = foot ? foot.y : player.y;
   for (const o of objects) {                                        // knocked-over things tip to the ground, and grow back once you are far away
