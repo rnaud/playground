@@ -14,7 +14,7 @@ const def = (name, W, L, H, fn, only) => { if (!only || only === WORLD_ID || win
 // Cars are 16 wide x 30 long, nose at +y. One builder covers every body style:
 // kind sets where the cabin sits [rear y, front y, layers] and how steeply its glass leans.
 function carFn(c) {
-  const kind = c.kind, cab = { sport: [8, 19, 3], sedan: [6, 21, 3], van: [1, 25, 5], pickup: [14, 22, 3] }[kind];
+  const kind = c.kind, cab = { sport: [8, 19, 3], sedan: [6, 21, 3], van: [1, 25, 5], pickup: [14, 22, 3], hatch: [4, 20, 3], wagon: [2, 21, 3], suv: [2, 22, 4] }[kind];
   const slopeF = kind === 'van' ? 0.6 : 1.3, slopeR = kind === 'sport' ? 1.7 : kind === 'sedan' ? 1 : 0.25;
   const WHITE = 0xf4f1e6, CHASSIS = 0x23232b;
   return (x, y, z) => {

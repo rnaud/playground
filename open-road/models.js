@@ -1,36 +1,48 @@
 'use strict';
-// Open Road's models. Cars, houses, props and walkers come from ../shared/sim.js; this file adds the plants of each
-// biome, their seasonal looks, snow caps, paint jobs and crash damage, and bakes any of them into a sprite stack.
+// Open Road's models. Cars, a few props and the walkers come from ../shared/sim.js; this file adds the buildings of
+// each biome, landmarks, plants and their seasonal looks, snow caps, more vehicles, paint and crash damage, and bakes
+// any of them into a sprite stack.
 const OR_SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 const orShade = (c, r, g = r, b = r) => (Math.min(255, (c >> 16 & 255) * r) << 16) | (Math.min(255, (c >> 8 & 255) * g) << 8) | Math.min(255, (c & 255) * b);
 const orTint = (fn, r, g, b) => (x, y, z) => { const c = fn(x, y, z); return c == null ? c : orShade(c, r, g, b); };
 // Snow lies on whatever has nothing above it: roofs, branches, the tops of rocks.
 const orSnowcap = fn => (x, y, z) => { const c = fn(x, y, z); return c != null && z > 1 && fn(x, y, z + 1) == null && noise3(x, y, z) > 0.1 ? 0xf2f6fa : c; };
+// What each kind of thing looks like in spring, summer, autumn and winter. Anything not listed looks the same all year.
+const OR_LOOKS = {};
+const orLookName = (kind, season) => (OR_LOOKS[kind] || [])[season] || kind;
 
-// A broadleaf tree: `L` is three leaf colours, or null for bare winter branches with a little snow on them.
-const orOak = L => (x, y, z) => {
-  const d = Math.hypot(x - 8.5, y - 8.5), n = noise3(x, y, z);
-  if (z < 10) return d < 1.6 ? (n > 0.5 ? 0x6b4a2a : 0x5a3d22) : null;
-  const r = Math.hypot(d, (z - 14.5) * 1.1);
-  if (!L) return d < 1.1 && z < 17 ? 0x5a3d22 : r < 7 && n > 0.83 ? (noise3(y, x, z) > 0.55 ? 0xf2f6fa : 0x6b4a2a) : null;
-  return r > 7.6 ? null : n > 0.66 ? L[2] : n > 0.3 ? L[1] : L[0];
+// ---------- plants ----------
+// A tree: a trunk `th` tall, then a crown shaped like an egg (rr wide, rz tall, centred at cz). `L` is three leaf
+// colours plus an optional fourth for fruit or blossom, or null for bare winter branches with a little snow.
+const orTree = (W, th, tr, bark, cz, rr, rz, L) => (x, y, z) => {
+  const c = (W - 1) / 2, d = Math.hypot(x - c, y - c), n = noise3(x, y, z), tc = typeof bark === 'function' ? bark(x, y, z) : n > 0.5 ? bark : orShade(bark, 0.85);
+  if (z < th) return d < tr ? tc : null;
+  const r = Math.hypot(d / rr, (z - cz) / rz);
+  if (!L) return d < tr * 0.75 && z < cz + 1 ? tc : r < 0.92 && n > 0.84 ? (noise3(y, x, z) > 0.55 ? 0xf2f6fa : tc) : null;
+  if (r > 1) return null;
+  return L[3] && n > 0.93 ? L[3] : n > 0.62 ? L[2] : n > 0.28 ? L[1] : L[0];
 };
-def('oak0', 18, 18, 22, orOak([0x5fae4e, 0x7cc463, 0xf5b7d0]));     // spring: fresh green and blossom
-def('oak1', 18, 18, 22, orOak([0x2f7d3a, 0x3f9a4b, 0x58b561]));
-def('oak2', 18, 18, 22, orOak([0xb9501c, 0xe08a2a, 0xf0b83a]));
-def('oak3', 18, 18, 22, orOak(null));
-const orFir = (x, y, z) => {                                         // three skirts, each wider towards its hem
-  const d = Math.hypot(x - 7.5, y - 7.5), k = 25 - z, r = 1 + (k % 7) * 0.85 + k * 0.1;
+const orSpecies = (name, W, H, th, tr, bark, cz, rr, rz, looks) => { looks.forEach((L, i) => def(name + i, W, W, H, orTree(W, th, tr, bark, cz, rr, rz, L))); OR_LOOKS[name] = [0, 1, 2, 3].map(i => name + i); };
+orSpecies('oak', 18, 22, 10, 1.6, 0x6b4a2a, 14.5, 7.6, 6.9, [[0x5fae4e, 0x7cc463, 0xf5b7d0], [0x2f7d3a, 0x3f9a4b, 0x58b561], [0xb9501c, 0xe08a2a, 0xf0b83a], null]);
+orSpecies('birch', 14, 22, 9, 1.1, (x, y, z) => (x + z * 3) % 5 === 0 ? 0x2a2a2a : 0xe8e4d8, 14.5, 5, 6.5, [[0x8fd06a, 0xa6dc7c, 0xc4ea96], [0x5faa48, 0x77bd58, 0x93cf6e], [0xe0b020, 0xf0c83a, 0xf8dc6a], null]);
+orSpecies('poplar', 10, 30, 5, 1.1, 0x6b5a3a, 17, 3.3, 12, [[0x4f9a48, 0x62ad54, 0x7cc463], [0x2f6d3a, 0x3a8245, 0x4c9a52], [0xc89a20, 0xe0b430, 0xf0cc50], null]);
+orSpecies('apple', 16, 16, 6, 1.4, 0x6b4a2a, 10, 6.5, 5, [[0x5fae4e, 0x7cc463, 0xffffff, 0xf5b7d0], [0x3a8a3c, 0x4a9f48, 0x62b558, 0xd8363e], [0xa8842f, 0xc8a038, 0xe0b848, 0xd8363e], null]);
+def('yucca', 14, 14, 18, orTree(14, 11, 1.2, 0x8a7a52, 14, 4.5, 3.4, [0x6a8a4a, 0x7c9c58, 0x9ab06a]));
+const orFir = (H, skirt, taper) => (x, y, z) => {                    // skirts of branches, each wider towards its hem
+  const c = (H > 30 ? 19 : 15) / 2, d = Math.hypot(x - c, y - c), k = H - 1 - z, r = 1 + (k % skirt) * 0.85 + k * taper;
   if (z < 5) return d < 1.4 ? 0x5a3d22 : null;
   return d > r ? null : noise3(x, y, z) > 0.55 ? 0x2f6b46 : 0x245a3a;
 };
-def('fir', 16, 16, 26, orFir); def('fir_w', 16, 16, 26, orSnowcap(orFir));
+def('fir', 16, 16, 26, orFir(26, 7, 0.1)); def('fir_w', 16, 16, 26, orSnowcap(orFir(26, 7, 0.1)));
+def('spruce', 20, 20, 34, orFir(34, 8, 0.07)); def('spruce_w', 20, 20, 34, orSnowcap(orFir(34, 8, 0.07)));
 def('cactus', 9, 9, 15, (x, y, z) => {
   if (Math.abs(x - 4) <= 1 && Math.abs(y - 4) <= 1) return (x + y) & 1 ? 0x3f8f4f : 0x4fa55e;
   if (y !== 4) return null;
   if ((z === 5 && x >= 1 && x <= 2) || (x === 1 && z >= 5 && z <= 10)) return 0x4fa55e;                                   // one arm low on the left,
   return (z === 7 && x >= 6 && x <= 7) || (x === 7 && z >= 7 && z <= 12) ? 0x3f8f4f : null;                               // one higher on the right
 });
+def('barrel', 7, 7, 6, (x, y, z) => { const d = Math.hypot(x - 3, y - 3, (z - 2.5) * 0.9); return d > 3.2 ? null : z === 5 && d < 1.5 ? 0xf06aa0 : (x + y) & 1 ? 0x4c9a5a : 0x3a7f4a; });
+def('agave', 9, 9, 5, (x, y, z) => { const dx = x - 4, dy = y - 4, r = Math.hypot(dx, dy); return r < 4.4 - z * 0.5 && r > z * 0.5 - 0.6 && Math.abs(Math.sin(4 * Math.atan2(dy, dx))) > 0.45 ? (z > 2 ? 0x8fb8a0 : 0x6a9a84) : null; });
 def('palm', 19, 19, 24, (x, y, z) => {                               // a leaning trunk under a star of fronds
   const lean = Math.round(z * 0.12), dx = x - 8 - lean, dy = y - 9, r = Math.hypot(dx, dy);
   if (z < 21) return r < 1.2 ? (z % 3 ? 0x9a7a4a : 0x86683c) : null;
@@ -40,20 +52,128 @@ def('palm', 19, 19, 24, (x, y, z) => {                               // a leanin
   return r >= 4 && r < 8.5 && lobes > 0.75 ? 0x2f7d3a : null;
 });
 def('scrub', 9, 9, 5, (x, y, z) => { const n = noise3(x, y, z); return Math.hypot(x - 4, y - 4, (z - 2) * 1.3) < 4 && n > 0.45 ? (n > 0.7 ? 0x9a8a4a : 0x7a6a3a) : null; });
+def('fern', 9, 9, 4, (x, y, z) => { const dx = x - 4, dy = y - 4, r = Math.hypot(dx, dy); return r < 4.5 && Math.abs(r - 1 - z * 1.1) < 0.9 && Math.abs(Math.sin(3 * Math.atan2(dy, dx))) > 0.3 ? (z > 1 ? 0x4c9a52 : 0x2f7d3a) : null; });
+def('reeds', 7, 7, 10, (x, y, z) => (x * 3 + y * 5) % 4 === 0 && noise3(x, y, 1) > 0.35 && z < 5 + noise3(x, y, 2) * 5 ? (z > 3 + noise3(x, y, 2) * 5 ? 0x6b4a2a : z > 3 ? 0xb8b060 : 0x7a9a4a) : null);
+{ const bloom = cols => (x, y, z) => { const d = Math.hypot(x - 4.5, y - 4.5, (z - 1) * 1.6); return d > 4.6 ? null : z >= 3 && noise3(x, y, z) > 0.55 ? cols[noise3(y, z, x) * cols.length | 0] : noise3(x, y, z) > 0.5 ? 0x3f9a4b : 0x2f7d3a; };
+  def('flowers0', 10, 10, 5, bloom([0xf5b7d0, 0xffffff, 0xfff0a0])); def('flowers1', 10, 10, 5, bloom([0xd8363e, 0xf0b429, 0x8a5ad0])); }
+def('stump', 8, 8, 4, (x, y, z) => { const d = Math.hypot(x - 3.5, y - 3.5); return d > 3.2 ? null : z === 3 ? (Math.round(d) & 1 ? 0xc8a070 : 0xa88050) : 0x5a3d22; });
+def('logpile', 22, 10, 7, (x, y, z) => { if (x < 1 || x > 20) return null; const row = z < 4 ? [2.5, 6.5] : [4.5]; for (const cy of row) if (Math.hypot(y - cy, z - (z < 4 ? 1.7 : 5)) < 2.2) return x === 1 || x === 20 ? 0xc8a070 : noise3(x, y, z) > 0.5 ? 0x7a5230 : 0x6b4428; return null; });
+def('snag', 12, 12, 16, (x, y, z) => { const dx = x - 5.5, dy = y - 5.5; if (Math.hypot(dx, dy) < 1.3 - z * 0.04) return 0x7a6a58; return z > 7 && ((Math.abs(dy) < 0.7 && Math.abs(Math.abs(dx) - (z - 7) * 0.6) < 0.7) || (z > 10 && Math.abs(dx) < 0.7 && Math.abs(dy - (z - 10) * 0.7) < 0.7)) ? 0x6a5a4a : null; });
+def('umbrella', 13, 13, 12, (x, y, z) => { const dx = x - 6, dy = y - 6, r = Math.hypot(dx, dy); if (z < 9) return r < 0.8 ? 0xe8e6df : null; return r < (12 - z) * 2 ? (Math.floor((Math.atan2(dy, dx) + 3.15) * 1.27) & 1 ? 0xd8363e : 0xf4f1e6) : null; });
 { const D = MODEL_DEFS, again = (name, src, fn) => def(name, D[src].W, D[src].L, D[src].H, fn(D[src].fn));
-  again('bush_a', 'bush', f => orTint(f, 1.5, 0.9, 0.45)); again('bush_w', 'bush', orSnowcap);
-  again('rock_w', 'rock', orSnowcap); again('rock_sand', 'rock', f => orTint(f, 1.3, 1.05, 0.72));
-  again('house_w', 'house', orSnowcap); again('barn_w', 'barn', orSnowcap);
-  again('adobe', 'house', f => orTint(f, 1.18, 0.98, 0.72));
-  again('cabin', 'house', f => orTint(f, 0.74, 0.6, 0.5)); again('cabin_w', 'house', f => orSnowcap(orTint(f, 0.74, 0.6, 0.5))); }
-// What each kind of thing looks like in spring, summer, autumn and winter. Anything not listed looks the same all year.
-const OR_LOOKS = {
-  oak: ['oak0', 'oak1', 'oak2', 'oak3'], fir: ['fir', 'fir', 'fir', 'fir_w'], sfir: ['fir_w', 'fir', 'fir_w', 'fir_w'],
-  bush: ['bush', 'bush', 'bush_a', 'bush_w'], rock: ['rock', 'rock', 'rock', 'rock_w'], srock: ['rock_w', 'rock', 'rock_w', 'rock_w'],
-  house: ['house', 'house', 'house', 'house_w'], barn: ['barn', 'barn', 'barn', 'barn_w'], cabin: ['cabin_w', 'cabin', 'cabin_w', 'cabin_w'],
+  again('bush_a', 'bush', f => orTint(f, 1.5, 0.9, 0.45)); again('bush_w', 'bush', orSnowcap); again('rock_w', 'rock', orSnowcap); again('rock_sand', 'rock', f => orTint(f, 1.3, 1.05, 0.72)); again('barn_w', 'barn', orSnowcap);
+  again('snag_w', 'snag', orSnowcap); again('stump_w', 'stump', orSnowcap); again('logpile_w', 'logpile', orSnowcap); }
+Object.assign(OR_LOOKS, { fir: ['fir', 'fir', 'fir', 'fir_w'], sfir: ['fir_w', 'fir', 'fir_w', 'fir_w'], spruce: ['spruce', 'spruce', 'spruce', 'spruce_w'], sspruce: ['spruce_w', 'spruce', 'spruce_w', 'spruce_w'],
+  bush: ['bush', 'bush', 'bush_a', 'bush_w'], rock: ['rock', 'rock', 'rock', 'rock_w'], srock: ['rock_w', 'rock', 'rock_w', 'rock_w'], barn: ['barn', 'barn', 'barn', 'barn_w'],
+  flowers: ['flowers0', 'flowers1', 'bush_a', 'bush_w'], stump: ['stump', 'stump', 'stump', 'stump_w'], logpile: ['logpile', 'logpile', 'logpile', 'logpile_w'], ssnag: ['snag_w', 'snag', 'snag_w', 'snag_w'] });
+
+// ---------- buildings ----------
+// A box of walls `h` high with a door on the +y side and windows, under a roof: 'gable' (ridge along x), 'hip' or 'flat'.
+const orBox = (W, L, h, o) => (x, y, z) => {
+  const ax = Math.abs(x - (W - 1) / 2), ay = Math.abs(y - (L - 1) / 2), hx = W / 2 - 1.5, hy = L / 2 - 1.5, front = y > (L - 1) / 2;
+  if (o.awn && z === 6 && front && ay > hy && ax <= hx) return Math.round(ax) & 1 ? o.awn : 0xf4f1e6;                    // striped awning over the shop front
+  if (z < h) {
+    if (ax > hx || ay > hy) return null;
+    if (ax <= hx - 1 && ay <= hy - 1) return z === h - 1 && o.roof === 'flat' ? o.top : o.wall;
+    if (front && ay > hy - 1 && ax < 1.6 && z < 5) return o.door || 0x5a3d22;
+    if (z >= 3 && z <= 5 && (ay > hy - 1 ? Math.round(ax) % 4 === 2 : Math.round(ay) % 4 === 2)) return o.glass || 0x8fc8f0;
+    if (o.stripe && Math.round(ax + ay) & 1) return o.stripe;
+    return o.logs && z & 1 ? orShade(o.wall, 0.8) : noise3(x, y, z) > 0.8 ? orShade(o.wall, 0.93) : o.wall;
+  }
+  const k = z - h, s = o.pitch || 1.4, rx = o.roof === 'hip' ? hx + 1.5 - k * s : hx + 1.5, ry = hy + 1.5 - k * s, tile = k & 1 ? o.top : orShade(o.top, 0.86);
+  if (o.roof === 'flat') return k === 0 && ax <= hx && ay <= hy && (ax > hx - 1 || ay > hy - 1) ? orShade(o.wall, 0.88) : null;   // parapet
+  if (ax > rx || ay > ry || ry < 0 || rx < 0) return null;
+  if (o.roof === 'hip' || ay > ry - 1.5) return tile;
+  return ax > hx ? null : ax > hx - 1 ? o.wall : tile;                // the wall under each gable end
 };
-const OR_SOFT = new Set(['oak', 'fir', 'sfir', 'bush', 'cactus', 'palm', 'scrub', 'lamp', 'bale', 'crate']);   // a car knocks these over
-const orLookName = (kind, season) => (OR_LOOKS[kind] || [])[season] || kind;
+const orTurn = fn => (x, y, z) => fn(y, x, z);                        // the same building with its ridge the other way
+const OR_BUILDINGS = {
+  cottage: [26, 22, 17, orBox(26, 22, 9, { wall: 0xf0e9d8, top: 0xc8452e, roof: 'gable' })],
+  slate: [24, 22, 16, orBox(24, 22, 9, { wall: 0xcfc9bb, top: 0x55606e, roof: 'hip' })],
+  thatch: [22, 20, 16, orBox(22, 20, 8, { wall: 0xf4f1e6, top: 0xd9b84a, roof: 'gable', pitch: 1.25 })],
+  logcabin: [24, 20, 15, orBox(24, 20, 8, { wall: 0x7a5230, top: 0x3d6b3a, roof: 'gable', logs: true })],
+  lodge: [32, 26, 19, orBox(32, 26, 9, { wall: 0x6b4428, top: 0x8a3a2a, roof: 'gable', logs: true, pitch: 1.3, glass: 0xffe9a0 })],
+  adobe: [22, 20, 10, orBox(22, 20, 9, { wall: 0xd9a066, top: 0xc48a52, roof: 'flat', door: 0x3f7a8a })],
+  hut_a: [13, 13, 11, orBox(13, 13, 6, { wall: 0xf4f1e6, stripe: 0x3d7dd8, top: 0xf4f1e6, roof: 'gable' })],
+  hut_b: [13, 13, 11, orBox(13, 13, 6, { wall: 0xf4f1e6, stripe: 0xd8363e, top: 0xfff0a0, roof: 'gable' })],
+  hut_c: [13, 13, 11, orBox(13, 13, 6, { wall: 0xfff0a0, stripe: 0x3f9a5b, top: 0xf4f1e6, roof: 'gable' })],
+  shop: [24, 18, 9, orBox(24, 18, 8, { wall: 0xe8dcc0, top: 0x8a8f9c, roof: 'flat', awn: 0xd8363e, glass: 0xbfe8ff })],
+  sawmill: [34, 18, 14, orBox(34, 18, 8, { wall: 0x8a6238, top: 0x6e7480, roof: 'gable', logs: true, pitch: 1.6 })],
+};
+{ const lo = orBox(30, 24, 8, { wall: 0xd9a066, top: 0xc48a52, roof: 'flat', door: 0x3f7a8a }), hi = orBox(16, 14, 7, { wall: 0xe0aa72, top: 0xc48a52, roof: 'flat', door: 0x6b4428 });
+  OR_BUILDINGS.pueblo = [30, 24, 16, (x, y, z) => { const a = lo(x, y, z); return a != null || z < 8 ? a : hi(x - 3, y - 3, z - 8); }];   // adobe rooms stacked like steps
+  const nave = orTurn(orBox(32, 18, 11, { wall: 0xe8e2d0, top: 0x4a5566, roof: 'gable', pitch: 1.3 }));
+  OR_BUILDINGS.church = [18, 32, 34, (x, y, z) => {                    // a nave with a square tower and spire over the door
+    const ax = Math.abs(x - 8.5), ty = Math.abs(y - 26.5);
+    if (ax < 4 && ty < 4) { if (z < 24) return z >= 18 && z <= 21 && (ax < 1.5 || ty < 1.5) && (ax > 2.5 || ty > 2.5) ? 0x30384a : z < 5 && y > 29 && ax < 1.6 ? 0x5a3d22 : 0xe8e2d0; return Math.max(ax, ty) < 4.5 - (z - 24) * 0.45 ? 0x4a5566 : null; }
+    return z < 20 ? nave(x, y, z) : null;
+  }];
+  OR_BUILDINGS.watertower = [12, 12, 26, (x, y, z) => {
+    const ax = Math.abs(x - 5.5), ay = Math.abs(y - 5.5), d = Math.hypot(ax, ay);
+    if (z < 16) return Math.abs(ax - 4) < 0.8 && Math.abs(ay - 4) < 0.8 ? 0x6b4a2a : z % 8 === 7 && (Math.abs(ax - 4) < 0.8 || Math.abs(ay - 4) < 0.8) && ax < 4.8 && ay < 4.8 ? 0x5a3d22 : null;
+    return z < 23 ? (d < 5.3 ? (z === 19 ? 0x4a4d5a : (x + y) & 1 ? 0x9a7248 : 0x86623c) : null) : d < 5.8 - (z - 23) * 1.9 ? 0x6e7480 : null;
+  }];
+  OR_BUILDINGS.igloo = [14, 14, 7, (x, y, z) => { const dx = x - 6.5, dy = y - 6.5, d = Math.hypot(dx, dy, z * 1.25); return d > 6.6 ? null : dy > 4 && Math.abs(dx) < 1.6 && z < 3 ? 0x30384a : (x + (z & 1) * 2) % 4 === 0 || d < 5.4 ? 0xdfeaf2 : 0xf4f8fb; }]; }
+// Snow settles on every roof in winter; in the snowfields (the `s` kinds) it only melts in summer.
+for (const [name, [W, L, H, fn]] of Object.entries(OR_BUILDINGS)) {
+  def(name, W, L, H, fn); def(name + '_w', W, L, H, orSnowcap(fn));
+  OR_LOOKS[name] = [name, name, name, name + '_w']; OR_LOOKS['s' + name] = [name + '_w', name, name + '_w', name + '_w'];
+}
+
+// ---------- landmarks ----------
+{ const rockband = (z, n) => [0xb5552d, 0xc9703c, 0xd98a4a, 0xc26236][(z / 3 | 0) % 4 ^ (n > 0.85 ? 1 : 0)];
+  def('lighthouse', 18, 18, 46, (x, y, z) => {
+    const d = Math.hypot(x - 8.5, y - 8.5);
+    if (z < 34) return d < 7 - z * 0.085 ? ((z / 6 | 0) & 1 ? 0xd8363e : 0xf4f1e6) : null;
+    if (z < 36) return d < 6 ? 0x30384a : null;
+    if (z < 42) return d < 3.4 ? (d > 2.3 && (x + y) % 3 === 0 ? 0x30384a : 0xffe9a0) : null;
+    return d < (46 - z) * 1.1 ? 0xd8363e : null;
+  });
+  def('windmill', 26, 26, 34, (x, y, z) => {
+    const dx = x - 12.5, d = Math.hypot(dx, y - 12.5), dz = z - 24;
+    if ((y === 20 || y === 21) && Math.hypot(dx, dz) < 12 && (Math.abs(dx - dz) < 1 || Math.abs(dx + dz) < 1)) return y === 21 ? 0xf4f1e6 : 0x8a6238;   // four sails across the front
+    if (z < 24) return d < 7 - z * 0.1 ? (z < 5 && y > 17 && Math.abs(dx) < 1.6 ? 0x5a3d22 : noise3(x, y, z) > 0.7 ? 0xc8bfa8 : 0xd8cfb8) : null;
+    return Math.hypot(d, (z - 23) * 1.2) < 5.4 ? 0x5a4a3a : null;
+  });
+  def('castle', 46, 46, 24, (x, y, z) => {                             // a ruined square of walls with a tower at each corner and a keep
+    const ax = Math.abs(x - 22.5), ay = Math.abs(y - 22.5), n = noise3(x, y, z), stone = n > 0.9 ? 0x6f8a5a : n > 0.6 ? 0x8a867c : 0x9a968c;
+    const td = Math.hypot(ax - 18, ay - 18), th = x < 22 && y < 22 ? 13 : 21;
+    if (td < 5.5) return z < th ? stone : z === th && (x + y) & 1 && td > 3.5 ? stone : null;
+    const wall = (ax > 16.5 && ax < 19.5 && ay < 18) || (ay > 16.5 && ay < 19.5 && ax < 18), top = 12 - (noise3(x >> 2, y >> 2, 5) > 0.68 ? 7 : 0);
+    if (wall) return y > 22 && ax < 3 && z < 8 ? null : z < top ? stone : z === top && (x + y) & 1 ? stone : null;
+    return ax < 6 && ay < 6 ? (z < 15 - (noise3(x >> 1, y >> 1, 9) > 0.6 ? 5 : 0) && (ax > 4 || ay > 4 || z < 2) ? stone : null) : null;
+  });
+  def('watchtower', 16, 16, 34, (x, y, z) => {                         // a fire lookout: a cabin on four long legs
+    const ax = Math.abs(x - 7.5), ay = Math.abs(y - 7.5), leg = Math.abs(ax - 5) < 1 && Math.abs(ay - 5) < 1;
+    if (z < 24) return leg ? 0x6b4a2a : z % 8 === 7 && ax < 6 && ay < 6 && (Math.abs(ax - 5) < 1 || Math.abs(ay - 5) < 1) ? 0x5a3d22 : null;
+    if (z < 30) return ax > 6.6 || ay > 6.6 ? null : z === 24 ? 0x7a5230 : ax > 5.6 || ay > 5.6 ? (z > 26 && z < 29 ? 0xbfe8ff : 0x8a6238) : null;
+    return Math.max(ax, ay) < 8 - (z - 30) * 2 ? 0x3d6b3a : null;
+  });
+  def('rockarch', 56, 18, 30, (x, y, z) => {                           // two legs of sandstone joined overhead: you can drive under it
+    const dx = Math.abs(x - 27.5), n = noise3(x, y, z);
+    if (Math.abs(y - 8.5) > 6.5 - n * 1.5 - (z > 24 ? (z - 24) * 0.5 : 0) || dx > 26.5 - n || z > 29 - (dx / 27) * (dx / 27) * 7) return null;
+    return dx < 17 && z < 19 + (1 - (dx / 17) * (dx / 17)) * 5 ? null : rockband(z, n);
+  });
+  def('mesa', 44, 40, 26, (x, y, z) => { const n = noise3(x >> 1, y >> 1, z >> 2); return Math.hypot((x - 21.5) / 21, (y - 19.5) / 19) < 1 - z * 0.012 - (z > 19 ? (z - 19) * 0.04 : 0) - n * 0.08 ? (z === 25 ? 0xd9a066 : rockband(z, noise3(x, y, z))) : null; });
+  def('snowman', 16, 16, 26, (x, y, z) => {
+    const dx = x - 7.5, dy = y - 7.5, d = Math.hypot(dx, dy);
+    if (z >= 22) return d < (z === 22 ? 3.6 : 2.4) ? 0x23232b : null;                                                    // hat
+    for (const [cz, r] of [[6, 6.6], [14.5, 4.8], [20, 3.3]]) if (Math.hypot(d, z - cz) < r) return cz === 20 && dy > 1.5 ? (Math.abs(dx) < 0.6 && z === 20 ? 0xf07a2a : Math.abs(Math.abs(dx) - 1.5) < 0.6 && z === 21 ? 0x23232b : 0xf4f8fb)
+      : cz === 14.5 && dy > 3 && Math.abs(dx) < 0.6 && z % 2 === 0 ? 0x23232b : noise3(x, y, z) > 0.8 ? 0xdfeaf2 : 0xf4f8fb;
+    return null;
+  });
+  def('menhir', 7, 6, 13, (x, y, z) => Math.abs(x - 3) < 3.2 - z * 0.15 && Math.abs(y - 2.5) < 2.4 - z * 0.08 ? (noise3(x, y, z) > 0.75 ? 0x6f8a5a : noise3(x, z, y) > 0.5 ? 0x8a867c : 0x9a968c) : null);
+  def('sailboat', 10, 24, 24, (x, y, z) => {
+    const ax = Math.abs(x - 4.5), w = y < 4 ? 2 + y * 0.6 : y > 17 ? 4.5 - (y - 17) * 0.75 : 4.5;
+    if (z < 4) return ax < w - (3 - z) * 0.5 ? (z === 3 ? (ax < w - 1.2 ? 0xc8a070 : 0xf4f1e6) : z === 0 ? 0x3d7dd8 : 0xf4f1e6) : null;
+    if (ax < 0.6 && y === 13) return 0x8a6238;                                                                           // mast
+    return ax < 0.6 && y < 13 && y > 2 + (z - 4) * 0.55 ? ((z / 4 | 0) & 1 ? 0xf4f1e6 : 0xfff0a0) : null;                // sail
+  });
+  def('ramp', 18, 28, 12, (x, y, z) => x < 1 || x > 16 || y < 1 ? null : z < (y - 1) * 0.42 ? (z + 1 >= (y - 1) * 0.42 ? (y % 4 === 0 ? 0x8a6238 : x === 1 || x === 16 ? 0xd8363e : 0xb08a5a) : y === 27 || x === 1 || x === 16 ? 0x7a5230 : 0x5a3d22) : null);
+  def('speedcam', 5, 5, 16, (x, y, z) => z < 11 ? (x === 2 && y === 2 ? 0x9aa0ad : null) : z < 15 ? (y === 4 && x > 0 && x < 4 && z > 11 && z < 14 ? 0x23232b : 0xf0b429) : null);
+}
+// a car knocks these over; everything else is solid
+const OR_SOFT = new Set(['oak', 'birch', 'poplar', 'apple', 'yucca', 'fir', 'sfir', 'spruce', 'sspruce', 'bush', 'cactus', 'barrel', 'agave', 'palm', 'scrub', 'fern', 'reeds', 'flowers', 'snag', 'ssnag', 'umbrella', 'lamp', 'bale', 'crate', 'speedcam']);
 
 // ---------- baking: one small canvas per horizontal slice, lower slices darker, plus a silhouette for the shadow ----------
 function orBake(W, L, H, fn) {
@@ -75,19 +195,44 @@ const orBaked = {};
 const orModel = name => orBaked[name] || (orBaked[name] = orBake(MODEL_DEFS[name].W, MODEL_DEFS[name].L, MODEL_DEFS[name].H, MODEL_DEFS[name].fn));
 const orLook = (kind, season) => orModel(orLookName(kind, season));
 
-// ---------- cars: a body style, a paint job, and how crumpled each end is (0 to 3) ----------
+// ---------- vehicles: a body style, a paint job, and how crumpled each end is (0 to 3) ----------
 const OR_PAINTS = [['Signal red', 0xd8363e], ['Sky blue', 0x3d7dd8], ['Forest', 0x3f9a5b], ['Sunflower', 0xf0b429], ['Pearl', 0xe8eaf0], ['Graphite', 0x4a4d5a], ['Tangerine', 0xf07a2a], ['Violet', 0x8a5ad0]];
-const orDent = (fn, f, r) => !f && !r ? fn : (x, y, z) => {
+// Bodies the shared car builder cannot make: [width, length, height, paint => model function]. The nose is at +y.
+const OR_BODIES = {
+  bus: [16, 46, 12, body => (x, y, z) => {
+    const ax = Math.abs(x - 7.5), wheel = (y >= 6 && y <= 11) || (y >= 34 && y <= 39);
+    if (z < 3) return wheel && ax > 5.5 && ax < 7.6 ? 0x16161c : z > 0 && ax < 6.6 && y > 0 && y < 45 ? 0x23232b : null;
+    if (ax > 7 || y < 1 || y > 44 || z > 10) return null;
+    if (z === 10) return ax < 6 && y % 8 === 3 ? 0xc8ccd6 : orShade(body, 1.2);
+    const edge = ax > 6 || y === 1 || y === 44;
+    if (!edge) return 0x30384a;
+    if (z >= 6 && z <= 8) return y === 44 ? 0xbfe8ff : y % 6 === 0 ? body : 0x8fc8f0;
+    return z === 4 && y === 44 && ax > 3 ? 0xfff3b0 : z === 4 && y === 1 && ax > 3 ? 0xff3040 : z === 5 ? 0xf4f1e6 : body;
+  }],
+  tractor: [14, 22, 13, body => (x, y, z) => {
+    const ax = Math.abs(x - 6.5);
+    if (ax > 3.6 && y >= 1 && y <= 10) return Math.hypot(y - 5.5, z - 4.5) < 4.8 ? (Math.hypot(y - 5.5, z - 4.5) < 1.8 ? 0xf0b429 : 0x16161c) : null;   // tall rear wheels
+    if (ax > 3.6 && ax < 5.8 && y >= 15 && y <= 20) return Math.hypot(y - 17.5, z - 2.5) < 2.8 ? 0x16161c : null;
+    if (ax > 3) return null;
+    if (y >= 10 && y <= 20 && z >= 3 && z <= 6) return y === 20 && z === 5 && ax > 1 ? 0xfff3b0 : z === 6 ? orShade(body, 1.2) : body;   // bonnet
+    if (y >= 2 && y <= 10 && z >= 3 && z <= 11) return z < 6 ? body : z === 11 ? orShade(body, 0.7) : ax > 2 || y === 2 || y === 10 ? (y % 4 === 2 && ax > 2 ? body : 0x8fc8f0) : null;   // cab
+    return x === 8 && y === 17 && z > 6 && z < 12 ? 0x4a4d5a : null;                                                      // exhaust
+  }],
+};
+for (const [name, [W, L, H, make]] of Object.entries(OR_BODIES)) def(name, W, L, H, make(0xf0b429));
+const orDent = (fn, f, r, L) => !f && !r ? fn : (x, y, z) => {
   const c = fn(x, y, z); if (c == null || z < 2) return c;
-  const front = f && y > 29 - f * 3 - noise3(x, z, 7) * 2 * f, rear = r && y < r * 3 + noise3(x, z, 9) * 2 * r - 1;
+  const front = f && y > L - 1 - f * 3 - noise3(x, z, 7) * 2 * f, rear = r && y < r * 3 + noise3(x, z, 9) * 2 * r - 1;
   if (!front && !rear) return c;
   const n = noise3(x, y, z + (front ? 11 : 23));                       // crumpled metal: some of it gone, the rest scorched
   return n < 0.2 * (front ? f : r) ? null : n < 0.62 ? orShade(c, 0.5) : c;
 };
+const OR_CABIN = { sport: 3, sedan: 3, hatch: 3, wagon: 3, pickup: 3, suv: 4, van: 5 };
 function orCarModel(style, paint, f, r) {
   const key = style.kind + (style.sign ? 't' : style.siren ? 'p' : style.stripe ? 's' : '') + paint + '.' + f + r;
   if (orBaked[key]) return orBaked[key];
-  const body = style.siren ? 0xeef0f4 : OR_PAINTS[paint][1];
+  const body = style.siren ? 0xeef0f4 : OR_PAINTS[paint][1], B = OR_BODIES[style.kind];
+  if (B) return orBaked[key] = orBake(B[0], B[1], B[2], orDent(B[3](body), f, r, B[1]));
   const fn = carFn({ kind: style.kind, body, dark: style.siren ? 0x1e2230 : orShade(body, 0.74), light: orShade(body, 1.22), stripe: style.stripe, sign: style.sign, checker: style.sign ? 0xf4f1e6 : 0, siren: style.siren });
-  return orBaked[key] = orBake(16, 30, style.kind === 'van' ? 10 : style.sign || style.siren ? 9 : 8, orDent(fn, f, r));
+  return orBaked[key] = orBake(16, 30, 5 + OR_CABIN[style.kind] + (style.sign || style.siren ? 1 : 0), orDent(fn, f, r, 30));
 }

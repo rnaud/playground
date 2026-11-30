@@ -1,11 +1,11 @@
 'use strict';
-// Open Road's endless map. Nothing is stored: the ground, the roads and every tree are worked out from their
-// coordinates, so the same place always looks the same and you can drive in any direction for as long as you like.
+// Open Road's endless map. Nothing is stored: the ground, its hills, the roads and every tree are worked out from
+// their coordinates, so the same place always looks the same and you can drive in any direction for as long as you like.
 const OR_CH = 256, OR_GRID = 720, OR_RSTEP = 8;
 const orHash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const orNoise = (x, y, size, salt) => {                              // smooth noise: random values on a lattice, blended in between
   x /= size; y /= size;
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
   const a = orHash(ix, iy, salt), b = orHash(ix + 1, iy, salt), c = orHash(ix, iy + 1, salt), d = orHash(ix + 1, iy + 1, salt);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
@@ -17,11 +17,31 @@ const orFields = (x, y) => [orFbm(x, y, 2600, 1), orFbm(x, y, 2100, 2), orFbm(x,
 const orPick = (warm, wet, high) => high < 0.275 ? 5 : high < 0.3 ? 4 : warm < 0.375 ? 3 : warm > 0.56 && wet < 0.56 ? 2 : wet > 0.54 ? 1 : 0;
 const orBiome = (x, y) => { const f = orFields(x, y); return orPick(f[0], f[1], f[2]); };
 
+// ---------- the lie of the land ----------
+// Height in px above the lakes. Land rises away from the water, cold country is mountainous, and dry country is cut
+// into flat terraces with cliffs between them. `f` is orFields at the spot; `flat` (0 to 1) is how close a road is:
+// roads run on a smoothed version of the land, in a cutting or on a bank.
+function orHeight(x, y, f, flat) {
+  const land = clamp((f[2] - 0.275) * 9, 0, 1), mount = clamp((0.43 - f[0]) * 7, 0, 1);
+  const smooth = Math.max(0, f[2] - 0.275) * 520 + orNoise(x, y, 380, 31) * (50 + mount * 150) * land;
+  if (flat >= 1) return smooth;
+  let h = smooth + orNoise(x, y, 130, 32) * (10 + mount * 32) * land;
+  const dry = clamp((f[0] - 0.55) * 9, 0, 1) * clamp((0.57 - f[1]) * 9, 0, 1);
+  if (dry > 0) { const t = h / 44, k = Math.floor(t); h += ((k + clamp((t - k - 0.5) * 7 + 0.5, 0, 1)) * 44 - h) * dry; }
+  return h + (smooth - h) * flat;
+}
+
 // ---------- roads: a lattice of junctions, each nudged off its spot, joined by curves that pass straight through ----------
+// Some whole rows and columns of the lattice are highways, so they run on for ever; the rest are roads or dirt tracks.
+const OR_HW = [14, 20, 30];                                           // half-width of a dirt track, a road, a highway
 const orNode = (ix, iy) => ({ x: (ix + (orHash(ix, iy, 5) - 0.5) * 0.5) * OR_GRID, y: (iy + (orHash(ix, iy, 6) - 0.5) * 0.5) * OR_GRID });
 const orLean = (ix, iy, d) => (orHash(ix, iy, 7 + d) - 0.5) * 0.9 + (d ? Math.PI / 2 : 0);      // the way the east-west (or north-south) road points at this junction
-const orHasEdge = (ix, iy, d) => orHash(ix, iy, 10 + d) < 0.84;
+const orHighway = (i, d) => orHash(i, d, 14) < 0.2;
+const orHasEdge = (ix, iy, d) => orHighway(d ? ix : iy, d) || orHash(ix, iy, 10 + d) < 0.84;
 const orTown = n => orHash(n[0], n[1], 20) < 0.34;
+const OR_NAME_A = ['Bramble', 'Ash', 'Clover', 'Dun', 'Elm', 'Fox', 'Gold', 'Hazel', 'Iron', 'Juniper', 'King', 'Lark', 'Mill', 'North', 'Oak', 'Pine', 'Quarry', 'Red', 'Stone', 'Thorn', 'Under', 'Vale', 'West', 'Yarrow'];
+const OR_NAME_B = ['ford', 'wick', 'ham', 'ton', 'field', 'bridge', 'mere', 'stead', 'combe', 'haven', 'cross', 'gate'];
+const orName = n => OR_NAME_A[orHash(n[0], n[1], 21) * 24 | 0] + OR_NAME_B[orHash(n[0], n[1], 22) * 12 | 0];
 const orEdges = new Map();
 // The road leaving junction (ix, iy) east (d = 0) or south (d = 1): points every OR_RSTEP px, each with its direction.
 function orEdge(ix, iy, d) {
@@ -29,34 +49,73 @@ function orEdge(ix, iy, d) {
   const key = ix + ',' + iy + ',' + d; let e = orEdges.get(key);
   if (e) return e;
   const jx = ix + (d ? 0 : 1), jy = iy + (d ? 1 : 0), a = orNode(ix, iy), b = orNode(jx, jy), sa = orLean(ix, iy, d), sb = orLean(jx, jy, d), L = OR_GRID * 0.42;
+  const type = orHighway(d ? ix : iy, d) ? 2 : orHash(ix, iy, 12 + d) < 0.3 ? 0 : 1;
   const P = [a, { x: a.x + Math.cos(sa) * L, y: a.y + Math.sin(sa) * L }, { x: b.x - Math.cos(sb) * L, y: b.y - Math.sin(sb) * L }, b];
-  const at = t => { const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return { x: P[0].x * k[0] + P[1].x * k[1] + P[2].x * k[2] + P[3].x * k[3], y: P[0].y * k[0] + P[1].y * k[1] + P[2].y * k[2] + P[3].y * k[3] }; };
+  // in the mountains anything smaller than a highway winds its way across in switchbacks
+  const chord = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / chord, ny = (b.x - a.x) / chord, cold = clamp((0.43 - orFields((a.x + b.x) / 2, (a.y + b.y) / 2)[0]) * 7, 0, 1), wind = type < 2 && cold > 0.3 ? 62 * cold : 0;
+  const at = t => { const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t], w = wind * Math.sin(t * Math.PI * 5) * Math.pow(Math.sin(t * Math.PI), 2);
+    return { x: P[0].x * k[0] + P[1].x * k[1] + P[2].x * k[2] + P[3].x * k[3] + nx * w, y: P[0].y * k[0] + P[1].y * k[1] + P[2].y * k[2] + P[3].y * k[3] + ny * w }; };
   const pts = []; let carry = 0, prev = at(0);
-  for (let i = 1; i <= 400; i++) {                                    // walk the curve finely, dropping a point every OR_RSTEP px of road
-    const p = at(i / 400), len = Math.hypot(p.x - prev.x, p.y - prev.y);
+  for (let i = 1; i <= 600; i++) {                                    // walk the curve finely, dropping a point every OR_RSTEP px of road
+    const p = at(i / 600), len = Math.hypot(p.x - prev.x, p.y - prev.y);
     for (; carry <= len; carry += OR_RSTEP) pts.push({ x: prev.x + (p.x - prev.x) * carry / len, y: prev.y + (p.y - prev.y) * carry / len });
     carry -= len; prev = p;
   }
-  e = { key, ix, iy, d, a: [ix, iy], b: [jx, jy], pts, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, wet: null };
+  const n = pts.length;
+  e = { key, ix, iy, d, a: [ix, iy], b: [jx, jy], pts, type, hw: OR_HW[type], windy: wind > 0, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, wet: null,
+    trap: type > 0 && orHash(ix, iy, 50 + d) < 0.26 ? n >> 1 : -1,                                // a speed camera half-way along
+    zone: type < 2 && orHash(ix, iy, 52 + d) < (wind ? 0.5 : 0.14) ? [n * 0.22 | 0, n * 0.78 | 0] : null };   // a stretch scored for drifting
   pts.forEach((p, i) => {
-    const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r.x - q.x, r.y - q.y) || 1;
+    const q = pts[Math.max(0, i - 1)], r = pts[Math.min(n - 1, i + 1)], l = Math.hypot(r.x - q.x, r.y - q.y) || 1;
     p.tx = (r.x - q.x) / l; p.ty = (r.y - q.y) / l;
     e.x0 = Math.min(e.x0, p.x); e.y0 = Math.min(e.y0, p.y); e.x1 = Math.max(e.x1, p.x); e.y1 = Math.max(e.y1, p.y);
   });
-  if (orEdges.size > 700) { let n = 0; for (const k of orEdges.keys()) { orEdges.delete(k); if (++n > 250) break; } }
+  if (orEdges.size > 4000) { let k = 0; for (const old of orEdges.keys()) { orEdges.delete(old); if (++k > 1000) break; } }
   orEdges.set(key, e);
   return e;
 }
 // The roads meeting at a junction, each as [road, true if driving away from here follows its points in order].
 const orNodeEdges = (ix, iy) => [[orEdge(ix, iy, 0), true], [orEdge(ix - 1, iy, 0), false], [orEdge(ix, iy, 1), true], [orEdge(ix, iy - 1, 1), false]].filter(o => o[0]);
 
+// ---------- places worth finding ----------
+const OR_MARKS = [[['castle', 'Castle ruins'], ['windmill', 'Windmill'], ['stones', 'Stone circle']], [['watchtower', 'Fire lookout'], ['castle', 'Castle ruins']], [['rockarch', 'Arch'], ['mesa', 'Butte']],
+  [['snowman', 'Frost Giant']], [['lighthouse', 'Lighthouse']]];
+const orMarks = new Map();
+// The landmark beside junction (ix, iy), if it has one: set back from the first road leaving it, never in water.
+function orLandmark(ix, iy) {
+  const key = ix + ',' + iy;
+  if (orMarks.has(key)) return orMarks.get(key);
+  let m = null; const es = orHash(ix, iy, 56) < 0.42 && !orTown([ix, iy]) ? orNodeEdges(ix, iy) : [];
+  if (es.length) {
+    const e = es[0][0], p = e.pts[es[0][1] ? 15 : e.pts.length - 16];
+    for (const side of orHash(ix, iy, 57) < 0.5 ? [1, -1] : [-1, 1]) {
+      let x = p.x - p.ty * side * (e.hw + 74), y = p.y + p.tx * side * (e.hw + 74);
+      x = clamp(x, Math.floor(x / OR_CH) * OR_CH + 46, Math.floor(x / OR_CH) * OR_CH + OR_CH - 46); y = clamp(y, Math.floor(y / OR_CH) * OR_CH + 46, Math.floor(y / OR_CH) * OR_CH + OR_CH - 46);   // keep it inside one chunk
+      const b = orBiome(x, y);
+      if (b === 5 || [[40, 0], [-40, 0], [0, 40], [0, -40]].some(o => orBiome(x + o[0], y + o[1]) === 5)) continue;
+      const pick = OR_MARKS[b][orHash(ix, iy, 58) * OR_MARKS[b].length | 0];
+      m = { key, x, y, kind: pick[0], name: OR_NAME_A[orHash(ix, iy, 59) * 24 | 0] + ' ' + pick[1], rot: Math.atan2(-side * p.ty, -side * p.tx) }; break;
+    }
+  }
+  orMarks.set(key, m);
+  return m;
+}
+// The race that starts at junction (ix, iy), if there is one: where its start line is and which way it sets off.
+function orRace(ix, iy) {
+  if (orHash(ix, iy, 54) >= 0.11) return null;
+  const o = orNodeEdges(ix, iy).find(o => o[0].type > 0);
+  if (!o) return null;
+  const e = o[0], fwd = o[1], i = fwd ? 9 : e.pts.length - 10, p = e.pts[i], s = fwd ? 1 : -1;
+  return { key: ix + ',' + iy, ix, iy, e, fwd, i, x: p.x, y: p.y, heading: Math.atan2(p.ty * s, p.tx * s) };
+}
+
 // ---------- chunks: a 256px square of the world with its stretch of road and its scenery ----------
 const orChunks = new Map();
 function orChunk(cx, cy) {
   const key = cx + ',' + cy; let c = orChunks.get(key);
   if (c) return c;
-  c = { cx, cy, x: cx * OR_CH, y: cy * OR_CH, road: [], edges: [], nodes: [], objs: [], ground: null, gv: -1 };
-  const m = 64, X0 = c.x - m, Y0 = c.y - m, X1 = c.x + OR_CH + m, Y1 = c.y + OR_CH + m;
+  c = { cx, cy, x: cx * OR_CH, y: cy * OR_CH, road: [], edges: [], nodes: [], objs: [], ramps: [], marks: [], races: [], ground: null, lat: null, gv: -1 };
+  const m = 64, X0 = c.x - m, Y0 = c.y - m, X1 = c.x + OR_CH + m, Y1 = c.y + OR_CH + m, inside = p => p.x >= c.x && p.x < c.x + OR_CH && p.y >= c.y && p.y < c.y + OR_CH;
   for (let iy = Math.floor(Y0 / OR_GRID) - 1; iy <= Math.floor(Y1 / OR_GRID) + 1; iy++) for (let ix = Math.floor(X0 / OR_GRID) - 1; ix <= Math.floor(X1 / OR_GRID) + 1; ix++) {
     for (let d = 0; d < 2; d++) {
       const e = orEdge(ix, iy, d);
@@ -64,8 +123,11 @@ function orChunk(cx, cy) {
       c.edges.push(e);
       e.pts.forEach((p, i) => { if (p.x >= X0 && p.x < X1 && p.y >= Y0 && p.y < Y1) c.road.push({ x: p.x, y: p.y, tx: p.tx, ty: p.ty, e, i }); });
     }
-    const n = orNode(ix, iy);
-    if (n.x >= X0 && n.x < X1 && n.y >= Y0 && n.y < Y1 && orNodeEdges(ix, iy).length) c.nodes.push(n);
+    const n = orNode(ix, iy), es = orNodeEdges(ix, iy);
+    if (n.x >= X0 && n.x < X1 && n.y >= Y0 && n.y < Y1 && es.length) c.nodes.push({ x: n.x, y: n.y, r: Math.max(...es.map(o => o[0].hw)), dirt: es.every(o => o[0].type === 0) });
+    const mark = orLandmark(ix, iy), race = orRace(ix, iy);
+    if (mark && inside(mark)) c.marks.push(mark);
+    if (race && race.x >= X0 && race.x < X1 && race.y >= Y0 && race.y < Y1) c.races.push(race);
   }
   orPopulate(c);
   orChunks.set(key, c);
@@ -75,50 +137,81 @@ function orTrim(x, y) {                                               // forget 
   if (orChunks.size < 110) return;
   for (const [k, c] of orChunks) if (Math.hypot(c.x + OR_CH / 2 - x, c.y + OR_CH / 2 - y) > 1500) orChunks.delete(k);
 }
-// Nearest road point to (x, y), if one is within about 60px: { d: distance, s: the point }.
+// Nearest road point to (x, y), if one is within about 60px: { d: distance to its centre line, s: the point }.
 function orRoadNear(x, y) {
   const c = orChunk(Math.floor(x / OR_CH), Math.floor(y / OR_CH)); let best = 1e9, s = null;
   for (const p of c.road) { const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (d < best) { best = d; s = p; } }
   return { d: Math.sqrt(best), s };
 }
+const orFlat = rn => rn.s ? clamp((rn.s.e.hw + 44 - rn.d) / 30, 0, 1) : 0;                         // how much a road has levelled the land here
+const orHeightAt = (x, y) => orHeight(x, y, orFields(x, y), orFlat(orRoadNear(x, y)));
 
+// What each biome builds (the last one once per village) and what grows there, with how common each is.
+const OR_VILLAGE = [[['cottage', 'cottage', 'slate', 'thatch', 'shop'], 'church'], [['logcabin', 'logcabin', 'thatch', 'slate'], 'sawmill'], [['adobe', 'adobe', 'pueblo'], 'watertower'],
+  [['slodge', 'slogcabin', 'slogcabin', 'sigloo'], 'schurch'], [['hut_a', 'hut_b', 'hut_c', 'shop'], 'shop']];
+const OR_YARD = [['flowers', 'apple', 'bush'], ['logpile', 'stump', 'fern'], ['barrel', 'agave'], ['logpile', 'ssnag'], ['umbrella', 'reeds']];
+const OR_FLORA = [
+  [['oak', 30], ['birch', 14], ['apple', 8], ['poplar', 8], ['bush', 14], ['flowers', 12], ['rock', 6], ['fir', 5], ['stump', 3]],
+  [['oak', 30], ['fir', 22], ['spruce', 14], ['birch', 12], ['fern', 10], ['bush', 5], ['stump', 3], ['rock', 3], ['logpile', 1]],
+  [['cactus', 26], ['barrel', 14], ['yucca', 12], ['agave', 14], ['scrub', 18], ['snag', 6], ['rock_sand', 10]],
+  [['sfir', 45], ['sspruce', 25], ['srock', 18], ['ssnag', 12]],
+  [['palm', 40], ['reeds', 20], ['scrub', 12], ['umbrella', 14], ['rock_sand', 14]],
+];
+const orWeighted = (table, u) => { let t = 0; for (const k of table) t += k[1]; u *= t; for (const k of table) if ((u -= k[1]) < 0) return k[0]; return table[0][0]; };
 function orPopulate(c) {
-  const r = mulberry32((orHash(c.cx, c.cy, 99) * 4294967296) | 0), N = OR_CH;
-  const near = (x, y) => { let b = 1e9; for (const s of c.road) { const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y); if (d < b) b = d; } return Math.sqrt(b); };
-  const put = (kind, x, y, rot, big) => {
-    const f = groundShape(orLookName(kind, 1)), o = { kind, x, y, rot, big, shape: f && placeShape(f, x, y, rot), breakable: OR_SOFT.has(kind), fall: null, ghost: false };
+  const r = mulberry32((orHash(c.cx, c.cy, 99) * 4294967296) | 0), N = OR_CH, inside = (x, y) => x >= c.x && y >= c.y && x < c.x + N && y < c.y + N;
+  const verge = (x, y) => { let b = 1e9; for (const s of c.road) { const d = Math.hypot(s.x - x, s.y - y) - s.e.hw; if (d < b) b = d; } return b; };   // distance to the edge of the nearest road
+  // `big` things keep others `big` px away; `ghost` things are scenery you cannot hit
+  const put = (kind, x, y, rot, big, ghost) => {
+    const f = !ghost && groundShape(orLookName(kind, 1)), o = { kind, x, y, rot, big: big || 0, shape: f ? placeShape(f, x, y, rot) : null, breakable: OR_SOFT.has(kind), fall: null, ghost: false };
     c.objs.push(o); return o;
   };
-  const crowded = (x, y, gap) => c.objs.some(o => o.big && (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < gap * gap);
-  // villages: houses facing the road for a few hundred px either side of some junctions, with street lamps
+  const crowded = (x, y, gap) => c.objs.some(o => o.big && Math.hypot(o.x - x, o.y - y) < o.big + gap);
+  const steep = (x, y) => { const h = orHeight(x, y, orFields(x, y), 0); return [[14, 0], [-14, 0], [0, 14], [0, -14]].some(o => Math.abs(orHeight(x + o[0], y + o[1], orFields(x + o[0], y + o[1]), 0) - h) > 11); };
+  // landmarks first, so nothing else is planted on top of them
+  for (const m of c.marks) {
+    if (m.kind === 'stones') { for (let i = 0; i < 9; i++) put('menhir', m.x + Math.cos(i * 0.698) * 30, m.y + Math.sin(i * 0.698) * 30, i * 0.698 + 1.57, 4); put('rock', m.x, m.y, 0, 44); }
+    else if (m.kind === 'rockarch') {                                 // drawn as one piece, but only its two legs are solid
+      put('rockarch', m.x, m.y, m.rot, 52, true);
+      for (const s of [-21.5, 21.5]) c.objs.push({ kind: null, x: m.x, y: m.y, rot: 0, big: 0, shape: { x: m.x + Math.cos(m.rot) * s, y: m.y + Math.sin(m.rot) * s, r: 7, br: 7 }, breakable: false, fall: null, ghost: false });
+    } else { put(m.kind, m.x, m.y, m.rot, 50); if (m.kind === 'snowman') for (const a of [2.2, 4.1]) put('sigloo', m.x + Math.cos(m.rot + a) * 34, m.y + Math.sin(m.rot + a) * 34, m.rot + a + 1.57, 16); }
+  }
+  for (const race of c.races) if (inside(race.x, race.y)) put('arch', race.x, race.y, race.heading + Math.PI / 2, 0, true);     // the start gantry
+  // villages: each biome's own buildings facing the road either side of some junctions, with yards and street lamps
   for (const s of c.road) {
-    const e = s.e, fromA = s.i, fromB = e.pts.length - 1 - s.i;
-    if (!((fromA < 36 && orTown(e.a)) || (fromB < 36 && orTown(e.b))) || Math.min(fromA, fromB) < 6) continue;
-    if (s.i % 6 === 0) for (const side of [-1, 1]) {
-      const x = s.x - s.ty * side * 48, y = s.y + s.tx * side * 48, b = orBiome(x, y);
-      if (x < c.x || y < c.y || x >= c.x + N || y >= c.y + N || b >= 4 || orHash(e.ix * 31 + s.i, e.iy * 17 + e.d, 30 + side) > 0.72 || near(x, y) < 40 || crowded(x, y, 30)) continue;
-      put(b === 2 ? 'adobe' : b === 3 ? 'cabin' : 'house', x, y, Math.atan2(-side * s.ty, -side * s.tx), true);
+    const e = s.e, n = e.pts.length, k = Math.min(s.i, n - 1 - s.i), end = s.i < n / 2 ? e.a : e.b, along = Math.atan2(s.ty, s.tx);
+    if (s.i === e.trap) { const x = s.x - s.ty * (e.hw + 5), y = s.y + s.tx * (e.hw + 5); if (inside(x, y)) put('speedcam', x, y, along + Math.PI / 2); }
+    if (s.i % 44 === 22 && k > 40 && orHash(e.ix * 3 + s.i, e.iy, 58 + e.d) < 0.34) {              // a jump beside the road, pointing along it
+      const side = orHash(s.i, e.ix + e.iy, 61) < 0.5 ? 1 : -1, way = orHash(s.i, e.ix - e.iy, 62) < 0.5 ? 1 : -1, x = s.x - s.ty * side * (e.hw + 18), y = s.y + s.tx * side * (e.hw + 18), dx = s.tx * way, dy = s.ty * way;
+      if (inside(x, y) && orBiome(x, y) < 5 && verge(x, y) > 8 && !crowded(x, y, 20)) { put('ramp', x, y, Math.atan2(-dx, dy), 20, true); c.ramps.push({ x: x - dx * 13, y: y - dy * 13, c: dx, s: dy }); }
     }
-    if (s.i % 12 === 3) {
-      const side = s.i % 24 < 12 ? 1 : -1, x = s.x - s.ty * side * 27, y = s.y + s.tx * side * 27;
-      if (x >= c.x && y >= c.y && x < c.x + N && y < c.y + N && near(x, y) > 24 && orBiome(x, y) < 5) put('lamp', x, y, Math.atan2(s.ty, s.tx) + (side > 0 ? Math.PI : 0));
+    if (e.type === 2 || k >= 36 || k < 6 || !orTown(end)) continue;
+    if (k % 6 === 0) for (const side of [-1, 1]) {
+      const b0 = orBiome(s.x - s.ty * side * (e.hw + 26), s.y + s.tx * side * (e.hw + 26));
+      if (b0 === 5) continue;
+      const first = orNodeEdges(end[0], end[1])[0][0] === e, kind = first && k === 18 && side === 1 ? OR_VILLAGE[b0][1] : OR_VILLAGE[b0][0][orHash(e.ix * 31 + s.i, e.iy * 17 + e.d, 30 + side) * OR_VILLAGE[b0][0].length | 0];
+      const deep = MODEL_DEFS[orLookName(kind, 1)].L / 2, x = s.x - s.ty * side * (e.hw + 9 + deep), y = s.y + s.tx * side * (e.hw + 9 + deep);
+      if (!inside(x, y) || orHash(e.ix * 31 + s.i, e.iy * 17 + e.d, 33 + side) > 0.8 || verge(x, y) < deep + 3 || crowded(x, y, 26) || steep(x, y)) continue;
+      put(kind, x, y, Math.atan2(-side * s.ty, -side * s.tx), 14, kind === 'schurch' || kind === 'church' ? false : false);
+      if (r() < 0.6) { const yx = x + s.tx * 22 - s.ty * side * 4, yy = y + s.ty * 22 + s.tx * side * 4; if (inside(yx, yy) && verge(yx, yy) > 10 && !crowded(yx, yy, 4)) put(OR_YARD[b0][r() * OR_YARD[b0].length | 0], yx, yy, r() * 6.28); }
+    }
+    if (k % 12 === 3) {
+      const side = s.i % 24 < 12 ? 1 : -1, x = s.x - s.ty * side * (e.hw + 7), y = s.y + s.tx * side * (e.hw + 7);
+      if (inside(x, y) && verge(x, y) > 4 && orBiome(x, y) < 5) put('lamp', x, y, along + (side > 0 ? Math.PI : 0));
     }
   }
-  if (!c.road.length && orHash(c.cx, c.cy, 41) < 0.16 && orBiome(c.x + 128, c.y + 128) === 0) {   // a farm out in the fields
-    put('barn', c.x + 128, c.y + 120, (r() * 4 | 0) * Math.PI / 2, true);
+  if (!c.road.length && orHash(c.cx, c.cy, 41) < 0.16 && orBiome(c.x + 128, c.y + 128) === 0 && !crowded(c.x + 128, c.y + 120, 40)) {   // a farm out in the fields
+    put('barn', c.x + 128, c.y + 120, (r() * 4 | 0) * Math.PI / 2, 16);
     for (let i = 0; i < 6; i++) put('bale', c.x + 70 + r() * 120, c.y + 160 + r() * 50, r() * 6.28);
   }
   // plants and rocks: one roll per small cell, thicker where a slow noise says there is a grove
   for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) {
     const x = c.x + (gx + r()) * N / 12, y = c.y + (gy + r()) * N / 12, roll = r(), pick = r(), b = orBiome(x, y);
-    if (b === 5) continue;
-    const grove = orNoise(x, y, 260, 40), dens = [0.04 + (grove > 0.6 ? 0.22 : 0), 0.1 + grove * 0.42, 0.05, 0.08 + (grove > 0.5 ? 0.18 : 0), 0.05][b];
-    if (roll > dens || near(x, y) < 32 || crowded(x, y, 28)) continue;
-    const kind = b === 0 ? (pick < 0.55 ? 'oak' : pick < 0.78 ? 'bush' : pick < 0.9 ? 'rock' : 'fir')
-      : b === 1 ? (pick < 0.58 ? 'oak' : pick < 0.9 ? 'fir' : pick < 0.96 ? 'bush' : 'rock')
-      : b === 2 ? (pick < 0.5 ? 'cactus' : pick < 0.8 ? 'scrub' : 'rock_sand')
-      : b === 3 ? (pick < 0.78 ? 'sfir' : 'srock') : (pick < 0.6 ? 'palm' : pick < 0.8 ? 'scrub' : 'rock_sand');
-    put(kind, x, y, r() * 6.28);
+    if (b === 5) { if (roll < 0.014 && verge(x, y) > 40 && [[50, 0], [-50, 0], [0, 50], [0, -50]].every(o => orBiome(x + o[0], y + o[1]) === 5)) put('sailboat', x, y, pick * 6.28, 0, true); continue; }
+    const grove = orNoise(x, y, 260, 40), dens = [0.05 + (grove > 0.6 ? 0.22 : 0), 0.1 + grove * 0.42, 0.06, 0.08 + (grove > 0.5 ? 0.18 : 0), 0.06][b];
+    if (roll > dens || verge(x, y) < 12 || crowded(x, y, 12)) continue;
+    if (roll < 0.0035 && b !== 1 && b !== 3) { const a = pick * 6.28; put('ramp', x, y, Math.atan2(-Math.cos(a), Math.sin(a)), 20, true); c.ramps.push({ x: x - Math.cos(a) * 13, y: y - Math.sin(a) * 13, c: Math.cos(a), s: Math.sin(a) }); continue; }
+    put(orWeighted(OR_FLORA[b], pick), x, y, r() * 6.28);
   }
 }
 
@@ -131,41 +224,66 @@ const OR_GROUND = [
   [0xe6d49a, 0xecd9a0, 0xe0cd94, 0xe8e6da],                           // beach
   [0x4a97cf, 0x3f8fd0, 0x3b7fb8, 0xcfe4ee],                           // lake (frozen in winter)
 ];
-const OR_ASPHALT = ['#50535e', '#50535e', '#55545a', '#98a1ab'], OR_LINE = ['#e9e2c8', '#e9e2c8', '#e2d8b8', '#c6ced6'];
+const OR_ROCK = [0x8a867c, 0x7a7a70, 0xb5603a, 0x8f98a4, 0xc8b48a];   // bare rock where the ground is too steep for anything to grow
+const OR_ASPHALT = ['#50535e', '#50535e', '#55545a', '#98a1ab'], OR_LINE = ['#e9e2c8', '#e9e2c8', '#e2d8b8', '#c6ced6'], OR_DIRT = ['#9a7a52', '#a8875a', '#8f7048', '#b9b3aa'];
 const orPack = (c, k) => (255 << 24 | Math.min(255, (c & 255) * k) << 16 | Math.min(255, (c >> 8 & 255) * k) << 8 | Math.min(255, (c >> 16 & 255) * k)) >>> 0;
+// Warmth, rain, lake-ness and height on an 8px lattice over a chunk. It never changes, so it is worked out once and kept;
+// painting (again each season) only has to blend between its corners.
+function orLattice(c) {
+  const Q = 8, M = OR_CH / Q + 2, F = new Float32Array(M * M * 4);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const x = c.x + i * Q, y = c.y + j * Q, v = orFields(x, y), o = (j * M + i) * 4; let best = 1e9, hw = 0;
+    for (const s of c.road) { const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y); if (d < best) { best = d; hw = s.e.hw; } }
+    F[o] = v[0]; F[o + 1] = v[1]; F[o + 2] = v[2]; F[o + 3] = orHeight(x, y, v, clamp((hw + 44 - Math.sqrt(best)) / 30, 0, 1));
+  }
+  return F;
+}
 function orPaint(c, season) {
   const N = OR_CH + 1, cv = c.ground || (c.ground = mkCanvas(N, N)), g = cv.getContext('2d'), img = g.createImageData(N, N), px = new Uint32Array(img.data.buffer);
-  const Q = 8, M = OR_CH / Q + 2, F = new Float32Array(M * M * 3);    // the three fields on a coarse lattice; pixels blend between its corners
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const f = orFields(c.x + i * Q, c.y + j * Q); F[(j * M + i) * 3] = f[0]; F[(j * M + i) * 3 + 1] = f[1]; F[(j * M + i) * 3 + 2] = f[2]; }
+  const Q = 8, M = OR_CH / Q + 2, F = c.lat || (c.lat = orLattice(c));
   for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) {     // in 2x2 blocks: a quarter of the work, and chunky pixels suit the art
-    const i = x / Q | 0, j = y / Q | 0, u = x / Q - i, v = y / Q - j, o = (j * M + i) * 3, wx = c.x + x, wy = c.y + y, n = orHash(wx, wy, 77), n2 = orHash(wx, wy, 78);
-    const k00 = (1 - u) * (1 - v), k10 = u * (1 - v), k01 = (1 - u) * v, k11 = u * v, o2 = o + M * 3;
-    const b = orPick(F[o] * k00 + F[o + 3] * k10 + F[o2] * k01 + F[o2 + 3] * k11 + (n - 0.5) * 0.012, F[o + 1] * k00 + F[o + 4] * k10 + F[o2 + 1] * k01 + F[o2 + 4] * k11 + (n - 0.5) * 0.012,
-      F[o + 2] * k00 + F[o + 5] * k10 + F[o2 + 2] * k01 + F[o2 + 5] * k11 + (n2 - 0.5) * 0.005);
+    const i = x >> 3, j = y >> 3, u = (x & 7) / 8, v = (y & 7) / 8, o = (j * M + i) * 4, o2 = o + M * 4, wx = c.x + x, wy = c.y + y, n = orHash(wx, wy, 77), n2 = n * 61.7 % 1;
+    const k00 = (1 - u) * (1 - v), k10 = u * (1 - v), k01 = (1 - u) * v, k11 = u * v;
+    const b = orPick(F[o] * k00 + F[o + 4] * k10 + F[o2] * k01 + F[o2 + 4] * k11 + (n - 0.5) * 0.012, F[o + 1] * k00 + F[o + 5] * k10 + F[o2 + 1] * k01 + F[o2 + 5] * k11 + (n - 0.5) * 0.012,
+      F[o + 2] * k00 + F[o + 6] * k10 + F[o2 + 2] * k01 + F[o2 + 6] * k11 + (n2 - 0.5) * 0.005);
+    const h = F[o + 3] * k00 + F[o + 7] * k10 + F[o2 + 3] * k01 + F[o2 + 7] * k11, sx = (F[o + 7] - F[o + 3] + F[o2 + 7] - F[o2 + 3]) / (2 * Q), sy = (F[o2 + 3] - F[o + 3] + F[o2 + 7] - F[o + 7]) / (2 * Q);   // which way the ground slopes here
     let col = OR_GROUND[b][season], k = 0.95 + n * 0.1;
-    if (b < 2 && season === 0 && n2 < 0.012) { col = [0xf5b7d0, 0xfff0a0, 0xffffff][n * 3 | 0]; k = 1; }             // spring flowers
+    if (b < 5 && sx * sx + sy * sy > (b === 2 ? 0.62 : 1.15)) { col = season === 3 && n2 > 0.5 ? 0xe6edf1 : OR_ROCK[b]; k = (0.86 + n * 0.16) * ((h / 5 | 0) & 1 ? 0.92 : 1.05); }   // a cliff: banded rock
+    else if (b < 2 && season === 0 && n2 < 0.012) { col = [0xf5b7d0, 0xfff0a0, 0xffffff][n * 3 | 0]; k = 1; }          // spring flowers
     else if (b < 2 && season === 2 && n2 < 0.035) { col = n > 0.5 ? 0xc0561e : 0xe08a2a; k = 1; }                      // fallen leaves
     else if (b === 2) k += Math.sin((wx + wy * 0.6) / 7 + orNoise(wx, wy, 90, 8) * 6) * 0.035;                         // wind ripples in the sand
     else if (b === 5 && season < 3) { if (n2 > 0.72 && (wy + (orHash(wx >> 3, 0, 9) * 6 | 0)) % 6 === 0) k += 0.14; }   // wavelets
     else if (b === 5 && n2 < 0.012) k -= 0.1;                                                                          // cracks in the ice
     else if (b === 3 && n2 < 0.01) k = 1.08;
+    if (b < 5) k *= clamp(1 + (sx + sy) * 0.42, 0.6, 1.22) * (1 + Math.min(0.07, h / 4000));                             // lit from the north-west, so hills and hollows show
     const p = orPack(col, k), at = y * N + x;
     px[at] = p; if (x + 1 < N) px[at + 1] = p;
     if (y + 1 < N) { px[at + N] = p; if (x + 1 < N) px[at + N + 1] = p; }
   }
   g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(img, 0, 0);
   g.setTransform(1, 0, 0, 1, -c.x, -c.y); g.lineCap = 'butt'; g.lineJoin = 'round';
-  const line = (e, from, to, w, col, dash) => { g.beginPath(); for (let i = from; i <= to; i++) g.lineTo(e.pts[i].x, e.pts[i].y); g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash || []); g.stroke(); };
-  for (const e of c.edges) line(e, 0, e.pts.length - 1, 50, season === 3 ? 'rgba(255,255,255,.35)' : 'rgba(46,38,26,.2)');     // verge
+  const line = (e, from, to, w, col, dash, off) => {                  // a stroke along a road, optionally `off` px to one side of its centre
+    g.beginPath(); for (let i = from; i <= to; i++) { const p = e.pts[i]; g.lineTo(p.x - p.ty * (off || 0), p.y + p.tx * (off || 0)); }
+    g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash || []); g.stroke();
+  };
+  const all = (t, fn) => { for (const e of c.edges) if (e.type === t) fn(e, e.pts.length - 1); }, tar = OR_ASPHALT[season];
   for (const e of c.edges) {                                          // bridges: planks wherever the road is over water
     if (!e.wet) e.wet = e.pts.map(p => orBiome(p.x, p.y) === 5);
-    for (let i = 0; i < e.pts.length; i++) if (e.wet[i]) { let j = i; while (j + 1 < e.pts.length && e.wet[j + 1]) j++; line(e, Math.max(0, i - 1), Math.min(e.pts.length - 1, j + 1), 52, '#8a6a4a'); i = j; }
+    for (let i = 0; i < e.pts.length; i++) if (e.wet[i]) { let j = i; while (j + 1 < e.pts.length && e.wet[j + 1]) j++; line(e, Math.max(0, i - 1), Math.min(e.pts.length - 1, j + 1), e.hw * 2 + 12, '#8a6a4a'); i = j; }
   }
-  for (const e of c.edges) line(e, 0, e.pts.length - 1, 40, OR_ASPHALT[season]);
-  for (const e of c.edges) line(e, 0, e.pts.length - 1, 2, OR_LINE[season], [10, 10]);
-  g.setLineDash([]); g.fillStyle = OR_ASPHALT[season];
-  for (const n of c.nodes) { g.beginPath(); g.arc(n.x, n.y, 20, 0, 7); g.fill(); }
-  for (let i = 0; i < 260; i++) { const s = c.road[orHash(i, c.cx, 60 + c.cy) * c.road.length | 0]; if (!s) break; const o = (orHash(i, c.cy, 61) - 0.5) * 36; g.fillStyle = orHash(i, 3, 62) > 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.1)'; g.fillRect(s.x - s.ty * o | 0, s.y + s.tx * o | 0, 2, 1); }
+  all(0, (e, n) => { line(e, 0, n, 32, 'rgba(46,38,26,.16)'); line(e, 0, n, 28, OR_DIRT[season]); for (const o of [-5, 5]) line(e, 0, n, 2, 'rgba(40,28,16,.22)', [14, 5], o); });
+  all(1, (e, n) => line(e, 0, n, 50, season === 3 ? 'rgba(255,255,255,.35)' : 'rgba(46,38,26,.2)'));
+  all(1, (e, n) => { line(e, 0, n, 40, tar); line(e, 0, n, 2, OR_LINE[season], [10, 10]); });
+  all(2, (e, n) => line(e, 0, n, 70, season === 3 ? 'rgba(255,255,255,.35)' : 'rgba(46,38,26,.22)'));
+  all(2, (e, n) => { line(e, 0, n, 60, OR_LINE[season]); line(e, 0, n, 56, tar); line(e, 0, n, 5, season === 3 ? '#c9b98a' : '#e0b83a'); line(e, 0, n, 1.5, tar); for (const o of [-15, 15]) line(e, 0, n, 1.5, OR_LINE[season], [12, 14], o); });
+  for (const e of c.edges) if (e.zone) for (const o of [-e.hw, e.hw]) line(e, e.zone[0], e.zone[1], 3, '#ff8a3a', [6, 6], o);   // drift zone: orange kerbs
+  g.setLineDash([]);
+  for (const n of c.nodes) { g.fillStyle = n.dirt ? OR_DIRT[season] : tar; g.beginPath(); g.arc(n.x, n.y, n.r, 0, 7); g.fill(); }
+  for (const race of c.races) {                                       // a chequered start line
+    const p = race.e.pts[race.i];
+    for (let a = -race.e.hw; a < race.e.hw; a += 4) for (let b = 0; b < 2; b++) { g.fillStyle = ((a / 4 | 0) + b) & 1 ? '#f4f1e6' : '#1b1b22'; g.fillRect((p.x - p.ty * a + p.tx * (b * 4 - 4)) | 0, (p.y + p.tx * a + p.ty * (b * 4 - 4)) | 0, 4, 4); }
+  }
+  for (let i = 0; i < 260; i++) { const s = c.road[orHash(i, c.cx, 60 + c.cy) * c.road.length | 0]; if (!s) break; const o = (orHash(i, c.cy, 61) - 0.5) * (s.e.hw * 2 - 4); g.fillStyle = orHash(i, 3, 62) > 0.5 ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.1)'; g.fillRect(s.x - s.ty * o | 0, s.y + s.tx * o | 0, 2, 1); }
   g.setTransform(1, 0, 0, 1, 0, 0);
   c.gv = season;
 }

@@ -19,7 +19,7 @@
   #bl { left:12px; bottom:12px; min-width:150px; }
   #speed { font-size:34px; font-weight:700; line-height:1; } #bl small { color:var(--dim); }
   .bar { height:7px; margin-top:6px; border-radius:4px; background:#33364a; overflow:hidden; } #hp { height:100%; width:100%; background:#78ff96; }
-  #job { left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#78ff96; }
+  #job { pointer-events:auto; left:50%; bottom:14px; transform:translateX(-50%); text-align:center; max-width:60vw; } #job:empty { display:none; } #job b { color:#78ff96; }
   #drift { left:50%; top:26%; transform:translateX(-50%); font-size:26px; font-weight:700; color:var(--acc); letter-spacing:2px; }
   #toasts { left:50%; top:56px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:5px; }
   #toasts div { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:3px 12px; white-space:nowrap; }
@@ -45,6 +45,8 @@
   button { font:inherit; color:var(--ink); background:#2f3346; border:1px solid var(--line); border-radius:5px; padding:6px 12px; cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
   .sw { width:28px; height:28px; padding:0; border-radius:50%; } .sw.on { outline:2px solid var(--acc); outline-offset:2px; }
+  #map { position:fixed; inset:0; width:100%; height:100%; display:none; cursor:crosshair; touch-action:none; } #map.open { display:block; }
+  #maphelp { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); display:none; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 12px; max-width:92vw; text-align:center; } #maphelp.open { display:block; }
   #pad { position:fixed; left:0; right:0; bottom:84px; display:none; justify-content:space-between; padding:0 14px; user-select:none; -webkit-user-select:none; }
   #pad div { display:flex; gap:10px; } #pad button { width:62px; height:58px; font-size:20px; border-radius:12px; background:rgba(47,51,70,.75); touch-action:none; } #pad button.down { background:var(--acc); color:#1a1300; }
   @media (pointer:coarse) { #pad { display:flex; } #help { display:none; } }
@@ -56,20 +58,21 @@
 <div id="tl" class="hud box"><div id="cash">$0</div><div id="carname"></div></div>
 <div id="heat" class="hud"></div>
 <div id="tr" class="hud box"><span id="info"></span></div>
-<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>G</kbd> garage · <kbd>R</kbd> tow · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
+<div id="help" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>Space</kbd> handbrake<br><kbd>V</kbd> map · <kbd>G</kbd> garage · <kbd>R</kbd> tow<br><kbd>Enter</kbd> start a race · <kbd>H</kbd> horn<br><kbd>C</kbd> camera · <kbd>N</kbd> next season · <kbd>M</kbd> mute</div>
 <div id="toasts" class="hud"></div>
 <div id="drift" class="hud"></div>
 <div id="bl" class="hud box"><span id="speed">0</span> <small>km/h</small><div class="bar"><div id="hp"></div></div></div>
 <div id="job" class="hud box"></div>
 <div id="pad">
-  <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button><button data-k="g" aria-label="Garage">G</button></div>
+  <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button><button data-k="g" aria-label="Garage">G</button><button data-k="v" aria-label="Map">&#9872;</button></div>
   <div><button data-k=" " aria-label="Handbrake">&#9099;</button><button data-k="s" aria-label="Brake or reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
 </div>
 <div id="garage"></div>
+<canvas id="map"></canvas><div id="maphelp"></div>
 <div id="title"><div>
   <h1>OPEN ROAD</h1>
   <p>An endless map of meadows, forests, deserts, snowfields and lakes, built as you drive and different every season.</p>
-  <p class="dim">Take fares, hold drifts, outrun the police, buy better cars.<br>Your money and garage are saved in this browser.</p>
+  <p class="dim">Take fares, race, find landmarks, hit jumps, outrun the police, buy better cars.<br>Your money and garage are saved in this browser.</p>
   <p><b>Press any key or tap to drive</b></p>
   <p class="dim"><a href="../">&larr; Playground</a> · <a href="../sprite-stacking/">How sprite stacking works</a></p>
 </div></div>
@@ -79,5 +82,6 @@
 <script src="world.js"></script>
 <script src="sound.js"></script>
 <script src="game.js"></script>
+<script src="events.js"></script>
 </body>
 </html>
