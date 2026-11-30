@@ -91,7 +91,7 @@ void main() {
   vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y), px = frag / uRes * uSize, uv = frag / uRes;
   float keep = 1.0 - step(length(px - uMini.xy), uMini.z + 2.0), edge = 0.0;   // 0 inside the minimap
   vec3 col;
-  if (uPaint > 0.5 && keep > 0.5) col = brushed(px, edge); else col = texelFetch(uScene, ivec2(px), 0).rgb;
+  if (uPaint > 0.5 && keep > 0.5) col = mix(texture(uScene, px / uSize).rgb, brushed(px, edge), 0.6); else col = texelFetch(uScene, ivec2(px), 0).rgb;   // half brushed, half as drawn: steadier when everything is moving
   // which bit of the world is under this pixel
   vec2 r = vec2(px.x - uAnchor.x, (px.y - uAnchor.y) / uSQ); float cs = cos(-uCam.z), sn = sin(-uCam.z);
   vec2 w = uCam.xy + vec2(r.x * cs + r.y * sn, -r.x * sn + r.y * cs);
@@ -167,9 +167,9 @@ void main() {
   }
   if (uDawn > 0.01) col += vec3(1.0, 0.8, 0.55) * uDawn * 0.2 * keep * pow(noise2(vec2((uv.x + uv.y * 0.6) * 9.0, uTime * 0.05)), 3.0);   // low sun slanting in
 
-  if (uPaint > 0.5 && keep > 0.5) {        // the paper it is painted on
-    vec2 pp = frag / min(uRes.x, uRes.y); float tooth = pulpHeight(pp), fib = strands(pp), lum = dot(col, vec3(0.3, 0.6, 0.1));
-    col *= exp(-vec3(0.5, 0.56, 0.44) * smoothstep(0.04, 0.4, edge) * 0.6);                         // pigment gathers where a wash stopped
+  if (uPaint > 0.5 && keep > 0.5) {        // the paper it is painted on: fixed to the ground, so it travels with the land instead of sliding over it
+    vec2 pp = w / 420.0; float tooth = pulpHeight(pp), fib = strands(pp), lum = dot(col, vec3(0.3, 0.6, 0.1));
+    col *= exp(-vec3(0.5, 0.56, 0.44) * smoothstep(0.06, 0.45, edge) * 0.4);                         // pigment gathers where a wash stopped
     col *= 1.0 - (1.0 - smoothstep(0.28, 0.56, tooth)) * 0.1 * (1.0 - lum);                          // and settles in the valleys of the paper
     col = mix(vec3(lum), col, 1.1) * (0.94 + 0.1 * tooth + 0.03 * fib);
   }
@@ -177,8 +177,8 @@ void main() {
 }`;
 
 const { G, hooks } = OR, cv = document.getElementById('fx'), scene = document.getElementById('scene');
-let gl = null, prog = null, tex = null, U = {}, mode = 0;                // mode 0: painted, 1: effects without the brushwork, 2: off
-try { mode = +(localStorage.getItem('open-road-fx') || 0); } catch (e) { /* private mode */ }
+let gl = null, prog = null, tex = null, U = {}, mode = 1;                // mode 0: painted, 1: effects without the brushwork (the default), 2: off
+try { const m = localStorage.getItem('open-road-fx2'); if (m != null) mode = +m; } catch (e) { /* private mode */ }
 function build() {
   gl = cv.getContext && cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return false;
@@ -226,7 +226,7 @@ hooks.frame.push(() => {
 });
 addEventListener('keydown', e => {
   if (e.key.toLowerCase() !== 'p' || e.repeat || G.paused || !gl) return;
-  mode = (mode + 1) % 3; show(); try { localStorage.setItem('open-road-fx', mode); } catch (err) { /* fine */ }
+  mode = (mode + 1) % 3; show(); try { localStorage.setItem('open-road-fx2', mode); } catch (err) { /* fine */ }
   OR.toast(['Painted in watercolour', 'Effects on, brushwork off', 'Shader effects off'][mode], 'season');
 });
 OR.fx = { FRAG, VERT, ok: () => !!gl };

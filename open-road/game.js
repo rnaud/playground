@@ -32,9 +32,10 @@ const G = {
   cash: save.cash != null ? save.cash : 150, owned: save.owned || ['runabout'], paints: save.paints || {}, stats: Object.assign({ fares: 0, drift: 0, escapes: 0, km: 0, busted: 0 }, save.stats),
   cars: [], player: null, clock: 0.36, season: save.season || 1, seasonT: 0, wx: { on: false, amount: 0, timer: 25, kind: 'rain' },
   heat: 0, evade: 0, bust: 0, grace: 0, spd0: 0, waiting: [], fare: null, fareCool: 3, chain: { score: 0, mult: 1, t: 0, age: 0, n: 0, last: '', list: [] }, zoom: 1, lastHit: 0, parts: [], toasts: [],
-  cam: { x: 0, y: 0, a: 0, mode: 0, shake: 0 }, wet: 0, banner: '', extra: save.extra || {}, freeze: false, racing: false, modal: false, lastRoad: null, paused: true, t: 0, place: '', saveT: 0, horn: false,
+  cam: { x: 0, y: 0, a: 0, mode: save.cam === 0 ? 0 : 1, shake: 0 }, wet: 0, banner: '', extra: save.extra || {}, freeze: false, racing: false, modal: false, lastRoad: null, paused: true, t: 0, place: '', saveT: 0, horn: false,
 };
-const persist = () => { try { localStorage.setItem('open-road-1', JSON.stringify({ cash: G.cash, owned: G.owned, paints: G.paints, stats: G.stats, car: G.player.spec.id, season: G.season, extra: G.extra })); } catch (e) { /* private mode: play on without saving */ } };
+// cam.mode 1 keeps the map north-up (the default); 0 swings the camera round behind you.
+const persist = () => { try { localStorage.setItem('open-road-1', JSON.stringify({ cash: G.cash, owned: G.owned, paints: G.paints, stats: G.stats, car: G.player.spec.id, season: G.season, cam: G.cam.mode, extra: G.extra })); } catch (e) { /* private mode: play on without saving */ } };
 // A skill: points on the running chain. Each new kind of skill in a chain raises the multiplier, and all of them fill the boost.
 function skill(name, pts) {
   const K = G.chain, P = G.player; K.score += pts; K.t = 2.6; P.boost = Math.min(1, P.boost + pts / 700);
@@ -503,7 +504,7 @@ function resize() {
   g.imageSmoothingEnabled = false;
 }
 function render() {
-  const W = cv.width, H = cv.height, cam = G.cam, P = G.player, ax = W / 2 + rnd(-1, 1) * cam.shake, ay = (H * 0.64 | 0) + rnd(-1, 1) * cam.shake, c = Math.cos(-cam.a), s = Math.sin(-cam.a);
+  const W = cv.width, H = cv.height, cam = G.cam, P = G.player, ax = W / 2 + rnd(-1, 1) * cam.shake, ay = (H * (cam.mode ? 0.5 : 0.64) | 0) + rnd(-1, 1) * cam.shake, c = Math.cos(-cam.a), s = Math.sin(-cam.a);
   const scr = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [ax + dx * c - dy * s, ay + (dx * s + dy * c) * SQ, dx * s + dy * c]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, W, H);
   const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(Math.round(ax), Math.round(ay)); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
@@ -620,7 +621,7 @@ function render() {
     g.stroke();
   }
   const fast = clamp((speedOf(P) / P.spec.top - 0.72) / 0.4, 0, 1) + (P.boosting > 0 ? 0.5 : 0);
-  if (fast > 0.02 && cam.mode === 0) {                                // speed lines down the edges of the screen
+  if (fast > 0.02) {                                // speed lines down the edges of the screen
     g.strokeStyle = '#fff'; g.lineWidth = 1;
     for (let i = 0; i < 18; i++) { const x = (i & 1 ? W - 1 : 1) + (i & 1 ? -1 : 1) * orHash(i, 1, 90) * W * 0.3, y = (orHash(i, 2, 90) + G.t * (1.6 + orHash(i, 3, 90))) % 1 * (H + 60) - 60; g.globalAlpha = fast * 0.3 * (1 - orHash(i, 1, 90)); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 30 + fast * 40); g.stroke(); }
     g.globalAlpha = 1;
@@ -724,7 +725,7 @@ function begin() {
   const e = orNodeEdges(n[0], n[1])[0], i = e[1] ? 8 : e[0].pts.length - 9, p = e[0].pts[i], dir = e[1] ? 1 : -1, id = G.owned.includes(save.car) ? save.car : 'runabout', spec = CARS.find(k => k.id === id);
   G.player = mkCar(spec, G.paints[id] != null ? G.paints[id] : CARS.indexOf(spec) % OR_PAINTS.length, p.x - p.ty * dir * 10, p.y + p.tx * dir * 10, Math.atan2(p.ty * dir, p.tx * dir));
   G.player.mass *= 1.6;                                                // yours is the hero car: it shoves traffic aside and shrugs off knocks
-  G.cars = [G.player]; G.cam.x = G.player.x; G.cam.y = G.player.y; G.cam.a = G.player.heading + Math.PI / 2; surface(G.player);
+  G.cars = [G.player]; G.cam.x = G.player.x; G.cam.y = G.player.y; G.cam.a = G.cam.mode ? 0 : G.player.heading + Math.PI / 2; surface(G.player);
   G.lastRoad = { x: G.player.x, y: G.player.y, heading: G.player.heading };
   resize();
   const R = 520; for (let cy = Math.floor((G.cam.y - R) / CH); cy <= Math.floor((G.cam.y + R) / CH); cy++) for (let cx = Math.floor((G.cam.x - R) / CH); cx <= Math.floor((G.cam.x + R) / CH); cx++) orPaint(orChunk(cx, cy), G.season);
@@ -738,7 +739,7 @@ function bind() {
     if ($('garage').classList.contains('open')) { if (k === 'g' || k === 'escape') garage(false); return; }
     if (G.paused) return go();
     keys[k] = true;
-    if (k === 'g') garage(true); else if (k === 'r') tow(); else if (k === 'c') G.cam.mode ^= 1; else if (k === 'm') toast(sound.toggle() ? 'Sound on' : 'Sound off'); else if (k === 'n') setSeason(G.season + 1); else if (k === 'h') G.horn = true;
+    if (k === 'g') garage(true); else if (k === 'r') tow(); else if (k === 'c') { G.cam.mode ^= 1; toast(G.cam.mode ? 'Camera: steady, north up' : 'Camera: follows behind you'); persist(); } else if (k === 'm') toast(sound.toggle() ? 'Sound on' : 'Sound off'); else if (k === 'n') setSeason(G.season + 1); else if (k === 'h') G.horn = true;
   });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (k === 'h') G.horn = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; G.horn = false; });

@@ -91,7 +91,7 @@ function wonders(dt) {
     if (!to) { toast('This portal is asleep. Find another landmark to wake it', 'season'); continue; }
     const d = Math.hypot(to.px - to.x, to.py - to.y), ux = (to.px - to.x) / d, uy = (to.py - to.y) / d, sp = speedOf(P);
     Object.assign(P, { x: to.px + ux * 26, y: to.py + uy * 26, heading: Math.atan2(uy, ux), vx: ux * sp, vy: uy * sp, w: 0, z: 0, vz: 0 });   // out of the far portal, still moving, facing the road
-    OR.surface(P); G.cam.x = P.x; G.cam.y = P.y; G.cam.a = P.heading + Math.PI / 2; burst = { x: P.x, y: P.y, t: 0 };
+    OR.surface(P); G.cam.x = P.x; G.cam.y = P.y; if (!G.cam.mode) G.cam.a = P.heading + Math.PI / 2; burst = { x: P.x, y: P.y, t: 0 };
     skill('Portal', 80); toast('Through the portal to ' + to.name, 'season');
   }
 }
