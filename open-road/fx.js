@@ -217,10 +217,10 @@ hooks.frame.push(() => {
   gl.viewport(0, 0, W, H); gl.useProgram(prog); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
   const q = V.scr(P.x, P.y);
-  gl.uniform1i(U.uScene, 0); gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uSize, V.W, V.H); gl.uniform2f(U.uAnchor, V.ax, V.ay); gl.uniform3f(U.uCam, G.cam.x, G.cam.y, G.cam.a);
+  gl.uniform1i(U.uScene, 0); gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uSize, V.W, V.H); gl.uniform2f(U.uAnchor, V.ax, V.ay); gl.uniform3f(U.uCam, V.cam.x, V.cam.y, V.cam.a);
   gl.uniform1f(U.uTime, G.t % 3600); gl.uniform1f(U.uSQ, OR.SQ); gl.uniform1f(U.uNight, V.night); gl.uniform1f(U.uRain, raining); gl.uniform1f(U.uRainbow, rainbow * (1 - raining)); gl.uniform1f(U.uDawn, dawn);
   gl.uniform1f(U.uPaint, mode === 0 ? 1 : 0); gl.uniform1f(U.uWinter, G.season === 3 ? 1 : 0); gl.uniform1i(U.uSeason, G.season); gl.uniform4f(U.uMini, V.mx, V.my, V.mr, 0);
-  gl.uniform4f(U.uPlayer, q[0], q[1] - P.z * OR.LIFT, P.heading - G.cam.a, OR.speedOf(P)); gl.uniform1f(U.uWading, P.surf && P.surf.water ? 1 : 0);
+  gl.uniform4f(U.uPlayer, q[0], q[1] - P.z * OR.LIFT, P.heading - V.cam.a, OR.speedOf(P)); gl.uniform1f(U.uWading, P.surf && P.surf.water ? 1 : 0);
   const n = magic(V); gl.uniform4fv(U.uFx, fx); gl.uniform1i(U.uFxN, n);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 });

@@ -457,7 +457,7 @@ function update(dt) {
   const cam = G.cam;
   if (cam.mode === 0) { if (sp > 8 && P.vel > -5 && P.z < 4) cam.a += wrap(P.heading + Math.PI / 2 - cam.a) * Math.min(1, 3.2 * dt); } else cam.a += wrap(-cam.a) * Math.min(1, 4 * dt);
   cam.x += (P.x + P.vx * 0.38 - cam.x) * Math.min(1, 6 * dt); cam.y += (P.y + P.vy * 0.38 - cam.y) * Math.min(1, 6 * dt);
-  cam.shake *= Math.exp(-9 * dt);
+  cam.shake *= Math.exp(-7 * dt); if (cam.shake < 0.6) cam.shake = 0;
   for (const t of G.toasts) t.t -= dt; G.toasts = G.toasts.filter(t => t.t > 0);
   if ((G.saveT += dt) > 6) { G.saveT = 0; persist(); }
   orTrim(P.x, P.y);
@@ -504,10 +504,14 @@ function resize() {
   g.imageSmoothingEnabled = false;
 }
 function render() {
-  const W = cv.width, H = cv.height, cam = G.cam, P = G.player, ax = W / 2 + rnd(-1, 1) * cam.shake, ay = (H * (cam.mode ? 0.5 : 0.64) | 0) + rnd(-1, 1) * cam.shake, c = Math.cos(-cam.a), s = Math.sin(-cam.a);
+  // Shake is a short sway rather than noise, and it moves the view by whole pixels. The camera itself is held to the pixel grid as
+  // well: every object is rounded to a pixel on its own, so a camera between two pixels makes them tick over one at a time.
+  const W = cv.width, H = cv.height, C0 = G.cam, P = G.player, sh = Math.min(3, C0.shake * 0.5), ax = W / 2 + Math.round(Math.sin(G.t * 34) * sh), ay = (H * (C0.mode ? 0.5 : 0.64) | 0) + Math.round(Math.cos(G.t * 27) * sh * 0.7);
+  const ca = Math.abs(C0.a) < 2e-3 ? 0 : C0.a, c = Math.cos(-ca), s = Math.sin(-ca), cu = Math.round(C0.x * c - C0.y * s), cw = Math.round((C0.x * s + C0.y * c) * SQ) / SQ;
+  const cam = { x: cu * c + cw * s, y: cw * c - cu * s, a: ca, mode: C0.mode };
   const scr = (x, y) => { const dx = x - cam.x, dy = y - cam.y; return [ax + dx * c - dy * s, ay + (dx * s + dy * c) * SQ, dx * s + dy * c]; };
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, W, H);
-  const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(Math.round(ax), Math.round(ay)); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
+  const ground = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(ax, ay); g.scale(1, SQ); g.rotate(-cam.a); g.translate(-cam.x, -cam.y); };
   ground();
   const R = Math.hypot(W / 2, Math.max(ay, H - ay) / SQ) + 12, vis = []; let budget = 1;
   for (let cy = Math.floor((cam.y - R - 200) / CH); cy <= Math.floor((cam.y + R + 200) / CH); cy++) for (let cx = Math.floor((cam.x - R - 200) / CH); cx <= Math.floor((cam.x + R + 200) / CH); cx++) {
@@ -627,7 +631,7 @@ function render() {
     g.globalAlpha = 1;
   }
   hudCanvas(W, H, scr);
-  const mr = Math.round(44 * W / 640); G.view = { W, H, ax: Math.round(ax), ay: Math.round(ay), night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
+  const mr = Math.round(44 * W / 640); G.view = { W, H, ax, ay, cam, night, scr, mr, mx: W - mr - 8, my: H - mr - 8 };   // for the shader layer
 }
 // Arrows to the job, and a small map that turns with the camera.
 function hudCanvas(W, H, scr) {
