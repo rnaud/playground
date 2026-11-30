@@ -20,7 +20,12 @@ const CFG = {
   grassSpacing: 0.36,
   grassRadius: 46,
   coverSpacing: 1.5,
-  coverRadius: 85,
+  coverRadius: 480,     // undergrowth impostors reach this far (bushes, rocks); ferns stop sooner
+  coverFar: [220, 480, 480],
+  coverMeshR: 45,
+  coverBand: 15,
+  coverMeshCap: 16384,
+  coverImpCap: 131072,
   maxDist: 3800,
   mips: 7,
 };
@@ -28,7 +33,7 @@ CFG.grid = Math.floor(CFG.world / CFG.spacing);
 CFG.grassN = Math.ceil((2 * CFG.grassRadius) / CFG.grassSpacing) + 2;
 CFG.coverN = Math.ceil((2 * CFG.coverRadius) / CFG.coverSpacing) + 2;
 CFG.grassCap = CFG.grassN * CFG.grassN;
-CFG.coverCap = Math.ceil((CFG.coverN * CFG.coverN) / 16) * 16;
+
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('loadingText').textContent = t; };
@@ -148,6 +153,7 @@ status('Growing three kinds of tree…');
 await tick();
 const species = buildSpecies();
 const NS = species.length;
+
 const coverMeshes = buildCover();
 const texLayers = buildTextures(Object.fromEntries(await studyBakes));
 const treeTex = device.createTexture({
@@ -182,8 +188,8 @@ status('Baking octahedral impostors…');
 await tick();
 const N = CFG.frames, A = CFG.atlas, TB = A * 2;
 const atlasUsage = T.TEXTURE_BINDING | T.STORAGE_BINDING;
-const albedoAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
-const normalAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
+const albedoAtlas = device.createTexture({ size: [A, A, NS + 3], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
+const normalAtlas = device.createTexture({ size: [A, A, NS + 3], format: 'rgba8unorm', mipLevelCount: CFG.mips, usage: atlasUsage });
 {
   const tmpA = device.createTexture({ size: [TB, TB], format: 'rgba8unorm', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
   const tmpN = device.createTexture({ size: [TB, TB], format: 'rgba8unorm', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
@@ -203,7 +209,8 @@ const normalAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm
     primitive: { topology: 'triangle-list', cullMode: 'none' },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
   });
-  const ubo = buf(N * N * 256 * NS, U.UNIFORM);
+  const bakeList = [...species, ...coverMeshes];
+  const ubo = buf(N * N * 256 * bakeList.length, U.UNIFORM);
   const bg = device.createBindGroup({
     layout: bgl,
     entries: [{ binding: 0, resource: { buffer: ubo, size: 64 } }, { binding: 1, resource: treeTex.createView() }, { binding: 2, resource: repSamp }],
@@ -217,8 +224,8 @@ const normalAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm
     const r = Math.abs(d[1]) < 0.999 ? norm(cross([0, 1, 0], d)) : [1, 0, 0];
     return [r, cross(d, r)];
   };
-  const data = new Float32Array((N * N * 256 * NS) / 4);
-  species.forEach((sp, s) => {
+  const data = new Float32Array((N * N * 256 * bakeList.length) / 4);
+  bakeList.forEach((sp, s) => {
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
         const D = hemiOctDecode((i / (N - 1)) * 2 - 1, (j / (N - 1)) * 2 - 1);
@@ -229,7 +236,7 @@ const normalAtlas = device.createTexture({ size: [A, A, NS], format: 'rgba8unorm
   device.queue.writeBuffer(ubo, 0, data);
   const fs = TB / N;
   const views = (tex, layer, mip) => tex.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1, baseMipLevel: mip, mipLevelCount: 1 });
-  species.forEach((sp, s) => {
+  bakeList.forEach((sp, s) => {
     const enc = device.createCommandEncoder();
     const pass = enc.beginRenderPass({
       colorAttachments: [
@@ -519,7 +526,10 @@ const cullBGs = SETS.map((_, i) => device.createBindGroup({
     { binding: 4, resource: { buffer: visibleBuf } },
   ],
 }));
-const speciesUBOs = species.map((sp, s) => buf(32, U.UNIFORM, new Float32Array([...sp.center, sp.radius, s, N, sp.height, 0])));
+const speciesUBOs = species.map((sp, s) => buf(48, U.UNIFORM, new Float32Array([...sp.center, sp.radius, s, N, sp.height, 0, 0, 0, 0, 0.6])));
+// Undergrowth impostors (fern, bush, rock): own atlas layers and their own mesh / band / far distances.
+const coverSpeciesUBOs = coverMeshes.map((m, k) => buf(48, U.UNIFORM, new Float32Array([...m.center, m.radius, NS + k, N, m.height, 0,
+  CFG.coverMeshR, CFG.coverBand, CFG.coverFar[k], [0.9, 0.9, 0.0][k]])));
 // One bind group per (set, species, lod), each bound to its own slice of the visible list.
 const treeBGs = SETS.map((set) => species.map((sp, s) => [0, 1].map((lod) => {
   const start = set.base + s * (set.meshCap + set.impCap) + (lod ? set.meshCap : 0);
@@ -546,7 +556,7 @@ for (let z = 0, k = 0; z < 32; z++)
     patchIdx.set([a, c, b, b, c, d], k); k += 6;
   }
 const patchIBO = buf(patchIdx.byteLength, U.INDEX, patchIdx);
-const statsBuf = device.createBuffer({ size: REC * 2 * 20 + 80, usage: U.COPY_DST | U.MAP_READ });
+const statsBuf = device.createBuffer({ size: REC * 2 * 20 + 144, usage: U.COPY_DST | U.MAP_READ });
 let statsBusy = false;
 const tsQuery = hasTS ? device.createQuerySet({ type: 'timestamp', count: 4 }) : null;
 const tsResolve = hasTS ? device.createBuffer({ size: 32, usage: U.QUERY_RESOLVE | U.COPY_SRC }) : null;
@@ -555,13 +565,15 @@ let tsBusy = false, gpuMs = 0, cullMs = 0;
 const stats = { mesh: 0, imp: 0, shadow: 0, nodes: 0, grass: 0, cover: 0 };
 
 // ------------------------------------------------------------------ grass + undergrowth
-const coverArgs = buf(80, U.STORAGE | U.INDIRECT | U.COPY_SRC);
-const coverTemplate = new Uint32Array(20);
+const coverArgs = buf(144, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+const coverTemplate = new Uint32Array(36);
 coverTemplate.set([15 * 5, 0, 0, 0, 0], 0);
 coverMeshes.forEach((m, k) => coverTemplate.set([m.indices.length, 0, m.firstIndex, m.baseVertex, 0], 5 + k * 5));
-const coverTemplateBuf = buf(80, U.COPY_SRC, coverTemplate);
-const coverUBO = buf(144, U.UNIFORM);
-const grassBuf = buf(CFG.grassCap * 16, U.STORAGE), coverBuf = buf(CFG.coverCap * 3 * 16, U.STORAGE);
+for (let k = 0; k < 3; k++) coverTemplate.set([6, 0, 0, 0, 0], 20 + k * 5);
+const coverTemplateBuf = buf(144, U.COPY_SRC, coverTemplate);
+const coverUBO = buf(176, U.UNIFORM);
+const grassBuf = buf(CFG.grassCap * 16, U.STORAGE), coverBuf = buf((CFG.coverMeshCap + CFG.coverImpCap) * 3 * 16, U.STORAGE);
+const identityBuf = buf(CFG.coverImpCap * 4, U.STORAGE, Uint32Array.from({ length: CFG.coverImpCap }, (_, i) => i));
 const coverCLayout = device.createBindGroupLayout({
   entries: [
     { binding: 0, visibility: CS, buffer: { type: 'uniform' } },
@@ -590,10 +602,21 @@ const coverBG = (buffer, offset, size) => device.createBindGroup({
 });
 const coverBGs = {
   grass: coverBG(grassBuf, 0, CFG.grassCap * 16),
-  fern: coverBG(coverBuf, 0, CFG.coverCap * 16),
-  bush: coverBG(coverBuf, CFG.coverCap * 16, CFG.coverCap * 16),
-  rock: coverBG(coverBuf, CFG.coverCap * 32, CFG.coverCap * 16),
+  fern: coverBG(coverBuf, 0, CFG.coverMeshCap * 16),
+  bush: coverBG(coverBuf, CFG.coverMeshCap * 16, CFG.coverMeshCap * 16),
+  rock: coverBG(coverBuf, CFG.coverMeshCap * 32, CFG.coverMeshCap * 16),
 };
+const coverImpBGs = coverMeshes.map((m, k) => device.createBindGroup({
+  layout: treeLayout,
+  entries: [
+    { binding: 0, resource: { buffer: coverBuf, offset: (3 * CFG.coverMeshCap + k * CFG.coverImpCap) * 16, size: CFG.coverImpCap * 16 } },
+    { binding: 1, resource: { buffer: identityBuf } },
+    { binding: 2, resource: { buffer: coverSpeciesUBOs[k] } },
+    { binding: 3, resource: albedoAtlas.createView({ dimension: '2d-array' }) },
+    { binding: 4, resource: normalAtlas.createView({ dimension: '2d-array' }) },
+    { binding: 5, resource: treeTex.createView({ dimension: '2d-array' }) },
+  ],
+}));
 {
   const cc = shader(W.coverCompute(CFG), 'coverCompute'), cm = shader(W.coverModule(CFG), 'cover');
   pipes.grassC = device.createComputePipeline({ layout: PL(coverCLayout), compute: { module: cc, entryPoint: 'grassMain' } });
@@ -633,12 +656,14 @@ const coverBGs = {
     primitive: { cullMode: 'none' }, depthStencil: depthMain(), multisample: a2c,
   });
 }
-const covData = new Float32Array(36);
+const covData = new Float32Array(44);
 function writeCover(planes) {
   planes.forEach((p, k) => covData.set(p, k * 4));
   covData.set([...cam.pos, 0], 24);
   covData.set([CFG.grassSpacing, CFG.grassN, CFG.coverSpacing, CFG.coverN], 28);
-  covData.set([CFG.grassRadius, CFG.coverRadius, CFG.grassCap, CFG.coverCap], 32);
+  covData.set([CFG.grassRadius, CFG.coverRadius, CFG.grassCap, 0], 32);
+  covData.set([CFG.coverMeshR, CFG.coverBand, CFG.coverMeshCap, CFG.coverImpCap], 36);
+  covData.set([...CFG.coverFar, 0], 40);
   device.queue.writeBuffer(coverUBO, 0, covData);
 }
 
@@ -815,7 +840,7 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([opts.style ? 0.00033 : 0.00026, 0.0032, CFG.maxDist, opts.shadows ? 1 : 0], 76);
   fdata.set([opts.meshDist, opts.band, CFG.maxDist, opts.style ? 1 : 0], 80);
   fdata.set([0.8, 0.6, 1.0, opts.wind ? 1 : 0], 84);
-  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, opts.shafts ? opts.shaftGain : 0, opts.rainAmt, 0], 88);
+  fdata.set(shadowPass ? [1, ...norm(sky.sunDir)] : [0, opts.shafts ? opts.shaftGain : 0, opts.rainAmt, opts.coverDebug ? 1 : 0], 88);
   fdata.set([opts.debugLod ? 1 : 0, opts.blend ? 1 : 0, shadowPass ? 1 : 0, opts.atlasSpecies], 92);
   fdata.set([width, height, CFG.shadowExtent, opts.parallax ? 1 : 0], 96);
   device.queue.writeBuffer(ubo, 0, fdata);
@@ -868,7 +893,7 @@ function render(now) {
     writeCull(0, planes, CFG.maxDist, opts.band);
     writeCull(1, frustumPlanes(shadowMat, false), E * 2.2, opts.band);
     enc.copyBufferToBuffer(argsTemplateBuf, 0, argsBuf, 0, argsTemplate.byteLength);
-    enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 80);
+    enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 144);
     const cp = enc.beginComputePass(hasTS ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {});
     cp.setPipeline(pipes.cull);
     const groups = Math.ceil(treeCount / 256);
@@ -927,6 +952,8 @@ function render(now) {
         pass.setBindGroup(1, coverBGs.fern); pass.drawIndexedIndirect(coverArgs, 20);
         pass.setBindGroup(1, coverBGs.bush); pass.drawIndexedIndirect(coverArgs, 40);
         pass.setBindGroup(1, coverBGs.rock); pass.drawIndexedIndirect(coverArgs, 60);
+        pass.setPipeline(pipes.impShadow);
+        for (let k = 0; k < 3; k++) { pass.setBindGroup(1, coverImpBGs[k]); pass.drawIndirect(coverArgs, (4 + k) * 20); }
         pass.setPipeline(pipes.grassShadow);
         pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
       }
@@ -948,6 +975,8 @@ function render(now) {
       pass.setBindGroup(1, coverBGs.fern); pass.drawIndexedIndirect(coverArgs, 20);
       pass.setBindGroup(1, coverBGs.bush); pass.drawIndexedIndirect(coverArgs, 40);
       pass.setBindGroup(1, coverBGs.rock); pass.drawIndexedIndirect(coverArgs, 60);
+      pass.setPipeline(pipes.imp);
+      for (let k = 0; k < 3; k++) { pass.setBindGroup(1, coverImpBGs[k]); pass.drawIndirect(coverArgs, (4 + k) * 20); }
       pass.setPipeline(pipes.grass);
       pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
     }
@@ -1008,7 +1037,7 @@ function render(now) {
     pass.end();
   }
   const readStats = !statsBusy && frameNo % 15 === 0;
-  if (readStats) { enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, REC * 2 * 20); enc.copyBufferToBuffer(coverArgs, 0, statsBuf, REC * 2 * 20, 80); }
+  if (readStats) { enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, REC * 2 * 20); enc.copyBufferToBuffer(coverArgs, 0, statsBuf, REC * 2 * 20, 144); }
   const readTS = hasTS && !tsBusy && !opts.freeze && frameNo % 10 === 0;
   if (readTS) { enc.resolveQuerySet(tsQuery, 0, 4, tsResolve, 0); enc.copyBufferToBuffer(tsResolve, 0, tsRead, 0, 32); }
   device.queue.submit([enc.finish()]);
@@ -1035,7 +1064,7 @@ function render(now) {
       }
       const c = REC * 2 * 5;
       stats.grass = a[c + 1] * 5;
-      stats.cover = a[c + 6] + a[c + 11] + a[c + 16];
+      stats.cover = a[c + 6] + a[c + 11] + a[c + 16] + a[c + 21] + a[c + 26] + a[c + 31];
       statsBuf.unmap();
       statsBusy = false;
     });

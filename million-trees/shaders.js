@@ -256,6 +256,7 @@ struct BOut {
   @location(1) nrm: vec3f,
   @location(2) col: vec4f,
   @location(3) d: f32,
+  @location(4) wnd: vec4f,
 };
 @vertex fn vsBake(v: VIn) -> BOut {
   var o: BOut;
@@ -263,16 +264,20 @@ struct BOut {
   let r = B.C.w;
   o.d = dot(P, B.D.xyz) / r;
   o.pos = vec4f(dot(P, B.R.xyz) / r, dot(P, B.U.xyz) / r, 0.5 - 0.5 * o.d, 1.0);
-  o.uv = v.uv; o.nrm = v.nrm; o.col = v.col;
+  o.uv = v.uv; o.nrm = v.nrm; o.col = v.col; o.wnd = v.wnd;
   return o;
 }
 struct BTargets { @location(0) albedo: vec4f, @location(1) normal: vec4f };
 @fragment fn fsBake(i: BOut) -> BTargets {
-  let t = textureSampleBias(treeTex, samp, i.uv, i32(i.col.a * 255.0 + 0.5), -1.0);
+  let layer = i32(i.col.a * 255.0 + 0.5);
+  let t = textureSampleBias(treeTex, samp, i.uv, layer, -1.0);
+  let mossT = textureSampleBias(treeTex, samp, i.uv * 1.7, 12, -1.0);
   if (t.a < 0.5) { discard; }
+  var rgb = t.rgb;
+  if (layer == 11) { rgb = mix(t.rgb, mossT.rgb, smoothstep(0.15, 0.6, i.wnd.x)) * 1.15; }
   var o: BTargets;
   // Albedo stored gamma-2 encoded for 8-bit precision; premultiplied by (binary) coverage.
-  o.albedo = vec4f(sqrt(t.rgb * i.col.rgb), 1.0);
+  o.albedo = vec4f(sqrt(clamp(rgb * i.col.rgb, vec3f(0.0), vec3f(1.0))), 1.0);
   o.normal = vec4f(normalize(i.nrm) * 0.5 + 0.5, i.d * 0.5 + 0.5);
   return o;
 }
@@ -524,7 +529,7 @@ fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
 `;
 
 const trees = /* wgsl */ `
-struct Species { center: vec4f, info: vec4f };  // center xyz + radius; layer, frames, height
+struct Species { center: vec4f, info: vec4f, lod: vec4f };  // center + radius; layer, frames, height; mesh dist, band, max dist, leaf
 @group(1) @binding(0) var<storage, read> instances: array<Inst>;
 @group(1) @binding(1) var<storage, read> visible: array<u32>;
 @group(1) @binding(2) var<uniform> SP: Species;
@@ -550,6 +555,10 @@ fn trunkSway(base: vec3f, phase: f32) -> vec3f {
 }
 
 fn lodFade(dist: f32) -> f32 {
+  if (SP.lod.z > 0.0) {
+    let f = clamp((dist - SP.lod.x) / SP.lod.y, 0.0, 1.0);
+    return f * (1.0 - smoothstep(SP.lod.z * 0.8, SP.lod.z, dist));
+  }
   let f = clamp((dist - F.lod.x) / F.lod.y, 0.0, 1.0);
   return f * (1.0 - smoothstep(F.lod.z * 0.9, F.lod.z, dist));
 }
@@ -710,11 +719,14 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   let g = alb4.rgb / max(alb4.a, 0.002);
   var alb = g * g * tintColor(i.misc.w);
   if (F.opts.x > 0.5) { alb = (w * 0.75 + 0.08) * (0.4 + 0.6 * sqrt(dot(g, vec3f(0.33)))) ; }
+  if (F.view.w > 0.5 && SP.lod.z > 0.0) {   // pop-in test: undergrowth impostors in magenta too
+    var dbg = withCoverage(vec3f(40.0, 0.0, 40.0), a, i.pos.xy); dbg.mask = dbg.mask & lm; return dbg;
+  }
   let no = (nrm4.xyz - 0.5) * 2.0;
   let nw = normalize(rotY(no, i.misc.y, i.misc.z) + vec3f(0.0, 0.001, 0.0));
   let dep = (nrm4.w - 0.5) * 2.0 / max(alb4.a, 0.05);
   let wp = i.wpos + i.vdir.xyz * dep * i.vdir.w;
-  let col = shade(alb, nw, wp, 0.6);
+  let col = shade(alb, nw, wp, SP.lod.w);
   var out = withCoverage(tonemap(col), a, i.pos.xy);
   out.mask = out.mask & lm;
   return out;
@@ -1058,7 +1070,9 @@ struct CoverU {
   planes: array<vec4f, 6>,
   cam: vec4f,
   grid: vec4f,     // grass spacing, grass N, cover spacing, cover N
-  radius: vec4f,   // grass radius, cover radius, grass cap, cover cap
+  radius: vec4f,   // grass radius, cover far radius, grass cap, -
+  lod: vec4f,      // cover mesh distance, band, mesh cap, impostor cap
+  far: vec4f,      // far distance per kind (fern, bush, rock)
 };
 @group(0) @binding(0) var<uniform> C: CoverU;
 @group(0) @binding(1) var hm: texture_2d<f32>;
@@ -1075,7 +1089,7 @@ fn u01(h: u32) -> f32 { return f32(h) / 4294967296.0; }
 // draw shrinks it to nothing as it approaches that threshold, so nothing ever disappears in one frame.
 fn thinU(seed: u32) -> f32 { return f32(hashU(seed ^ 0xa511e9b3u)) / 4294967296.0; }
 fn keepGrass(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.7; }
-fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.4, R, d) * 0.6; }
+fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.65; }
 
 fn slopeAt(p: vec2f, h: f32) -> f32 {
   let e = 3.0;
@@ -1105,7 +1119,7 @@ fn grassMain(@builtin(global_invocation_id) id: vec3u) {
   h = hashU(h);
   if (u01(h) > amt) { return; }
   let pos = vec3f(p.x, s.x, p.y);
-  if (!inFrustum(pos + vec3f(0.0, 0.4, 0.0), 1.0)) { return; }
+  if (!inFrustum(pos + vec3f(0.0, 0.4, 0.0), 1.6)) { return; }
   let i = atomicAdd(&args[1], 1u);
   if (i < u32(C.radius.z)) { grass[i] = vec4f(pos, bitcast<f32>(seed)); }
 }
@@ -1119,36 +1133,51 @@ fn coverMain(@builtin(global_invocation_id) id: vec3u) {
   let d = distance(p, C.cam.xz);
   let R = C.radius.y;
   let seed = hashU(hashU(h) ^ 0x1b873593u);
-  if (d > R || thinU(seed) > keepCover(d, R)) { return; }
+  if (d > R) { return; }
   let s = sampleHM(hm, p);
   if (s.x < WATER + 1.0 || s.x > 370.0 || slopeAt(p, s.x) > 0.75) { return; }
   let fernP = smoothstep(0.3, 0.8, s.y) * 0.8;
-  let bushP = smoothstep(0.05, 0.35, s.y) * (1.0 - smoothstep(0.55, 0.9, s.y)) * 0.5 + 0.05;
+  let bushP = smoothstep(0.05, 0.35, s.y) * (1.0 - smoothstep(0.55, 0.9, s.y)) * 0.45 + 0.022;
   h = hashU(h);
   let r = u01(h);
-  let rockP = 0.035 + 0.05 * smoothstep(0.15, 0.5, slopeAt(p, s.x));
+  let rockP = 0.016 + 0.04 * smoothstep(0.15, 0.5, slopeAt(p, s.x));
   var kind = 3u;
   if (r < fernP) { kind = 0u; } else if (r < fernP + bushP) { kind = 1u; } else if (r < fernP + bushP + rockP) { kind = 2u; }
   if (kind == 3u) { return; }
   let pos = vec3f(p.x, s.x - 0.05, p.y);
-  if (!inFrustum(pos + vec3f(0.0, 0.8, 0.0), 2.0)) { return; }
-  let cap = u32(C.radius.w);
-  let i = atomicAdd(&args[6u + kind * 5u], 1u);
-  if (i < cap) { cover[kind * cap + i] = vec4f(pos, bitcast<f32>(seed)); }
+  // Generous sphere: the largest bushes and boulders reach ~2.3 m from their base.
+  if (!inFrustum(pos + vec3f(0.0, 1.0, 0.0), 3.6)) { return; }
+  // Like the trees: a full mesh near the camera, an octahedral impostor beyond, both drawn across the band.
+  let dist = distance(pos + vec3f(0.0, 0.5, 0.0), C.cam.xyz);
+  var far = C.far.x; if (kind == 1u) { far = C.far.y; } if (kind == 2u) { far = C.far.z; }
+  if (dist > far) { return; }
+  let mcap = u32(C.lod.z); let icap = u32(C.lod.w);
+  let item = vec4f(pos, bitcast<f32>(seed));
+  if (dist < C.lod.x + C.lod.y) {
+    let i = atomicAdd(&args[6u + kind * 5u], 1u);
+    if (i < mcap) { cover[kind * mcap + i] = item; }
+  }
+  if (dist >= C.lod.x) {
+    let i = atomicAdd(&args[21u + kind * 5u], 1u);
+    if (i < icap) { cover[3u * mcap + kind * icap + i] = item; }
+  }
 }
 
 @compute @workgroup_size(1)
 fn finalize() {
   atomicStore(&args[1], min(atomicLoad(&args[1]), u32(C.radius.z)));
-  atomicStore(&args[6], min(atomicLoad(&args[6]), u32(C.radius.w)));
-  atomicStore(&args[11], min(atomicLoad(&args[11]), u32(C.radius.w)));
-  atomicStore(&args[16], min(atomicLoad(&args[16]), u32(C.radius.w)));
+  for (var k = 0u; k < 3u; k++) {
+    atomicStore(&args[6u + k * 5u], min(atomicLoad(&args[6u + k * 5u]), u32(C.lod.z)));
+    atomicStore(&args[21u + k * 5u], min(atomicLoad(&args[21u + k * 5u]), u32(C.lod.w)));
+  }
 }
 `;
 
 export const coverModule = (C) => consts(C) + sampleHM + frame + meshIn + /* wgsl */ `
 const GRASS_R: f32 = ${C.grassRadius.toFixed(1)};
 const COVER_R: f32 = ${C.coverRadius.toFixed(1)};
+const COVER_MESH: f32 = ${C.coverMeshR.toFixed(1)};
+const COVER_BAND: f32 = ${C.coverBand.toFixed(1)};
 @group(1) @binding(0) var<storage, read> list: array<vec4f>;
 @group(1) @binding(1) var treeTex: texture_2d_array<f32>;
 
@@ -1161,7 +1190,7 @@ fn hashU(x: u32) -> u32 {
 // draw shrinks it to nothing as it approaches that threshold, so nothing ever disappears in one frame.
 fn thinU(seed: u32) -> f32 { return f32(hashU(seed ^ 0xa511e9b3u)) / 4294967296.0; }
 fn keepGrass(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.7; }
-fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.4, R, d) * 0.6; }
+fn keepCover(d: f32, R: f32) -> f32 { return 1.0 - smoothstep(R * 0.3, R, d) * 0.65; }
 fn windVec(base: vec3f, id: u32, k: f32) -> vec4f {
   let w = windAt(base, id);
   let wd = vec3f(F.wind.x, 0.0, F.wind.y);
@@ -1194,7 +1223,7 @@ const BLADE_VERTS: u32 = 15u;
   let base = g.xyz + vec3f(off.x, 0.0, off.y);
   let d = distance(base, F.camPos.xyz);
   let dc = distance(g.xz, F.camPos.xz);
-  let fade = (1.0 - smoothstep(GRASS_R * 0.6, GRASS_R, d)) * smoothstep(0.0, 0.06, keepGrass(dc, GRASS_R) - thinU(bitcast<u32>(g.w)));
+  let fade = (1.0 - smoothstep(GRASS_R * 0.6, GRASS_R, d)) * smoothstep(0.0, 0.25, keepGrass(dc, GRASS_R) - thinU(bitcast<u32>(g.w)));
   // Fewer blades per clump with distance; each extra blade shrinks away continuously.
   let keep = clamp(mix(5.0, 2.0, smoothstep(12.0, 28.0, d)) - f32(vi / BLADE_VERTS), 0.0, 1.0);
   let ht = (0.25 + 0.5 * r3 * r3 + 0.15 * r2) * fade * keep;
@@ -1287,14 +1316,14 @@ struct COut {
   @location(3) wpos: vec3f,
   @location(4) @interpolate(flat) layer: f32,
   @location(5) moss: f32,
+  @location(6) @interpolate(flat) fade: f32,
 };
 @vertex fn vsCover(v: VIn, @builtin(instance_index) ii: u32) -> COut {
   let g = list[ii];
   let h = bitcast<u32>(g.w);
-  let yaw = f32(h & 1023u) / 1023.0 * 6.2831853;
-  let fade = (1.0 - smoothstep(COVER_R * 0.7, COVER_R, distance(g.xyz, F.camPos.xyz)))
-           * smoothstep(0.0, 0.06, keepCover(distance(g.xz, F.camPos.xz), COVER_R) - thinU(h));
-  let sc = (0.65 + 0.7 * f32((h >> 10u) & 1023u) / 1023.0) * fade;
+  // Same yaw / scale / tint decoding as the impostors (unpackInst), so mesh and impostor line up.
+  let yaw = f32((h >> 3u) & 511u) / 511.0 * 6.2831853;
+  let sc = 0.7 + 0.6 * f32((h >> 12u) & 1023u) / 1023.0;
   let c = cos(yaw); let s = sin(yaw);
   let lp = vec3f(c * v.pos.x + s * v.pos.z, v.pos.y, -s * v.pos.x + c * v.pos.z) * sc;
   let t = F.camPos.w;
@@ -1306,21 +1335,23 @@ struct COut {
   o.pos = F.viewProj * vec4f(wp, 1.0);
   o.uv = v.uv;
   o.nrm = vec3f(c * v.nrm.x + s * v.nrm.z, v.nrm.y, -s * v.nrm.x + c * v.nrm.z);
-  o.col = v.col.rgb * mix(vec3f(0.85, 1.0, 0.8), vec3f(1.1, 1.0, 0.75), f32((h >> 22u) & 255u) / 255.0);
+  o.col = v.col.rgb * mix(vec3f(0.8, 1.0, 0.78), vec3f(1.15, 0.97, 0.72), f32(h >> 22u) / 1023.0);
   o.wpos = wp;
   o.layer = v.col.a * 255.0;
   o.moss = select(0.0, v.wnd.x, o.layer > 10.5);
+  o.fade = clamp((distance(g.xyz + vec3f(0.0, 0.5, 0.0), F.camPos.xyz) - COVER_MESH) / COVER_BAND, 0.0, 1.0);
   return o;
 }
 @fragment fn fsCoverShadow(i: COut) {
   let a = textureSampleLevel(treeTex, repSamp, i.uv, i32(i.layer + 0.5), 1.0).a;
-  if (a < 0.5) { discard; }
+  if (a < 0.5 || ign(i.pos.xy) < i.fade) { discard; }
 }
 @fragment fn fsCover(i: COut) -> CoverageOut {
   var tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
   let fw = fwidth(tex.a);
   let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
-  if (a < 0.02) { discard; }
+  let lm = lodMask(i.fade, i.pos.xy, false);
+  if (a < 0.02 || lm == 0u) { discard; }
   // Boulders: lichen-crusted stone (wear study) blended into a sphagnum carpet (moss study) on the upper faces.
   let mossTex = textureSample(treeTex, repSamp, i.uv * 1.7, 12);
   let isRock = i.layer > 10.5;
@@ -1328,12 +1359,15 @@ struct COut {
   var albedo = tex.rgb;
   if (isRock) { albedo = mix(tex.rgb, mossTex.rgb, smoothstep(0.15, 0.6, i.moss)) * 1.15; }
   var c = shade(albedo * i.col, normalize(i.nrm), i.wpos, rockish);
+  if (F.view.w > 0.5) { var dbg = withCoverage(vec3f(40.0, 0.0, 40.0), a, i.pos.xy); dbg.mask = dbg.mask & lm; return dbg; }   // pop-in test
   if (isRock) {
     // Moss glows a little against the sun (sssTint .58,.82,.18 from the moss study).
     let back = pow(clamp(dot(normalize(i.wpos - F.camPos.xyz), F.sunDir.xyz), 0.0, 1.0), 3.0);
     c += vec3f(0.58, 0.82, 0.18) * 0.25 * back * smoothstep(0.15, 0.6, i.moss) * F.sunColor.rgb * mossTex.g;
   }
-  return withCoverage(tonemap(c), a, i.pos.xy);
+  var out = withCoverage(tonemap(c), a, i.pos.xy);
+  out.mask = out.mask & lm;
+  return out;
 }
 
 // ------------------------------------------------------------ drifting seed tufts (milkweed study)
