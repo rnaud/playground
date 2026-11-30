@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hock Shop Blues</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#16213a; color:#e9dcc6; font:15px/1.55 "Futura","Century Gothic","Avenir Next","Trebuchet MS",sans-serif; }
+  main { max-width:1020px; margin:0 auto; padding:22px 18px 40px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:6px; }
+  h1 { margin:0; font-size:24px; letter-spacing:.14em; text-transform:uppercase; color:#f2c6a0; }
+  header a { color:#a9b6d6; font-size:13px; }
+  p { margin:0 0 14px; color:#b7b9c9; max-width:75ch; }
+  .frame { background:#15151a; padding:16px 16px 22px; border-radius:6px; box-shadow:0 10px 40px rgba(0,0,0,.55), inset 0 0 0 2px #2b2b33; }
+  canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#f2c6a0; touch-action:none; }
+  .hint { margin-top:12px; font-size:13px; color:#9aa3bd; }
+  kbd { display:inline-block; min-width:20px; padding:0 5px; border:1px solid #4a5574; border-bottom-width:2px; border-radius:4px; font:12px/18px ui-monospace,Menlo,monospace; color:#e9dcc6; text-align:center; }
+  #pad { display:none; justify-content:space-between; margin-top:12px; gap:10px; user-select:none; -webkit-user-select:none; }
+  #pad div { display:flex; gap:10px; }
+  #pad button { width:66px; height:58px; font-size:22px; border-radius:12px; border:2px solid #3a2117; background:#f6e6cc; color:#3a2117; touch-action:none; font-family:inherit; font-weight:700; }
+  #pad button.down { background:#e6603f; color:#f6e6cc; }
+  @media (pointer:coarse), (max-width:760px) { #pad { display:flex; } .keys { display:none; } main { padding:14px 10px 30px; } .frame { padding:8px 8px 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Hock Shop Blues</h1><a href="../">&larr; Playground</a></header>
+  <p>A little cartoon-modern RPG set on the Lower East Side, 1934. Your trumpet is in hock, the gig of your life is
+     tonight in Harlem, and you've got fifteen cents. Talk, scrub, wisecrack and haggle your way uptown.</p>
+  <div class="frame">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="pad">
+      <div><button data-k="ArrowLeft" aria-label="Walk left">&#9664;</button><button data-k="ArrowRight" aria-label="Walk right">&#9654;</button></div>
+      <div><button data-k="ArrowUp" aria-label="Up">&#9650;</button><button data-k="ArrowDown" aria-label="Down">&#9660;</button><button data-k="Enter" aria-label="Talk / OK">OK</button></div>
+    </div>
+  </div>
+  <p class="hint"><span class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> walk &middot;
+    <kbd>E</kbd> / <kbd>Space</kbd> / <kbd>Enter</kbd> talk, open doors, continue &middot;
+    <kbd>&uarr;</kbd><kbd>&darr;</kbd> pick a reply &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> moves in a duel &middot;
+    <kbd>M</kbd> music on / off &middot;</span> You can also click or tap choices.</p>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
