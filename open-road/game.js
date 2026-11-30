@@ -506,9 +506,10 @@ const FLAKES = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.ra
 let px = Math.round;                                                  // where a thing lands on screen: on a pixel, unless the view is turned (see render)
 function drawStack(m, x, y, rot, lean) {
   const lx = lean ? lean[0] : 0, ly = lean ? lean[1] : 0, lk = lean ? lean[2] : 1, sub = lean ? Math.min(4, Math.max(1, Math.ceil(Math.hypot(lx, ly)))) : 1;
+  const S = orLit(m, rot);
   for (let i = 0; i < m.H; i++) for (let s = 0; s < sub; s++) {
     g.setTransform(1, 0, 0, SQ, px(x + (i + s / sub) * lx), px(y - (i + s / sub) * (LIFT * lk - ly)));
-    g.rotate(rot); g.drawImage(m.slices[i], -m.W / 2, -m.L / 2);
+    g.rotate(rot); g.drawImage(S[i], -m.W / 2, -m.L / 2);
   }
 }
 // Plants and rocks never move, so each is stacked once per season and per 1/64 of a turn into a single picture (with its
@@ -524,7 +525,7 @@ function shadowOf(m, rot) {
   const D = Math.ceil(Math.hypot(m.W, m.L)) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]) + 2, Math.ceil(D * SQ + m.H * SUN[1]) + 4), x = c.getContext('2d'), cx = D / 2 | 0, cy = Math.ceil(D * SQ / 2) + 1, a = i / TURNS * TAU;
   x.imageSmoothingEnabled = false;
   for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx + Math.round(k * SUN[0]), cy + Math.round(k * SUN[1])); x.rotate(a); x.drawImage(m.slices[k], -m.W / 2, -m.L / 2); }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#34245c'; x.fillRect(0, 0, c.width, c.height);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1c2440'; x.fillRect(0, 0, c.width, c.height);
   return set[i] = { c, cx, cy };
 }
 function sprite(m, rot) {
@@ -532,8 +533,9 @@ function sprite(m, rot) {
   if (!set) SPRITES.set(m, set = []);
   if (set[i]) return set[i];
   const sh = shadowOf(m, rot), D = Math.ceil(Math.hypot(m.W, m.L)) + 6, h = Math.ceil(D * SQ + m.H * LIFT) + 4, c = mkCanvas(D + Math.ceil(m.H * SUN[0]), h + Math.ceil(m.H * SUN[1])), x = c.getContext('2d'), cx = D / 2 | 0, cy = h - Math.ceil(D * SQ / 2) - 2, a = i / TURNS * TAU;
-  x.imageSmoothingEnabled = false; x.globalAlpha = 0.3; x.drawImage(sh.c, cx - sh.cx, cy - sh.cy); x.globalAlpha = 1;
-  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx, Math.round(cy - k * LIFT)); x.rotate(a); x.drawImage(m.slices[k], -m.W / 2, -m.L / 2); }
+  x.imageSmoothingEnabled = false; x.globalAlpha = 0.42; x.drawImage(sh.c, cx - sh.cx, cy - sh.cy); x.globalAlpha = 1;
+  const S = orLit(m, a);
+  for (let k = 0; k < m.H; k++) { x.setTransform(1, 0, 0, SQ, cx, Math.round(cy - k * LIFT)); x.rotate(a); x.drawImage(S[k], -m.W / 2, -m.L / 2); }
   return set[i] = { c, cx, cy };
 }
 // Ease obj[key] towards `to`, arriving in about T seconds: a critically damped spring (it keeps its speed in obj[key + 'V']),
@@ -600,7 +602,7 @@ function render() {
   for (const w of G.waiting) { const p = scr(w.x, w.y); if (p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 30) vis.push({ p, m: orModel('walker' + w.look + ((G.t * 2 + w.t | 0) & 1 && G.fare == null ? 'b' : '')), rot: w.rot - cam.a, ped: w }); }
   for (const fn of hooks.vis) fn(vis, scr, W, H);
   vis.sort((a, b) => a.p[2] - b.p[2]);
-  g.globalAlpha = 0.34;
+  g.globalAlpha = 0.42;
   for (const v of vis) { if (v.flat = v.o && !v.o.big && !v.fall) continue; crisp(!v.o); if (v.o) { const sh = shadowOf(v.m, v.rot); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sh.c, px(v.p[0]) - sh.cx, px(v.p[1]) - sh.cy); continue; }
     g.setTransform(1, 0, 0, SQ, px(v.p[0] + 3), px(v.p[1] + 2 * SQ)); g.rotate(v.rot); g.drawImage(v.m.shadow, -v.m.W / 2, -v.m.L / 2); }
   g.globalAlpha = 1;
