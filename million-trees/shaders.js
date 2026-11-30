@@ -326,6 +326,42 @@ struct Frame {
 @group(0) @binding(4) var linSamp: sampler;
 @group(0) @binding(5) var repSamp: sampler;
 @group(0) @binding(6) var cloudTex: texture_2d<f32>;
+@group(0) @binding(7) var billowTex: texture_3d<f32>;   // r: billow fbm, g: fine fbm (tileable 64^3)
+@group(0) @binding(8) var coverTex: texture_2d<f32>;    // r: cloud coverage (tileable, 8 noise units)
+
+// Gust-front wind, after glsl-studies common/wind.glsl: a damped spring driven by sin(phase/2)^8 gusts,
+// sampled at a phase that travels across the world, so fronts sweep through the grass and trees.
+fn wSpring(phase: f32, n: f32) -> f32 {
+  let r = n / 3.35;
+  let re = 1.0 - r * r;
+  let loss = 0.48 * r;
+  return (re * cos(n * phase) + loss * sin(n * phase)) / (re * re + loss * loss);
+}
+fn wTrait(id: u32, stream: u32) -> f32 {
+  var x = id * 747796405u + stream * 2891336453u + 1u;
+  x = x ^ (x >> 16u); x = x * 2246822519u; x = x ^ (x >> 13u); x = x * 3266489917u; x = x ^ (x >> 16u);
+  return f32(x >> 8u) / 16777216.0;
+}
+// Returns bend, roll, flutter, and the gust load (for highlights).
+fn windAt(anchor: vec3f, id: u32) -> vec4f {
+  if (F.wind.w < 0.5) { return vec4f(0.0); }
+  let period = 4.2;
+  let wv = vec3f(F.wind.x, 0.0, F.wind.y) / 48.0;
+  let cycles = (F.camPos.w % (3.0 * period)) / period - dot(anchor, wv);
+  let env = 0.84 + 0.16 * cos(2.0943951 * cycles);
+  let lag = 0.035 * (wTrait(id, 0u) - 0.5);
+  let phase = 6.2831853 * fract(cycles - lag);
+  let strength = clamp(F.wind.z * 0.85 * env, 0.0, 1.0);
+  var gust = 0.5 - 0.5 * cos(phase); gust = gust * gust; gust = gust * gust;
+  let bend = (35.0 - 56.0 * wSpring(phase, 1.0) + 28.0 * wSpring(phase, 2.0) - 8.0 * wSpring(phase, 3.0) + wSpring(phase, 4.0)) / 128.0;
+  let load = strength * gust;
+  let flutter = smoothstep(0.18, 0.76, load);
+  let fp = 6.2831853 * wTrait(id, 1u);
+  return vec4f(strength * bend * mix(0.82, 1.18, wTrait(id, 2u)),
+               (0.16 * load + 0.43 * flutter * sin(8.0 * phase + fp - 0.55)) * mix(0.75, 1.25, wTrait(id, 3u)),
+               flutter * sin(8.0 * phase + fp - 1.18) * mix(0.75, 1.25, wTrait(id, 3u)),
+               gust);
+}
 
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
 
@@ -370,13 +406,12 @@ fn cloudShadow(wp: vec3f) -> f32 {
   let ph = wp + L * ((2100.0 - wp.y) / max(L.y, 0.08));
   return textureSampleLevel(cloudTex, linSamp, (ph.xz - F.camPos.xz) / CLOUD_SPAN + 0.5, 0.0).r;
 }
-fn cloudShadowAtDeck(xz: vec2f) -> f32 {
+fn cloudCoverage(xz: vec2f) -> f32 {
   let q = (xz + vec2f(F.camPos.w * 7.0, F.camPos.w * 2.5)) * 0.00022;
-  // fbm(q, 4) unrolled with the same rotation and offsets.
-  var p = q; var amp = 0.5; var sum = 0.0;
-  for (var k = 0; k < 4; k++) { sum += amp * csNoise(p); p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p + vec2f(5.3, 1.7); amp *= 0.5; }
-  let base = sum / 0.9375 * 0.5 + 0.5 + 0.18 * csNoise(q * 0.31 + vec2f(5.0, 1.0));
-  let d = clamp((base - 0.55) * 5.0, 0.0, 1.0);
+  return textureSampleLevel(coverTex, repSamp, q / 8.0, 0.0).r;
+}
+fn cloudShadowAtDeck(xz: vec2f) -> f32 {
+  let d = clamp((cloudCoverage(xz) - 0.64) * 6.0, 0.0, 1.0);
   return 1.0 - 0.55 * smoothstep(0.0, 1.0, d);
 }
 
@@ -496,11 +531,9 @@ fn rotYInv(v: vec3f, c: f32, s: f32) -> vec3f { return vec3f(c * v.x - s * v.z, 
 fn tintColor(t: f32) -> vec3f { return mix(vec3f(0.8, 1.0, 0.78), vec3f(1.15, 0.97, 0.72), t); }
 
 fn trunkSway(base: vec3f, phase: f32) -> vec3f {
-  if (F.wind.w < 0.5) { return vec3f(0.0); }
-  let t = F.camPos.w;
-  let gust = 0.55 + 0.45 * sin(t * 0.45 + dot(base.xz, vec2f(0.006, 0.009)));
-  let sway = (sin(t * 1.05 + phase * 6.2831) * 0.5 + 0.65) * gust * F.wind.z;
-  return vec3f(F.wind.x, 0.0, F.wind.y) * sway * 0.45;
+  let w = windAt(base, u32(phase * 65535.0));
+  let wd = vec3f(F.wind.x, 0.0, F.wind.y);
+  return wd * w.x * 1.5 + vec3f(-wd.z, 0.0, wd.x) * w.y * 0.25;
 }
 
 fn lodFade(dist: f32) -> f32 {
@@ -832,14 +865,16 @@ const CT: f32 = 2900.0;
 fn cloudShape(p: vec3f, detail: bool) -> f32 {
   let h = (p.y - CB) / (CT - CB);
   if (h < 0.0 || h > 1.0) { return 0.0; }
-  let drift = vec2f(F.camPos.w * 7.0, F.camPos.w * 2.5);
-  let q = (p.xz + drift) * 0.00022;
-  let base = fbm(q, 4) * 0.5 + 0.5 + 0.18 * gnoise(q * 0.31 + vec2f(5.0, 1.0));
-  var d = base - 0.5 - 0.38 * h * h - 0.2 * (1.0 - smoothstep(0.0, 0.06, h));
-  if (detail && d > -0.05) {
-    d -= (gnoise(vec2f(p.x + p.y * 0.8, p.z - p.y * 0.5) * 0.0021 + drift * 0.002) * 0.5 + 0.5) * 0.12 * (1.0 - h * 0.5);
+  var d = cloudCoverage(p.xz) - 0.63 - 0.3 * h * h - 0.2 * (1.0 - smoothstep(0.0, 0.06, h));
+  if (d > -0.3) {
+    // Cauliflower lobes: billowed 3D noise pushes the surface in and out, finer noise erodes the edges.
+    let drift = vec3f(F.camPos.w * 9.0, F.camPos.w * 1.5, F.camPos.w * 3.0);
+    let uvw = (p + drift) / 1300.0;
+    let lobes = textureSampleLevel(billowTex, repSamp, uvw, 0.0).r;
+    d += (lobes - 0.55) * 0.5 * (0.6 + 0.4 * h);
+    if (detail) { d -= (1.0 - textureSampleLevel(billowTex, repSamp, uvw * 3.7, 0.0).g) * 0.1 * (1.0 - 0.6 * h); }
   }
-  return clamp(d * 6.0, 0.0, 1.0);
+  return clamp(d * 5.0, 0.0, 1.0);
 }
 fn hg(c: f32, g: f32) -> f32 { return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
 
@@ -849,26 +884,32 @@ fn cumulus(v: vec3f, bg: vec3f, px: vec2f) -> vec3f {
   let t0 = max((CB - o.y) / v.y, 0.0);
   let t1 = min((CT - o.y) / v.y, t0 + 5000.0);
   if (t0 > 60000.0) { return bg; }
-  let n = 22;
+  let n = 26;
   let dt = (t1 - t0) / f32(n);
   var t = t0 + dt * ign(px);
   let L = F.sunDir.xyz;
   let mu = dot(v, L);
-  let phase = mix(hg(mu, 0.6), hg(mu, -0.15), 0.35) * 12.566;
+  // Strong forward lobe (g .64, backlit cumulus), a weak back lobe, and a broad low-g lobe for light that has
+  // scattered more than once and reaches the shaded side (second-scatter cloud).
+  let phase1 = mix(hg(mu, 0.64), hg(mu, -0.2), 0.25) * 12.566;
+  let phase2 = hg(mu, 0.12) * 12.566;
   var T = 1.0;
   var acc = vec3f(0.0);
   for (var k = 0; k < n; k++) {
     let p = o + v * t;
     let d = cloudShape(p, true);
     if (d > 0.002) {
-      let sigma = d * 0.02;
-      // One short shadow probe toward the sun, plus a "powder" darkening of thin edges facing away.
-      let ls = cloudShape(p + L * 220.0, false) + cloudShape(p + L * 520.0, false) * 0.6;
-      let light = exp(-ls * 2.2);
-      let powder = 1.0 - exp(-d * 4.0);
+      let sigma = d * 0.022;
+      // Three shadow taps toward the sun (optical depth), Beer for single scattering, a softer falloff for the
+      // multiply-scattered part, and the "powder" darkening of thin edges facing away from the sun.
+      let ls = cloudShape(p + L * 120.0, false) * 0.6 + cloudShape(p + L * 320.0, false) + cloudShape(p + L * 700.0, false) * 1.3;
+      let single = exp(-ls * 2.4);
+      let multi = exp(-ls * 0.55) * 0.3;
+      let powder = 1.0 - exp(-d * 5.0);
       let hgt = (p.y - CB) / (CT - CB);
-      let amb = mix(F.skyZenith.rgb * 0.7 + F.groundColor.rgb * 0.5 + vec3f(0.05), F.skyZenith.rgb * 1.2 + vec3f(0.22), hgt);
-      let sc = F.sunColor.rgb * light * (phase * 1.1 + 0.35) * mix(0.55, 1.0, powder) * 1.25 + amb;
+      // Sky light, dimmer low in the cloud where more cloud sits above (skyLow -> skyHigh).
+      let amb = mix(F.skyZenith.rgb * 0.55 + F.groundColor.rgb * 0.45, F.skyZenith.rgb * 1.15 + vec3f(0.2), hgt) * (0.55 + 0.45 * hgt);
+      let sc = (F.sunColor.rgb * (single * phase1 + multi * phase2) * mix(0.5, 1.0, powder) * 1.2 + amb) * vec3f(0.99, 0.98, 0.96);
       let ext = exp(-sigma * dt);
       acc += T * sc * (1.0 - ext);
       T *= ext;
@@ -1021,7 +1062,7 @@ fn finalize() {
 }
 `;
 
-export const coverModule = (C) => consts(C) + frame + meshIn + /* wgsl */ `
+export const coverModule = (C) => consts(C) + sampleHM + frame + meshIn + /* wgsl */ `
 const GRASS_R: f32 = ${C.grassRadius.toFixed(1)};
 const COVER_R: f32 = ${C.coverRadius.toFixed(1)};
 @group(1) @binding(0) var<storage, read> list: array<vec4f>;
@@ -1032,10 +1073,10 @@ fn hashU(x: u32) -> u32 {
   let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
   return (w >> 22u) ^ w;
 }
-fn windVec(base: vec3f, k: f32) -> vec3f {
-  let t = F.camPos.w;
-  let g = sin(t * 1.7 + dot(base.xz, vec2f(0.35, 0.27))) * 0.5 + 0.6 + 0.3 * sin(t * 0.45 + dot(base.xz, vec2f(0.006, 0.009)));
-  return vec3f(F.wind.x, 0.0, F.wind.y) * g * F.wind.z * F.wind.w * k;
+fn windVec(base: vec3f, id: u32, k: f32) -> vec4f {
+  let w = windAt(base, id);
+  let wd = vec3f(F.wind.x, 0.0, F.wind.y);
+  return vec4f((wd * w.x * 1.6 + vec3f(-wd.z, 0.0, wd.x) * w.z * 0.35) * k, w.w);
 }
 
 struct GOut {
@@ -1043,6 +1084,9 @@ struct GOut {
   @location(0) wpos: vec3f,
   @location(1) nrm: vec3f,
   @location(2) col: vec3f,
+  @location(3) uv: vec2f,
+  @location(4) @interpolate(flat) flowerLayer: f32,   // 0 for grass, else a flower texture layer
+  @location(5) t: f32,                                // height along the blade
 };
 const BLADE_VERTS: u32 = 15u;
 @vertex fn vsGrass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> GOut {
@@ -1068,9 +1112,9 @@ const BLADE_VERTS: u32 = 15u;
   let facing = vec3f(cos(ang), 0.0, sin(ang));
   let side = vec3f(-sin(ang), 0.0, cos(ang));
   let bend = facing * (0.25 + 0.45 * r2);
-  let wd = vec2f(F.wind.x, F.wind.y);
-  let gust = smoothstep(0.55, 1.0, sin(F.camPos.w * 1.4 - dot(base.xz, wd) * 0.09 + sin(dot(base.xz, vec2f(-wd.y, wd.x)) * 0.03) * 2.0) * 0.5 + 0.5) * F.wind.w;
-  let wv = windVec(base, 0.7) * (1.0 + 1.2 * gust);
+  let w4 = windVec(g.xyz, bitcast<u32>(g.w) + (vi / BLADE_VERTS), 0.75);
+  let gust = smoothstep(0.35, 1.0, w4.w) * F.wind.w;
+  let wv = w4.xyz;
   let wp = base + side * (e.y * 0.028 * (1.0 - t) * keep * select(1.0, 2.6, F.opts.z > 0.5)) + vec3f(0.0, ht * t, 0.0) + (bend + wv) * ht * t * t;
   var o: GOut;
   o.wpos = wp;
@@ -1078,30 +1122,71 @@ const BLADE_VERTS: u32 = 15u;
   o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * select(-0.7, 0.7, r0 > 0.5) + side * e.y * 0.2);
   let tip = mix(vec3f(0.03, 0.1, 0.014), vec3f(0.1, 0.2, 0.03), r3 * 0.6 + r1 * 0.4);
   o.col = mix(vec3f(0.012, 0.04, 0.008), tip, t * 0.85 + 0.15) * (1.0 + gust * 0.55 * t) * mix(vec3f(1.0), vec3f(0.82, 1.0, 1.05), F.lod.w);
+  // Lighter tips (grass-blade study).
+  o.col = mix(o.col, vec3f(0.19, 0.35, 0.08) * 0.55, smoothstep(0.6, 1.0, t) * 0.5);
+  o.uv = vec2f(0.0);
+  o.flowerLayer = 0.0;
+  o.t = t;
   // About one clump in fourteen carries a flower on its first blade.
   let fh = hashU(bitcast<u32>(g.w) ^ 0x9e3779b9u);
   if (vi / BLADE_VERTS == 0u && (fh & 255u) < 22u && fade > 0.01) {
-    var pal = array<vec3f, 4>(vec3f(0.95, 0.2, 0.03), vec3f(0.98, 0.42, 0.05), vec3f(0.9, 0.88, 0.8), vec3f(0.95, 0.18, 0.06));
-    let petal = pal[(fh >> 8u) & 3u];
-    // Stem up to the head, then a small round-ish head turned to face the camera.
-    let flowerTop = (vi % BLADE_VERTS) >= 6u;   // triangles past the first segment form the head
-    let fs = normalize(cross(vec3f(0.0, 1.0, 0.0), normalize(F.camPos.xyz - base) + vec3f(1e-4)));
-    var lvH = array<f32, 4>(0.0, 1.0, 1.0, 1.0);
-    var lvY = array<f32, 4>(0.0, 0.0, 0.04, 0.085);
-    var lvW = array<f32, 4>(0.008, 0.035, 0.055, 0.0);
-    let li = u32(e.x);
+    // Flower: a thin stem, then a textured head (daisy, poppy or buttercup baked from the petal and floret
+    // studies) on a quad that faces the camera, tipped back a little so it reads as a flower seen from above.
+    let k = vi % BLADE_VERTS;
+    let pick = f32((fh >> 8u) & 255u) / 255.0;
+    let layer = select(select(15.0, 13.0, pick < 0.75), 14.0, pick < 0.42);
     let hf = ht * 1.1 + 0.08;
-    let fp = base + vec3f(0.0, hf * lvH[li] + lvY[li], 0.0) + select(side * 0.008, fs * lvW[li], flowerTop) * e.y + wv * 0.5 * hf * lvH[li];
+    let top = base + vec3f(0.0, hf, 0.0) + wv * 0.5 * hf;
+    let toCam = normalize(F.camPos.xyz - top);
+    let right = normalize(cross(vec3f(0.0, 1.0, 0.0), toCam + vec3f(1e-4, 0.0, 0.0)));
+    let up = normalize(mix(cross(toCam, right), vec3f(0.0, 1.0, 0.0) - toCam * 0.4, 0.3));
+    let size = (0.07 + 0.05 * f32((fh >> 16u) & 255u) / 255.0) * select(1.0, 0.75, layer > 14.5);
+    var fp = base;
+    if (k < 6u) {
+      fp = base + vec3f(0.0, hf * e.x, 0.0) + side * e.y * 0.006 + wv * 0.5 * hf * e.x;
+      o.col = vec3f(0.03, 0.08, 0.015);
+    } else if (k < 12u) {
+      fp = top + up * size * (e.x - 1.0) + right * e.y * size * 0.5 + up * size * 0.05;
+      o.uv = vec2f(e.y * 0.5 + 0.5, 2.0 - e.x);
+      o.flowerLayer = layer;
+      o.col = vec3f(1.0);
+      o.nrm = normalize(toCam + vec3f(0.0, 0.6, 0.0));
+    } else {
+      fp = top;
+    }
     o.wpos = fp;
     o.pos = F.viewProj * vec4f(fp, 1.0);
-    o.col = select(vec3f(0.03, 0.08, 0.015), petal, flowerTop);
-    o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * 0.3);
   }
   return o;
 }
-@fragment fn fsGrass(i: GOut) -> @location(0) vec4f {
-  let c = shade(i.col, normalize(i.nrm), i.wpos, 0.85);
-  return vec4f(tonemap(c), 1.0);
+@fragment fn fsGrass(i: GOut) -> CoverageOut {
+  let tex = textureSample(treeTex, repSamp, i.uv, i32(max(i.flowerLayer, 13.0) + 0.5));
+  let fw = fwidth(tex.a);
+  let isFlower = i.flowerLayer > 0.5;
+  var albedo = i.col;
+  var a = 1.0;
+  if (isFlower) {
+    albedo = tex.rgb * tex.rgb;   // sRGB-ish texture stored for display; square to linear-ish
+    a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
+    if (a < 0.02) { discard; }
+  }
+  let n = normalize(i.nrm);
+  var c = shade(albedo, n, i.wpos, 0.85);
+  // Grass-blade study: light through the blade (sigma 15, 6.5, 42 over a blade that thins toward the tip),
+  // and a waxy sheen (F0 .038).
+  let L = F.sunDir.xyz;
+  let V = normalize(F.camPos.xyz - i.wpos);
+  let sh = shadowAt(i.wpos, n);
+  let thick = mix(0.0136, 0.0052, i.t) * 60.0;
+  let trans = exp(-vec3f(15.0, 6.5, 42.0) * thick * 0.1);
+  let back = pow(clamp(dot(-V, L), 0.0, 1.0), 3.0);
+  let wrapB = max(dot(-n, L), 0.0) * 0.72 + 0.2 * back;
+  let petalGlow = select(1.0, 0.6, isFlower);
+  c += albedo * trans * F.sunColor.rgb * wrapB * (0.35 + 0.65 * sh) * 1.2 * petalGlow * (0.4 + 0.6 * i.t);
+  let hv = normalize(L + V);
+  let fres = 0.038 + 0.962 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  c += F.sunColor.rgb * pow(max(dot(n, hv), 0.0), 48.0) * fres * 0.9 * sh * select(1.0, 0.3, isFlower);
+  return withCoverage(tonemap(c), a, i.pos.xy);
 }
 
 struct COut {
@@ -1111,6 +1196,7 @@ struct COut {
   @location(2) col: vec3f,
   @location(3) wpos: vec3f,
   @location(4) @interpolate(flat) layer: f32,
+  @location(5) moss: f32,
 };
 @vertex fn vsCover(v: VIn, @builtin(instance_index) ii: u32) -> COut {
   let g = list[ii];
@@ -1123,7 +1209,7 @@ struct COut {
   let t = F.camPos.w;
   let ph = v.wnd.z * 6.2831 + f32(h >> 20u) * 0.001;
   let still = select(1.0, 0.0, v.col.a * 255.0 > 9.5);
-  var wp = g.xyz + lp + windVec(g.xyz, 0.25) * (v.wnd.y + 0.3 * v.pos.y) * still;
+  var wp = g.xyz + lp + windVec(g.xyz, h, 0.3).xyz * (v.wnd.y + 0.3 * v.pos.y) * still;
   wp += vec3f(sin(t * 5.0 + ph), cos(t * 4.3 + ph * 2.0), sin(t * 4.7 + ph * 3.0)) * v.wnd.w * 0.02 * F.wind.z * F.wind.w;
   var o: COut;
   o.pos = F.viewProj * vec4f(wp, 1.0);
@@ -1132,6 +1218,7 @@ struct COut {
   o.col = v.col.rgb * mix(vec3f(0.85, 1.0, 0.8), vec3f(1.1, 1.0, 0.75), f32((h >> 22u) & 255u) / 255.0);
   o.wpos = wp;
   o.layer = v.col.a * 255.0;
+  o.moss = select(0.0, v.wnd.x, o.layer > 10.5);
   return o;
 }
 @fragment fn fsCoverShadow(i: COut) {
@@ -1143,10 +1230,70 @@ struct COut {
   let fw = fwidth(tex.a);
   let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
-  let rockish = select(0.9, 0.0, i.layer > 9.5);
-  if (i.layer > 9.5) { tex = vec4f(mix(vec3f(0.42), tex.rgb, 0.45) * 1.25, 1.0); }
-  let c = shade(tex.rgb * i.col, normalize(i.nrm), i.wpos, rockish);
+  // Boulders: lichen-crusted stone (wear study) blended into a sphagnum carpet (moss study) on the upper faces.
+  let mossTex = textureSample(treeTex, repSamp, i.uv * 1.7, 12);
+  let isRock = i.layer > 10.5;
+  let rockish = select(0.9, 0.0, isRock);
+  var albedo = tex.rgb;
+  if (isRock) { albedo = mix(tex.rgb, mossTex.rgb, smoothstep(0.15, 0.6, i.moss)) * 1.15; }
+  var c = shade(albedo * i.col, normalize(i.nrm), i.wpos, rockish);
+  if (isRock) {
+    // Moss glows a little against the sun (sssTint .58,.82,.18 from the moss study).
+    let back = pow(clamp(dot(normalize(i.wpos - F.camPos.xyz), F.sunDir.xyz), 0.0, 1.0), 3.0);
+    c += vec3f(0.58, 0.82, 0.18) * 0.25 * back * smoothstep(0.15, 0.6, i.moss) * F.sunColor.rgb * mossTex.g;
+  }
   return withCoverage(tonemap(c), a, i.pos.xy);
+}
+
+// ------------------------------------------------------------ drifting seed tufts (milkweed study)
+struct FOut {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) wpos: vec3f,
+  @location(2) @interpolate(flat) fade: f32,
+};
+const FLUFF_BOX: f32 = 44.0;
+@vertex fn vsFluff(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FOut {
+  var quad = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  let h1 = hashU(ii * 2654435761u + 17u); let h2 = hashU(h1); let h3 = hashU(h2);
+  let r = vec3f(f32(h1 & 0xffffu), f32(h2 & 0xffffu), f32(h3 & 0xffffu)) / 65535.0;
+  let t = F.camPos.w;
+  let wd = vec3f(F.wind.x, 0.0, F.wind.y);
+  // Slow drift with the wind plus a lazy wobble; positions wrap in a box around the camera.
+  var p = r * FLUFF_BOX + wd * t * (0.6 + 0.8 * r.y) * (0.3 + F.wind.z)
+        + vec3f(sin(t * 0.37 + r.x * 40.0), 0.0, cos(t * 0.29 + r.z * 40.0)) * 1.6;
+  let rel = (fract((p.xz - F.camPos.xz) / FLUFF_BOX + 0.5) - 0.5) * FLUFF_BOX;
+  let xz = F.camPos.xz + rel;
+  let ground = sampleHM(heightTex, xz).x;
+  let y = ground + 0.4 + 5.5 * r.y * r.y + sin(t * 0.8 + r.x * 30.0) * 0.35;
+  let c = vec3f(xz.x, y, xz.y);
+  let toCam = normalize(F.camPos.xyz - c);
+  let right = normalize(cross(vec3f(0.0, 1.0, 0.0), toCam + vec3f(1e-4, 0.0, 0.0)));
+  let up = cross(toCam, right);
+  let q = quad[vi];
+  let spin = t * (0.3 + r.z) + r.x * 6.28;
+  let qr = vec2f(q.x * cos(spin) - q.y * sin(spin), q.x * sin(spin) + q.y * cos(spin));
+  let size = 0.035 + 0.025 * r.z;
+  let wp = c + (right * qr.x + up * qr.y) * size;
+  let dist = distance(c, F.camPos.xyz);
+  var o: FOut;
+  o.pos = F.viewProj * vec4f(wp, 1.0);
+  o.uv = q * 0.5 + 0.5;
+  o.wpos = c;
+  o.fade = (1.0 - smoothstep(FLUFF_BOX * 0.3, FLUFF_BOX * 0.5, dist)) * smoothstep(0.4, 1.2, dist) * F.wind.w;
+  return o;
+}
+@fragment fn fsFluff(i: FOut) -> @location(0) vec4f {
+  let tex = textureSample(treeTex, linSamp, i.uv, 16);
+  let L = F.sunDir.xyz;
+  let V = normalize(F.camPos.xyz - i.wpos);
+  let sh = shadowAt(i.wpos, vec3f(0.0, 1.0, 0.0));
+  // Fibres: a little diffuse, a strong forward-scatter (TT) glow when backlit, so tufts sparkle in the shafts.
+  let fwd = pow(max(dot(-V, L), 0.0), 6.0);
+  let tint = tex.rgb * tex.rgb;
+  let col = tint * (ambientLight(vec3f(0.0, 1.0, 0.0)) * 0.5 + F.sunColor.rgb * sh * (0.25 + 1.4 * fwd));
+  let a = tex.a * i.fade;
+  return vec4f(applyFog(col, i.wpos) * a, a);
 }
 `;
 
@@ -1331,5 +1478,73 @@ struct CO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 }
 @fragment fn fsCloud(i: CO) -> @location(0) vec4f {
   return vec4f(cloudShadowAtDeck(F.camPos.xz + (i.uv - 0.5) * CLOUD_SPAN), 0.0, 0.0, 1.0);
+}
+`;
+
+// Tileable noise for the clouds, baked once: periodic gradient noise (wrap every P cells).
+export const noiseBakeModule = noise + /* wgsl */ `
+fn pg3(c: vec3i, P: i32) -> vec3f {
+  let w = ((c % P) + P) % P;
+  let h = hashU((bitcast<u32>(w.x) * 73856093u) ^ hashU((bitcast<u32>(w.y) * 19349663u) ^ hashU(bitcast<u32>(w.z) * 83492791u)));
+  let h2 = hashU(h);
+  let z = f32(h & 0xffffu) / 65535.0 * 2.0 - 1.0;
+  let a = f32(h2 & 0xffffu) / 65535.0 * 6.2831853;
+  let r = sqrt(max(1.0 - z * z, 0.0));
+  return vec3f(r * cos(a), r * sin(a), z);
+}
+fn pn3(p: vec3f, P: i32) -> f32 {
+  let i = vec3i(floor(p));
+  let f = p - floor(p);
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  var v: array<f32, 8>;
+  for (var k = 0; k < 8; k++) {
+    let o = vec3i(k & 1, (k >> 1u) & 1, (k >> 2u) & 1);
+    v[k] = dot(pg3(i + o, P), f - vec3f(o));
+  }
+  let x0 = mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);
+  let x1 = mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y);
+  return mix(x0, x1, u.z) * 1.2;
+}
+fn pg2(c: vec2i, P: i32) -> vec2f {
+  let w = ((c % P) + P) % P;
+  let a = f32(hashU((bitcast<u32>(w.x) * 1597334677u) ^ hashU(bitcast<u32>(w.y) + 7u))) * (6.2831853 / 4294967296.0);
+  return vec2f(cos(a), sin(a));
+}
+fn pn2(p: vec2f, P: i32) -> f32 {
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let a = dot(pg2(i, P), f);
+  let b = dot(pg2(i + vec2i(1, 0), P), f - vec2f(1.0, 0.0));
+  let c = dot(pg2(i + vec2i(0, 1), P), f - vec2f(0.0, 1.0));
+  let d = dot(pg2(i + vec2i(1, 1), P), f - vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.41;
+}
+@group(0) @binding(0) var out3: texture_storage_3d<rgba8unorm, write>;
+@group(0) @binding(1) var out2: texture_storage_2d<rgba8unorm, write>;
+@compute @workgroup_size(4, 4, 4)
+fn bake3(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id >= vec3u(64u))) { return; }
+  let p = (vec3f(id) + 0.5) / 64.0;
+  var b = 0.0; var amp = 0.5; var tot = 0.0;
+  for (var o = 0; o < 4; o++) {
+    let P = 4 << u32(o);
+    b += amp * (1.0 - abs(pn3(p * f32(P), P))); tot += amp; amp *= 0.5;
+  }
+  let fine = pn3(p * 16.0, 16) * 0.6 + pn3(p * 32.0, 32) * 0.4;
+  textureStore(out3, id, vec4f(clamp(b / tot, 0.0, 1.0), fine * 0.5 + 0.5, 0.0, 1.0));
+}
+@compute @workgroup_size(8, 8)
+fn bake2(@builtin(global_invocation_id) gid: vec3u) {
+  let id = gid.xy;
+  if (any(id >= vec2u(512u))) { return; }
+  let p = (vec2f(id) + 0.5) / 512.0 * 8.0;
+  var s = 0.0; var amp = 0.5; var tot = 0.0;
+  for (var o = 0; o < 5; o++) {
+    let P = 8 << u32(o);
+    s += amp * pn2(p * f32(1 << u32(o)) + vec2f(f32(o) * 3.0), P); tot += amp; amp *= 0.5;
+  }
+  let v = s / tot * 0.5 + 0.5 + 0.18 * pn2(p * 0.25, 2);
+  textureStore(out2, id, vec4f(clamp(v, 0.0, 1.0), 0.0, 0.0, 1.0));
 }
 `;

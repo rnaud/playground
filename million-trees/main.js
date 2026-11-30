@@ -69,6 +69,15 @@ const shader = (code, label) => {
   return m;
 };
 
+// glsl-studies texture bakes (bark, lichen, moss, flowers, seed tufts) run in workers while the terrain generates.
+const studyNames = ['pineBark', 'birchBark', 'lichenRock', 'sphagnum', 'daisy', 'poppy', 'buttercup', 'seedFluff'];
+const studyBakes = Promise.all(studyNames.map((n) => new Promise((res, rej) => {
+  const w = new Worker(new URL('./bakeWorker.js', import.meta.url), { type: 'module' });
+  w.onmessage = (e) => { res([n, e.data.data]); w.terminate(); };
+  w.onerror = (e) => rej(new Error('Texture bake failed: ' + (e.message || n)));
+  w.postMessage(n);
+})));
+
 // ------------------------------------------------------------------ terrain heightmap
 status('Raising the land…');
 await tick();
@@ -140,7 +149,7 @@ await tick();
 const species = buildSpecies();
 const NS = species.length;
 const coverMeshes = buildCover();
-const texLayers = buildTextures();
+const texLayers = buildTextures(Object.fromEntries(await studyBakes));
 const treeTex = device.createTexture({
   size: [TEX, TEX, texLayers.length], format: 'rgba8unorm-srgb', mipLevelCount: texLayers[0].length,
   usage: T.TEXTURE_BINDING | T.COPY_DST,
@@ -166,7 +175,7 @@ const meshLayout = [{
   ],
 }];
 const linSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-const repSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
+const repSamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', maxAnisotropy: 4 });
 
 // ------------------------------------------------------------------ octahedral impostor bake
 status('Baking octahedral impostors…');
@@ -274,10 +283,41 @@ const g0Layout = device.createBindGroupLayout({
     { binding: 4, visibility: FS, sampler: {} },
     { binding: 5, visibility: FS, sampler: {} },
     { binding: 6, visibility: FS, texture: { sampleType: 'float' } },
+    { binding: 7, visibility: FS, texture: { sampleType: 'float', viewDimension: '3d' } },
+    { binding: 8, visibility: FS, texture: { sampleType: 'float' } },
   ],
 });
+// Tileable cloud noise, baked once: a 64^3 billow volume and a 512^2 coverage map.
+const billowTex = device.createTexture({ size: [64, 64, 64], dimension: '3d', format: 'rgba8unorm', usage: T.STORAGE_BINDING | T.TEXTURE_BINDING });
+const coverTex = device.createTexture({ size: [512, 512], format: 'rgba8unorm', usage: T.STORAGE_BINDING | T.TEXTURE_BINDING });
+{
+  const nm = shader(W.noiseBakeModule, 'noiseBake');
+  const bl = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm', viewDimension: '3d' } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: 'write-only', format: 'rgba8unorm' } },
+    ],
+  });
+  const bg = device.createBindGroup({ layout: bl, entries: [{ binding: 0, resource: billowTex.createView() }, { binding: 1, resource: coverTex.createView() }] });
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [bl] });
+  const p3 = device.createComputePipeline({ layout, compute: { module: nm, entryPoint: 'bake3' } });
+  const p2 = device.createComputePipeline({ layout, compute: { module: nm, entryPoint: 'bake2' } });
+  const enc = device.createCommandEncoder();
+  const cp = enc.beginComputePass();
+  cp.setBindGroup(0, bg);
+  cp.setPipeline(p3); cp.dispatchWorkgroups(16, 16, 16);
+  cp.setPipeline(p2); cp.dispatchWorkgroups(64, 64);
+  cp.end();
+  device.queue.submit([enc.finish()]);
+}
 const cloudTex = device.createTexture({ size: [512, 512], format: 'r16float', usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
-const cloudLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: VS | FS, buffer: { type: 'uniform' } }] });
+const cloudLayout = device.createBindGroupLayout({
+  entries: [
+    { binding: 0, visibility: VS | FS, buffer: { type: 'uniform' } },
+    { binding: 5, visibility: FS, sampler: {} },
+    { binding: 8, visibility: FS, texture: { sampleType: 'float' } },
+  ],
+});
 const treeLayout = device.createBindGroupLayout({
   entries: [
     { binding: 0, visibility: VS, buffer: { type: 'read-only-storage' } },
@@ -436,10 +476,15 @@ const g0 = (ubo, sh) => device.createBindGroup({
     { binding: 2, resource: sh.createView() }, { binding: 3, resource: cmpSamp },
     { binding: 4, resource: linSamp }, { binding: 5, resource: repSamp },
     { binding: 6, resource: cloudTex.createView() },
+    { binding: 7, resource: billowTex.createView({ dimension: '3d' }) },
+    { binding: 8, resource: coverTex.createView() },
   ],
 });
 const g0Main = g0(frameUBO, shadowTex), g0Shadow = g0(shadowUBO, dummyShadow);
-const cloudBG = device.createBindGroup({ layout: cloudLayout, entries: [{ binding: 0, resource: { buffer: frameUBO } }] });
+const cloudBG = device.createBindGroup({
+  layout: cloudLayout,
+  entries: [{ binding: 0, resource: { buffer: frameUBO } }, { binding: 5, resource: repSamp }, { binding: 8, resource: coverTex.createView() }],
+});
 {
   const cm2 = shader(W.cloudBakeModule(CFG), 'cloudBake');
   pipes.cloudBake = device.createRenderPipeline({
@@ -571,6 +616,15 @@ const coverBGs = {
     vertex: { module: cm, entryPoint: 'vsCover', buffers: meshLayout },
     fragment: { module: cm, entryPoint: 'fsCoverShadow', targets: [] },
     primitive: { cullMode: 'none' }, depthStencil: shadowDepth,
+  });
+  pipes.fluff = device.createRenderPipeline({
+    layout: PL(g0Layout, coverLayout),
+    vertex: { module: cm, entryPoint: 'vsFluff' },
+    fragment: {
+      module: cm, entryPoint: 'fsFluff',
+      targets: [{ format: HDR, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }],
+    },
+    primitive: { cullMode: 'none' }, depthStencil: depthMain(false), multisample: mainMS,
   });
   pipes.cover = device.createRenderPipeline({
     layout: PL(g0Layout, coverLayout),
@@ -904,6 +958,11 @@ function render(now) {
     pass.draw(3);
     pass.setPipeline(pipes.water);
     pass.draw(6);
+    if (opts.cover) {
+      pass.setPipeline(pipes.fluff);
+      pass.setBindGroup(1, coverBGs.grass);
+      pass.draw(6, 1800);
+    }
     pass.end();
   }
   {

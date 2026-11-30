@@ -5,7 +5,7 @@
 import { add, sub, mul, dot, cross, len, norm, clamp, lerp3 } from './math.js';
 
 export const TEX = 512;
-export const LAYER = { pine: 0, oak: 1, birch: 2, bark: 3, birchBark: 4, fir: 5, maple: 6, poplar: 7, fern: 8, bush: 9, greyBark: 10 };
+export const LAYER = { pine: 0, oak: 1, birch: 2, bark: 3, birchBark: 4, fir: 5, maple: 6, poplar: 7, fern: 8, bush: 9, greyBark: 10, lichenRock: 11, moss: 12, daisy: 13, poppy: 14, buttercup: 15, fluff: 16 };
 export const SPECIES = ['Pine', 'Oak', 'Birch', 'Fir', 'Maple', 'Poplar'];
 
 function rng(seed) {
@@ -335,12 +335,11 @@ function boulder(seed) {
     const n = norm(N[i]);
     const o = i * 10;
     f32.set([...p, ...n, (p[0] + p[1] * 0.6) * 0.7, (p[2] - p[1] * 0.4) * 0.7], o);
-    const moss = clamp((n[1] - 0.55 + 0.25 * Math.sin(p[0] * 3.1) * Math.cos(p[2] * 2.7)) * 2.5);
-    const rock = [0.33, 0.34, 0.35], green = [0.13, 0.36, 0.05];
-    const ao = 0.55 + 0.45 * clamp((p[1] + 0.3) / 1.0);
-    const c = lerp3(rock, green, moss).map((x) => clamp(x * ao) * 255);
+    // Moss settles on the upper faces; the shader blends the lichen-stone and sphagnum textures by this amount.
+    const moss = clamp((n[1] - 0.5 + 0.25 * Math.sin(p[0] * 3.1) * Math.cos(p[2] * 2.7)) * 2.5);
+    const ao = clamp(0.55 + 0.45 * clamp((p[1] + 0.3) / 1.0)) * 255;
     const b = i * 40 + 32;
-    u8.set([c[0], c[1], c[2], LAYER.greyBark, 0, 0, 0, 0], b);
+    u8.set([ao, ao, ao, LAYER.lichenRock, moss * 255, 0, 0, 0], b);
   });
   return { vertices: buf, indices: new Uint32Array(Fc.flat()), center: [0, 0.2, 0], radius: 1.6, height: 1, vertexCount: P.length };
 }
@@ -507,7 +506,7 @@ function mips(rgba) {
 }
 
 // Returns one mip chain per LAYER entry (rgba8, sRGB colour, straight alpha).
-export function buildTextures() {
+export function buildTextures(studies) {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = TEX; return c.getContext('2d', { willReadFrequently: true }); };
   const leaf = (kind, seed) => {
     const col = mk(), msk = mk();
@@ -521,9 +520,12 @@ export function buildTextures() {
   const bark = (kind, seed) => { const ctx = mk(); drawBark(ctx, rng(seed), kind); return mips(new Uint8Array(ctx.getImageData(0, 0, TEX, TEX).data)); };
   const make = {
     [LAYER.pine]: () => leaf('pine', 396), [LAYER.oak]: () => leaf('oak', 297), [LAYER.birch]: () => leaf('birch', 495),
-    [LAYER.bark]: () => bark('rough', 4), [LAYER.birchBark]: () => bark('birch', 3), [LAYER.fir]: () => leaf('fir', 77),
+    [LAYER.bark]: () => mips(studies.pineBark), [LAYER.birchBark]: () => mips(studies.birchBark), [LAYER.fir]: () => leaf('fir', 77),
     [LAYER.maple]: () => leaf('maple', 61), [LAYER.poplar]: () => leaf('poplar', 12), [LAYER.fern]: () => leaf('fern', 9),
     [LAYER.bush]: () => leaf('bush', 31), [LAYER.greyBark]: () => bark('grey', 8),
+    [LAYER.lichenRock]: () => mips(studies.lichenRock), [LAYER.moss]: () => mips(studies.sphagnum),
+    [LAYER.daisy]: () => mips(studies.daisy), [LAYER.poppy]: () => mips(studies.poppy),
+    [LAYER.buttercup]: () => mips(studies.buttercup), [LAYER.fluff]: () => mips(studies.seedFluff),
   };
   return Object.keys(LAYER).map((_, i) => make[i]());
 }
