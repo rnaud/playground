@@ -282,20 +282,20 @@ export function buildSpecies() {
       bark: LAYER.bark, leaf: LAYER.oak, heightEst: 12, trunkLen: 4.2, trunkR: 0.4, depthMax: 4,
       children: [4, 3, 3, 2], childStart: [0.72, 0.4, 0.45, 0.5], angle: [0.78, 0.68, 0.72, 0.8],
       lenRatio: [0.78, 0.7, 0.66, 0.62], apical: [], radRatio: 0.62, taper: 0.55, up: [0.1, 0.3, 0.12, -0.05, -0.2],
-      wiggle: 0.35, leafDepth: 3, leaves: [9, 11], leafSize: 1.35, leafUp: 0.35,
+      wiggle: 0.35, leafDepth: 3, leaves: [12, 15], leafSize: 1.5, leafUp: 0.35,
     }),
     deciduous(5, {
       bark: LAYER.birchBark, leaf: LAYER.birch, heightEst: 16, trunkLen: 13.5, trunkR: 0.22, depthMax: 3,
       children: [10, 3, 3], childStart: [0.33, 0.35, 0.4], angle: [0.62, 0.6, 0.75],
       lenRatio: [0.36, 0.6, 0.62], apical: [0.62], radRatio: 0.42, taper: 0.22, up: [0.0, 0.45, -0.3, -0.7],
-      wiggle: 0.2, leafDepth: 2, leaves: [7, 10], leafSize: 1.05, leafUp: -0.1,
+      wiggle: 0.2, leafDepth: 2, leaves: [9, 13], leafSize: 1.1, leafUp: -0.1,
     }),
     conifer(19, { H: 23, r0: 0.3, start: 1.3, reach: 2.3, whorl: 0.33, bmin: 6, droop: 0.55, layer: LAYER.fir, half: 0.3, cardLen: 0.4 }),
     deciduous(33, {
       bark: LAYER.bark, leaf: LAYER.maple, heightEst: 13, trunkLen: 3.4, trunkR: 0.34, depthMax: 4,
       children: [5, 3, 3, 2], childStart: [0.65, 0.4, 0.45, 0.5], angle: [0.62, 0.7, 0.75, 0.8],
       lenRatio: [0.85, 0.68, 0.65, 0.6], apical: [], radRatio: 0.6, taper: 0.55, up: [0.1, 0.4, 0.2, 0.0, -0.1],
-      wiggle: 0.3, leafDepth: 3, leaves: [9, 11], leafSize: 1.3, leafUp: 0.4,
+      wiggle: 0.3, leafDepth: 3, leaves: [12, 15], leafSize: 1.45, leafUp: 0.4,
     }),
     deciduous(14, {
       bark: LAYER.greyBark, leaf: LAYER.poplar, heightEst: 20, trunkLen: 18, trunkR: 0.3, depthMax: 2,
@@ -305,7 +305,47 @@ export function buildSpecies() {
   ];
 }
 
-// Undergrowth meshes: [fern, bush]. Placed around the camera by a compute pass, not baked.
+// A lumpy boulder with moss on its upper faces. Built straight into the vertex format (colour carries rock vs moss).
+function boulder(seed) {
+  const R = rng(seed);
+  const t = (1 + Math.sqrt(5)) / 2;
+  let V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+  let Fc = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let it = 0; it < 3; it++) {
+    const cache = new Map(), F2 = [];
+    const mid = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (!cache.has(k)) { cache.set(k, V.length); V.push(norm(mul(add(V[a], V[b]), 0.5))); } return cache.get(k); };
+    for (const [a, b, c] of Fc) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); F2.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    Fc = F2;
+  }
+  // A few random lumps and flat facets, squashed, flattened underneath.
+  const bumps = Array.from({ length: 9 }, () => [norm([R() - 0.5, R() - 0.5, R() - 0.5]), 0.12 + R() * 0.2]);
+  const P = V.map((v) => {
+    let r = 1;
+    for (const [d, a] of bumps) r += a * Math.max(0, dot(v, d)) ** 3;
+    r *= 0.9 + 0.1 * Math.sin(v[0] * 7 + v[1] * 5) * Math.cos(v[2] * 6);
+    const p = [v[0] * r * 1.25, v[1] * r * 0.8, v[2] * r];
+    p[1] = Math.max(p[1], -0.3);
+    return p;
+  });
+  const N = P.map(() => [0, 0, 0]);
+  for (const [a, b, c] of Fc) { const n = cross(sub(P[b], P[a]), sub(P[c], P[a])); for (const i of [a, b, c]) N[i] = add(N[i], n); }
+  const buf = new ArrayBuffer(P.length * 40), f32 = new Float32Array(buf), u8 = new Uint8Array(buf);
+  P.forEach((p, i) => {
+    const n = norm(N[i]);
+    const o = i * 10;
+    f32.set([...p, ...n, (p[0] + p[1] * 0.6) * 0.7, (p[2] - p[1] * 0.4) * 0.7], o);
+    const moss = clamp((n[1] - 0.55 + 0.25 * Math.sin(p[0] * 3.1) * Math.cos(p[2] * 2.7)) * 2.5);
+    const rock = [0.33, 0.34, 0.35], green = [0.13, 0.36, 0.05];
+    const ao = 0.55 + 0.45 * clamp((p[1] + 0.3) / 1.0);
+    const c = lerp3(rock, green, moss).map((x) => clamp(x * ao) * 255);
+    const b = i * 40 + 32;
+    u8.set([c[0], c[1], c[2], LAYER.greyBark, 0, 0, 0, 0], b);
+  });
+  return { vertices: buf, indices: new Uint32Array(Fc.flat()), center: [0, 0.2, 0], radius: 1.6, height: 1, vertexCount: P.length };
+}
+
+// Undergrowth meshes: [fern, bush, boulder]. Placed around the camera by a compute pass, not baked.
 export function buildCover() {
   return [
     fern(3),
@@ -314,6 +354,7 @@ export function buildCover() {
       children: [6, 3], childStart: [0.6, 0.4], angle: [0.95, 0.7], lenRatio: [3.0, 0.55], apical: [],
       radRatio: 0.7, taper: 0.5, up: [0.2, 0.3, 0.1], wiggle: 0.4, leafDepth: 1, leaves: [9, 9], leafSize: 0.55, leafUp: 0.4,
     }),
+    boulder(12),
   ];
 }
 

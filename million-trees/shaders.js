@@ -705,7 +705,7 @@ struct TOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
   let dens = s.y;
   let n1 = gnoise(p * 0.013) * 0.6 + gnoise(p * 0.05) * 0.3 + gnoise(p * 0.23) * 0.15;
   let n2 = gnoise(p * 0.9) * 0.5 + gnoise(p * 2.7) * 0.25;
-  let grass = mix(vec3f(0.04, 0.07, 0.016), vec3f(0.1, 0.115, 0.034), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
+  let grass = mix(vec3f(0.025, 0.065, 0.012), vec3f(0.07, 0.14, 0.026), clamp(n1 * 0.7 + 0.5 + n2 * 0.3, 0.0, 1.0));
   let litter = mix(vec3f(0.085, 0.06, 0.03), vec3f(0.15, 0.1, 0.045), clamp(n1 + 0.5 + n2, 0.0, 1.0));
   var col = mix(grass, litter, smoothstep(0.15, 0.7, dens));
   // Moss on flat, sheltered forest floor.
@@ -776,10 +776,69 @@ struct SOut { @builtin(position) pos: vec4f, @location(0) ndc: vec2f };
   o.ndc = p[vi];
   return o;
 }
+// Cumulus: a slab between 1500 and 2900 m. Flat bases, domed tops (the coverage threshold rises with height),
+// eroded by finer noise.
+const CB: f32 = 1500.0;
+const CT: f32 = 2900.0;
+fn cloudShape(p: vec3f, detail: bool) -> f32 {
+  let h = (p.y - CB) / (CT - CB);
+  if (h < 0.0 || h > 1.0) { return 0.0; }
+  let drift = vec2f(F.camPos.w * 7.0, F.camPos.w * 2.5);
+  let q = (p.xz + drift) * 0.00022;
+  let base = fbm(q, 4) * 0.5 + 0.5 + 0.18 * gnoise(q * 0.31 + vec2f(5.0, 1.0));
+  var d = base - 0.5 - 0.38 * h * h - 0.2 * (1.0 - smoothstep(0.0, 0.06, h));
+  if (detail && d > -0.05) {
+    d -= (gnoise(vec2f(p.x + p.y * 0.8, p.z - p.y * 0.5) * 0.0021 + drift * 0.002) * 0.5 + 0.5) * 0.12 * (1.0 - h * 0.5);
+  }
+  return clamp(d * 6.0, 0.0, 1.0);
+}
+fn hg(c: f32, g: f32) -> f32 { return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
+
+fn cumulus(v: vec3f, bg: vec3f, px: vec2f) -> vec3f {
+  if (v.y < 0.015) { return bg; }
+  let o = F.camPos.xyz;
+  let t0 = max((CB - o.y) / v.y, 0.0);
+  let t1 = min((CT - o.y) / v.y, t0 + 5000.0);
+  if (t0 > 60000.0) { return bg; }
+  let n = 22;
+  let dt = (t1 - t0) / f32(n);
+  var t = t0 + dt * ign(px);
+  let L = F.sunDir.xyz;
+  let mu = dot(v, L);
+  let phase = mix(hg(mu, 0.6), hg(mu, -0.15), 0.35) * 12.566;
+  var T = 1.0;
+  var acc = vec3f(0.0);
+  for (var k = 0; k < n; k++) {
+    let p = o + v * t;
+    let d = cloudShape(p, true);
+    if (d > 0.002) {
+      let sigma = d * 0.02;
+      // One short shadow probe toward the sun, plus a "powder" darkening of thin edges facing away.
+      let ls = cloudShape(p + L * 220.0, false) + cloudShape(p + L * 520.0, false) * 0.6;
+      let light = exp(-ls * 2.2);
+      let powder = 1.0 - exp(-d * 4.0);
+      let hgt = (p.y - CB) / (CT - CB);
+      let amb = mix(F.skyZenith.rgb * 0.7 + F.groundColor.rgb * 0.5 + vec3f(0.05), F.skyZenith.rgb * 1.2 + vec3f(0.22), hgt);
+      let sc = F.sunColor.rgb * light * (phase * 1.1 + 0.35) * mix(0.55, 1.0, powder) * 1.25 + amb;
+      let ext = exp(-sigma * dt);
+      acc += T * sc * (1.0 - ext);
+      T *= ext;
+      if (T < 0.03) { break; }
+    }
+    t += dt;
+  }
+  // Far clouds sink into the horizon haze.
+  let fade = exp(-t0 / 38000.0);
+  return mix(bg, bg * T + acc, fade);
+}
+
 @fragment fn fsSky(i: SOut) -> @location(0) vec4f {
   let w = F.invViewProj * vec4f(i.ndc, 0.5, 1.0);
   let v = normalize(w.xyz / w.w - F.camPos.xyz);
-  return vec4f(tonemap(skyColor(v)), 1.0);
+  var bg = skyBase(v);
+  bg += F.sunColor.rgb * smoothstep(0.9996, 0.99995, max(dot(v, F.sunDir.xyz), 0.0)) * 12.0;
+  bg = mix(bg, F.groundColor.rgb * 0.8 + F.skyHorizon.rgb * 0.2, smoothstep(0.0, -0.15, v.y));
+  return vec4f(tonemap(cumulus(v, bg, i.pos.xy)), 1.0);
 }
 
 struct WOut { @builtin(position) pos: vec4f, @location(0) wpos: vec3f };
@@ -893,9 +952,10 @@ fn coverMain(@builtin(global_invocation_id) id: vec3u) {
   let bushP = smoothstep(0.05, 0.35, s.y) * (1.0 - smoothstep(0.55, 0.9, s.y)) * 0.5 + 0.05;
   h = hashU(h);
   let r = u01(h);
-  var kind = 2u;
-  if (r < fernP) { kind = 0u; } else if (r < fernP + bushP) { kind = 1u; }
-  if (kind == 2u) { return; }
+  let rockP = 0.035 + 0.05 * smoothstep(0.15, 0.5, slopeAt(p, s.x));
+  var kind = 3u;
+  if (r < fernP) { kind = 0u; } else if (r < fernP + bushP) { kind = 1u; } else if (r < fernP + bushP + rockP) { kind = 2u; }
+  if (kind == 3u) { return; }
   let pos = vec3f(p.x, s.x - 0.05, p.y);
   if (!inFrustum(pos + vec3f(0.0, 0.8, 0.0), 2.0)) { return; }
   let cap = u32(C.radius.w);
@@ -908,6 +968,7 @@ fn finalize() {
   atomicStore(&args[1], min(atomicLoad(&args[1]), u32(C.radius.z)));
   atomicStore(&args[6], min(atomicLoad(&args[6]), u32(C.radius.w)));
   atomicStore(&args[11], min(atomicLoad(&args[11]), u32(C.radius.w)));
+  atomicStore(&args[16], min(atomicLoad(&args[16]), u32(C.radius.w)));
 }
 `;
 
@@ -966,12 +1027,31 @@ const BLADE_VERTS: u32 = 15u;
   o.wpos = wp;
   o.pos = F.viewProj * vec4f(wp, 1.0);
   o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * select(-0.7, 0.7, r0 > 0.5) + side * e.y * 0.2);
-  let tip = mix(vec3f(0.045, 0.085, 0.018), vec3f(0.11, 0.13, 0.035), r3 * 0.6 + r1 * 0.4);
-  o.col = mix(vec3f(0.02, 0.035, 0.01), tip, t * 0.85 + 0.15) * (1.0 + gust * 0.55 * t) * mix(vec3f(1.0), vec3f(0.82, 1.0, 1.05), F.lod.w);
+  let tip = mix(vec3f(0.03, 0.1, 0.014), vec3f(0.1, 0.2, 0.03), r3 * 0.6 + r1 * 0.4);
+  o.col = mix(vec3f(0.012, 0.04, 0.008), tip, t * 0.85 + 0.15) * (1.0 + gust * 0.55 * t) * mix(vec3f(1.0), vec3f(0.82, 1.0, 1.05), F.lod.w);
+  // About one clump in fourteen carries a flower on its first blade.
+  let fh = hashU(bitcast<u32>(g.w) ^ 0x9e3779b9u);
+  if (vi / BLADE_VERTS == 0u && (fh & 255u) < 22u && fade > 0.01) {
+    var pal = array<vec3f, 4>(vec3f(0.95, 0.2, 0.03), vec3f(0.98, 0.42, 0.05), vec3f(0.9, 0.88, 0.8), vec3f(0.95, 0.18, 0.06));
+    let petal = pal[(fh >> 8u) & 3u];
+    // Stem up to the head, then a small round-ish head turned to face the camera.
+    let flowerTop = (vi % BLADE_VERTS) >= 6u;   // triangles past the first segment form the head
+    let fs = normalize(cross(vec3f(0.0, 1.0, 0.0), normalize(F.camPos.xyz - base) + vec3f(1e-4)));
+    var lvH = array<f32, 4>(0.0, 1.0, 1.0, 1.0);
+    var lvY = array<f32, 4>(0.0, 0.0, 0.04, 0.085);
+    var lvW = array<f32, 4>(0.008, 0.035, 0.055, 0.0);
+    let li = u32(e.x);
+    let hf = ht * 1.1 + 0.08;
+    let fp = base + vec3f(0.0, hf * lvH[li] + lvY[li], 0.0) + select(side * 0.008, fs * lvW[li], flowerTop) * e.y + wv * 0.5 * hf * lvH[li];
+    o.wpos = fp;
+    o.pos = F.viewProj * vec4f(fp, 1.0);
+    o.col = select(vec3f(0.03, 0.08, 0.015), petal, flowerTop);
+    o.nrm = normalize(vec3f(0.0, 1.0, 0.0) + facing * 0.3);
+  }
   return o;
 }
 @fragment fn fsGrass(i: GOut) -> @location(0) vec4f {
-  let c = shade(i.col, normalize(i.nrm), i.wpos, 0.6);
+  let c = shade(i.col, normalize(i.nrm), i.wpos, 0.85);
   return vec4f(tonemap(c), 1.0);
 }
 
@@ -993,7 +1073,8 @@ struct COut {
   let lp = vec3f(c * v.pos.x + s * v.pos.z, v.pos.y, -s * v.pos.x + c * v.pos.z) * sc;
   let t = F.camPos.w;
   let ph = v.wnd.z * 6.2831 + f32(h >> 20u) * 0.001;
-  var wp = g.xyz + lp + windVec(g.xyz, 0.25) * (v.wnd.y + 0.3 * v.pos.y);
+  let still = select(1.0, 0.0, v.col.a * 255.0 > 9.5);
+  var wp = g.xyz + lp + windVec(g.xyz, 0.25) * (v.wnd.y + 0.3 * v.pos.y) * still;
   wp += vec3f(sin(t * 5.0 + ph), cos(t * 4.3 + ph * 2.0), sin(t * 4.7 + ph * 3.0)) * v.wnd.w * 0.02 * F.wind.z * F.wind.w;
   var o: COut;
   o.pos = F.viewProj * vec4f(wp, 1.0);
@@ -1005,11 +1086,13 @@ struct COut {
   return o;
 }
 @fragment fn fsCover(i: COut) -> CoverageOut {
-  let tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
+  var tex = textureSample(treeTex, repSamp, i.uv, i32(i.layer + 0.5));
   let fw = fwidth(tex.a);
   let a = clamp((tex.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
-  let c = shade(tex.rgb * i.col, normalize(i.nrm), i.wpos, 0.9);
+  let rockish = select(0.9, 0.0, i.layer > 9.5);
+  if (i.layer > 9.5) { tex = vec4f(mix(vec3f(0.42), tex.rgb, 0.45) * 1.25, 1.0); }
+  let c = shade(tex.rgb * i.col, normalize(i.nrm), i.wpos, rockish);
   return withCoverage(tonemap(c), a, i.pos.xy);
 }
 `;
@@ -1017,6 +1100,7 @@ struct COut {
 export const postModule = (C) => consts(C) + frame + /* wgsl */ `
 @group(1) @binding(0) var hdrTex: texture_2d<f32>;
 @group(1) @binding(1) var depthTex: texture_depth_multisampled_2d;
+@group(1) @binding(2) var bloomTex: texture_2d<f32>;
 struct POut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vsPost(@builtin(vertex_index) vi: u32) -> POut {
   var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -1077,9 +1161,15 @@ fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 4375
     let edge = smoothstep(0.25, 0.9, e / max(z, 0.3)) * (1.0 - smoothstep(150.0, 900.0, z));
     src *= 1.0 - 0.3 * edge;
   }
-  let raw = src * 1.2;
-  let c = max(mix(vec3f(dot(raw, vec3f(0.2126, 0.7152, 0.0722))), raw, 1.18), vec3f(0.0));
+  // Bloom: the sun, sky and backlit leaves bleed soft light into their surroundings.
+  src += textureSampleLevel(bloomTex, linSamp, i.uv, 0.0).rgb * 0.12;
+  let raw = src * 1.32;
+  let c = max(mix(vec3f(dot(raw, vec3f(0.2126, 0.7152, 0.0722))), raw, 1.24), vec3f(0.0));
   var o = pow(aces(c), vec3f(1.0 / 2.2));
+  // Gentle S-curve for punch, warm highlights, slightly cool shadows.
+  o = mix(o, o * o * (3.0 - 2.0 * o), 0.28);
+  let lum = dot(o, vec3f(0.3, 0.55, 0.15));
+  o *= mix(vec3f(0.97, 0.99, 1.04), vec3f(1.04, 1.0, 0.93), smoothstep(0.2, 0.8, lum));
   let q = i.uv - 0.5;
   o *= 1.0 - 0.22 * dot(q, q) * 1.6;
   if (painted) {
@@ -1091,5 +1181,36 @@ fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 4375
     o = mix(o, o * vec3f(1.03, 1.0, 0.94), 0.5);
   }
   return vec4f(o, 1.0);
+}
+`;
+
+export const bloomModule = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var<uniform> P: vec4f;   // source texel size, threshold pass, weight
+struct BO { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vsBloom(@builtin(vertex_index) vi: u32) -> BO {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: BO;
+  o.pos = vec4f(p[vi], 0.0, 1.0);
+  o.uv = vec2f(p[vi].x * 0.5 + 0.5, 0.5 - p[vi].y * 0.5);
+  return o;
+}
+fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb; }
+@fragment fn fsDown(i: BO) -> @location(0) vec4f {
+  let t = P.xy;
+  var c = tap(i.uv) * 0.5 + (tap(i.uv - t) + tap(i.uv + vec2f(t.x, -t.y)) + tap(i.uv + vec2f(-t.x, t.y)) + tap(i.uv + t)) * 0.125;
+  if (P.z > 0.5) {
+    let l = max(c.r, max(c.g, c.b));
+    c = min(c * max(l - 0.75, 0.0) / max(l, 1e-4), vec3f(30.0));
+  }
+  return vec4f(c, 1.0);
+}
+@fragment fn fsUp(i: BO) -> @location(0) vec4f {
+  let t = P.xy;
+  var c = tap(i.uv) * 4.0;
+  c += (tap(i.uv + vec2f(t.x, 0.0)) + tap(i.uv - vec2f(t.x, 0.0)) + tap(i.uv + vec2f(0.0, t.y)) + tap(i.uv - vec2f(0.0, t.y))) * 2.0;
+  c += tap(i.uv + t) + tap(i.uv - t) + tap(i.uv + vec2f(t.x, -t.y)) + tap(i.uv + vec2f(-t.x, t.y));
+  return vec4f(c / 16.0 * P.w, 1.0);
 }
 `;

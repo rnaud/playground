@@ -364,8 +364,28 @@ const postLayout = device.createBindGroupLayout({
   entries: [
     { binding: 0, visibility: FS, texture: { sampleType: 'float' } },
     { binding: 1, visibility: FS, texture: { sampleType: 'depth', multisampled: true } },
+    { binding: 2, visibility: FS, texture: { sampleType: 'float' } },
   ],
 });
+const bloomLayout = device.createBindGroupLayout({
+  entries: [
+    { binding: 0, visibility: FS, texture: { sampleType: 'float' } },
+    { binding: 1, visibility: FS, sampler: {} },
+    { binding: 2, visibility: FS, buffer: { type: 'uniform' } },
+  ],
+});
+{
+  const bm = shader(W.bloomModule, 'bloom');
+  const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
+  pipes.bloomDown = device.createRenderPipeline({
+    layout: PL(bloomLayout), vertex: { module: bm, entryPoint: 'vsBloom' },
+    fragment: { module: bm, entryPoint: 'fsDown', targets: [{ format: HDR }] },
+  });
+  pipes.bloomUp = device.createRenderPipeline({
+    layout: PL(bloomLayout), vertex: { module: bm, entryPoint: 'vsBloom' },
+    fragment: { module: bm, entryPoint: 'fsUp', targets: [{ format: HDR, blend: add }] },
+  });
+}
 {
   const pm = shader(W.postModule(CFG), 'post');
   pipes.post = device.createRenderPipeline({
@@ -442,7 +462,7 @@ for (let z = 0, k = 0; z < 32; z++)
     patchIdx.set([a, c, b, b, c, d], k); k += 6;
   }
 const patchIBO = buf(patchIdx.byteLength, U.INDEX, patchIdx);
-const statsBuf = device.createBuffer({ size: REC * 2 * 20 + 64, usage: U.COPY_DST | U.MAP_READ });
+const statsBuf = device.createBuffer({ size: REC * 2 * 20 + 80, usage: U.COPY_DST | U.MAP_READ });
 let statsBusy = false;
 const tsQuery = hasTS ? device.createQuerySet({ type: 'timestamp', count: 4 }) : null;
 const tsResolve = hasTS ? device.createBuffer({ size: 32, usage: U.QUERY_RESOLVE | U.COPY_SRC }) : null;
@@ -451,13 +471,13 @@ let tsBusy = false, gpuMs = 0, cullMs = 0;
 const stats = { mesh: 0, imp: 0, shadow: 0, nodes: 0, grass: 0, cover: 0 };
 
 // ------------------------------------------------------------------ grass + undergrowth
-const coverArgs = buf(64, U.STORAGE | U.INDIRECT | U.COPY_SRC);
-const coverTemplate = new Uint32Array(16);
+const coverArgs = buf(80, U.STORAGE | U.INDIRECT | U.COPY_SRC);
+const coverTemplate = new Uint32Array(20);
 coverTemplate.set([15 * 5, 0, 0, 0, 0], 0);
 coverMeshes.forEach((m, k) => coverTemplate.set([m.indices.length, 0, m.firstIndex, m.baseVertex, 0], 5 + k * 5));
-const coverTemplateBuf = buf(64, U.COPY_SRC, coverTemplate);
+const coverTemplateBuf = buf(80, U.COPY_SRC, coverTemplate);
 const coverUBO = buf(144, U.UNIFORM);
-const grassBuf = buf(CFG.grassCap * 16, U.STORAGE), coverBuf = buf(CFG.coverCap * 2 * 16, U.STORAGE);
+const grassBuf = buf(CFG.grassCap * 16, U.STORAGE), coverBuf = buf(CFG.coverCap * 3 * 16, U.STORAGE);
 const coverCLayout = device.createBindGroupLayout({
   entries: [
     { binding: 0, visibility: CS, buffer: { type: 'uniform' } },
@@ -488,6 +508,7 @@ const coverBGs = {
   grass: coverBG(grassBuf, 0, CFG.grassCap * 16),
   fern: coverBG(coverBuf, 0, CFG.coverCap * 16),
   bush: coverBG(coverBuf, CFG.coverCap * 16, CFG.coverCap * 16),
+  rock: coverBG(coverBuf, CFG.coverCap * 32, CFG.coverCap * 16),
 };
 {
   const cc = shader(W.coverCompute(CFG), 'coverCompute'), cm = shader(W.coverModule(CFG), 'cover');
@@ -542,24 +563,47 @@ function selectNodes(cam, planes) {
 }
 
 // ------------------------------------------------------------------ render targets
-let msColor, msDepth, hdrTex, postBG, width = 0, height = 0;
+let msColor, msDepth, hdrTex, postBG, bloomTex, bloomPasses = [], width = 0, height = 0;
 const opts = {
   scale: clamp(+qs.get('scale') || Math.min(devicePixelRatio, 1.5), 0.5, 2),
   debugLod: false, blend: true, parallax: true, shadows: true, atlas: false, wind: true, freeze: false,
-  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') !== '0',
+  meshDist: 70, band: 12, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1',
 };
 function resize() {
   const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
   if (w === width && h === height) return;
   width = w; height = h;
   canvas.width = w; canvas.height = h;
-  msColor?.destroy(); msDepth?.destroy(); hdrTex?.destroy();
+  msColor?.destroy(); msDepth?.destroy(); hdrTex?.destroy(); bloomTex?.destroy();
   msColor = device.createTexture({ size: [w, h], format: HDR, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT });
   msDepth = device.createTexture({ size: [w, h], format: DEPTH, sampleCount: SAMPLES, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
   hdrTex = device.createTexture({ size: [w, h], format: HDR, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  // Bloom chain: progressively halved mips, downsampled with a threshold, then summed back up.
+  const bw = Math.max(1, w >> 1), bh = Math.max(1, h >> 1);
+  const levels = Math.max(1, Math.min(6, Math.floor(Math.log2(Math.min(bw, bh))) - 2));
+  bloomTex = device.createTexture({ size: [bw, bh], format: HDR, mipLevelCount: levels, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+  const mip = (m) => bloomTex.createView({ baseMipLevel: m, mipLevelCount: 1 });
+  const pass = (srcView, sw, sh, dst, flag, weight, pipe, load) => ({
+    pipe, dst, load,
+    bg: device.createBindGroup({
+      layout: bloomLayout,
+      entries: [
+        { binding: 0, resource: srcView }, { binding: 1, resource: linSamp },
+        { binding: 2, resource: { buffer: buf(16, U.UNIFORM, new Float32Array([1 / sw, 1 / sh, flag, weight])) } },
+      ],
+    }),
+  });
+  bloomPasses = [];
+  for (let m = 0; m < levels; m++) {
+    const sw = m === 0 ? w : Math.max(1, bw >> (m - 1)), sh = m === 0 ? h : Math.max(1, bh >> (m - 1));
+    bloomPasses.push(pass(m === 0 ? hdrTex.createView() : mip(m - 1), sw, sh, mip(m), m === 0 ? 1 : 0, 1, pipes.bloomDown, false));
+  }
+  for (let m = levels - 2; m >= 0; m--) {
+    bloomPasses.push(pass(mip(m + 1), Math.max(1, bw >> (m + 1)), Math.max(1, bh >> (m + 1)), mip(m), 0, 1, pipes.bloomUp, true));
+  }
   postBG = device.createBindGroup({
     layout: postLayout,
-    entries: [{ binding: 0, resource: hdrTex.createView() }, { binding: 1, resource: msDepth.createView() }],
+    entries: [{ binding: 0, resource: hdrTex.createView() }, { binding: 1, resource: msDepth.createView() }, { binding: 2, resource: mip(0) }],
   });
 }
 
@@ -632,8 +676,8 @@ function skyState(t, style) {
   const zenith = mul(lerp3([0.16, 0.2, 0.36], [0.16, 0.34, 0.72], k), 1 - night * 0.8);
   const horizon = mul(lerp3([0.9, 0.55, 0.38], [0.62, 0.72, 0.86], k), 1 - night * 0.8);
   let ground = mul(lerp3([0.1, 0.08, 0.06], [0.14, 0.15, 0.09], k), 1 - night * 0.8);
-  if (style) {
-    // Painted palette: deeper, cleaner blue overhead, bright cyan haze, a greener bounce.
+  {
+    // Deep, clean blue overhead, bright haze at the horizon, a greener bounce.
     const z2 = mul(lerp3([0.2, 0.2, 0.42], [0.08, 0.3, 0.9], k), 1 - night * 0.8);
     const h2 = mul(lerp3([1.0, 0.6, 0.4], [0.58, 0.8, 0.98], k), 1 - night * 0.8);
     zenith.splice(0, 3, ...z2); horizon.splice(0, 3, ...h2);
@@ -711,7 +755,7 @@ function render(now) {
     writeCull(0, planes, CFG.maxDist, opts.band);
     writeCull(1, frustumPlanes(shadowMat, false), E * 2.2, 0);
     enc.copyBufferToBuffer(argsTemplateBuf, 0, argsBuf, 0, argsTemplate.byteLength);
-    enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 60);
+    enc.copyBufferToBuffer(coverTemplateBuf, 0, coverArgs, 0, 80);
     const cp = enc.beginComputePass(hasTS ? { timestampWrites: { querySet: tsQuery, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {});
     cp.setPipeline(pipes.cull);
     const groups = Math.ceil(treeCount / 256);
@@ -772,6 +816,7 @@ function render(now) {
       pass.setIndexBuffer(ibo, 'uint32');
       pass.setBindGroup(1, coverBGs.fern); pass.drawIndexedIndirect(coverArgs, 20);
       pass.setBindGroup(1, coverBGs.bush); pass.drawIndexedIndirect(coverArgs, 40);
+      pass.setBindGroup(1, coverBGs.rock); pass.drawIndexedIndirect(coverArgs, 60);
       pass.setPipeline(pipes.grass);
       pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
     }
@@ -783,6 +828,13 @@ function render(now) {
     pass.draw(3);
     pass.setPipeline(pipes.water);
     pass.draw(6);
+    pass.end();
+  }
+  for (const b of bloomPasses) {
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: b.dst, loadOp: b.load ? 'load' : 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    pass.setPipeline(b.pipe);
+    pass.setBindGroup(0, b.bg);
+    pass.draw(3);
     pass.end();
   }
   {
@@ -803,7 +855,7 @@ function render(now) {
     pass.end();
   }
   const readStats = !statsBusy && frameNo % 15 === 0;
-  if (readStats) { enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, REC * 2 * 20); enc.copyBufferToBuffer(coverArgs, 0, statsBuf, REC * 2 * 20, 60); }
+  if (readStats) { enc.copyBufferToBuffer(argsBuf, 0, statsBuf, 0, REC * 2 * 20); enc.copyBufferToBuffer(coverArgs, 0, statsBuf, REC * 2 * 20, 80); }
   const readTS = hasTS && !tsBusy && !opts.freeze && frameNo % 10 === 0;
   if (readTS) { enc.resolveQuerySet(tsQuery, 0, 4, tsResolve, 0); enc.copyBufferToBuffer(tsResolve, 0, tsRead, 0, 32); }
   device.queue.submit([enc.finish()]);
@@ -830,7 +882,7 @@ function render(now) {
       }
       const c = REC * 2 * 5;
       stats.grass = a[c + 1] * 5;
-      stats.cover = a[c + 6] + a[c + 11];
+      stats.cover = a[c + 6] + a[c + 11] + a[c + 16];
       statsBuf.unmap();
       statsBusy = false;
     });
