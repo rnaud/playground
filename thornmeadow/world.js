@@ -162,6 +162,8 @@ export function resolve(ent, cols, extra) {
 }
 
 // ---------- ground ----------
+const PATH_C = [[98, 84, 58], [122, 104, 70], [146, 126, 86]];
+const SAND_C = [[132, 120, 84], [156, 142, 102], [178, 164, 122]];
 export function buildGround(scene) {
   const S = HALF * 2 * PPU;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
@@ -184,11 +186,24 @@ export function buildGround(scene) {
       const t = Math.min(1, Math.max(0, (m - 0.3) * 2.4)) * 0.85 + f * 0.18;
       if (t < 0.5) mix(dark, mid, t * 2, col); else mix(mid, light, (t - 0.5) * 2, col);
       // paths
+      // paths: hard pixels from three dirt tones, a ragged dithered edge, worn ruts and pebbles
       const pd = pathDist(x, z) + (vnoise(x * 0.9, z * 0.9) - 0.5) * 0.9;
-      if (pd < 1.7) { mix(dirt, dirtL, f, tmp); mix(col, tmp, smooth(1.7, 0.8, pd) * (0.75 + f * 0.25), col); }
+      if (pd < 1.8) {
+        const h = hash2(px * 3 + 1, py * 5 + 2);
+        if (h < smooth(1.8, 0.9, pd) * 1.05) {
+          const tn = vnoise(x * 2.1, z * 2.1) * 0.6 + hash2(px, py + 17) * 0.4 - (pd > 0.2 && pd < 0.55 ? 0.18 : 0);
+          const dc = tn < 0.36 ? PATH_C[0] : tn < 0.66 ? PATH_C[1] : PATH_C[2];
+          col[0] = dc[0]; col[1] = dc[1]; col[2] = dc[2];
+          if (hash2(px * 7, py * 3) > 0.993) { col[0] = 182; col[1] = 170; col[2] = 136; }
+        } else if (h < smooth(2.2, 1.2, pd)) { col[0] *= 0.82; col[1] *= 0.84; col[2] *= 0.8; }
+      }
       // pond shore
       const dp = dist(x, z, POND) - POND.r + (vnoise(x * 0.7, z * 0.7) - 0.5) * 1.2;
-      if (dp < 1.6) { mix(col, sand, smooth(1.6, 0.2, dp), col); if (dp < 0) mix(col, mud, smooth(0, -2, dp), col); }
+      if (dp < 1.6) {
+        const h = hash2(px * 5 + 3, py * 3 + 7);
+        if (dp < 0) { const sc = h < 0.5 ? SAND_C[0] : SAND_C[1]; col[0] = sc[0] * 0.7; col[1] = sc[1] * 0.72; col[2] = sc[2] * 0.7; }
+        else if (h < smooth(1.6, 0.3, dp) * 1.05) { const sc = SAND_C[h < 0.25 ? 0 : h < 0.7 ? 1 : 2]; col[0] = sc[0]; col[1] = sc[1]; col[2] = sc[2]; }
+      }
       // arena: worn earth and flagstones
       const da = dist(x, z, ARENA);
       if (da < ARENA.r + 1) {
@@ -289,7 +304,7 @@ function flowerGeometry(seed, palette) {
 }
 
 export function grassBlocked(x, z) {
-  return pathDist(x, z) < 1.25 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
+  return pathDist(x, z) < 1.0 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
     Math.hypot(x - CAMP.x - 1.6, z - CAMP.z) < 2.6 || inCliff(x, z) || edgeDist(x, z) < 7 || northForest(x, z);
 }
 
@@ -603,19 +618,27 @@ export function buildProps(scene, cols) {
     uniforms: { uTime: U.uTime, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
     vertexShader: `varying vec3 vWorld; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vWorld=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
+      vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
       void main(){
-        vec2 p = vWorld.xz; float d = length(p - uC.xz) / uC.y;
-        d += (vn(p*0.7)-0.5)*0.1;
+        // snap to the ground's texel grid so the water is pixel art like everything else
+        vec2 p = (floor(vWorld.xz * ${PPU}.0) + 0.5) / ${PPU}.0;
+        float d = length(p - uC.xz) / uC.y + (vn(p * 0.7) - 0.5) * 0.1;
         if (d > 1.0) discard;
-        float n = vn(p*0.55 + vec2(uTime*0.25, uTime*0.12)) + vn(p*1.3 - vec2(uTime*0.2, -uTime*0.15))*0.5;
-        vec3 deep = vec3(0.025,0.11,0.16), shallow = vec3(0.09,0.28,0.30);
-        vec3 col = mix(deep, shallow, smoothstep(0.55, 0.98, d));
-        col += vec3(0.02,0.04,0.04) * floor(n*3.0);
-        float sp = step(1.36, n + 0.1*sin(uTime*2.3 + p.x*1.7));
-        col += sp * vec3(0.35,0.42,0.38);
-        float rim = smoothstep(0.9, 1.0, d) * (0.6 + 0.4*sin(uTime*1.8 - d*40.0));
-        col = mix(col, vec3(0.45,0.55,0.45), rim*0.45);
-        col *= mix(0.6, 1.0, cloudShade(p));
+        // stepped depth bands, gently wobbling
+        float band = d + (vn(p * 0.9 + vec2(uTime * 0.12, uTime * 0.05)) - 0.5) * 0.12;
+        vec3 col = band < 0.5 ? lin(vec3(30, 64, 70)) : band < 0.74 ? lin(vec3(40, 84, 86)) : band < 0.9 ? lin(vec3(58, 108, 100)) : lin(vec3(86, 128, 108));
+        // a dithered seam between bands
+        float hv = h21(floor(vWorld.xz * ${PPU}.0));
+        if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(30, 64, 70));
+        // drifting ripple dashes, a few texels long, on alternate rows
+        float row = floor(vWorld.z * ${PPU}.0), sp = 1.2 + h21(vec2(row, 3.0)) * 1.6;
+        float xx = vWorld.x * ${PPU}.0 + uTime * sp * (mod(row, 2.0) < 1.0 ? 1.0 : -1.0);
+        float seg = floor(xx / 7.0), on = step(0.86, h21(vec2(seg, row))) * step(fract(xx / 7.0), 0.45);
+        on *= step(0.3, sin(uTime * 1.7 + seg * 2.3 + row));
+        col = mix(col, lin(vec3(150, 184, 164)), on * (band < 0.9 ? 0.75 : 0.0));
+        // foam pixels lapping at the edge
+        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 2.0 + d * 30.0)) col = lin(vec3(176, 196, 168));
+        col *= mix(0.62, 1.0, cloudShade(p));
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
