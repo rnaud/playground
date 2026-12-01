@@ -115,6 +115,18 @@
      Mira the peddler, by the hermit's camp, sells arrows, potions, an iron shield, a collar for Biscuit and an extra heart.
      Biscuit fights beside you and sniffs out buried gems.</p>
 </details>
-<script type="module" src="game.js"></script>
+<script>
+  // If the game cannot start, say so instead of leaving a dark screen.
+  function tmFail(msg) {
+    const el = document.getElementById('loading'); if (!el) return;
+    el.innerHTML = '<div style="max-width:520px;text-align:center;padding:20px">Thornmeadow could not start.<br><br>' +
+      '<span style="color:#ffb0a0;font-size:12px">' + String(msg).replace(/</g, '&lt;') + '</span><br><br>' +
+      '<span style="font-size:12px;color:#cfd8bd">Try a hard refresh (Cmd/Ctrl + Shift + R). If it keeps happening, this browser may not support WebGL 2.</span></div>';
+  }
+  addEventListener('error', (e) => tmFail(e.message || (e.target && e.target.src ? 'Could not load ' + e.target.src : 'Unknown error')), true);
+  addEventListener('unhandledrejection', (e) => tmFail((e.reason && e.reason.message) || e.reason));
+  setTimeout(() => { if (document.getElementById('loading')) tmFail('The game took too long to load.'); }, 20000);
+</script>
+<script type="module" src="game.js?v=20261201c"></script>
 </body>
 </html>
