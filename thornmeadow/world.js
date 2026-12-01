@@ -139,11 +139,17 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
         mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
       .replace('#include <aomap_fragment>', `reflectedLight.directDiffuse *= cloudShade(vWorld.xz);\n#include <aomap_fragment>`);
     if (sway) sh.fragmentShader = sh.fragmentShader
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + vSheen * 0.35;');
+      .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= 1.0 + vSheen * 0.35;
+// canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself
+if (vWorld.y > 1.3) {
+  vec2 dd = (vWorld.xz - uPlayer.xz - vec2(0.0, 1.4)) * vec2(1.0, 0.8);
+  if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
+}`);
   };
   mat.customProgramCacheKey = () => (sway ? 'tm-sway' : 'tm-world');
   return mat;

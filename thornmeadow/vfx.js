@@ -4,7 +4,7 @@
 // the damped-spring gust. Rebuilt here as small flat meshes with hard colour steps so they sit in
 // the game's low-resolution pixel look. See THIRD_PARTY_NOTICES.md.
 import * as THREE from 'three';
-import { U } from './world.js?v=20261201c';
+import { U } from './world.js?v=20261201e';
 
 let scene, camera;
 const live = [];
@@ -379,4 +379,30 @@ export function makeShaft(x, z, sunDir) {
       mtx.makeBasis(xAxis, sunDir, tmp); m.quaternion.setFromRotationMatrix(mtx); m.position.copy(center);
     },
   };
+}
+
+// ---------- a lightning bolt: a jagged ribbon from the sky to the ground ----------
+export function bolt(x, z, height = 9, color = 0xd8f4ff) {
+  const pos = [], idx = [], uv = [];
+  let px = x, pz = z;
+  const n = 9;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, y = height * (1 - t);
+    if (i > 0 && i < n) { px = x + (Math.random() - 0.5) * 1.2; pz = z + (Math.random() - 0.5) * 0.6; } else { px = x; pz = z; }
+    const w = 0.12 + (1 - t) * 0.08;
+    pos.push(px - w, y, pz, px + w, y, pz); uv.push(0, t, 1, t);
+    if (i < n) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const u = { uFade: { value: 1 }, uColor: { value: col(color) } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms: u, vertexShader: VERT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    fragmentShader: `uniform float uFade; uniform vec3 uColor; varying vec2 vUv;
+      void main(){ float c = 1.0 - abs(vUv.x - 0.5) * 2.0; float v = floor(clamp(c * 1.6 * uFade, 0.0, 1.0) * 3.0) / 3.0; if (v <= 0.0) discard;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), step(0.6, v)) * v * 1.4, 1.0); }`,
+  });
+  const m = new THREE.Mesh(g, mat); m.renderOrder = 4;
+  let t = 0;
+  return add(m, (dt) => { t += dt; u.uFade.value = (1 - t / 0.22) * (0.6 + 0.4 * Math.sin(t * 90)); return t < 0.22; });
 }

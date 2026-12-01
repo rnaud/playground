@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial } from './world.js?v=20261201c';
+import { lambert, stoneMaterial } from './world.js?v=20261201e';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
