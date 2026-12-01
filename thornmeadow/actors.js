@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial } from './world.js?v=20261201e';
+import { lambert, stoneMaterial } from './world.js?v=20261201f';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -421,4 +421,51 @@ export function makeVineDoor() {
     const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 4), vm[2]); t.position.set(-2 + Math.random() * 4, 0.3 + Math.random() * 1.6, 0.18); t.rotation.x = Math.PI / 2; vines.add(t);
   }
   return { root, vines };
+}
+
+// ---------- creatures for Survivors ----------
+export function makeMushroom() {
+  // a waddling puffcap: pale stem, wide red cap with white spots
+  const root = new THREE.Group();
+  box(root, 0.36, 0.42, 0.34, 0xf0e4c8, 0, 0.21, 0);
+  box(root, 0.07, 0.07, 0.03, 0x1a1410, 0.08, 0.3, 0.17); box(root, 0.07, 0.07, 0.03, 0x1a1410, -0.08, 0.3, 0.17);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.6, 0.34, 8), lambert(0xe03a2a, { flatShading: true }));
+  cap.position.y = 0.58; cap.castShadow = true; root.add(cap);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.34, 0.16, 8), lambert(0xe03a2a, { flatShading: true }));
+  top.position.y = 0.82; root.add(top);
+  for (const [x, z] of [[0.3, 0.2], [-0.25, 0.28], [0.05, -0.36], [-0.32, -0.12], [0.18, -0.05]]) box(root, 0.12, 0.05, 0.12, 0xffffff, x, 0.76, z);
+  return { root };
+}
+export function makeWisp() {
+  // a floating light with a tapering tail
+  const root = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), lambert(0xc8f8ff, { flatShading: true })); core.position.y = 0.2; root.add(core);
+  for (let k = 1; k <= 3; k++) { const t = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22 - k * 0.05, 0), lambert(0x80e0ff)); t.position.set(0, 0.2 - k * 0.04, -0.25 * k); root.add(t); }
+  box(root, 0.07, 0.09, 0.03, 0x103040, 0.1, 0.26, 0.3); box(root, 0.07, 0.09, 0.03, 0x103040, -0.1, 0.26, 0.3);
+  return { root };
+}
+export function makeEnt() {
+  // a slow bramble giant: bark body, branch arms, a mossy crown and amber eyes
+  const root = new THREE.Group();
+  const bark = 0x5e4a38, barkD = 0x46362a;
+  box(root, 0.3, 0.7, 0.34, barkD, 0.22, 0.35, 0); box(root, 0.3, 0.7, 0.34, barkD, -0.22, 0.35, 0);
+  box(root, 0.9, 1.1, 0.7, bark, 0, 1.2, 0);
+  box(root, 0.18, 0.1, 0.05, 0xffb030, 0.18, 1.45, 0.36); box(root, 0.18, 0.1, 0.05, 0xffb030, -0.18, 1.45, 0.36);
+  box(root, 0.5, 0.08, 0.05, 0x2a1e16, 0, 1.15, 0.36);
+  for (const s of [1, -1]) { const a = box(root, 0.22, 0.9, 0.22, bark, s * 0.62, 1.2, 0.1); a.rotation.z = s * 0.5; box(root, 0.14, 0.4, 0.14, barkD, s * 0.95, 1.7, 0.1).rotation.z = -s * 0.4; }
+  for (const [x, y, z, r] of [[0, 2.05, 0, 0.65], [0.45, 1.9, 0.1, 0.42], [-0.45, 1.95, -0.1, 0.45], [0.1, 2.45, -0.1, 0.38]]) {
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), lambert(0x3a6a2a, { flatShading: true })); c.position.set(x, y, z); c.castShadow = true; root.add(c);
+  }
+  return { root };
+}
+export function makeShaman() {
+  // a goblin in a tall hood with a staff topped by a glowing skull
+  const g = makeGoblin('archer');
+  g.weapon.visible = false;
+  const staff = new THREE.Group(); staff.position.set(-0.36, 0.3, 0.12); g.root.add(staff);
+  box(staff, 0.06, 1.5, 0.06, 0x5a3e24, 0, 0.5, 0);
+  box(staff, 0.2, 0.2, 0.2, 0xe8e0c8, 0, 1.3, 0);
+  box(staff, 0.05, 0.05, 0.02, 0x40ff80, 0.05, 1.32, 0.1); box(staff, 0.05, 0.05, 0.02, 0x40ff80, -0.05, 1.32, 0.1);
+  box(g.head, 0.3, 0.3, 0.3, 0x3a2a4a, 0, 0.5, -0.04);
+  return g;
 }

@@ -81,7 +81,7 @@ export function edgeDist(x, z) { return HALF - Math.max(Math.abs(x), Math.abs(z)
 // ---------- shared shader patch: world position, cloud shadows, wind ----------
 export const U = {
   uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRain: { value: 0 },
-  uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
+  uMute: { value: 0 }, uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
 };
 export const CLOUD_GLSL = /* glsl */`
 uniform float uRain;
@@ -95,9 +95,9 @@ float cloudShade(vec2 p){
   float c = mix(0.6, 1.0, smoothstep(0.32, 0.62, n));
   return mix(c, 0.55 + 0.1 * c, uRain * 0.85);   // overcast when it rains
 }`;
-export function patch(mat, sway = false) {
+export function patch(mat, sway = false, mute = false) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain; sh.uniforms.uMute = U.uMute;
     sh.uniforms.uDevil = U.uDevil; sh.uniforms.uWind = U.uWind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -139,23 +139,31 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
         mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uMute; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
       .replace('#include <aomap_fragment>', `reflectedLight.directDiffuse *= cloudShade(vWorld.xz);\n#include <aomap_fragment>`);
-    if (sway) sh.fragmentShader = sh.fragmentShader
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-diffuseColor.rgb *= 1.0 + vSheen * 0.35;
+    if (sway) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    let extra = '';
+    // a quieter backdrop when asked (Survivors): less saturation, a little darker, so creatures stand out
+    if (mute) extra += `{ float lm = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 calm = mix(vec3(lm), diffuseColor.rgb, 0.5) * vec3(0.93, 0.98, 0.92) * 0.9;
+      diffuseColor.rgb = mix(diffuseColor.rgb, calm, uMute); }\n`;
+    if (sway) extra += `diffuseColor.rgb *= 1.0 + vSheen * 0.35 * (1.0 - 0.6 * uMute);
 // canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself
 if (vWorld.y > 1.3) {
   vec2 dd = (vWorld.xz - uPlayer.xz - vec2(0.0, 1.4)) * vec2(1.0, 0.8);
   if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
-}`);
+}\n`;
+    if (extra) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + extra);
   };
-  mat.customProgramCacheKey = () => (sway ? 'tm-sway' : 'tm-world');
+  mat.customProgramCacheKey = () => (sway ? 'tm-sway' : 'tm-world') + (mute ? '-mute' : '');
   return mat;
 }
 export function lambert(color, opts = {}) {
   return patch(new THREE.MeshLambertMaterial({ color, ...opts }));
+}
+// scenery materials: these get calmed down when U.uMute is on
+export function envLambert(color, opts = {}) {
+  return patch(new THREE.MeshLambertMaterial({ color, ...opts }), false, true);
 }
 
 const C = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
@@ -291,7 +299,7 @@ export function buildGround(scene) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2); geo.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geo, lambert(0xffffff, { map: tex }));
+  const mesh = new THREE.Mesh(geo, envLambert(0xffffff, { map: tex }));
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
@@ -362,7 +370,7 @@ export function grassBlocked(x, z) {
 
 const CH = 22;
 export function buildGrass(scene) {
-  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, true);
   const tips = [C(54, 94, 40), C(98, 140, 54), C(146, 180, 70)];
   const geo = tuftGeometry(3, 26, 0.2, 0.44, tips, C(30, 60, 28), 0.56);
   const reedGeo = tuftGeometry(11, 10, 0.7, 1.25, [C(60, 96, 46), C(96, 132, 60), C(124, 154, 74)], C(34, 60, 30), 0.35);
@@ -421,7 +429,7 @@ export function buildGrass(scene) {
 }
 
 export function buildFlowers(scene) {
-  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+  const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, true);
   const warm = [C(246, 200, 52), C(250, 214, 72), C(244, 238, 210), C(240, 186, 44)];
   const cool = [C(232, 130, 166), C(126, 132, 226), C(146, 122, 218), C(238, 158, 188)];
   const kinds = [];
@@ -492,7 +500,7 @@ export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06) {
   return g;
 }
 export function leafMaterial() {
-  const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+  const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, true);
   m.shadowSide = THREE.DoubleSide;
   return m;
 }
@@ -565,7 +573,7 @@ export function turfTexture() {
 export function stoneMaterial(color, repeat = 1) {
   let map = stoneTexture();
   if (repeat !== 1) { map = map.clone(); map.repeat.set(repeat, repeat); map.needsUpdate = true; }
-  return lambert(color, { map, flatShading: true });
+  return envLambert(color, { map, flatShading: true });
 }
 
 // ---------- trees, rocks, cliffs, water ----------
@@ -590,7 +598,7 @@ export function buildProps(scene, cols) {
     [[0, 2.35, 0, 1.45], [0.5, 3.1, -0.3, 1.05], [-0.7, 2.8, 0.25, 0.8], [0.2, 3.7, 0.2, 0.75]],
   ].map((b, k) => leafGeometry(300 + k, b, 70, 0.13));
   const leafM = leafMaterial();
-  const trunks = new THREE.InstancedMesh(trunkAll, lambert(0x4e3f30), trees.length);
+  const trunks = new THREE.InstancedMesh(trunkAll, envLambert(0x4e3f30), trees.length);
   // canopies are grouped by variant and by map chunk so off-screen forest is culled
   const groupMap = new Map();
   trees.forEach((t) => {
@@ -625,7 +633,7 @@ export function buildProps(scene, cols) {
   }
   for (let n = 0; n < 14; n++) { const a = R() * 6.28, r = POND.r + 0.5 + R() * 1.5; rocks.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: 0.4 + R() * 0.5, sy: 0.6, rot: R() * 6 }); }
   const rockGeos = [0, 1, 2, 3].map((k) => rockGeometry(700 + k));
-  const rockMat = lambert(0xffffff, { vertexColors: true, flatShading: true });
+  const rockMat = envLambert(0xffffff, { vertexColors: true, flatShading: true });
   rockGeos.forEach((geo, k) => {
     const list = rocks.filter((r, i) => i % 4 === k);
     const mesh = new THREE.InstancedMesh(geo, rockMat, list.length);
@@ -639,7 +647,7 @@ export function buildProps(scene, cols) {
   });
 
   // cliff wall across the north with a gap for the shrine gate
-  const rockM = stoneMaterial(0x8a8478), rockDark = stoneMaterial(0x726c62), topM = lambert(0xffffff, { map: turfTexture() });
+  const rockM = stoneMaterial(0x8a8478), rockDark = stoneMaterial(0x726c62), topM = envLambert(0xffffff, { map: turfTexture() });
   const boxG = new THREE.BoxGeometry(1, 1, 1);
   for (let x = -HALF; x < HALF; x += 3) {
     const cx = x + 1.5;

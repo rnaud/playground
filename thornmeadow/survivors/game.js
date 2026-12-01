@@ -4,9 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261201e';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup } from '../actors.js?v=20261201e';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, makeNova } from '../vfx.js?v=20261201e';
+} from '../world.js?v=20261201f';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201f';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201f';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -84,7 +84,8 @@ scene.add(sun, sun.target);
 const lantern = new THREE.PointLight(0xffc070, 0, 11, 1.4); scene.add(lantern);
 initVfx(scene, camera);
 
-// ---------- world: the same meadow, without the story ----------
+// ---------- world: the same meadow, without the story, with a calmer backdrop so creatures read clearly ----------
+U.uMute.value = 1;
 const cols = new Colliders();
 buildGround(scene);
 const grass = buildGrass(scene);
@@ -202,36 +203,59 @@ const hero = {
 hero.root.scale.setScalar(1.2); scene.add(hero.root);
 
 // ---------- swarm rendering: each enemy model baked into one instanced mesh ----------
-function bake(group) {
+// recolor maps a model's original hex colours to new ones, so each kind gets its own strong hue
+function bake(group, recolor = {}) {
   group.updateMatrixWorld(true);
   const geos = [];
   group.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || !o.visible) return;
     let g = o.geometry.clone(); if (g.index) g = g.toNonIndexed();
     g.applyMatrix4(o.matrixWorld);
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-    const c = o.material.color || new THREE.Color(1, 1, 1), n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    const base = o.material.color || new THREE.Color(1, 1, 1), hex = base.getHex();
+    const c = recolor[hex] !== undefined ? new THREE.Color(recolor[hex]) : base;
+    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); geos.push(g);
   });
   return mergeGeometries(geos);
 }
+// Creatures light themselves a little (more at night), so they never sink into the grass.
+const glowU = { value: 0.18 };
 const swarmMat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+{
+  const base = swarmMat.onBeforeCompile;
+  swarmMat.onBeforeCompile = (sh, r) => {
+    base(sh, r); sh.uniforms.uGlow = glowU;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlow;');
+  };
+  swarmMat.customProgramCacheKey = () => 'tm-swarm';
+}
 const KINDS = {
-  slime: { build: () => makeSlime().root, hp: 9, speed: 1.7, dmg: 5, r: 0.45, xp: 1, hop: true },
-  wasp: { build: () => makeWasp().root, hp: 5, speed: 3.7, dmg: 4, r: 0.34, xp: 1, fly: 1.2 },
-  goblin: { build: () => makeGoblin('spear').root, hp: 20, speed: 2.2, dmg: 7, r: 0.42, xp: 2 },
-  archer: { build: () => makeGoblin('archer').root, hp: 14, speed: 2.0, dmg: 5, r: 0.42, xp: 2, ranged: true },
-  boar: { build: () => makeBoar().root, hp: 48, speed: 1.9, dmg: 11, r: 0.62, xp: 5, charger: true },
-  chief: { build: () => makeGoblin('chief').root, hp: 260, speed: 2.4, dmg: 14, r: 0.6, xp: 25, elite: true },
+  slime: { build: () => makeSlime().root, re: { 0x3f9fb2: 0x30c8ec, 0x8fd8d8: 0xb8f4ff }, hp: 9, speed: 1.7, dmg: 5, r: 0.45, xp: 1, hop: true },
+  wasp: { build: () => makeWasp().root, re: { 0xe8b830: 0xffd420, 0xe8f0f0: 0xfff8d0 }, hp: 5, speed: 3.7, dmg: 4, r: 0.34, xp: 1, fly: 1.2 },
+  moth: { build: () => makeWasp().root, re: { 0xe8b830: 0xd8b8ff, 0x2a2218: 0x6a3a9a, 0xe8f0f0: 0xf4e8ff, 0xff5030: 0xff70d0 }, hp: 7, speed: 3.3, dmg: 4, r: 0.36, xp: 1, fly: 1.5, weave: true, scale: 1.25, bright: 1.25 },
+  goblin: { build: () => makeGoblin('spear').root, re: { 0x7f9a5a: 0xe0703c, 0x5e7444: 0xb04a2a, 0x6b4a2e: 0x4a2a5a, 0x5a4636: 0x3a2a40, 0x7a5a32: 0x8a5a2a }, hp: 20, speed: 2.2, dmg: 7, r: 0.42, xp: 2 },
+  archer: { build: () => makeGoblin('archer').root, re: { 0x7f9a5a: 0xd070f0, 0x5e7444: 0xa848d0, 0x6b4a2e: 0x7a5ad0, 0x4a5a3a: 0x9a70e8 }, hp: 14, speed: 2.0, dmg: 5, r: 0.42, xp: 2, ranged: true },
+  shaman: { build: () => makeShaman().root, re: { 0x7f9a5a: 0x50f090, 0x5e7444: 0x30b868, 0x6b4a2e: 0x2a8a68, 0x4a5a3a: 0x40c088, 0x3a2a4a: 0x70e8b0 }, hp: 26, speed: 1.8, dmg: 5, r: 0.42, xp: 4, healer: true },
+  boar: { build: () => makeBoar().root, re: { 0x4b3326: 0xa8402a, 0x6b4a33: 0xf0a060, 0xa87a6a: 0xffb0a0 }, hp: 48, speed: 1.9, dmg: 11, r: 0.62, xp: 5, charger: true },
+  puff: { build: () => makeMushroom().root, re: { 0xe03a2a: 0xff2a3a }, hp: 12, speed: 2.1, dmg: 0, r: 0.45, xp: 2, bomber: true },
+  wisp: { build: () => makeWisp().root, re: {}, hp: 14, speed: 2.5, dmg: 5, r: 0.38, xp: 2, fly: 1.3, ghost: true, bright: 2.4 },
+  mole: { build: () => { const m = makeMole(); m.mound.visible = false; return m.root; }, re: { 0x5a4434: 0xd08a40, 0x3e2e24: 0x8a5420 }, hp: 22, speed: 1.6, dmg: 8, r: 0.45, xp: 3 },
+  ent: { build: () => makeEnt().root, re: { 0x3a6a2a: 0x8adc3a, 0x5e4a38: 0x7a5a3a }, hp: 170, speed: 1.1, dmg: 16, r: 0.9, xp: 10, heavy: true },
+  chief: { build: () => makeGoblin('chief').root, re: { 0x7f9a5a: 0xe0703c, 0x5e7444: 0xb04a2a }, hp: 260, speed: 2.4, dmg: 14, r: 0.6, xp: 25, elite: true },
 };
 const MAXE = 420;
 for (const [k, K] of Object.entries(KINDS)) {
-  K.mesh = new THREE.InstancedMesh(bake(K.build()), swarmMat, MAXE);
+  K.mesh = new THREE.InstancedMesh(bake(K.build(), K.re), swarmMat, MAXE);
   K.mesh.castShadow = true; K.mesh.frustumCulled = false; K.mesh.count = 0; scene.add(K.mesh);
   for (let i = 0; i < MAXE; i++) K.mesh.setColorAt(i, tmpC.set(0xffffff));
   K.key = k;
 }
+// a soft dark disc under every creature: separates it from the ground without an outline
+const blobMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a120a, transparent: true, opacity: 0.42, depthWrite: false }), MAXE);
+blobMesh.frustumCulled = false; blobMesh.count = 0; blobMesh.renderOrder = 1; scene.add(blobMesh);
 const enemies = [];
 function spawnEnemy(kind, x, z, o = {}) {
   if (enemies.length >= MAXE) return null;
@@ -239,7 +263,7 @@ function spawnEnemy(kind, x, z, o = {}) {
   const hp = K.hp * (1 + scale * 0.16 + Math.max(0, scale - 10) * 0.25) * (o.hpMul ?? 1);
   const e = {
     K, kind, x, z, y: K.fly || 0, vx: 0, vz: 0, kx: 0, kz: 0, hp, max: hp, face: 0, t: rand(0, 2), flash: 0, hitCd: new Map(),
-    r: K.r * (o.scale ?? 1), scale: o.scale ?? 1, speed: K.speed * (o.speedMul ?? 1) * rand(0.9, 1.1), elite: !!(o.elite || K.elite), state: 'chase', tint: o.tint,
+    r: K.r * (o.scale ?? K.scale ?? 1), scale: o.scale ?? K.scale ?? 1, speed: K.speed * (o.speedMul ?? 1) * rand(0.9, 1.1), elite: !!(o.elite || K.elite), state: 'chase', tint: o.tint, split: o.split ?? true,
   };
   enemies.push(e); return e;
 }
@@ -266,6 +290,16 @@ function blockedAt(x, z) {
   return false;
 }
 
+// moles burst out of the ground near the hero after a warning circle
+function moleAmbush(n = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(TAU), r = rand(2.5, 6), x = hero.x + Math.sin(a) * r, z = hero.z + Math.cos(a) * r;
+    if (blockedAt(x, z)) continue;
+    mark('circle', x, z, { r: 1.4, life: 0.9, fill: 0.85 });
+    emit(x, 0.1, z, 6, DIRT, { size: 0.08, sp: 1.5, up: 2 });
+    setTimeout(() => { if (G.state !== 'play' && G.state !== 'cards') return; const e = spawnEnemy('mole', x, z); if (e) { e.state = 'pop'; e.t = 0; e.y = -0.9; } }, 850);
+  }
+}
 // spatial hash, rebuilt every frame: for separation and for weapon hits
 const CELL = 2, grid = new Map();
 const gkey = (i, j) => i * 4099 + j;
@@ -288,16 +322,28 @@ function damage(e, amount, sx, sz, knock = 5, src = '') {
   if (e.dead) return;
   amount = Math.round(amount * (rand(0.9, 1.1)));
   e.hp -= amount; e.flash = 0.1;
-  if (knock && !e.boss) { const a = Math.atan2(e.x - sx, e.z - sz), k = knock / (e.elite ? 3 : 1); e.kx += Math.sin(a) * k; e.kz += Math.cos(a) * k; }
-  if (numbers.length < 60) numbers.push({ x: e.x, y: (e.y || 0) + 1.8 * e.scale, z: e.z, v: amount, t: 0, big: amount >= 40 });
+  if (knock && !e.boss) { const a = Math.atan2(e.x - sx, e.z - sz), k = knock / (e.elite ? 3 : 1) / (e.K.heavy ? 4 : 1); e.kx += Math.sin(a) * k; e.kz += Math.cos(a) * k; }
+  if (numbers.length < 30 && (amount >= 10 || numbers.length < 12)) numbers.push({ x: e.x, y: (e.y || 0) + 1.8 * e.scale, z: e.z, v: amount, t: 0, big: amount >= 40 });
   if (starBudget > 0) { starBudget--; hitStar(e.x, (e.y || 0) + 0.8 * e.scale, e.z, e.boss ? 1.8 : 0.9); }
   sfx.hit();
   if (e.hp <= 0) kill(e, src);
 }
+function explodePuff(e, hurtsHero) {
+  if (e.dead && !hurtsHero) return;
+  e.dead = true; G.kills++; if (e.mk) e.mk.life = 0;
+  shockwave(e.x, e.z, 2.6, 0xff6a4a, 0.35, 0.2); cracks(e.x, e.z, 1.6, 2.5, 0x3a1a10);
+  emit(e.x, 0.6, e.z, 20, [0xff2a3a, 0xffffff, 0xffc0a0], { size: 0.12, sp: 5, up: 4 }); sfx.slam();
+  if (hurtsHero && Math.hypot(hero.x - e.x, hero.z - e.z) < 2.3) hurtHero(14);
+  // the burst hurts other creatures too, and can set off other puffcaps
+  query(e.x, e.z, 2.3, (o) => { if (o !== e && !o.boss) { if (o.K.bomber && !o.dead) setTimeout(() => explodePuff(o, false), 120); else damage(o, 45, e.x, e.z, 10); } });
+  dropGem(e.x, e.z, e.K.xp);
+}
 function kill(e) {
   if (e.boss) { bossDeath(e); return; }
+  if (e.K.bomber) { explodePuff(e, false); return; }
+  if (e.K.ghost && e.split) { for (let k = 0; k < 2; k++) { const w = spawnEnemy('wisp', e.x + rand(-0.6, 0.6), e.z + rand(-0.6, 0.6), { scale: 0.6, hpMul: 0.35, speedMul: 1.3, split: false }); if (w) w.y = 1.3; } }
   e.dead = true; G.kills++;
-  emit(e.x, 0.4 + (e.y || 0), e.z, e.elite ? 16 : 4, e.kind === 'slime' ? [0x3f9fb2, 0x8fd8d8] : e.kind === 'wasp' ? [0xe8b830, 0x2a2218] : [0x7f9a5a, 0x6b4a2e, 0xffffff], { size: 0.12, sp: 3 });
+  emit(e.x, 0.4 + (e.y || 0), e.z, e.elite ? 16 : 4, e.kind === 'slime' ? [0x30c8ec, 0xb8f4ff] : e.kind === 'wasp' ? [0xffd420, 0x2a2218] : e.kind === 'moth' ? [0xd8b8ff, 0xf4e8ff] : e.kind === 'wisp' ? [0xc8f8ff, 0xffffff] : e.kind === 'ent' ? [0x8adc3a, 0x7a5a3a] : [0xe0703c, 0x4a2a5a, 0xffffff], { size: 0.12, sp: 3 });
   sfx.kill();
   dropGem(e.x, e.z, e.K.xp * (e.elite ? 1 : 1));
   if (e.elite) { dropItem('chest', e.x, e.z); shockwave(e.x, e.z, 2.4, 0xffe08a, 0.4, 0.15); }
@@ -414,7 +460,11 @@ const WEAPONS = {
     fire(l) {
       hero.swingKind = 1 - (hero.swingKind || 0); hero.atk = 0.22;
       const dmg = 14 * (1 + 0.4 * (l >= 2) + 0.4 * (l >= 5)) * hero.might, reach = 2.5 * (l >= 4 ? 1.3 : 1) * hero.area;
-      const dirs = l >= 3 ? [hero.face, hero.face + Math.PI] : [hero.face];
+      const evo = owned.evo.sword, dirs = l >= 3 || evo ? [hero.face, hero.face + Math.PI] : [hero.face];
+      if (evo) for (const f of dirs) {
+        const w = { x: hero.x, z: hero.z, face: f, life: 0.9, hit: new Set(), dmg: 34 * hero.might };
+        waves.push(w); crescent(w, 0.9, 0xffe8a0, 1.9 * hero.area);
+      }
       for (const f of dirs) {
         const id = ++hero.swingId, follow = { get x() { return hero.x; }, get z() { return hero.z; }, face: f };
         let p = 0; slash(follow, hero.swingKind, () => (p += 1 / 13) <= 1 ? p : 1);
@@ -433,9 +483,14 @@ const WEAPONS = {
   },
   bow: {
     name: 'Ranger\'s Bow', icon: '#c8955a', desc: ['Shoots the nearest enemy.', 'Two arrows.', 'Arrows pierce two enemies.', 'Three arrows, +30% damage.', 'Faster, arrows pierce four.'],
-    cd: (l) => (l >= 5 ? 0.75 : 1.1),
+    cd: (l) => (owned.evo.bow ? 0.9 : l >= 5 ? 0.75 : 1.1),
     fire(l) {
-      const count = (l >= 4 ? 3 : l >= 2 ? 2 : 1) + hero.amount, pierce = l >= 5 ? 4 : l >= 3 ? 2 : 0;
+      if (owned.evo.bow) {
+        // a ring of arrows plus a few aimed shots
+        sfx.bow(); const ring = 12 + hero.amount * 2, off = rand(TAU);
+        for (let i = 0; i < ring; i++) { const a = off + (i / ring) * TAU, m = getArrow(); m.position.set(hero.x, 1, hero.z); m.rotation.y = a; heroShots.push({ m, x: hero.x, z: hero.z, vx: Math.sin(a) * 20, vz: Math.cos(a) * 20, life: 0.9, pierce: 5, dmg: 16 * hero.might, hit: new Set() }); }
+      }
+      const count = (l >= 4 ? 3 : l >= 2 ? 2 : 1) + hero.amount, pierce = owned.evo.bow ? 5 : l >= 5 ? 4 : l >= 3 ? 2 : 0;
       const targets = nearest(count, 16);
       if (!targets.length) return;
       sfx.bow();
@@ -454,9 +509,13 @@ const WEAPONS = {
     name: 'Rune Pulse', icon: '#9fe8ff', desc: ['A ring of force bursts from you.', '+40% damage.', 'Bigger ring, harder push.', 'Pulses more often.', 'Bigger still, +40% damage.'],
     cd: (l) => (l >= 4 ? 2.6 : 3.6),
     fire(l) {
-      const r = 3.6 * (l >= 3 ? 1.3 : 1) * (l >= 5 ? 1.25 : 1) * hero.area, dmg = 12 * (1 + 0.4 * (l >= 2) + 0.4 * (l >= 5)) * hero.might;
-      shockwave(hero.x, hero.z, r, 0x9fe8ff, 0.4, 0.12); sfx.pulse();
-      query(hero.x, hero.z, r, (e) => damage(e, dmg, hero.x, hero.z, l >= 3 ? 16 : 11));
+      const evo = owned.evo.pulse, r = 3.6 * (l >= 3 ? 1.3 : 1) * (l >= 5 ? 1.25 : 1) * (evo ? 1.45 : 1) * hero.area, dmg = 12 * (1 + 0.4 * (l >= 2) + 0.4 * (l >= 5)) * (evo ? 1.5 : 1) * hero.might;
+      shockwave(hero.x, hero.z, r, evo ? 0xffe08a : 0x9fe8ff, 0.4, 0.12); sfx.pulse();
+      query(hero.x, hero.z, r, (e) => { damage(e, dmg, hero.x, hero.z, l >= 3 ? 16 : 11); if (evo) e.stunT = 1.2; });
+      if (evo) {
+        hero.inv = Math.max(hero.inv, 0.6);
+        for (let i = shots.length - 1; i >= 0; i--) if (Math.hypot(shots[i].x - hero.x, shots[i].z - hero.z) < r) { freeArrow(shots[i].m); shots.splice(i, 1); }
+      }
     },
   },
   storm: {
@@ -469,6 +528,16 @@ const WEAPONS = {
         const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
         bolt(t.x, t.z); cracks(t.x, t.z, br * 0.8, 1.5); shockwave(t.x, t.z, br * 1.4, 0xd8f4ff, 0.25, 0.25);
         query(t.x, t.z, br, (e) => damage(e, dmg, t.x, t.z, 4));
+        if (owned.evo.storm) {
+          // the strike leaps on through four more
+          let from = t; const done = new Set([t]);
+          for (let j = 0; j < 4; j++) {
+            let next = null, bd = 6;
+            query(from.x, from.z, 6, (e) => { const dd = Math.hypot(e.x - from.x, e.z - from.z); if (!done.has(e) && dd < bd) { bd = dd; next = e; } });
+            if (!next) break;
+            done.add(next); bolt(next.x, next.z, 4); damage(next, dmg * 0.8, from.x, from.z, 3); from = next;
+          }
+        }
       }
       if (pool.length || n) sfx.zap();
     },
@@ -477,9 +546,9 @@ const WEAPONS = {
     name: 'Bramble Trail', icon: '#5a8a3a', desc: ['You leave thorns where you walk.', 'Thorns last longer.', 'Wider thorns, +40% damage.', 'More thorns.', 'Thorns slow enemies, +40% damage.'],
     cd: (l) => (l >= 4 ? 0.35 : 0.55),
     fire(l) {
-      const r = 1.1 * (l >= 3 ? 1.35 : 1) * hero.area;
-      thorns.push({ x: hero.x, z: hero.z, r, life: l >= 2 ? 4.5 : 3, tick: 0, dmg: 6 * (1 + 0.4 * (l >= 3) + 0.4 * (l >= 5)) * hero.might, slow: l >= 5 });
-      cracks(hero.x, hero.z, r, l >= 2 ? 4.5 : 3, 0x2a4a1a);
+      const evo = owned.evo.bramble, r = 1.1 * (l >= 3 ? 1.35 : 1) * (evo ? 1.25 : 1) * hero.area, life = evo ? 6 : l >= 2 ? 4.5 : 3;
+      thorns.push({ x: hero.x, z: hero.z, r, life, tick: 0, dmg: 6 * (1 + 0.4 * (l >= 3) + 0.4 * (l >= 5)) * (evo ? 2 : 1) * hero.might, slow: l >= 5, fire: evo });
+      cracks(hero.x, hero.z, r, life, evo ? 0x5a1a08 : 0x2a4a1a);
     },
   },
 };
@@ -496,7 +565,24 @@ const PASSIVES = {
   clover: { name: 'Clover', icon: '#5ae070', desc: 'More treasure drops.', apply: () => { hero.luck *= 1.3; } },
 };
 const MAX_SLOTS = 5;
-const owned = { weapons: {}, passives: {} };   // name -> level
+// Evolutions: a weapon at level 5 plus its partner passive transforms when you open a chest.
+const EVOS = {
+  sword: { need: 'whet', name: 'Dawnblade', icon: '#fff2c0', desc: 'Slashes both ways and looses crescent waves that cut through everything.' },
+  orbit: { need: 'wide', name: 'Briar Crown', icon: '#c8ff60', desc: 'Eight great thorns circle you and slow whatever they cut.' },
+  bow: { need: 'quiver', name: 'Arrow Storm', icon: '#ffb070', desc: 'Volleys of arrows in every direction, piercing deep.' },
+  dog: { need: 'heart', name: 'Wolf Pack', icon: '#f0d8b0', desc: 'Four great hounds; every bite mends you a little.' },
+  pulse: { need: 'iron', name: 'Bulwark Nova', icon: '#ffe08a', desc: 'A vast pulse that freezes foes, shatters arrows and shields you.' },
+  storm: { need: 'glass', name: 'Thunderhead', icon: '#d8f4ff', desc: 'Every strike chains through four more enemies.' },
+  bramble: { need: 'boots', name: 'Wildfire Trail', icon: '#ff8a3a', desc: 'Your trail burns, hotter and longer.' },
+};
+const evolvable = () => Object.keys(EVOS).filter((k) => owned.weapons[k] >= 5 && owned.passives[EVOS[k].need] && !owned.evo[k]);
+function evolve(k) {
+  owned.evo[k] = true; renderBuild();
+  sfx.chest(); G.flash = 0.5; shockwave(hero.x, hero.z, 5, 0xfff2c0, 0.6, 0.1);
+  emit(hero.x, 1.2, hero.z, 40, [0xffffff, 0xffe08a, 0xfff2c0], { size: 0.12, sp: 4, up: 6 });
+  banner(`Evolution! ${EVOS[k].name}`, EVOS[k].desc, 3.5);
+}
+const owned = { weapons: {}, passives: {}, evo: {} };   // name -> level
 const timers = {};
 
 function nearest(n, range) {
@@ -516,10 +602,11 @@ function cutBush(b) {
 const orbitMeshes = [];
 const bladeGeo = new THREE.BoxGeometry(0.16, 0.12, 0.8), bladeMat = new THREE.MeshBasicMaterial({ color: 0xc8f090 });
 function updateOrbit(dt) {
-  const l = owned.weapons.orbit || 0, n = l >= 5 ? 4 : l >= 4 ? 3 : l >= 2 ? 2 : l ? 1 : 0;
-  while (orbitMeshes.length < n) { const m = new THREE.Mesh(bladeGeo, bladeMat); m.castShadow = true; scene.add(m); orbitMeshes.push(m); }
+  const l = owned.weapons.orbit || 0, evo = owned.evo.orbit, n = evo ? 8 : l >= 5 ? 4 : l >= 4 ? 3 : l >= 2 ? 2 : l ? 1 : 0;
+  while (orbitMeshes.length < n) { const m = new THREE.Mesh(bladeGeo, bladeMat); m.castShadow = true; if (evo) m.scale.set(1.5, 1.5, 1.5); scene.add(m); orbitMeshes.push(m); }
   if (!n) return;
-  const r = 2.3 * (l >= 3 ? 1.25 : 1) * hero.area, sp = l >= 3 ? 4.2 : 3.2, dmg = 9 * (l >= 5 ? 1.5 : 1) * hero.might;
+  const r = (evo ? 3.2 : 2.3 * (l >= 3 ? 1.25 : 1)) * hero.area, sp = l >= 3 ? 4.2 : 3.2, dmg = 9 * (l >= 5 ? 1.5 : 1) * (evo ? 1.6 : 1) * hero.might;
+  if (evo && bladeMat.color.getHex() !== 0xe8ff70) { bladeMat.color.set(0xe8ff70); for (const m of orbitMeshes) m.scale.set(1.5, 1.5, 1.5); }
   hero.orbitA = (hero.orbitA || 0) + dt * sp;
   orbitMeshes.forEach((m, i) => {
     const a = hero.orbitA + (i / n) * TAU, x = hero.x + Math.sin(a) * r, z = hero.z + Math.cos(a) * r;
@@ -527,19 +614,20 @@ function updateOrbit(dt) {
     if (Math.random() < dt * 20) emit(x, 0.9, z, 1, [0xc8f090, 0xffffff], { size: 0.06, g: 0, up: 0.2, upMin: 0, sp: 0.2, life: 0.25 });
     query(x, z, 0.6, (e) => {
       const last = e.hitCd.get('orbit') || 0;
-      if (G.run - last > 0.45) { e.hitCd.set('orbit', G.run); damage(e, dmg, hero.x, hero.z, 6); }
+      if (G.run - last > 0.45) { e.hitCd.set('orbit', G.run); damage(e, dmg, hero.x, hero.z, 6); if (evo) e.slowT = 1.5; }
     });
   });
 }
 // the dogs
 const dogs = [];
 function updateDogs(dt) {
-  const l = owned.weapons.dog || 0, n = l >= 5 ? 3 : l >= 3 ? 2 : l ? 1 : 0;
+  const l = owned.weapons.dog || 0, evo = owned.evo.dog, n = evo ? 4 : l >= 5 ? 3 : l >= 3 ? 2 : l ? 1 : 0;
   while (dogs.length < n) {
     const d = { ...makeDog(), x: hero.x + rand(-1, 1), z: hero.z + 1, r: 0.3, face: 0, bite: 0, walk: 0, tgt: null };
     d.root.scale.setScalar(1.2); d.root.position.set(d.x, 0, d.z); scene.add(d.root); dogs.push(d);
   }
-  const cd = l >= 2 ? 0.55 : 0.8, dmg = (l >= 4 ? 22 : 12) * hero.might;
+  if (evo && !dogs.big) { dogs.big = true; for (const d of dogs) d.root.scale.setScalar(1.7); }
+  const cd = evo ? 0.45 : l >= 2 ? 0.55 : 0.8, dmg = (evo ? 40 : l >= 4 ? 22 : 12) * hero.might;
   dogs.forEach((d, i) => {
     d.bite -= dt;
     if (!d.tgt || d.tgt.dead || Math.hypot(d.tgt.x - hero.x, d.tgt.z - hero.z) > 10) {
@@ -552,7 +640,7 @@ function updateDogs(dt) {
     const dx = tx - d.x, dz = tz - d.z, dist = Math.hypot(dx, dz);
     if (d.tgt && dist < d.tgt.r + 0.6) {
       sp = 0;
-      if (d.bite <= 0) { d.bite = cd; damage(d.tgt, dmg, d.x, d.z, 4); sfx.bark(); d.hop = 0.25; }
+      if (d.bite <= 0) { d.bite = cd; damage(d.tgt, dmg, d.x, d.z, 4); sfx.bark(); d.hop = 0.25; if (evo) hero.hp = Math.min(hero.maxHp, hero.hp + 1); }
     }
     if (dist > 0.05 && sp > 0) { d.x += dx / dist * sp * dt; d.z += dz / dist * sp * dt; d.face += wrap(Math.atan2(dx, dz) - d.face) * Math.min(1, dt * 10); }
     if (Math.hypot(hero.x - d.x, hero.z - d.z) > 22) { d.x = hero.x; d.z = hero.z + 1; }
@@ -571,7 +659,8 @@ function updateThorns(dt) {
   for (let i = thorns.length - 1; i >= 0; i--) {
     const t = thorns[i]; t.life -= dt; t.tick -= dt;
     if (t.life <= 0) { thorns.splice(i, 1); continue; }
-    if (t.tick <= 0) { t.tick = 0.5; query(t.x, t.z, t.r, (e) => { if (!e.K.fly) { damage(e, t.dmg, t.x, t.z, 0); if (t.slow) e.slowT = 0.6; } }); }
+    if (t.fire && Math.random() < dt * 8) emit(t.x + rand(-t.r, t.r) * 0.6, 0.1, t.z + rand(-t.r, t.r) * 0.6, 1, [0xff8a3a, 0xffd060, 0xff4a20], { size: 0.08, g: -3, up: 1.5, upMin: 0.5, sp: 0.3, life: 0.6 });
+    if (t.tick <= 0) { t.tick = t.fire ? 0.3 : 0.5; query(t.x, t.z, t.r, (e) => { if (!e.K.fly) { damage(e, t.dmg, t.x, t.z, 0); if (t.slow) e.slowT = 0.6; } }); }
   }
 }
 // hero arrows
@@ -597,7 +686,14 @@ function fireWeapons(dt) {
     if (timers[k] <= 0) { timers[k] = Wp.cd(l) * hero.haste; Wp.fire(l); }
   }
   updateOrbit(dt); updateDogs(dt); updateThorns(dt); updateHeroShots(dt);
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i]; w.life -= dt;
+    w.x += Math.sin(w.face) * 15 * dt; w.z += Math.cos(w.face) * 15 * dt;
+    query(w.x, w.z, 1.6 * hero.area, (e) => { if (!w.hit.has(e)) { w.hit.add(e); damage(e, w.dmg, w.x - Math.sin(w.face), w.z - Math.cos(w.face), 8); } });
+    if (w.life <= 0) { w.done = true; waves.splice(i, 1); }
+  }
 }
+const waves = [];
 
 // ---------- level-up cards ----------
 const cardsEl = $('cards');
@@ -607,12 +703,15 @@ function rollChoices() {
   for (const [k, Wp] of Object.entries(WEAPONS)) {
     const l = owned.weapons[k] || 0;
     if (l >= 5 || (!l && wCount >= MAX_SLOTS)) continue;
-    opts.push({ type: 'w', k, name: Wp.name, icon: Wp.icon, level: l + 1, desc: Wp.desc[l], weight: l ? 3 : 2 });
+    const hint = l + 1 >= 4 && EVOS[k] ? ` <em>Evolves with ${PASSIVES[EVOS[k].need].name}, from a chest.</em>` : '';
+    opts.push({ type: 'w', k, name: Wp.name, icon: Wp.icon, level: l + 1, desc: Wp.desc[l] + hint, weight: l ? 3 : 2 });
   }
   for (const [k, P] of Object.entries(PASSIVES)) {
     const l = owned.passives[k] || 0, max = P.max || 5;
     if (l >= max || (!l && pCount >= MAX_SLOTS)) continue;
-    opts.push({ type: 'p', k, name: P.name, icon: P.icon, level: l + 1, desc: P.desc, weight: l ? 2 : 1.5 });
+    const pair = Object.keys(EVOS).find((w) => EVOS[w].need === k && owned.weapons[w]);
+    const hint = pair && !l ? ` <em>Evolves ${WEAPONS[pair].name} at level 5.</em>` : '';
+    opts.push({ type: 'p', k, name: P.name, icon: P.icon, level: l + 1, desc: P.desc + hint, weight: l ? 2 : 1.5 });
   }
   const out = [];
   while (out.length < 3 && opts.length) {
@@ -655,7 +754,7 @@ function updateCards() {
 const buildEl = $('build');
 function renderBuild() {
   const chip = (icon, name, l, max) => `<span class="chip" title="${name}"><i style="background:${icon}"></i>${'&#9670;'.repeat(l)}${'&#9671;'.repeat(max - l)}</span>`;
-  buildEl.innerHTML = Object.entries(owned.weapons).map(([k, l]) => chip(WEAPONS[k].icon, WEAPONS[k].name, l, 5)).join('') + '<br>' +
+  buildEl.innerHTML = Object.entries(owned.weapons).map(([k, l]) => owned.evo[k] ? `<span class="chip evo" title="${EVOS[k].name}"><i style="background:${EVOS[k].icon}"></i>&#9733; ${EVOS[k].name}</span>` : chip(WEAPONS[k].icon, WEAPONS[k].name, l, 5)).join('') + '<br>' +
     Object.entries(owned.passives).map(([k, l]) => chip(PASSIVES[k].icon, PASSIVES[k].name, l, PASSIVES[k].max || 5)).join('');
 }
 
@@ -664,26 +763,32 @@ function renderBuild() {
 const BANDS = [
   [0, 1.2, { slime: 1 }],
   [45, 2.0, { slime: 3, wasp: 1 }],
-  [90, 2.6, { slime: 2, wasp: 2, goblin: 1 }],
-  [150, 3.2, { slime: 2, wasp: 2, goblin: 2, archer: 1 }],
-  [240, 3.6, { goblin: 3, archer: 1, wasp: 2, boar: 1 }],
+  [90, 2.6, { slime: 2, wasp: 2, goblin: 1, puff: 1 }],
+  [150, 3.2, { slime: 2, wasp: 2, goblin: 2, archer: 1, puff: 1 }],
+  [210, 3.4, { goblin: 2, archer: 1, shaman: 1, wasp: 2, puff: 1 }],
+  [240, 3.6, { goblin: 3, archer: 1, shaman: 1, wasp: 2, boar: 1, puff: 1 }],
   [330, 2.2, { slime: 2, goblin: 1 }],                     // easier while Thornback is out
-  [390, 4.2, { goblin: 3, boar: 2, archer: 2, wasp: 2 }],
-  [480, 5.0, { slime: 3, goblin: 3, boar: 2, archer: 2, wasp: 3 }],
-  [570, 3.0, { wasp: 3, goblin: 1 }],                      // the Matriarch's court
-  [660, 6.0, { goblin: 4, boar: 3, archer: 2, wasp: 3, slime: 2 }],
-  [780, 7.5, { goblin: 4, boar: 4, archer: 3, wasp: 4, slime: 3 }],
+  [390, 4.2, { goblin: 3, boar: 2, archer: 2, wisp: 2, moth: 2, puff: 1 }],
+  [480, 5.0, { goblin: 3, boar: 2, archer: 2, wisp: 2, moth: 3, ent: 1, shaman: 1, puff: 2 }],
+  [570, 3.0, { moth: 3, wasp: 3, goblin: 1 }],             // the Matriarch's court
+  [660, 6.0, { goblin: 4, boar: 3, archer: 2, moth: 3, wisp: 3, ent: 1, shaman: 1, puff: 2 }],
+  [780, 7.5, { goblin: 4, boar: 3, archer: 3, moth: 4, wisp: 3, ent: 2, shaman: 2, puff: 3 }],
 ];
 const EVENTS = [
   { at: 120, fn: () => { banner('An elite approaches!', 'Defeat it for a treasure chest.'); spawnRing('chief', 1, { hpMul: 0.6 }); } },
   { at: 200, fn: () => { banner('The wasps are swarming!', ''); spawnRing('wasp', 28, { angle: rand(TAU), dist: 20 }); } },
+  { at: 230, fn: () => { banner('Something stirs underground', 'Step out of the red circles.'); moleAmbush(3); } },
   { at: 270, fn: () => spawnRing('chief', 1) },
   { at: 300, fn: () => spawnBoss('thornback') },
+  { at: 380, fn: () => { banner('Will-o\'-wisps drift in', 'They split when struck down.'); spawnRing('wisp', 16, { angle: rand(TAU), dist: 20 }); } },
   { at: 420, fn: () => { banner('A slime flood!', ''); spawnRing('slime', 50, { angle: 0, dist: 21 }); } },
   { at: 450, fn: () => spawnRing('chief', 2) },
+  { at: 500, fn: () => { banner('The puffcaps are ripening', 'Burst them near their friends.'); spawnRing('puff', 24, { angle: rand(TAU), dist: 20 }); } },
   { at: 540, fn: () => { banner('Boars on the charge!', ''); spawnRing('boar', 10, { angle: rand(TAU), dist: 22 }); } },
   { at: 600, fn: () => spawnBoss('queen') },
+  { at: 690, fn: () => { banner('The old wood walks', ''); spawnRing('ent', 6, { angle: rand(TAU), dist: 21 }); } },
   { at: 720, fn: () => spawnRing('chief', 3, { hpMul: 1.4 }) },
+  { at: 760, fn: () => { banner('A cloud of moths!', ''); spawnRing('moth', 40, { angle: 0, dist: 20 }); } },
   { at: 810, fn: () => { banner('The goblin horde!', ''); spawnRing('goblin', 60, { angle: 0, dist: 21 }); } },
   { at: 840, fn: () => spawnRing('chief', 4, { hpMul: 1.8 }) },
 ];
@@ -700,6 +805,8 @@ function direct(dt) {
     spawnRing(kind, kind === 'wasp' ? 3 : kind === 'slime' ? 2 : 1, kind === 'wasp' || kind === 'slime' ? { angle: rand(TAU), dist: rand(21, 24) } : {});
   }
   for (const ev of EVENTS) if (!ev.done && G.run >= ev.at) { ev.done = true; ev.fn(); }
+  G.moleT = (G.moleT ?? 260) - dt;
+  if (G.run > 240 && G.moleT <= 0) { G.moleT = rand(18, 28); moleAmbush(G.run > 600 ? 3 : 2); }
 }
 
 // ---------- enemy behaviour ----------
@@ -712,7 +819,28 @@ function updateEnemies(dt) {
     if (e.boss) { updateBoss(e, dt); continue; }
     const dx = hero.x - e.x, dz = hero.z - e.z, d = Math.hypot(dx, dz) || 0.01;
     e.t += dt; e.flash = Math.max(0, e.flash - dt); e.slowT = Math.max(0, (e.slowT || 0) - dt);
-    let sp = e.speed * (e.slowT > 0 ? 0.5 : 1), mx = dx / d, mz = dz / d;
+    e.stunT = Math.max(0, (e.stunT || 0) - dt); e.hasteT = Math.max(0, (e.hasteT || 0) - dt);
+    let sp = e.speed * (e.slowT > 0 ? 0.5 : 1) * (e.hasteT > 0 ? 1.45 : 1) * (e.stunT > 0 ? 0 : 1), mx = dx / d, mz = dz / d;
+    if (e.state === 'pop') {
+      // a mole bursting up out of its warning circle
+      sp = 0; e.y = -0.9 + Math.min(1, e.t / 0.25) * 0.9;
+      if (e.t > 0.25) { e.state = 'chase'; e.y = 0; cracks(e.x, e.z, 1.3, 3, 0x3a2a1a); shockwave(e.x, e.z, 1.7, 0xd8c098, 0.3, 0.2); emit(e.x, 0.2, e.z, 14, DIRT, { size: 0.12, sp: 3, up: 5 }); if (d < 1.4) hurtHero(14); }
+    }
+    if (e.K.weave) { const px = mz, pz = -mx, w = Math.sin(e.t * 4 + e.x) * 1.2; mx += px * w; mz += pz * w; }
+    if (e.K.healer) {
+      // shamans hang back and mend their kin
+      if (d < 8) { mx = -mx; mz = -mz; } else if (d < 11) { sp *= 0.3; }
+      e.cast = (e.cast ?? rand(2, 4)) - dt;
+      if (e.cast <= 0) {
+        e.cast = 4.5; shockwave(e.x, e.z, 6, 0x40ff80, 0.5, 0.08); emit(e.x, 1.4, e.z, 10, [0x40ff80, 0xc0ffd0], { size: 0.08, g: -2, up: 2 });
+        query(e.x, e.z, 6, (o) => { if (o !== e && !o.boss) { o.hp = Math.min(o.max, o.hp + o.max * 0.3); o.hasteT = 3; } });
+      }
+    }
+    if (e.K.bomber) {
+      // puffcaps waddle up, swell, and burst
+      if (e.state === 'chase' && d < 1.7) { e.state = 'fuse'; e.t = 0; e.mk = mark('circle', e.x, e.z, { r: 2.3, life: 1.0, fill: 0.85 }); }
+      if (e.state === 'fuse') { sp = 0; if (e.mk) setMark(e.mk, e.x, e.z); if (e.t > 0.85) { explodePuff(e, true); continue; } }
+    }
     if (e.K.ranged) {
       // archers hold a ring and shoot
       if (d < 7) { mx = -mx; mz = -mz; } else if (d < 10) { const px = mz, pz = -mx; mx = px; mz = pz; sp *= 0.6; }
@@ -729,7 +857,7 @@ function updateEnemies(dt) {
     else if (e.K.fly) e.y = e.K.fly + Math.sin(e.t * 6 + e.x) * 0.15;
     e.vx += (mx * sp - e.vx) * Math.min(1, dt * 6); e.vz += (mz * sp - e.vz) * Math.min(1, dt * 6);
     e.x += (e.vx + e.kx) * dt; e.z += (e.vz + e.kz) * dt; e.kx *= Math.exp(-dt * 7); e.kz *= Math.exp(-dt * 7);
-    if (!e.K.fly) resolve(e, cols);
+    if (!e.K.fly && !e.K.ghost) resolve(e, cols);
     // push apart from neighbours
     query(e.x, e.z, e.r, (o) => {
       if (o === e || o.boss) return;
@@ -738,24 +866,35 @@ function updateEnemies(dt) {
     });
     e.face += wrap(Math.atan2(e.vx, e.vz) - e.face) * Math.min(1, dt * 8);
     // touching the hero hurts
-    if (d < e.r + hero.r + 0.1) hurtHero(e.K.dmg * (e.elite ? 1.5 : 1) * (e.state === 'charge' ? 1.6 : 1));
+    if (d < e.r + hero.r + 0.1 && e.K.dmg && e.state !== 'pop') hurtHero(e.K.dmg * (e.elite ? 1.5 : 1) * (e.state === 'charge' ? 1.6 : 1));
     // too far behind: bring it back around
     if (d > 34) { const a = rand(TAU); e.x = hero.x + Math.sin(a) * 22; e.z = hero.z + Math.cos(a) * 19; }
   }
   // draw
   for (const K of Object.values(KINDS)) counts[K.key] = 0;
+  let nb = 0;
   for (const e of enemies) {
-    if (e.boss || e.dead) continue;
-    const K = e.K, i = counts[K.key]++;
-    const wob = Math.sin(e.t * 9 + e.x) * 0.08, sq = K.hop ? 1 + (e.y > 0.02 ? 0.15 : -0.1) : 1;
-    ee.set(0, e.face, e.state === 'wind' ? Math.sin(e.t * 40) * 0.08 : wob); qq.setFromEuler(ee);
-    const s = e.scale * (e.elite && K.key !== 'chief' ? 1.4 : 1);
-    mtx.compose(vv.set(e.x, e.y || Math.abs(Math.sin(e.t * 9 + e.x)) * 0.05, e.z), qq, ss.set(s / Math.sqrt(sq), s * sq, s / Math.sqrt(sq)));
-    K.mesh.setMatrixAt(i, mtx);
-    const f = e.flash > 0 ? 3 : 1;
-    if (e.tint) tmpC.copy(e.tint).multiplyScalar(f); else tmpC.setRGB(f, f, f);
-    K.mesh.setColorAt(i, tmpC);
+    if (e.dead) continue;
+    if (!e.boss) {
+      const K = e.K, i = counts[K.key]++;
+      const wob = Math.sin(e.t * 9 + e.x) * 0.08, sq = K.hop ? 1 + (e.y > 0.02 ? 0.15 : -0.1) : K.bomber && e.state === 'fuse' ? 1 + Math.sin(e.t * 30) * 0.12 + e.t * 0.3 : 1;
+      ee.set(0, e.face, e.state === 'wind' ? Math.sin(e.t * 40) * 0.08 : wob); qq.setFromEuler(ee);
+      const s = e.scale * (e.elite && K.key !== 'chief' ? 1.4 : 1);
+      mtx.compose(vv.set(e.x, e.y || Math.abs(Math.sin(e.t * 9 + e.x)) * 0.05, e.z), qq, ss.set(s / Math.sqrt(sq), s * sq, s / Math.sqrt(sq)));
+      K.mesh.setMatrixAt(i, mtx);
+      const f = (e.flash > 0 ? 3 : 1) * (K.bright || 1) * (e.hasteT > 0 ? 1.25 : 1);
+      if (e.elite) { const pl = 1.2 + Math.sin(G.time * 6) * 0.25; tmpC.setRGB(pl * 1.25, pl * 1.05, pl * 0.6).multiplyScalar(e.flash > 0 ? 2 : 1); }
+      else if (K.bomber && e.state === 'fuse') tmpC.setRGB(f * 1.6, f * (Math.floor(e.t * 12) % 2 ? 1.6 : 0.5), f * 0.5);
+      else if (e.tint) tmpC.copy(e.tint).multiplyScalar(f); else tmpC.setRGB(f, f, f);
+      K.mesh.setColorAt(i, tmpC);
+    }
+    if (e.y > -0.5) {
+      const r = e.r * (e.boss ? 1.1 : 1.25) * (e.K.fly ? 0.75 : 1);
+      tmpO.position.set(e.x, 0.04, e.z); tmpO.rotation.set(0, 0, 0); tmpO.scale.set(r, 1, r * 0.85); tmpO.updateMatrix();
+      blobMesh.setMatrixAt(nb++, tmpO.matrix);
+    }
   }
+  blobMesh.count = nb; blobMesh.instanceMatrix.needsUpdate = true;
   for (const K of Object.values(KINDS)) { K.mesh.count = counts[K.key]; K.mesh.instanceMatrix.needsUpdate = true; K.mesh.instanceColor.needsUpdate = true; }
   // goblin arrows
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -881,8 +1020,8 @@ const C = (h) => new THREE.Color(h);
 const SKY = [
   [0, C(0xfff0d2), 2.6, C(0xd0e6ff), 1.6, 0],
   [240, C(0xffb070), 2.1, C(0xe0c0b0), 1.4, 0.12],
-  [420, C(0x90a0e0), 1.7, C(0x8090c0), 1.35, 0.45],
-  [840, C(0x8898d8), 1.6, C(0x7888c0), 1.3, 0.5],
+  [420, C(0x98a8e8), 2.0, C(0x8898c8), 1.55, 0.4],
+  [840, C(0x90a0e0), 1.9, C(0x8090c8), 1.5, 0.45],
   [900, C(0xffc8a0), 2.2, C(0xd8d0e0), 1.4, 0.1],
 ];
 function updateSky() {
@@ -893,6 +1032,7 @@ function updateSky() {
   hemi.color.copy(a[3]).lerp(b[3], t); hemi.intensity = a[4] + (b[4] - a[4]) * t;
   const night = a[5] + (b[5] - a[5]) * t;
   post.material.uniforms.uNight.value = night;
+  glowU.value = 0.16 + night * 0.4;
   lantern.intensity = night * 16; lantern.position.set(hero.x, 2.4, hero.z);
   // fireflies come out at night
   if (night > 0.4 && Math.random() < 0.05 * night) emit(cam.x + rand(-16, 16), rand(0.5, 2), cam.z + rand(-10, 10), 1, [0xd8ff80, 0xfff0a0], { size: 0.07, g: -0.1, up: 0.3, upMin: -0.2, sp: 0.4, life: 3, drag: 0.1 });
@@ -977,7 +1117,13 @@ function startRun(weapon) {
 }
 for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => startRun(b.dataset.start));
 function setPause(on) {
-  if (on && G.state === 'play') { G.state = 'pause'; pauseEl.hidden = false; }
+  if (on && G.state === 'play') {
+    G.state = 'pause'; pauseEl.hidden = false;
+    $('recipes').innerHTML = Object.entries(EVOS).map(([k, E]) => {
+      const have = owned.weapons[k], lvl = have || 0, pass = owned.passives[E.need];
+      return `<li class="${owned.evo[k] ? 'done' : ''}"><b>${E.name}</b> = ${WEAPONS[k].name} <span>(${owned.evo[k] ? 'evolved' : lvl + '/5'})</span> + ${PASSIVES[E.need].name} <span>(${pass ? 'have' : 'need'})</span></li>`;
+    }).join('');
+  }
   else if (!on && G.state === 'pause') { G.state = 'play'; pauseEl.hidden = true; }
 }
 $('resume').addEventListener('click', () => setPause(false));
@@ -1003,7 +1149,7 @@ function frame(now) {
   G.time += dt; U.uTime.value = G.time;
   if (pressed.has('pause')) setPause(G.state === 'play');
   if (G.state === 'play') {
-    if (G.chestQueue > 0) { G.chestQueue--; openCards('Treasure!'); }
+    if (G.chestQueue > 0) { G.chestQueue--; const ev = evolvable(); if (ev.length) evolve(ev[0]); else openCards('Treasure!'); }
     else if (G.pendingLevels > 0) { G.pendingLevels--; openCards(`Level ${G.level}!`); }
   }
   if (G.state === 'cards') updateCards();
@@ -1032,4 +1178,4 @@ requestAnimationFrame(frame);
 // ?start=sword skips the title; ?t=300 starts later in the night; ?debug exposes state for testing.
 if (Q.has('t')) { G.run = +Q.get('t'); for (const ev of EVENTS) if (ev.at < G.run - 1) ev.done = true; }
 if (Q.has('start')) startRun(Q.get('start') || 'sword');
-if (Q.has('debug')) window.TS = { G, hero, enemies, gems, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs };
+if (Q.has('debug')) window.TS = { G, hero, enemies, gems, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };

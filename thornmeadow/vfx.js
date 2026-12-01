@@ -4,7 +4,7 @@
 // the damped-spring gust. Rebuilt here as small flat meshes with hard colour steps so they sit in
 // the game's low-resolution pixel look. See THIRD_PARTY_NOTICES.md.
 import * as THREE from 'three';
-import { U } from './world.js?v=20261201e';
+import { U } from './world.js?v=20261201f';
 
 let scene, camera;
 const live = [];
@@ -405,4 +405,19 @@ export function bolt(x, z, height = 9, color = 0xd8f4ff) {
   const m = new THREE.Mesh(g, mat); m.renderOrder = 4;
   let t = 0;
   return add(m, (dt) => { t += dt; u.uFade.value = (1 - t / 0.22) * (0.6 + 0.4 * Math.sin(t * 90)); return t < 0.22; });
+}
+
+// ---------- a travelling crescent wave (the evolved sword's flying slash) ----------
+export function crescent(follow, life, color = 0xffe8a0, rad = 1.7) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uHead: { value: 1.05 }, uTail: { value: 1.2 }, uFade: { value: 1 }, uCore: { value: col(0xffffff) }, uMid: { value: col(color) }, uEdge: { value: col(color).multiplyScalar(0.6) } },
+    vertexShader: VERT, fragmentShader: SLASH_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(arcGeo(-1.1, 1.1, rad * 0.55, rad), mat); mesh.renderOrder = 3;
+  let t = 0;
+  return add(mesh, (dt) => {
+    t += dt; mat.uniforms.uFade.value = Math.min(1, (life - t) * 4);
+    mesh.position.set(follow.x, 0.9, follow.z); mesh.rotation.y = follow.face;
+    return t < life && !follow.done;
+  });
 }

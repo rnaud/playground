@@ -36,6 +36,10 @@
   #cards .card i { font-style:normal; color:#7ff08a; font-size:12px; }
   #cards .card small { grid-column:2 / 4; color:#cfd8bd; font-size:13px; font-weight:400; }
   #cards .card kbd { position:absolute; right:8px; bottom:6px; font-size:10px; opacity:.6; }
+  #recipes { list-style:none; margin:4px 0 0; padding:0; font-size:12px; text-align:left; color:#cfd8bd; }
+  #recipes li { margin:3px 0; } #recipes li b { color:#ffe08a; } #recipes li span { opacity:.7; } #recipes li.done b { color:#7ff08a; }
+  #cards .card small em { display:block; font-style:normal; color:#ffd34a; margin-top:2px; }
+  #build .chip.evo { color:#fff2c0; letter-spacing:0; }
   #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
            background:radial-gradient(ellipse at center, rgba(14,22,12,.4), rgba(14,22,12,.85)); transition:opacity .8s; }
   #title.gone { opacity:0; pointer-events:none; }
@@ -74,6 +78,8 @@
   <p>Move with WASD, the arrow keys, or drag on touch screens. Every weapon fires on its own.</p>
   <p>Gems give XP. Each level offers three upgrades: new weapons, stronger ones, or passive boons (five of each at most).</p>
   <p>Elites carry treasure chests. Old Thornback comes at 5:00, the Hornet Matriarch at 10:00. Survive until dawn at 15:00.</p>
+  <p style="color:#ffe08a;margin-top:10px">Evolutions: a weapon at level 5 plus its partner passive transforms when you open a chest.</p>
+  <ul id="recipes"></ul>
   <button class="go" id="resume">Resume</button>
   <p style="margin-top:12px;font-size:12px"><a href="../" style="color:#a8d0ff">Thornmeadow, the adventure</a> &middot; <a href="../../" style="color:#a8d0ff">Playground</a></p>
 </div>
@@ -106,6 +112,6 @@
   addEventListener('unhandledrejection', (e) => tmFail((e.reason && e.reason.message) || e.reason));
   setTimeout(() => { if (document.getElementById('loading')) tmFail('The game took too long to load.'); }, 20000);
 </script>
-<script type="module" src="game.js?v=20261201e"></script>
+<script type="module" src="game.js?v=20261201f"></script>
 </body>
 </html>
