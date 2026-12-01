@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painting Styles · Three.js Demo</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #14151c;
+    color: #f3f1ea;
+    font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    user-select: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  #stage:active { cursor: grabbing; }
+
+  .hud-card {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 20;
+    max-width: 330px;
+    background: rgba(16, 17, 23, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 11px 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+  }
+  .hud-kicker {
+    margin: 0 0 2px;
+    font: 600 10px/1.3 ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent, #ffcf5c);
+  }
+  .hud-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  .hud-status {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    color: #dadbe2;
+  }
+  .hud-goal {
+    margin: 4px 0 0;
+    font-size: 11.5px;
+    color: #aeb2c2;
+  }
+
+  .hud-nav {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: min(520px, calc(100vw - 380px));
+  }
+  .pill {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(16, 17, 23, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #e4e5ec;
+    font: 500 11.5px/1 system-ui, sans-serif;
+    padding: 7px 10px;
+    border-radius: 99px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .pill:hover {
+    border-color: var(--accent, #ffcf5c);
+    color: #fff;
+  }
+  .pill.active {
+    background: var(--accent, #ffcf5c);
+    color: #14151c;
+    border-color: transparent;
+    font-weight: 700;
+  }
+
+  .hud-controls {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 20;
+    background: rgba(16, 17, 23, 0.68);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 99px;
+    padding: 6px 13px;
+    font-size: 12px;
+    color: #d6d8e0;
+    pointer-events: none;
+  }
+
+  .hud-actions {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 20;
+    display: flex;
+    gap: 6px;
+  }
+
+  body.capture-mode .hud-card,
+  body.capture-mode .hud-nav,
+  body.capture-mode .hud-controls,
+  body.capture-mode .hud-actions {
+    display: none !important;
+  }
+
+  @media (max-width: 720px) {
+    .hud-nav { display: none; }
+    .hud-card { max-width: calc(100vw - 28px); }
+    .hud-controls { max-width: calc(100vw - 110px); border-radius: 10px; font-size: 11px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<aside class="hud-card" id="hudCard">
+  <p class="hud-kicker" id="hudSub"></p>
+  <h1 class="hud-title" id="hudTitle">Loading…</h1>
+  <p class="hud-status" id="hudStatus"></p>
+  <p class="hud-goal" id="hudGoal"></p>
+</aside>
+
+<nav class="hud-nav" id="hudNav" aria-label="Switch painting style"></nav>
+<div class="hud-controls" id="hudControls"></div>
+<div class="hud-actions">
+  <button class="pill" id="btnMute" type="button" title="Toggle sound">Sound: On</button>
+  <a class="pill" href="./">Gallery</a>
+</div>
+
+<script type="module" src="play.js"></script>
+</body>
+</html>
