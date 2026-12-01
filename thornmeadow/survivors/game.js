@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  HALF, START, POND, U, Colliders, resolve, patch,
+  HALF, START, LOOK, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261201f';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201f';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201f';
+} from '../world.js?v=20261201g';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201g';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201g';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -23,17 +23,18 @@ renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2d4a26);
+scene.background = new THREE.Color(LOOK.bg);
 const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 220);
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: {
     tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
-    uSat: { value: 0.9 }, uGain: { value: new THREE.Vector3(1.08, 1.04, 1.06) }, uLift: { value: new THREE.Vector3(0.012, 0.01, 0.008) }, uNight: { value: 0 },
+    uSat: { value: LOOK.grade.sat }, uVib: { value: LOOK.grade.vib }, uGain: { value: new THREE.Vector3(...LOOK.grade.gain) }, uLift: { value: new THREE.Vector3(...LOOK.grade.lift) },
+    uShadow: { value: new THREE.Vector3(...LOOK.grade.shadow) }, uHigh: { value: new THREE.Vector3(...LOOK.grade.high) }, uNight: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uNight; uniform vec3 uGain, uLift; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uNight; uniform vec3 uGain, uLift, uShadow, uHigh; uniform float uVib; varying vec2 vUv;
     void main(){
       vec2 px = 1.0 / uRes;
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -49,6 +50,11 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, uSat * (1.0 - 0.35 * uNight)) * uGain + uLift;
+      // vibrance: lift the duller colours more than the already-vivid ones
+      { float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), l2 = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l2), c, 1.0 + uVib * (1.0 - clamp((mx - mn) * 2.5, 0.0, 1.0)));
+        // split-tone: cool shade, warm light (temperature contrast instead of grey)
+        c += uShadow * (1.0 - smoothstep(0.05, 0.5, l2)) + uHigh * smoothstep(0.35, 0.9, l2); }
       c *= mix(vec3(1.0), vec3(0.82, 0.9, 1.1), uNight);          // moonlight
       vec2 q = vUv - 0.5;
       float v = 1.0 - q.x * q.x * (1.05 + 0.6 * uNight) - q.y * q.y * (0.35 + 0.5 * uNight) - max(0.0, -q.y) * 0.18;
@@ -64,7 +70,7 @@ const postScene = new THREE.Scene(); postScene.add(post);
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 let W = 320, H = 180;
 function resize() {
-  const scale = Math.max(2, Math.round(innerHeight / 190));
+  const scale = Math.max(2, Math.round(innerHeight / 240));
   W = Math.ceil(innerWidth / scale); H = Math.ceil(innerHeight / scale);
   renderer.setSize(W, H, false); rt.setSize(W, H);
   post.material.uniforms.uRes.value.set(W, H);
@@ -74,11 +80,11 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 // ---------- lights: afternoon turning to night, dawn at the end ----------
-const hemi = new THREE.HemisphereLight(0xd0e6ff, 0x52703a, 1.6); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
+const hemi = new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, LOOK.hemi); scene.add(hemi);
+const sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunI);
 const SUN_DIR = new THREE.Vector3(1, 1.25, -0.35).normalize();
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 120 });
+Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 const lantern = new THREE.PointLight(0xffc070, 0, 11, 1.4); scene.add(lantern);
@@ -351,9 +357,13 @@ function kill(e) {
 }
 
 // ---------- gems (XP) ----------
-const GEM_TYPES = [{ v: 1, c: 0x5ae070 }, { v: 5, c: 0x4aa8ff }, { v: 25, c: 0xff4a6a }];
+// Gems use hues the meadow doesn't (cyan, magenta, gold against yellow-green and teal), pushed past 1.0 so
+// they read as lit from within, with a dark outline shell so they separate from grass at any time of day.
+const GEM_TYPES = LOOK.gems.map((c, i) => ({ v: [1, 5, 25][i], c: new THREE.Color(c).multiplyScalar(LOOK.gemOutline ? 1.5 : 1) }));
 const gemMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial(), 1600);
 gemMesh.frustumCulled = false; gemMesh.count = 0; scene.add(gemMesh);
+const gemLine = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.17 * 1.5, 0), new THREE.MeshBasicMaterial({ color: 0x140c24, side: THREE.BackSide }), 1600);
+gemLine.instanceMatrix = gemMesh.instanceMatrix; gemLine.frustumCulled = false; gemLine.count = 0; gemLine.visible = LOOK.gemOutline; scene.add(gemLine);
 for (let i = 0; i < 1600; i++) gemMesh.setColorAt(i, tmpC.set(0xffffff));
 const gems = [];
 function dropGem(x, z, xp) {
@@ -376,10 +386,10 @@ function updateGems(dt) {
   }
   for (const g of gems) {
     tmpO.position.set(g.x, 0.35 + Math.sin(g.t * 3) * 0.08, g.z); tmpO.rotation.set(0, g.t * 2, 0);
-    const s = g.T === GEM_TYPES[2] ? 1.5 : g.T === GEM_TYPES[1] ? 1.2 : 1; tmpO.scale.set(s * 0.8, s * 1.3, s * 0.8); tmpO.updateMatrix();
-    gemMesh.setMatrixAt(n, tmpO.matrix); gemMesh.setColorAt(n, tmpC.set(g.T.c)); n++;
+    const s = (g.T === GEM_TYPES[2] ? 1.5 : g.T === GEM_TYPES[1] ? 1.2 : 1) * (LOOK.gemOutline ? 1.3 : 1); tmpO.scale.set(s * 0.8, s * 1.3, s * 0.8); tmpO.updateMatrix();
+    gemMesh.setMatrixAt(n, tmpO.matrix); gemMesh.setColorAt(n, tmpC.copy(g.T.c).multiplyScalar(0.85 + 0.3 * Math.max(0, Math.sin(g.t * 4 + g.x)))); n++;
   }
-  gemMesh.count = n; gemMesh.instanceMatrix.needsUpdate = true; if (gemMesh.instanceColor) gemMesh.instanceColor.needsUpdate = true;
+  gemMesh.count = gemLine.count = n; gemMesh.instanceMatrix.needsUpdate = true; if (gemMesh.instanceColor) gemMesh.instanceColor.needsUpdate = true;
 }
 function gainXp(v) {
   G.xp += v;
@@ -719,7 +729,7 @@ function rollChoices() {
     while (r > opts[j].weight) { r -= opts[j].weight; j++; }
     out.push(opts.splice(j, 1)[0]);
   }
-  if (!out.length) out.push({ type: 'heal', name: 'Roast Chicken', icon: '#e8a060', level: 0, desc: 'Heal 50 health.' }, { type: 'gold', name: 'Gem Pouch', icon: '#5ae070', level: 0, desc: '+25 XP towards nothing in particular. Feels nice.' });
+  if (!out.length) out.push({ type: 'heal', name: 'Roast Chicken', icon: '#e8a060', level: 0, desc: 'Heal 50 health.' }, { type: 'gold', name: 'Gem Pouch', icon: '#' + new THREE.Color(LOOK.gems[0]).getHexString(), level: 0, desc: '+25 XP towards nothing in particular. Feels nice.' });
   return out;
 }
 function applyChoice(c) {
@@ -1018,7 +1028,7 @@ function updateHero(dt) {
 // ---------- time of day: afternoon, dusk, night, then dawn ----------
 const C = (h) => new THREE.Color(h);
 const SKY = [
-  [0, C(0xfff0d2), 2.6, C(0xd0e6ff), 1.6, 0],
+  [0, C(LOOK.sun), LOOK.sunI, C(LOOK.hemiSky), LOOK.hemi, 0],
   [240, C(0xffb070), 2.1, C(0xe0c0b0), 1.4, 0.12],
   [420, C(0x98a8e8), 2.0, C(0x8898c8), 1.55, 0.4],
   [840, C(0x90a0e0), 1.9, C(0x8090c8), 1.5, 0.45],
@@ -1101,7 +1111,7 @@ const cam = { x: hero.x, z: hero.z };
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 6);
   cam.x += (hero.x - cam.x) * k; cam.z += (hero.z - cam.z) * k;
-  const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 29;
+  const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 38;
   camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz); camera.lookAt(cam.x + ox, 0, cam.z + oz);
   sun.target.position.set(cam.x, 0, cam.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 60);
   U.uPlayer.value.set(hero.x, 0, hero.z);
@@ -1178,4 +1188,4 @@ requestAnimationFrame(frame);
 // ?start=sword skips the title; ?t=300 starts later in the night; ?debug exposes state for testing.
 if (Q.has('t')) { G.run = +Q.get('t'); for (const ev of EVENTS) if (ev.at < G.run - 1) ev.done = true; }
 if (Q.has('start')) startRun(Q.get('start') || 'sword');
-if (Q.has('debug')) window.TS = { G, hero, enemies, gems, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };
+if (Q.has('debug')) window.TS = { G, hero, enemies, gems, dropGem, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };

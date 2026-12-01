@@ -1,19 +1,19 @@
 // Thornmeadow — a small action-RPG vertical slice in a low-resolution 3D pixel style.
 import * as THREE from 'three';
 import {
-  HALF, START, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
+  HALF, START, LOOK, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261201f';
+} from './world.js?v=20261201g';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261201f';
+} from './actors.js?v=20261201g';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261201f';
+} from './vfx.js?v=20261201g';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -28,15 +28,16 @@ renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2d4a26);
+scene.background = new THREE.Color(LOOK.bg);
 const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 200);
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
-    uRain: U.uRain, uSat: { value: 0.9 }, uGain: { value: new THREE.Vector3(1.08, 1.04, 1.06) }, uLift: { value: new THREE.Vector3(0.012, 0.01, 0.008) } },
+    uRain: U.uRain, uSat: { value: LOOK.grade.sat }, uVib: { value: LOOK.grade.vib }, uGain: { value: new THREE.Vector3(...LOOK.grade.gain) }, uLift: { value: new THREE.Vector3(...LOOK.grade.lift) },
+    uShadow: { value: new THREE.Vector3(...LOOK.grade.shadow) }, uHigh: { value: new THREE.Vector3(...LOOK.grade.high) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uRain; uniform vec3 uGain, uLift; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uRain; uniform vec3 uGain, uLift, uShadow, uHigh; uniform float uVib; varying vec2 vUv;
     void main(){
       vec2 px = 1.0 / uRes;
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -54,6 +55,11 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, uSat) * uGain + uLift;
+      // vibrance: lift the duller colours more than the already-vivid ones
+      { float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), l2 = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l2), c, 1.0 + uVib * (1.0 - clamp((mx - mn) * 2.5, 0.0, 1.0)));
+        // split-tone: cool shade, warm light (temperature contrast instead of grey)
+        c += uShadow * (1.0 - smoothstep(0.05, 0.5, l2)) + uHigh * smoothstep(0.35, 0.9, l2); }
       // rain: cooler, greyer, a little darker
       c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.9, 0.97, 1.05), uRain * 0.35) * (1.0 - 0.12 * uRain);
       // vignette: darker at the sides and corners (most at the top-left), the top centre stays bright
@@ -72,7 +78,7 @@ const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 let W = 320, H = 180;
 function resize() {
-  const scale = Math.max(2, Math.round(innerHeight / 190));
+  const scale = Math.max(2, Math.round(innerHeight / 240));
   W = Math.ceil(innerWidth / scale); H = Math.ceil(innerHeight / scale);
   renderer.setSize(W, H, false); rt.setSize(W, H);
   post.material.uniforms.uRes.value.set(W, H);
@@ -82,11 +88,11 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0xd0e6ff, 0x52703a, 1.6); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
+const hemi = new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, LOOK.hemi); scene.add(hemi);
+const sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunI);
 const SUN_DIR = new THREE.Vector3(1, 1.25, -0.35).normalize();
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 120 });
+Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
@@ -1651,7 +1657,7 @@ function drawHud() {
     if (v >= 2) sprite(HEART, x, y, '#e8443a'); else if (v === 1) sprite(HEART, x, y, '#e8443a', '#141a10', 4, '#4a1a16'); else sprite(HEART, x, y, '#4a1a16');
   }
   for (let k = 0; k < Math.floor(hero.maxHp / 2); k++) { const v = hero.hp - k * 2; if (v >= 1) { hud.fillStyle = '#ffb0a0'; hud.fillRect(7 + k * 9, 7, 1, 1); } }
-  sprite(GEM, 6, 16, '#5ae070'); hud.fillStyle = '#d8ffe0'; hud.fillRect(8, 17, 1, 1);
+  sprite(GEM, 6, 16, '#' + new THREE.Color(LOOK.gems[0]).getHexString()); hud.fillStyle = '#ffffff'; hud.fillRect(8, 17, 1, 1);
   digits(hero.gems, 14, 16);
   let row = 26;
   if (hero.hasBow) { sprite(BOW, 6, row - 1, '#c8955a'); digits(hero.arrows, 14, row, hero.arrows ? '#f4f0dc' : '#e8443a'); row += 9; }
@@ -1705,7 +1711,7 @@ function updateCamera(dt) {
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   const s = G.shake > 0 ? G.shake * 0.6 : 0;
   const ox = rand(-s, s), oz = rand(-s, s);
-  const D = 25 * cam.zoom * cam.fz;
+  const D = 33 * cam.zoom * cam.fz;
   camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz);
   camera.lookAt(cam.x + ox, 0, cam.z + oz);
   sun.target.position.set(cam.x, 0, cam.z);

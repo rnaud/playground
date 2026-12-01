@@ -17,6 +17,57 @@ export const MOLEFIELD = { x: -64, z: 8 };
 export const HIVES = [{ x: 58, z: 30 }, { x: -72, z: -24 }];
 export const HOLLOW = { x: 64, z: 50, r: 12 };
 export const PEDDLER = { x: -13, z: 57 };
+
+// ---------- palette ----------
+// One place for the colours of the meadow, so both games share them. ?look=<name> picks another
+// preset (used for side-by-side explorations). Ramps run dark to light.
+export const LOOKS = {
+  // the original grade: one narrow band of olive green
+  classic: {
+    ground: [[54, 90, 50], [66, 106, 60], [82, 120, 66]], tips: [[54, 94, 40], [98, 140, 54], [146, 180, 70]], tuftBase: [30, 60, 28],
+    reeds: [[60, 96, 46], [96, 132, 60], [124, 154, 74]], reedBase: [34, 60, 30],
+    leaves: [[24, 44, 26], [38, 68, 34], [58, 94, 42], [92, 128, 54], [138, 168, 74]], moss: [[62, 92, 44], [88, 120, 56]],
+    path: [[98, 84, 58], [122, 104, 70], [146, 126, 86]], sand: [[132, 120, 84], [156, 142, 102], [178, 164, 122]],
+    specks: ['rgba(196,178,122,0.75)', 'rgba(160,150,100,0.6)', 'rgba(26,52,24,0.6)'],
+    bg: 0x2d4a26, hemiSky: 0xd0e6ff, hemiGround: 0x52703a, hemi: 1.6, sun: 0xfff0d2, sunI: 2.6,
+    grade: { sat: 0.9, vib: 0, gain: [1.08, 1.04, 1.06], lift: [0.012, 0.01, 0.008], shadow: [0, 0, 0], high: [0, 0, 0] },
+    mute: 0.5, gems: [0x5ae070, 0x4aa8ff, 0xff4a6a], gemOutline: false,
+  },
+  // spring: analogous greens from blue-green shade to yellow-green light, terracotta paths, cool shadows, warm light
+  jewel: {
+    ground: [[40, 100, 76], [72, 132, 62], [116, 160, 66]], tips: [[52, 116, 66], [118, 170, 58], [190, 214, 86]], tuftBase: [22, 66, 56],
+    reeds: [[48, 110, 74], [104, 152, 64], [158, 188, 86]], reedBase: [22, 62, 54],
+    leaves: [[16, 46, 48], [28, 82, 62], [50, 120, 60], [104, 162, 56], [172, 206, 82]], moss: [[60, 116, 62], [104, 150, 64]],
+    path: [[150, 98, 60], [184, 128, 76], [214, 164, 104]], sand: [[176, 150, 102], [204, 180, 126], [228, 208, 152]],
+    specks: ['rgba(232,200,120,0.8)', 'rgba(196,140,90,0.65)', 'rgba(16,58,50,0.6)'],
+    bg: 0x24503e, hemiSky: 0xcfe2ff, hemiGround: 0x3a6a5c, hemi: 1.6, sun: 0xffe8bc, sunI: 2.75,
+    grade: { sat: 1.04, vib: 0.35, gain: [1.06, 1.04, 1.02], lift: [0.004, 0.012, 0.02], shadow: [-0.025, 0.0, 0.035], high: [0.03, 0.016, -0.02] },
+    mute: 0.8, gems: [0xff4fd0, 0x7ff6ff, 0xffd23a], gemOutline: true,
+  },
+  // late afternoon: olive-gold light against teal-violet shade, apricot paths
+  golden: {
+    ground: [[50, 92, 80], [104, 130, 58], [158, 160, 70]], tips: [[68, 108, 64], [150, 166, 60], [218, 204, 98]], tuftBase: [30, 60, 60],
+    reeds: [[64, 104, 70], [134, 152, 64], [190, 190, 96]], reedBase: [30, 58, 58],
+    leaves: [[26, 40, 56], [42, 76, 68], [80, 112, 60], [150, 158, 58], [218, 200, 98]], moss: [[92, 116, 56], [140, 150, 64]],
+    path: [[164, 100, 62], [198, 130, 78], [228, 170, 110]], sand: [[186, 152, 104], [212, 180, 128], [234, 208, 156]],
+    specks: ['rgba(240,206,130,0.8)', 'rgba(206,140,90,0.65)', 'rgba(30,50,70,0.6)'],
+    bg: 0x2e4a4a, hemiSky: 0xc8ccff, hemiGround: 0x4a5a6c, hemi: 1.55, sun: 0xffcc94, sunI: 2.9,
+    grade: { sat: 1.02, vib: 0.3, gain: [1.08, 1.03, 0.98], lift: [0.01, 0.006, 0.03], shadow: [-0.01, -0.02, 0.05], high: [0.05, 0.025, -0.03] },
+    mute: 0.8, gems: [0x5ff4ff, 0xff52d8, 0xfff6c0], gemOutline: true,
+  },
+  // storybook: cool emerald field, coral-sand paths, warm jewel accents
+  emerald: {
+    ground: [[26, 92, 80], [44, 128, 84], [92, 170, 88]], tips: [[38, 116, 86], [90, 176, 82], [170, 224, 102]], tuftBase: [14, 60, 62],
+    reeds: [[34, 108, 86], [80, 158, 84], [140, 204, 100]], reedBase: [14, 56, 60],
+    leaves: [[12, 40, 52], [22, 76, 72], [40, 122, 82], [86, 172, 86], [162, 224, 112]], moss: [[40, 120, 84], [86, 164, 88]],
+    path: [[176, 116, 76], [208, 150, 96], [234, 192, 132]], sand: [[190, 160, 112], [216, 190, 136], [238, 216, 164]],
+    specks: ['rgba(240,214,150,0.8)', 'rgba(214,150,110,0.65)', 'rgba(8,48,50,0.6)'],
+    bg: 0x1a4a44, hemiSky: 0xd8eaff, hemiGround: 0x2a5a60, hemi: 1.6, sun: 0xfff0d8, sunI: 2.7,
+    grade: { sat: 1.08, vib: 0.4, gain: [1.05, 1.04, 1.04], lift: [0.0, 0.012, 0.022], shadow: [-0.02, 0.0, 0.03], high: [0.035, 0.02, -0.015] },
+    mute: 0.8, gems: [0xffe14a, 0xff5ac8, 0xff7a3a], gemOutline: true,
+  },
+};
+export const LOOK = LOOKS[new URLSearchParams(location.search).get('look')] || LOOKS.jewel;
 // places kept clear of trees, rocks and bushes
 export function reserved(x, z) {
   return dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
@@ -145,7 +196,7 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
     let extra = '';
     // a quieter backdrop when asked (Survivors): less saturation, a little darker, so creatures stand out
     if (mute) extra += `{ float lm = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-      vec3 calm = mix(vec3(lm), diffuseColor.rgb, 0.5) * vec3(0.93, 0.98, 0.92) * 0.9;
+      vec3 calm = mix(vec3(lm), diffuseColor.rgb, ${LOOK.mute.toFixed(2)}) * vec3(0.93, 0.98, 0.98) * 0.9;
       diffuseColor.rgb = mix(diffuseColor.rgb, calm, uMute); }\n`;
     if (sway) extra += `diffuseColor.rgb *= 1.0 + vSheen * 0.35 * (1.0 - 0.6 * uMute);
 // canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself
@@ -213,8 +264,8 @@ export function resolve(ent, cols, extra) {
 }
 
 // ---------- ground ----------
-const PATH_C = [[98, 84, 58], [122, 104, 70], [146, 126, 86]];
-const SAND_C = [[132, 120, 84], [156, 142, 102], [178, 164, 122]];
+const PATH_C = LOOK.path;
+const SAND_C = LOOK.sand;
 export function buildGround(scene) {
   const S = HALF * 2 * PPU;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
@@ -223,7 +274,7 @@ export function buildGround(scene) {
   // Coarse mottle field (1 sample per unit), bilinear in the loop.
   const MN = HALF * 2 + 2, mf = new Float32Array(MN * MN);
   for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) mf[j * MN + i] = mottle(i - HALF, j - HALF);
-  const dark = [54, 90, 50], mid = [66, 106, 60], light = [82, 120, 66];
+  const [dark, mid, light] = LOOK.ground;
   const dirt = [120, 104, 70], dirtL = [150, 130, 88], sand = [168, 152, 106], mud = [70, 74, 52], stone = [116, 112, 100], mortar = [74, 72, 64];
   const mix = (a, b, t, o) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; };
   const col = [0, 0, 0], tmp = [0, 0, 0];
@@ -245,7 +296,7 @@ export function buildGround(scene) {
           const tn = vnoise(x * 2.1, z * 2.1) * 0.6 + hash2(px, py + 17) * 0.4 - (pd > 0.2 && pd < 0.55 ? 0.18 : 0);
           const dc = tn < 0.36 ? PATH_C[0] : tn < 0.66 ? PATH_C[1] : PATH_C[2];
           col[0] = dc[0]; col[1] = dc[1]; col[2] = dc[2];
-          if (hash2(px * 7, py * 3) > 0.993) { col[0] = 182; col[1] = 170; col[2] = 136; }
+          if (hash2(px * 7, py * 3) > 0.993) { col[0] = SAND_C[2][0]; col[1] = SAND_C[2][1]; col[2] = SAND_C[2][2]; }
         } else if (h < smooth(2.2, 1.2, pd)) { col[0] *= 0.82; col[1] *= 0.84; col[2] *= 0.8; }
       }
       // pond shore
@@ -292,7 +343,7 @@ export function buildGround(scene) {
     if (pathDist(x, z) < 1.4 || dist(x, z, POND) < POND.r + 1) continue;
     const px = Math.floor((x + HALF) * PPU), py = Math.floor((z + HALF) * PPU);
     const b = R();
-    ctx.fillStyle = b < 0.6 ? 'rgba(196,178,122,0.75)' : b < 0.85 ? 'rgba(160,150,100,0.6)' : 'rgba(26,52,24,0.6)';
+    ctx.fillStyle = LOOK.specks[b < 0.6 ? 0 : b < 0.85 ? 1 : 2];
     ctx.fillRect(px, py, R() < 0.5 ? 3 : 2, 1);
     if (R() < 0.3) ctx.fillRect(px + 1, py - 1, 1, 1);
   }
@@ -371,9 +422,9 @@ export function grassBlocked(x, z) {
 const CH = 22;
 export function buildGrass(scene) {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, true);
-  const tips = [C(54, 94, 40), C(98, 140, 54), C(146, 180, 70)];
-  const geo = tuftGeometry(3, 26, 0.2, 0.44, tips, C(30, 60, 28), 0.56);
-  const reedGeo = tuftGeometry(11, 10, 0.7, 1.25, [C(60, 96, 46), C(96, 132, 60), C(124, 154, 74)], C(34, 60, 30), 0.35);
+  const tips = LOOK.tips.map((c) => C(...c));
+  const geo = tuftGeometry(3, 26, 0.2, 0.44, tips, C(...LOOK.tuftBase), 0.56);
+  const reedGeo = tuftGeometry(11, 10, 0.7, 1.25, LOOK.reeds.map((c) => C(...c)), C(...LOOK.reedBase), 0.35);
   const R = rng(42);
   const chunks = new Map();
   const add = (x, z, s, kind) => {
@@ -468,7 +519,7 @@ const SUN = new THREE.Vector3(1, 1.25, -0.35).normalize();
 // darker inside, over a dark core so gaps read as shade: the same speckle as the grass tufts.
 export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [];
-  const pal = [C(24, 44, 26), C(38, 68, 34), C(58, 94, 42), C(92, 128, 54), C(138, 168, 74)];
+  const pal = LOOK.leaves.map((c) => C(...c));
   const d = new THREE.Vector3();
   for (const [cx, cy, cz, r] of blobs) {
     // dark core
@@ -517,7 +568,7 @@ function rockGeometry(seed) {
   }
   g.computeVertexNormals();
   const col = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
-  const stone = [C(70, 70, 64), C(100, 98, 88), C(128, 124, 110), C(160, 154, 134)], moss = [C(62, 92, 44), C(88, 120, 56)];
+  const stone = [C(70, 70, 64), C(100, 98, 88), C(128, 124, 110), C(160, 154, 134)], moss = LOOK.moss.map((c) => C(...c));
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
     nrm.subVectors(c, b).cross(a.clone().sub(b)).normalize();

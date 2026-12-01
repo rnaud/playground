@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial } from './world.js?v=20261201f';
+import { lambert, stoneMaterial, LOOK } from './world.js?v=20261201g';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -237,9 +237,12 @@ export function makePickup(kind) {
   } else if (kind === 'arrows') {
     for (let k = -1; k <= 1; k++) { const a = makeArrow(); a.scale.setScalar(0.7); a.rotation.x = -Math.PI / 2 + 0.2; a.position.x = k * 0.07; root.add(a); }
   } else {
-    const color = kind === 'gem5' ? 0x4aa8ff : kind === 'gem20' ? 0xff4a6a : 0x5ae070;
+    // complementary to the meadow, lit from within, with a dark outline shell (see LOOK in world.js)
+    const color = new THREE.Color(LOOK.gems[kind === 'gem5' ? 1 : kind === 'gem20' ? 2 : 0]).multiplyScalar(LOOK.gemOutline ? 1.5 : 1);
+    const k = LOOK.gemOutline ? 1.25 : 1;
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color }));
-    m.scale.set(0.75, 1.3, 0.75); root.add(m);
+    m.scale.set(0.75 * k, 1.3 * k, 0.75 * k); root.add(m);
+    if (LOOK.gemOutline) { const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: 0x140c24, side: THREE.BackSide })); m.add(o); }
     const hi = new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({ color: 0xffffff })); hi.scale.set(0.05, 0.08, 0.05); hi.position.set(-0.05, 0.08, 0.1); root.add(hi);
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
