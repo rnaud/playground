@@ -476,7 +476,9 @@ function update(dt) {
 }
 
 // ---------- render ----------
-const scene = $('scene'), R = Renderer(scene, SIZE), mini = $('mini').getContext('2d');
+const scene = $('scene');
+fitScene(scene, 300);
+const R = Renderer(scene, SIZE), mini = $('mini').getContext('2d');
 const OPT = { scale: 1, explode: 1, zscale: 1, light: true, shade: true };
 const objective = () => job ? (job.steps[job.i].go || (job.steps[job.i].wait && SPOT.bank) || null) : null;
 // ---------- combat ----------
@@ -613,13 +615,13 @@ function render(now) {
   const list = [];
   const see = (x, y, m) => {                                          // is this object in view?
     const mr = Math.hypot(m.W, m.L) / 2;
-    if (fp) { const fx2 = Math.cos(eye.yaw), fy2 = Math.sin(eye.yaw), ex = x - eye.x, ey = y - eye.y, f = ex * fx2 + ey * fy2; return f > -mr && f < FP.far + mr && Math.abs(ey * fx2 - ex * fy2) < f * 0.95 + mr + 10; }
+    if (fp) { const fx2 = Math.cos(eye.yaw), fy2 = Math.sin(eye.yaw), ex = x - eye.x, ey = y - eye.y, f = ex * fx2 + ey * fy2; return f > -mr && f < FP.far + mr && Math.abs(ey * fx2 - ex * fy2) < f * (W / 2 / FP.focal + 0.08) + mr + 10; }
     const dx = x - cam.x, dy = y - cam.y, sx = cx + dx * c - dy * s, sy = cy + (dx * s + dy * c) * squash;
     return sx > -mr && sx < W + mr && sy > -mr && sy < H + mr + m.H * lift;
   };
   const add = (name, x, y, rot, pose) => { const m = mesh(name); if (see(x, y, m)) list.push([m, x, y, rot, pose]); };
   const centre = fp ? eye : cam;
-  nearCells(centre.x, centre.y, fp ? 4 : 2, e => add(e.name, e.x, e.y, e.rot, e.pose));
+  nearCells(centre.x, centre.y, fp ? 4 : Math.max(2, Math.ceil(Math.hypot(W, H / squash) / 2 / GAP)), e => add(e.name, e.x, e.y, e.rot, e.pose));
   for (const car of cars) if (!(fp && car === P.car)) add(car.name, car.x, car.y, car.heading - Math.PI / 2);
   for (const p of peds) add('walker' + p.look + ((p.t * (p.panic > 0 ? 8 : 3.4) | 0) & 1 && !p.down ? 'b' : ''), p.x, p.y, p.rot, p.down);
   for (const g of gunmen) add((g.kind === 'cop' ? 'copf' : 'gang') + ((g.t * 4 | 0) & 1 && !g.dead ? 'b' : ''), g.x, g.y, g.rot, g.dead ? g.pose : g.flash > 0 ? { flash: .8 } : null);

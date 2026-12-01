@@ -19,6 +19,13 @@ const {
 
 const cv = document.getElementById('game');
 const g = cv.getContext('2d');
+// The picture fills the window, so it is drawn at the screen's own pixels (up to twice the 960x540 it is laid out in).
+let SCALE = 1;
+function fitCanvas() {
+  const k = Math.min(2, Math.max(1, Math.ceil(cv.clientWidth * (window.devicePixelRatio || 1) / 960 * 2) / 2));
+  if (k !== SCALE) { SCALE = k; cv.width = 960 * k; cv.height = 540 * k; }
+}
+addEventListener('resize', fitCanvas); fitCanvas();
 const FLOOR = 448;
 
 const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -1537,7 +1544,7 @@ function frame(now) {
   dt = Math.min(0.05, (now - last) / 1000); last = now;
   update(dt);
   hits.length = 0;
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   if (trans && trans.phase === 'card' && card) drawCard();
   else if (mode === 'title') drawTitle();
   else if (battle) drawBattle();

@@ -107,9 +107,14 @@ function Renderer(canvas, worldSize = WORLD) {
        if (u_bloom > 0.0) for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; vec2 d = vec2(cos(a), sin(a)) * u_texel * ${(SS * 5).toFixed(1)}; for (int r = 1; r <= 3; r++) { vec4 t = texture2D(u_tex, v + d * float(r)); g += t.rgb * t.a; } }   // glowing voxels spill light onto their neighbours
        gl_FragColor = vec4(c.rgb + g * u_bloom / 36.0, 1.0); }`);
   const fbo = gl.createFramebuffer(), fboTex = gl.createTexture(), fboDepth = gl.createRenderbuffer(), quad = gl.createBuffer();
-  gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width * SS, canvas.height * SS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  let fboW = 0, fboH = 0;
+  const sizeTarget = () => {                                          // the supersample target follows the canvas when the window changes shape
+    fboW = canvas.width * SS; fboH = canvas.height * SS;
+    gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fboW, fboH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, fboDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, fboW, fboH);
+  };
+  sizeTarget(); gl.bindTexture(gl.TEXTURE_2D, fboTex);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  gl.bindRenderbuffer(gl.RENDERBUFFER, fboDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, canvas.width * SS, canvas.height * SS);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, fboDepth);
@@ -133,6 +138,7 @@ function Renderer(canvas, worldSize = WORLD) {
     begin(p, cx, cy, clear, foot, smooth) {
       view = [canvas.width, canvas.height, cx, cy]; pitch = [Math.sin(p), Math.cos(p)]; eye = foot || null; ss = !!smooth && canSS;
       this.stats.draws = this.stats.tris = 0;
+      if (canSS && (fboW !== canvas.width * SS || fboH !== canvas.height * SS)) sizeTarget();
       gl.bindFramebuffer(gl.FRAMEBUFFER, ss ? fbo : null);
       gl.viewport(0, 0, canvas.width * (ss ? SS : 1), canvas.height * (ss ? SS : 1));
       gl.clearColor(...clear, 0); gl.clearStencil(0);                    // alpha is the glow mask: the background does not glow

@@ -116,8 +116,9 @@ function finish(B, crown) {
   }
   const center = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
   let radius = 0;
-  for (const p of B.P) radius = Math.max(radius, len(sub(p, center)));
-  return { vertices: buf, indices: new Uint32Array(B.I), center, radius: radius * 1.01, height: hi[1], vertexCount: count };
+  let across = 0;                                                    // widest reach from the trunk axis through the centre
+  for (const p of B.P) { radius = Math.max(radius, len(sub(p, center))); across = Math.max(across, Math.hypot(p[0] - center[0], p[2] - center[2])); }
+  return { vertices: buf, indices: new Uint32Array(B.I), center, radius: radius * 1.01, across, half: (hi[1] - lo[1]) / 2, height: hi[1], vertexCount: count };
 }
 
 // Ellipsoid crown fitted to the leaf cards: gives the "spherical" foliage normals and the crown AO.

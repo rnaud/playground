@@ -502,22 +502,34 @@ const cloudBG = device.createBindGroup({
 }
 
 const impCap = Math.ceil(treeCount / 64) * 64 || 64;
-const SETS = [
-  { meshCap: CFG.meshCap, impCap, base: 0, rec: 0 },
-  { meshCap: CFG.shadowCap, impCap: CFG.shadowCap, base: NS * (CFG.meshCap + impCap), rec: NS * 2 },
-];
-const REC = NS * 2;
-const visibleBuf = buf((SETS[1].base + NS * (CFG.shadowCap * 2)) * 4, U.STORAGE);
+// Impostors are culled into distance bands and drawn nearest band first. Their pixels are alpha tested, so the GPU can
+// only skip a hidden one if whatever hides it was drawn earlier; in arbitrary order a forest shades every layer.
+// Band 0 is everything inside B_R1; each band after it reaches B_Q times further than the one before.
+const NB = 16, B_R1 = 60, B_Q = Math.pow(CFG.maxDist / B_R1, 1 / (NB - 1)), B_TERRAIN = 9;
+const bandEdge = (b) => (b === 0 ? 0 : b >= NB ? CFG.maxDist * 1.05 : B_R1 * B_Q ** (b - 1));
+// A band can hold no more trees than fit on its ring of ground (one per grid cell, with room for slopes).
+const bandStarts = (cap) => {
+  const st = [0];
+  for (let b = 0; b < NB; b++) {
+    const ring = Math.PI * (bandEdge(b + 1) ** 2 - bandEdge(b) ** 2) / (CFG.spacing * CFG.spacing);
+    st.push(st[b] + Math.min(cap, Math.ceil((ring * 1.6 + 256) / 64) * 64));
+  }
+  return st;
+};
+const SETS = [{ meshCap: CFG.meshCap, bs: bandStarts(impCap), rec: 0 }, { meshCap: CFG.shadowCap, bs: bandStarts(CFG.shadowCap), rec: 0 }];
+const REC = NS + NS * NB;                                            // records per set: a mesh draw per species, then an impostor draw per species and band
+const recImp = (s, b) => NS + s * NB + b;
+SETS.forEach((set, i) => { set.impCap = set.bs[NB]; set.base = i ? SETS[i - 1].base + NS * (SETS[i - 1].meshCap + SETS[i - 1].impCap) : 0; set.rec = i * REC; });
+const visibleBuf = buf((SETS[1].base + NS * (SETS[1].meshCap + SETS[1].impCap)) * 4, U.STORAGE);
 const argsBuf = buf(REC * 2 * 20, U.STORAGE | U.INDIRECT | U.COPY_SRC);
 const argsTemplate = new Uint32Array(REC * 2 * 5);
 for (let set = 0; set < 2; set++)
   species.forEach((sp, s) => {
-    const r = (set * REC + s * 2) * 5;
-    argsTemplate.set([sp.indices.length, 0, sp.firstIndex, sp.baseVertex, 0], r);
-    argsTemplate.set([6, 0, 0, 0, 0], r + 5);
+    argsTemplate.set([sp.indices.length, 0, sp.firstIndex, sp.baseVertex, 0], (set * REC + s) * 5);
+    for (let b = 0; b < NB; b++) argsTemplate.set([6, 0, 0, 0, 0], (set * REC + recImp(s, b)) * 5);
   });
 const argsTemplateBuf = buf(argsTemplate.byteLength, U.COPY_SRC, argsTemplate);
-const cullUBOs = SETS.map(() => buf(240, U.UNIFORM));
+const cullUBOs = SETS.map(() => buf(336, U.UNIFORM));
 const cullBGs = SETS.map((_, i) => device.createBindGroup({
   layout: cullLayout,
   entries: [
@@ -526,15 +538,14 @@ const cullBGs = SETS.map((_, i) => device.createBindGroup({
     { binding: 4, resource: { buffer: visibleBuf } },
   ],
 }));
-const speciesUBOs = species.map((sp, s) => buf(48, U.UNIFORM, new Float32Array([...sp.center, sp.radius, s, N, sp.height, 0, 0, 0, 0, 0.6])));
+const speciesUBOs = species.map((sp, s) => buf(48, U.UNIFORM, new Float32Array([...sp.center, sp.radius, s, N, sp.height, 0, sp.across / sp.radius, sp.half / sp.radius, 0, 0.6])));
 // Undergrowth impostors (fern, bush, rock): own atlas layers and their own mesh / band / far distances.
 const coverSpeciesUBOs = coverMeshes.map((m, k) => buf(48, U.UNIFORM, new Float32Array([...m.center, m.radius, NS + k, N, m.height, 0,
   CFG.coverMeshR, CFG.coverBand, CFG.coverFar[k], [0.9, 0.9, 0.0][k]])));
-// One bind group per (set, species, lod), each bound to its own slice of the visible list.
-const treeBGs = SETS.map((set) => species.map((sp, s) => [0, 1].map((lod) => {
-  const start = set.base + s * (set.meshCap + set.impCap) + (lod ? set.meshCap : 0);
-  const size = lod ? set.impCap : set.meshCap;
-  return device.createBindGroup({
+// One bind group per (set, species) for the meshes and one per band for the impostors, each bound to its own slice of the visible list.
+const treeBGs = SETS.map((set) => species.map((sp, s) => {
+  const first = set.base + s * (set.meshCap + set.impCap);
+  const group = (start, size) => device.createBindGroup({
     layout: treeLayout,
     entries: [
       { binding: 0, resource: { buffer: instanceBuf } },
@@ -545,7 +556,8 @@ const treeBGs = SETS.map((set) => species.map((sp, s) => [0, 1].map((lod) => {
       { binding: 5, resource: treeTex.createView({ dimension: '2d-array' }) },
     ],
   });
-})));
+  return { mesh: group(first, set.meshCap), imp: set.bs.slice(0, NB).map((st, b) => group(first + set.meshCap + st, set.bs[b + 1] - st)) };
+}));
 const MAX_NODES = 4096;
 const nodeBuf = buf(MAX_NODES * 32, U.STORAGE);
 const nodeBG = device.createBindGroup({ layout: terrainLayout, entries: [{ binding: 0, resource: { buffer: nodeBuf } }] });
@@ -562,6 +574,28 @@ const tsQuery = hasTS ? device.createQuerySet({ type: 'timestamp', count: 4 }) :
 const tsResolve = hasTS ? device.createBuffer({ size: 32, usage: U.QUERY_RESOLVE | U.COPY_SRC }) : null;
 const tsRead = hasTS ? device.createBuffer({ size: 32, usage: U.COPY_DST | U.MAP_READ }) : null;
 let tsBusy = false, gpuMs = 0, cullMs = 0;
+// Dynamic resolution: `dyn` scales the render size so the frame rate holds 60 fps. It steers on frame intervals, not on
+// GPU timestamps: a GPU that clocks itself down under a light load reports much the same time per frame at any size.
+const DYN = { on: qs.get('dyn') !== '0', min: 0.5, n: 0, long: 0, sum: 0, skip: 90, calm: 0, rough: 0, probe: 4, sinceUp: 99, before: 0, futile: 0 };
+let dyn = 1;
+function steer(ms) {
+  if (!DYN.on || ms > 250) return;                                   // a pause that long is a hidden tab, not a slow frame
+  if (DYN.skip > 0) { DYN.skip--; return; }                          // frames right after a resize rebuild the targets and run long anyway
+  DYN.n++; DYN.sum += ms; if (ms > 20.8) DYN.long++;
+  if (DYN.n < 30) return;                                            // judge half a second at a time
+  const avg = DYN.sum / DYN.n, clean = DYN.long === 0;
+  DYN.rough = clean ? 0 : DYN.rough + 1;
+  const hard = DYN.long >= 3 || avg > 18.3, slow = hard || DYN.rough >= 3;   // plainly slow, or a dropped frame in each of three windows running
+  DYN.n = DYN.long = DYN.sum = 0; DYN.sinceUp++;
+  if (DYN.before) { DYN.futile = avg > DYN.before * 0.97 ? DYN.futile + 1 : 0; DYN.before = 0; }   // did the last step down buy anything?
+  if (clean) DYN.futile = 0;
+  if (slow && dyn > DYN.min && DYN.futile < 2) {                     // two steps that changed nothing: the GPU is not what is holding the frame rate
+    if (DYN.sinceUp < 5) DYN.probe = Math.min(120, DYN.probe * 2);    // the last step up was too much: wait longer before trying again
+    dyn = Math.max(DYN.min, dyn * (hard ? 0.9 : 0.95)); DYN.before = hard ? avg : 0; DYN.calm = DYN.rough = 0; DYN.skip = 8;
+  } else if (clean && dyn < 1) {
+    if (++DYN.calm >= DYN.probe) { dyn = Math.min(1, dyn * 1.06); DYN.calm = 0; DYN.sinceUp = 0; DYN.skip = 8; }
+  } else if (!clean) DYN.calm = 0;
+}
 const stats = { mesh: 0, imp: 0, shadow: 0, nodes: 0, grass: 0, cover: 0 };
 
 // ------------------------------------------------------------------ grass + undergrowth
@@ -700,7 +734,7 @@ const opts = {
   meshDist: 70, band: 24, time: 0.36, atlasSpecies: 0, cover: true, style: qs.get('style') === '1', shafts: true, shaftGain: 1, rain: qs.get('rain') === '1', rainAmt: 0,
 };
 function resize() {
-  const w = Math.max(1, Math.floor(canvas.clientWidth * opts.scale)), h = Math.max(1, Math.floor(canvas.clientHeight * opts.scale));
+  const k = opts.scale * dyn, w = Math.max(1, Math.floor(canvas.clientWidth * k)), h = Math.max(1, Math.floor(canvas.clientHeight * k));
   if (w === width && h === height) return;
   width = w; height = h;
   canvas.width = w; canvas.height = h;
@@ -845,24 +879,26 @@ function writeFrame(ubo, { viewProj, invVP, shadowMat, fwd, sky, time, shadowPas
   fdata.set([width, height, CFG.shadowExtent, opts.parallax ? 1 : 0], 96);
   device.queue.writeBuffer(ubo, 0, fdata);
 }
-const cdata = new ArrayBuffer(240);
+const cdata = new ArrayBuffer(336);
 function writeCull(i, planes, maxDist, band) {
   const f = new Float32Array(cdata), u = new Uint32Array(cdata);
   planes.forEach((p, k) => f.set(p, k * 4));
   f.set([...cam.pos, opts.meshDist], 24);
-  f.set([band, maxDist, 0, 0], 28);
+  f.set([band, maxDist, B_R1, Math.log(B_Q)], 28);
   u.set([SETS[i].meshCap, SETS[i].impCap, SETS[i].base, SETS[i].rec], 32);
   species.forEach((sp, s) => f.set([...sp.center, sp.radius], 36 + s * 4));
+  u.set(SETS[i].bs, 60);
   device.queue.writeBuffer(cullUBOs[i], 0, cdata);
 }
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 0, elapsed = 0, frameNo = 0;
 function render(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(0.1, (now - last) / 1000), last0 = last;
   last = now;
   if (!opts.pause) elapsed += dt;
   opts.rainAmt = lerp(opts.rainAmt, opts.rain ? 1 : 0, Math.min(1, dt * 0.6));
   fpsAcc += dt; fpsN++;
+  steer(now - last0);
   if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   resize();
   updateCamera(dt);
@@ -913,19 +949,22 @@ function render(now) {
     stats.nodes = nodes.length / 8;
   }
 
-  const drawTrees = (pass, set, meshPipe, impPipe) => {
-    pass.setPipeline(meshPipe);
+  const drawMeshes = (pass, set, pipe) => {
+    pass.setPipeline(pipe);
     pass.setVertexBuffer(0, vbo);
     pass.setIndexBuffer(ibo, 'uint32');
     for (let s = 0; s < NS; s++) {
-      pass.setBindGroup(1, treeBGs[set][s][0]);
-      pass.drawIndexedIndirect(argsBuf, (set * REC + s * 2) * 20);
+      pass.setBindGroup(1, treeBGs[set][s].mesh);
+      pass.drawIndexedIndirect(argsBuf, (set * REC + s) * 20);
     }
-    pass.setPipeline(impPipe);
-    for (let s = 0; s < NS; s++) {
-      pass.setBindGroup(1, treeBGs[set][s][1]);
-      pass.drawIndirect(argsBuf, (set * REC + s * 2 + 1) * 20);
-    }
+  };
+  const drawImpostors = (pass, set, pipe, from, to) => {             // bands from..to-1, nearest first
+    pass.setPipeline(pipe);
+    for (let b = from; b < to; b++)
+      for (let s = 0; s < NS; s++) {
+        pass.setBindGroup(1, treeBGs[set][s].imp[b]);
+        pass.drawIndirect(argsBuf, (set * REC + recImp(s, b)) * 20);
+      }
   };
 
   {
@@ -943,7 +982,8 @@ function render(now) {
     });
     if (opts.shadows) {
       pass.setBindGroup(0, g0Shadow);
-      drawTrees(pass, 1, pipes.meshShadow, pipes.impShadow);
+      drawMeshes(pass, 1, pipes.meshShadow);
+      drawImpostors(pass, 1, pipes.impShadow, 0, NB);
       if (opts.cover) {
         // Grass, ferns, bushes and rocks cast shadows too (blades are widened in this pass so the map catches them).
         pass.setPipeline(pipes.coverShadow);
@@ -964,10 +1004,9 @@ function render(now) {
     const pass = enc.beginRenderPass({
       colorAttachments: [{ view: msColor.createView(), resolveTarget: hdrTex.createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'discard' }],
       depthStencilAttachment: { view: msDepth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' },
-      ...(hasTS ? { timestampWrites: { querySet: tsQuery, endOfPassWriteIndex: 1 } } : {}),
     });
     pass.setBindGroup(0, g0Main);
-    drawTrees(pass, 0, pipes.mesh, pipes.imp);
+    drawMeshes(pass, 0, pipes.mesh);
     if (opts.cover) {
       pass.setPipeline(pipes.cover);
       pass.setVertexBuffer(0, vbo);
@@ -980,10 +1019,13 @@ function render(now) {
       pass.setPipeline(pipes.grass);
       pass.setBindGroup(1, coverBGs.grass); pass.drawIndirect(coverArgs, 0);
     }
+    // Near bands, then the ground, then the far bands: nearby crowns hide the ground and the ground hides the forest behind the hills.
+    drawImpostors(pass, 0, pipes.imp, 0, B_TERRAIN);
     pass.setPipeline(pipes.terrain);
     pass.setBindGroup(1, nodeBG);
     pass.setIndexBuffer(patchIBO, 'uint16');
     pass.drawIndexed(patchIdx.length, stats.nodes);
+    drawImpostors(pass, 0, pipes.imp, B_TERRAIN, NB);
     pass.setPipeline(pipes.sky);
     pass.draw(3);
     pass.setPipeline(pipes.water);
@@ -1022,6 +1064,7 @@ function render(now) {
   {
     const pass = enc.beginRenderPass({
       colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }],
+      ...(hasTS ? { timestampWrites: { querySet: tsQuery, endOfPassWriteIndex: 1 } } : {}),   // the GPU timer runs from the shadow pass to the end of post
     });
     pass.setBindGroup(0, g0Main);
     pass.setPipeline(pipes.post);
@@ -1030,8 +1073,8 @@ function render(now) {
     if (opts.atlas) {
       const size = Math.min(Math.floor(height * 0.42), Math.floor(width * 0.3));
       pass.setPipeline(pipes.overlay);
-      pass.setBindGroup(1, treeBGs[0][opts.atlasSpecies][1]);
-      pass.setViewport(width - size * 2 - 16 * opts.scale, height - size - 16 * opts.scale, size * 2, size, 0, 1);
+      pass.setBindGroup(1, treeBGs[0][opts.atlasSpecies].imp[0]);
+      pass.setViewport(width - size * 2 - 16 * opts.scale * dyn, height - size - 16 * opts.scale * dyn, size * 2, size, 0, 1);
       pass.draw(3);
     }
     pass.end();
@@ -1058,9 +1101,9 @@ function render(now) {
       const a = new Uint32Array(statsBuf.getMappedRange());
       stats.mesh = stats.imp = stats.shadow = 0;
       for (let s = 0; s < NS; s++) {
-        stats.mesh += a[(s * 2) * 5 + 1];
-        stats.imp += a[(s * 2 + 1) * 5 + 1];
-        stats.shadow += a[(REC + s * 2) * 5 + 1] + a[(REC + s * 2 + 1) * 5 + 1];
+        stats.mesh += a[s * 5 + 1];
+        stats.shadow += a[(REC + s) * 5 + 1];
+        for (let b = 0; b < NB; b++) { stats.imp += a[recImp(s, b) * 5 + 1]; stats.shadow += a[(REC + recImp(s, b)) * 5 + 1]; }
       }
       const c = REC * 2 * 5;
       stats.grass = a[c + 1] * 5;
@@ -1086,11 +1129,11 @@ function updateHud() {
   $('sNodes').textContent = fmt(stats.nodes);
   $('sGrass').textContent = fmt(stats.grass);
   $('sCover').textContent = fmt(stats.cover);
+  $('sRes').textContent = `${width}×${height}` + (dyn < 0.995 ? ` · ${Math.round(dyn * 100)}%` : '');
   $('alt').textContent = Math.round(cam.pos[1] - groundAt(cam.pos[0], cam.pos[2])) + ' m';
 }
 $('sTrees').textContent = fmt(treeCount);
 $('sAtlas').textContent = `${N}×${N} views · ${A}² ×${NS}`;
-$('sRes').textContent = '';
 $('views').textContent = N * N;
 if (!hasTS) $('gpuRow').hidden = $('gpu').hidden = true;
 
@@ -1141,6 +1184,6 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 setMode('tour');
-window.__demo = { cam, opts, setMode, groundAt, gpu: () => [gpuMs, cullMs] };
+window.__demo = { cam, opts, setMode, groundAt, gpu: () => [gpuMs, cullMs], res: () => [width, height, dyn], DYN };
 $('loading').remove();
 requestAnimationFrame(render);

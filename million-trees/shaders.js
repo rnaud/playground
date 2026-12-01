@@ -151,9 +151,10 @@ export const cull = instStruct + /* wgsl */ `
 struct Cull {
   planes: array<vec4f, 6>,
   lodRef: vec4f,   // xyz camera, w mesh distance
-  params: vec4f,   // band, max distance
+  params: vec4f,   // band, max distance, first band edge, log of the band ratio
   caps: vec4u,     // mesh cap, impostor cap, list base, record base
   bounds: array<vec4f, 6>,
+  bstart: array<vec4u, 5>,   // where each distance band starts inside a species' impostor region (NB + 1 entries)
 };
 @group(0) @binding(0) var<uniform> C: Cull;
 @group(0) @binding(1) var<storage, read> instances: array<Inst>;
@@ -161,23 +162,34 @@ struct Cull {
 @group(0) @binding(3) var<storage, read_write> args: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> visible: array<u32>;
 
-var<workgroup> lcount: array<atomic<u32>, 12>;
-var<workgroup> lbase: array<u32, 12>;
+// Records per set: one mesh list per species (0..5), then NB impostor lists per species, nearest band first.
+const NB: u32 = 16u;
+const NREC: u32 = 102u;
+var<workgroup> lcount: array<atomic<u32>, 102>;
+var<workgroup> lbase: array<u32, 102>;
 
+fn bandStart(b: u32) -> u32 { return C.bstart[b / 4u][b % 4u]; }
+fn recCap(rec: u32) -> u32 {
+  if (rec < 6u) { return C.caps.x; }
+  let b = (rec - 6u) % NB;
+  return bandStart(b + 1u) - bandStart(b);
+}
 fn regionStart(rec: u32) -> u32 {
-  return C.caps.z + (rec / 2u) * (C.caps.x + C.caps.y) + select(0u, C.caps.x, (rec % 2u) == 1u);
+  let per = C.caps.x + C.caps.y;
+  if (rec < 6u) { return C.caps.z + rec * per; }
+  let k = rec - 6u;
+  return C.caps.z + (k / NB) * per + C.caps.x + bandStart(k % NB);
 }
 fn emit(rec: u32, idx: u32, v: u32) {
-  let cap = select(C.caps.x, C.caps.y, (rec % 2u) == 1u);
-  if (idx < cap) { visible[regionStart(rec) + idx] = v; }
+  if (idx < recCap(rec)) { visible[regionStart(rec) + idx] = v; }
 }
 
 @compute @workgroup_size(256)
 fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) li: u32) {
-  if (li < 12u) { atomicStore(&lcount[li], 0u); }
+  if (li < NREC) { atomicStore(&lcount[li], 0u); }
   workgroupBarrier();
   let i = gid.x;
-  var recA = 99u; var recB = 99u; var ia = 0u; var ib = 0u;
+  var recA = 999u; var recB = 999u; var ia = 0u; var ib = 0u;
   if (i < counter[0]) {
     let inst = instances[i];
     let sp = inst.pk & 7u;
@@ -193,27 +205,30 @@ fn cullMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
     if (dist > C.params.y) { vis = false; }
     if (vis) {
       let md = C.lodRef.w;
-      if (dist < md + C.params.x) { recA = sp * 2u; ia = atomicAdd(&lcount[recA], 1u); }
-      if (dist >= md) { recB = sp * 2u + 1u; ib = atomicAdd(&lcount[recB], 1u); }
+      if (dist < md + C.params.x) { recA = sp; ia = atomicAdd(&lcount[recA], 1u); }
+      if (dist >= md) {
+        let band = u32(clamp(1.0 + floor(log(max(dist, 1.0) / C.params.z) / C.params.w), 0.0, f32(NB) - 1.0));
+        recB = 6u + sp * NB + band; ib = atomicAdd(&lcount[recB], 1u);
+      }
     }
   }
   workgroupBarrier();
-  if (li < 12u) {
+  if (li < NREC) {
     let n = atomicLoad(&lcount[li]);
     var base = 0u;
     if (n > 0u) { base = atomicAdd(&args[(C.caps.w + li) * 5u + 1u], n); }
     lbase[li] = base;
   }
   workgroupBarrier();
-  if (recA != 99u) { emit(recA, lbase[recA] + ia, i); }
-  if (recB != 99u) { emit(recB, lbase[recB] + ib, i); }
+  if (recA != 999u) { emit(recA, lbase[recA] + ia, i); }
+  if (recB != 999u) { emit(recB, lbase[recB] + ib, i); }
 }
 
-@compute @workgroup_size(12)
+@compute @workgroup_size(128)
 fn finalize(@builtin(local_invocation_index) li: u32) {
-  let cap = select(C.caps.x, C.caps.y, (li % 2u) == 1u);
+  if (li >= NREC) { return; }
   let at = (C.caps.w + li) * 5u + 1u;
-  atomicStore(&args[at], min(atomicLoad(&args[at]), cap));
+  atomicStore(&args[at], min(atomicLoad(&args[at]), recCap(li)));
 }
 `;
 
@@ -529,7 +544,7 @@ fn shade(albedo: vec3f, n: vec3f, wp: vec3f, leaf: f32) -> vec3f {
 `;
 
 const trees = /* wgsl */ `
-struct Species { center: vec4f, info: vec4f, lod: vec4f };  // center + radius; layer, frames, height; mesh dist, band, max dist, leaf
+struct Species { center: vec4f, info: vec4f, lod: vec4f };  // center + radius; layer, frames, height; mesh dist, band, max dist, leaf (trees: width and half height over radius, 0, leaf)
 @group(1) @binding(0) var<storage, read> instances: array<Inst>;
 @group(1) @binding(1) var<storage, read> visible: array<u32>;
 @group(1) @binding(2) var<uniform> SP: Species;
@@ -621,7 +636,7 @@ struct IOut {
   @location(0) uv0: vec4f,   // frame-local uv, parallax direction
   @location(1) uv1: vec4f,
   @location(2) uv2: vec4f,
-  @location(3) @interpolate(flat) w: vec3f,
+  @location(3) @interpolate(flat) w: vec4f,     // frame weights, parallax amount
   @location(4) @interpolate(flat) fr: vec3u,
   @location(5) wpos: vec3f,
   @location(6) @interpolate(flat) misc: vec4f,  // fade, cos, sin, tint
@@ -656,7 +671,14 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   var quad = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
   let q = quad[vi];
   let bb = frameBasis(Vo);
-  let Po = (bb[0] * q.x + bb[1] * q.y) * R;
+  // A tree is closer to a cylinder than a ball, so its quad is cut down to the cylinder's outline from this side
+  // (with room for the neighbouring frames it blends in). A tall narrow tree would otherwise fill a third of its quad.
+  var ext = vec2f(R);
+  if (SP.lod.z <= 0.0 && SP.lod.x > 0.0) {
+    let flat = sqrt(max(1.0 - Vo.y * Vo.y, 0.0));
+    ext = min(ext, vec2f(SP.lod.x, SP.lod.y * flat + SP.lod.x * Vo.y) * R * 1.12 + 0.2);
+  }
+  let Po = bb[0] * q.x * ext.x + bb[1] * q.y * ext.y;
 
   // Which three frames surround this view direction, and their barycentric weights.
   let g = (hemiOctEncode(Vo) * 0.5 + 0.5) * (n - 1.0);
@@ -672,19 +694,34 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
     if (w.z > w.x && w.z > w.y) { best = fc; }
     fa = best; fb = best; fc = best; w = vec3f(1.0, 0.0, 0.0);
   }
+  // A tree only a few dozen pixels tall cannot show the difference between three blended frames and its one nearest
+  // frame, so the weights sharpen onto that frame with distance. A one-frame impostor costs two lookups, not nine.
+  let dist = distance(centerW, F.camPos.xyz);
+  var near = 1.0;
+  if (F.view.x < 0.5) { near = smoothstep(22.0, 48.0, R * sc / max(dist, 1.0) * F.screen.y * 0.9); }
+  if (near < 1.0 && w.x < 1.0) {
+    var one = vec3f(1.0, 0.0, 0.0);
+    if (w.y > w.x && w.y >= w.z) { one = vec3f(0.0, 1.0, 0.0); }
+    if (w.z > w.x && w.z > w.y) { one = vec3f(0.0, 0.0, 1.0); }
+    w = mix(one, w, near);
+    if (near <= 0.0) {
+      if (one.y > 0.5) { fa = fb; } else if (one.z > 0.5) { fa = fc; }
+      fb = fa; fc = fa; w = vec3f(1.0, 0.0, 0.0);
+    }
+  }
 
   var o: IOut;
   o.uv0 = frameUV(fa, Po, Vo, R, n);
   o.uv1 = frameUV(fb, Po, Vo, R, n);
   o.uv2 = frameUV(fc, Po, Vo, R, n);
-  o.w = w;
+  o.w = vec4f(w, near);
   o.fr = vec3u(packFr(fa), packFr(fb), packFr(fc));
   let local = rotY(SP.center.xyz + Po, c, s) * sc;
   let hgt = clamp(local.y / (SP.info.z * sc), 0.0, 1.0);
   let wp = inst.pos + local + trunkSway(inst.pos, u.w) * hgt * hgt;
   o.wpos = wp;
   o.pos = F.viewProj * vec4f(wp, 1.0);
-  o.misc = vec4f(lodFade(distance(centerW, F.camPos.xyz)), c, s, u.w);
+  o.misc = vec4f(lodFade(dist), c, s, u.w);
   o.vdir = vec4f(Vw, R * sc);
   return o;
 }
@@ -697,25 +734,41 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
   let ua = clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0));
   let ub = clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0));
   let uc = clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0));
+  // Every lookup names its mip level, taken once from the screen footprint of a frame, so lookups can sit inside
+  // branches: one-frame impostors skip two frames, and pixels that end up transparent skip the normals.
+  let texel = f32(textureDimensions(albedoAtlas).x) / n;
+  let dx = dpdx(i.uv0.xy) * texel; let dy = dpdy(i.uv0.xy) * texel;
+  let lod = max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8)), 0.0);
+  let w = i.w.xyz;
+  let blend = w.x < 0.999;
+  let pk = par * i.w.w;
   // Depth-based parallax: shift each frame's lookup to where the view ray actually hits the baked surface.
-  let da = textureSample(normalAtlas, linSamp, (fa + ua) / n, layer).w;
-  let db = textureSample(normalAtlas, linSamp, (fb + ub) / n, layer).w;
-  let dc = textureSample(normalAtlas, linSamp, (fc + uc) / n, layer).w;
-  let pa = (fa + clamp(ua + i.uv0.zw * (da - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
-  let pb = (fb + clamp(ub + i.uv1.zw * (db - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
-  let pc = (fc + clamp(uc + i.uv2.zw * (dc - 0.5) * par, vec2f(0.0), vec2f(1.0))) / n;
-  let w = i.w;
-  let alb4 = textureSample(albedoAtlas, linSamp, pa, layer) * w.x
-           + textureSample(albedoAtlas, linSamp, pb, layer) * w.y
-           + textureSample(albedoAtlas, linSamp, pc, layer) * w.z;
-  let nrm4 = textureSample(normalAtlas, linSamp, pa, layer) * w.x
-           + textureSample(normalAtlas, linSamp, pb, layer) * w.y
-           + textureSample(normalAtlas, linSamp, pc, layer) * w.z;
+  var pa = (fa + ua) / n; var pb = (fb + ub) / n; var pc = (fc + uc) / n;
+  if (pk > 0.0) {
+    let da = textureSampleLevel(normalAtlas, linSamp, pa, layer, lod).w;
+    pa = (fa + clamp(ua + i.uv0.zw * (da - 0.5) * pk, vec2f(0.0), vec2f(1.0))) / n;
+    if (blend) {
+      let db = textureSampleLevel(normalAtlas, linSamp, pb, layer, lod).w;
+      let dc = textureSampleLevel(normalAtlas, linSamp, pc, layer, lod).w;
+      pb = (fb + clamp(ub + i.uv1.zw * (db - 0.5) * pk, vec2f(0.0), vec2f(1.0))) / n;
+      pc = (fc + clamp(uc + i.uv2.zw * (dc - 0.5) * pk, vec2f(0.0), vec2f(1.0))) / n;
+    }
+  }
+  var alb4 = textureSampleLevel(albedoAtlas, linSamp, pa, layer, lod);
+  if (blend) {
+    alb4 = alb4 * w.x + textureSampleLevel(albedoAtlas, linSamp, pb, layer, lod) * w.y
+                      + textureSampleLevel(albedoAtlas, linSamp, pc, layer, lod) * w.z;
+  }
   let fw = fwidth(alb4.a);
   let lm = lodMask(i.misc.x, i.pos.xy, true);
   if (lm == 0u) { discard; }
   let a = clamp((alb4.a - 0.5) / max(fw, 0.0001) + 0.5, 0.0, 1.0);
   if (a < 0.02) { discard; }
+  var nrm4 = textureSampleLevel(normalAtlas, linSamp, pa, layer, lod);
+  if (blend) {
+    nrm4 = nrm4 * w.x + textureSampleLevel(normalAtlas, linSamp, pb, layer, lod) * w.y
+                      + textureSampleLevel(normalAtlas, linSamp, pc, layer, lod) * w.z;
+  }
   let g = alb4.rgb / max(alb4.a, 0.002);
   var alb = g * g * tintColor(i.misc.w);
   if (F.opts.x > 0.5) { alb = (w * 0.75 + 0.08) * (0.4 + 0.6 * sqrt(dot(g, vec3f(0.33)))) ; }
@@ -735,9 +788,12 @@ fn unpackFr(p: u32) -> vec2f { return vec2f(f32(p & 0xffffu), f32(p >> 16u)); }
 @fragment fn fsImpShadow(i: IOut) {
   let layer = i32(SP.info.x + 0.5);
   let n = SP.info.y;
-  let a = textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.x) + clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.x
-        + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.y) + clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.y
-        + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.z) + clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.z;
+  var a = textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.x) + clamp(i.uv0.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a;
+  if (i.w.x < 0.999) {
+    a = a * i.w.x
+      + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.y) + clamp(i.uv1.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.y
+      + textureSampleLevel(albedoAtlas, linSamp, (unpackFr(i.fr.z) + clamp(i.uv2.xy, vec2f(0.0), vec2f(1.0))) / n, layer, 1.0).a * i.w.z;
+  }
   if (a < 0.5 || ign(i.pos.xy) >= i.misc.x) { discard; }
 }
 

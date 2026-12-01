@@ -5,6 +5,21 @@ const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const noise3 = (x, y, z) => { let h = Math.imul(x * 374761393 + y * 668265263 + z * 2147483647 | 0, 1274126177); h ^= h >>> 13; return ((Math.imul(h, 1274126177) >>> 0) % 1000) / 1000; };
 const $ = id => document.getElementById(id);
+// The scene fills the window. The canvas keeps its chunky pixels: each one covers a whole number of screen pixels,
+// about `rows` of them down a desktop window, and the canvas takes the window's shape (renderers read its size each frame).
+function fitScene(canvas, rows) {
+  const fit = () => {
+    const k = Math.max(1, Math.round(Math.sqrt(innerWidth * innerHeight / (rows * rows * 1.6))));
+    const w = Math.ceil(innerWidth / k), h = Math.ceil(innerHeight / k);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    canvas.style.width = w * k + 'px'; canvas.style.height = h * k + 'px';
+  };
+  addEventListener('resize', fit); fit();
+  document.querySelectorAll('details.panel').forEach(d => {
+    if (innerWidth < 860) d.open = false;                             // a small screen starts with the scene, not the panel
+    d.addEventListener('toggle', () => d.firstElementChild.blur());   // or the next Space or Enter would fold it again
+  });
+}
 const WORLD_ID = new URLSearchParams(location.search).get('world') === 'paris' ? 'paris' : 'country';
 
 // ---------- models: each is a function (x,y,z) -> colour (or null for empty) on a W x L x H grid ----------

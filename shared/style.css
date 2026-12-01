@@ -38,3 +38,21 @@
   #worlds { display:flex; gap:6px; }
   #worlds a { text-decoration:none; padding:1px 9px; border:1px solid var(--line); border-radius:12px; color:var(--dim); }
   #worlds a.here { background:var(--acc); color:#1a1300; border-color:var(--acc); }
+
+  /* Full-window pages: the scene is the page, and everything else floats over it. */
+  body.full { height:100vh; height:100dvh; overflow:hidden; }
+  body.full .stage { position:fixed; inset:0; overflow:hidden; }
+  body.full #scene { border-radius:0; touch-action:none; }
+  body.full header.top { position:fixed; left:0; right:0; top:0; z-index:2; margin:0; padding:8px 12px 18px; background:linear-gradient(rgba(13,14,19,.8), rgba(13,14,19,0)); pointer-events:none; text-shadow:0 1px 2px #000; }
+  body.full header.top a, body.full header.top nav { pointer-events:auto; }
+  body.full #fps { left:10px; top:44px; }
+  body.full #act { left:10px; right:auto; top:70px; }
+  body.full .panel { position:fixed; right:10px; top:44px; z-index:3; width:min(330px, calc(100vw - 20px)); max-height:calc(100dvh - 54px); overflow:auto; background:rgba(29,31,42,.9); border:1px solid var(--line); border-radius:8px; padding:8px 12px; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  body.full .panel:not([open]) { width:auto; }
+  body.full .panel summary { cursor:pointer; color:var(--acc); font-size:12px; text-transform:uppercase; letter-spacing:1px; user-select:none; -webkit-user-select:none; }
+  body.full .panel[open] summary { margin-bottom:8px; }
+  body.full .panel p { max-width:none; font-size:12px; }
+  body.full .panel h2 { font-size:12px; margin:10px 0 6px; text-transform:uppercase; letter-spacing:1px; color:var(--dim); }
+  body.full #pad { position:fixed; left:10px; right:10px; bottom:max(10px, env(safe-area-inset-bottom)); z-index:2; margin:0; pointer-events:none; }
+  body.full #pad button { pointer-events:auto; opacity:.85; }
+  @media (max-width:860px) { body.full #fps { top:104px; } body.full #act { top:130px; } body.full .panel { top:104px; max-height:calc(100dvh - 190px); } }

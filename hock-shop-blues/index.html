@@ -6,40 +6,40 @@
 <title>Hock Shop Blues</title>
 <style>
   * { box-sizing:border-box; }
-  body { margin:0; background:#0b1322; color:#f4e6d2; font:15px/1.55 "Futura","Century Gothic","Avenir Next","Trebuchet MS",sans-serif; }
-  main { max-width:1020px; margin:0 auto; padding:22px 18px 40px; }
-  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:6px; }
-  h1 { margin:0; font-size:24px; letter-spacing:.14em; text-transform:uppercase; color:#f7cbb0; }
-  header a { color:#8ecaf8; font-size:13px; text-decoration:none; }
-  header a:hover { text-decoration:underline; }
-  p { margin:0 0 14px; color:#b8c2d8; max-width:75ch; }
-  .frame { background:#09090d; padding:18px 18px 24px; border-radius:4px; box-shadow:0 18px 50px rgba(0,0,0,.7), inset 0 0 0 2px #1c1d26; }
-  canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#f7cbb0; touch-action:none; }
-  .hint { margin-top:12px; font-size:13px; color:#96a3be; }
+  html, body { height:100%; margin:0; overflow:hidden; background:#09090d; color:#f4e6d2; font:15px/1.55 "Futura","Century Gothic","Avenir Next","Trebuchet MS",sans-serif; }
+  /* The picture is 16:9 and takes the whole window: as large as fits, centred, with the dark surround of a cinema screen. */
+  canvas { position:fixed; inset:0; margin:auto; display:block; width:min(100vw, 177.78vh); width:min(100vw, 177.78dvh); height:min(100vh, 56.25vw); height:min(100dvh, 56.25vw); background:#f7cbb0; touch-action:none; }
+  .back { position:fixed; left:12px; top:10px; z-index:2; padding:2px 9px; border-radius:12px; background:rgba(9,9,13,.6); color:#8ecaf8; font-size:13px; text-decoration:none; opacity:.75; }
+  .back:hover { opacity:1; text-decoration:underline; }
+  details { position:fixed; right:12px; top:10px; z-index:2; max-width:min(440px, calc(100vw - 24px)); padding:2px 10px; border-radius:12px; background:rgba(9,9,13,.6); font-size:13px; color:#b8c2d8; }
+  details[open] { padding:6px 12px 10px; background:rgba(9,9,13,.9); border-radius:10px; }
+  summary { cursor:pointer; color:#8ecaf8; user-select:none; -webkit-user-select:none; opacity:.75; } summary:hover, details[open] summary { opacity:1; }
+  details h1 { margin:6px 0 4px; font-size:17px; letter-spacing:.14em; text-transform:uppercase; color:#f7cbb0; }
+  details p { margin:0 0 8px; }
   kbd { display:inline-block; min-width:20px; padding:0 5px; border:1px solid #3c4b6e; border-bottom-width:2px; border-radius:4px; font:12px/18px ui-monospace,Menlo,monospace; color:#f4e6d2; text-align:center; }
-  #pad { display:none; justify-content:space-between; margin-top:12px; gap:10px; user-select:none; -webkit-user-select:none; }
+  #pad { position:fixed; left:10px; right:10px; bottom:max(10px, env(safe-area-inset-bottom)); z-index:2; display:none; justify-content:space-between; gap:10px; user-select:none; -webkit-user-select:none; pointer-events:none; }
   #pad div { display:flex; gap:10px; }
-  #pad button { width:66px; height:58px; font-size:22px; border-radius:10px; border:2px solid #4a2125; background:#fcead7; color:#1f335c; touch-action:none; font-family:inherit; font-weight:700; }
+  #pad button { pointer-events:auto; width:66px; height:58px; font-size:22px; border-radius:10px; border:2px solid #4a2125; background:#fcead7; color:#1f335c; touch-action:none; font-family:inherit; font-weight:700; opacity:.85; }
   #pad button.down { background:#f2433a; color:#fcead7; }
-  @media (pointer:coarse), (max-width:760px) { #pad { display:flex; } .keys { display:none; } main { padding:14px 10px 30px; } .frame { padding:8px 8px 12px; } }
+  @media (pointer:coarse) { #pad { display:flex; } .keys { display:none; } }
 </style>
 </head>
 <body>
-<main>
-  <header><h1>Hock Shop Blues</h1><a href="../">&larr; Playground</a></header>
+<canvas id="game" width="960" height="540"></canvas>
+<a class="back" href="../">&larr; Playground</a>
+<details ontoggle="this.firstElementChild.blur()">
+  <summary>Help</summary>
+  <h1>Hock Shop Blues</h1>
   <p>A cartoon-modern RPG set on the Lower East Side, 1934 — painted in the 1951 UPA <em>Rooty Toot Toot</em> style of John Hubley and Paul Julian. Your trumpet is in hock, the gig of your life is tonight in Harlem, and you've got fifteen cents.</p>
-  <div class="frame">
-    <canvas id="game" width="960" height="540"></canvas>
-    <div id="pad">
-      <div><button data-k="ArrowLeft" aria-label="Walk left">&#9664;</button><button data-k="ArrowRight" aria-label="Walk right">&#9654;</button></div>
-      <div><button data-k="ArrowUp" aria-label="Up">&#9650;</button><button data-k="ArrowDown" aria-label="Down">&#9660;</button><button data-k="Enter" aria-label="Talk / OK">OK</button></div>
-    </div>
-  </div>
-  <p class="hint"><span class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> walk &middot;
+  <p><span class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> walk &middot;
     <kbd>E</kbd> / <kbd>Space</kbd> / <kbd>Enter</kbd> talk, open doors, continue &middot;
     <kbd>&uarr;</kbd><kbd>&darr;</kbd> pick a reply &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> moves in a duel &middot;
     <kbd>M</kbd> music on / off &middot;</span> You can also click or tap choices.</p>
-</main>
+</details>
+<div id="pad">
+  <div><button data-k="ArrowLeft" aria-label="Walk left">&#9664;</button><button data-k="ArrowRight" aria-label="Walk right">&#9654;</button></div>
+  <div><button data-k="ArrowUp" aria-label="Up">&#9650;</button><button data-k="ArrowDown" aria-label="Down">&#9660;</button><button data-k="Enter" aria-label="Talk / OK">OK</button></div>
+</div>
 <script src="upa.js"></script>
 <script src="game.js"></script>
 </body>

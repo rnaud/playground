@@ -6,43 +6,34 @@
 <title>Sprite Stacking Playground</title>
 <link rel="stylesheet" href="../shared/style.css">
 </head>
-<body>
-<main>
-  <header class="top"><h1>Sprite Stacking Playground</h1><nav id="worlds"></nav><a class="keep" href="../voxels/">compare: voxel version &rarr;</a><a href="../open-road/">Open Road, the game &rarr;</a><a href="../">&larr; Playground</a></header>
-  <p>Every object below is a pile of flat pixel-art slices (horizontal cross-sections). Each frame, every
+<body class="full">
+<div class="stage"><canvas id="scene" width="420" height="280"></canvas><span id="fps"></span><button id="act"></button></div>
+<header class="top"><h1>Sprite Stacking Playground</h1><nav id="worlds"></nav><a class="keep" href="../voxels/">compare: voxel version &rarr;</a><a href="../open-road/">Open Road, the game &rarr;</a><a href="../">&larr; Playground</a></header>
+<details class="panel" open>
+  <summary>Anatomy &amp; controls</summary>
+  <p>Every object here is a pile of flat pixel-art slices (horizontal cross-sections). Each frame, every
      slice is rotated in 2D and drawn one pixel-row higher than the last. No 3D engine, no meshes, no voxels
      at render time &mdash; just <code>drawImage</code> in a loop.</p>
-
-  <div class="grid">
-    <section class="card">
-      <h2>Scene</h2>
-      <div class="stage"><canvas id="scene" width="420" height="280"></canvas><span id="fps"></span><button id="act"></button></div>
-      <div id="pad">
-        <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button></div>
-        <div><button data-k="s" aria-label="Brake / reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
-      </div>
-      <p class="hint"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows drive &middot;
-        <kbd>Q</kbd><kbd>E</kbd> or drag to orbit the camera &middot;</span> Drag the scene sideways to orbit (or to look around on foot) &middot; the car self-drives until you take over, flattens trees and poles, bounces off or scrapes along walls, and shunts other cars out of the way &middot;
-        <b>Get out</b> (or <kbd>F</kbd>) to walk in first person, then walk up to any car and <b>Get in</b>.
-        <span id="stats"></span></p>
-    </section>
-
-    <section class="card">
-      <h2>Anatomy</h2>
-      <div class="row" id="picker"></div>
-      <canvas id="anatomy" width="220" height="190"></canvas>
-      <label><span>Explode</span><input id="explode" type="range" min="1" max="8" step="0.1" value="1"><span id="explodeV"></span></label>
-      <label><span>Camera pitch</span><input id="pitch" type="range" min="0" max="90" step="1" value="50"><span id="pitchV"></span></label>
-      <label><span>Layer height</span><input id="spacing" type="range" min="0.5" max="2.5" step="0.1" value="1"><span id="spacingV"></span></label>
-      <div class="row">
-        <button id="fill" class="on">Fill gaps</button>
-        <button id="shade" class="on">Height shading</button>
-        <button id="orbit">Auto-orbit</button>
-      </div>
-      <div id="slices"></div>
-    </section>
+  <div class="row" id="picker"></div>
+  <canvas id="anatomy" width="220" height="190"></canvas>
+  <label><span>Explode</span><input id="explode" type="range" min="1" max="8" step="0.1" value="1"><span id="explodeV"></span></label>
+  <label><span>Camera pitch</span><input id="pitch" type="range" min="0" max="90" step="1" value="50"><span id="pitchV"></span></label>
+  <label><span>Layer height</span><input id="spacing" type="range" min="0.5" max="2.5" step="0.1" value="1"><span id="spacingV"></span></label>
+  <div class="row">
+    <button id="fill" class="on">Fill gaps</button>
+    <button id="shade" class="on">Height shading</button>
+    <button id="orbit">Auto-orbit</button>
   </div>
-</main>
+  <div id="slices"></div>
+  <p class="hint"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows drive &middot;
+    <kbd>Q</kbd><kbd>E</kbd> or drag to orbit the camera &middot;</span> Drag the scene sideways to orbit (or to look around on foot) &middot; the car self-drives until you take over, flattens trees and poles, bounces off or scrapes along walls, and shunts other cars out of the way &middot;
+    <b>Get out</b> (or <kbd>F</kbd>) to walk in first person, then walk up to any car and <b>Get in</b>.
+    <span id="stats"></span></p>
+</details>
+<div id="pad">
+  <div><button data-k="a" aria-label="Steer left">&#9664;</button><button data-k="d" aria-label="Steer right">&#9654;</button></div>
+  <div><button data-k="s" aria-label="Brake / reverse">&#9660;</button><button data-k="w" aria-label="Accelerate">&#9650;</button></div>
+</div>
 
 <script src="../shared/sim.js"></script>
 <script>
@@ -101,6 +92,7 @@ function drawStack(ctx, m, x, y, rot, o) {
 // ---------- setup ----------
 const ground = makeGround(), world = makeWorld(MODELS);
 const scene = $('scene'), sctx = scene.getContext('2d'), anat = $('anatomy'), actx = anat.getContext('2d');
+fitScene(scene, 280);
 sctx.imageSmoothingEnabled = actx.imageSmoothingEnabled = false;
 const cam = { x: world.player.x, y: world.player.y, a: 0.6 };
 bindInput(scene, cam, world);
@@ -169,7 +161,8 @@ const packed = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0;
 const FOG_PX = packed(...FP.fog), OUT_PX = packed(parseInt(DEF.bg.slice(1, 3), 16), parseInt(DEF.bg.slice(3, 5), 16), parseInt(DEF.bg.slice(5, 7), 16));
 function renderFP() {
   const W = scene.width, H = scene.height, hz = H >> 1, rows = H - hz, ft = world.foot, fx = Math.cos(ft.yaw), fy = Math.sin(ft.yaw);
-  if (!groundPx) { groundPx = new Uint32Array(ground.getContext('2d').getImageData(0, 0, WORLD, WORLD).data.buffer); floorImg = sctx.createImageData(W, rows); }
+  if (!groundPx) groundPx = new Uint32Array(ground.getContext('2d').getImageData(0, 0, WORLD, WORLD).data.buffer);
+  if (!floorImg || floorImg.width !== W || floorImg.height !== rows) floorImg = sctx.createImageData(W, rows);   // the window changed shape
   sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.globalAlpha = 1;
   sctx.fillStyle = FP.sky; sctx.fillRect(0, 0, W, hz);
   const buf = new Uint32Array(floorImg.data.buffer), [FR, FG, FB] = FP.fog;
