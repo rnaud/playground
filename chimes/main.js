@@ -51,13 +51,13 @@ let chime = CHIMES[chimeIndex];
 let palFrom = paletteOf(chime), palTo = palFrom, palT = 1, pal = palFrom;
 
 let synth = null;
-let breeze = 0.45;
+let breeze = 0.55;
 let volume = 0.75;
 
 const N = 8;
 // Real rods differ in length less than pitch alone would suggest (wall
-// thickness does part of the tuning), so lengths follow f^-1/3, 10–16 cm.
-const rodLengths = (c) => { const f0 = Math.min(...c.rods); return c.rods.map((f) => 0.16 * Math.pow(f0 / f, 0.33)); };
+// thickness does part of the tuning), so lengths follow f^-1/4, 15–22 cm.
+const rodLengths = (c) => { const f0 = Math.min(...c.rods); return c.rods.map((f) => 0.22 * Math.pow(f0 / f, 0.25)); };
 const phys = new ChimePhysics(rodLengths(chime));
 const rods = Array.from({ length: N }, () => ({ energy: 0, last: -1, label: 0 }));
 const userWind = { x: 0, y: 0, z: 0 };
@@ -76,11 +76,11 @@ const cam = { yaw: 0.4, pitch: 0.36, dist: 1.1 };
 let S = 1, F = 1;
 const SINP = () => Math.sin(cam.pitch);
 function frameCamera() {
-  S = Math.min(H * 2.05, W * 3.6); // px per metre at the chime
+  S = Math.min(H * 1.5, W * 2.8); // px per metre at the chime
   F = S * cam.dist;
 }
 const anchorY = () => H * 0.2;
-const FLOOR_Y = -DIM.Lh - 0.33;
+const FLOOR_Y = -DIM.Lh - 0.47;
 
 function project(x, y, z) {
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
@@ -593,11 +593,11 @@ for (let k = 0; k < 480; k++) phys.step(H_STEP, { x: 0, y: 0, z: 0 });
 if (params.has('shot')) {
   // Headless capture: no intro, and a few seconds of breeze already played.
   $('#intro').style.display = 'none';
-  breeze = 0.6;
+  breeze = 0.7;
   frameCamera();
   for (let k = 0; k < 600; k++) simulate(1 / 60);
   document.body.dataset.strikes = strikeCount;
-  breeze = 0.45;
+  breeze = 0.55;
 }
 requestAnimationFrame(frame);
 
@@ -670,7 +670,7 @@ const endDrag = () => { drag = null; };
 cvs.addEventListener('pointerup', endDrag);
 cvs.addEventListener('pointercancel', endDrag);
 
-let savedBreeze = breeze || 0.45;
+let savedBreeze = breeze || 0.55;
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.key !== ' ') return;
   if (e.key >= '1' && e.key <= '8') { startAudio(); strike(+e.key - 1, 0.8); flickRod(+e.key - 1, 0.12); }

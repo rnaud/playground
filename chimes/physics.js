@@ -20,10 +20,10 @@ export const DIM = {
   capT: 0.014,  // cap thickness
   R: 0.04,      // radius of the ring the rods hang on
   rr: 0.006,    // rod radius
-  rc: 0.026,    // clapper disc radius (leaves ~8 mm of travel before a hit)
+  rc: 0.022,    // clapper disc radius (leaves ~12 mm of travel before a hit)
   clapT: 0.008, // clapper thickness
-  Lc: 0.075,    // thread from cap to clapper
-  Ls: 0.13,     // thread from clapper to sail
+  Lc: 0.13,     // thread from cap to clapper
+  Ls: 0.2,      // thread from clapper to sail
   sailW: 0.06,
   sailH: 0.075,
 };
@@ -42,7 +42,7 @@ export function windAt(t, breeze, out = { x: 0, y: 0, z: 0 }) {
   const env = 0.12 + 0.88 * Math.max(0, Math.min(1, lull * 1.6 - 0.25));
   const gust = 1 + 0.5 * (noise(t * 0.45 + 7) - 0.5) * 2;
   const dir = (noise(t * 0.025 + 9) - 0.5) * 3.2;
-  const tu = (o) => (noise(t * 1.3 + o) - 0.5) * 1.4 + (noise(t * 3.1 + o + 50) - 0.5) * 0.8 + (noise(t * 6.7 + o + 90) - 0.5) * 0.4;
+  const tu = (o) => (noise(t * 1.3 + o) - 0.5) * 1.4 + (noise(t * 3.1 + o + 50) - 0.5) * 0.8;
   const speed = M * env * gust;
   const turb = M * env * 0.5;
   out.x = Math.cos(dir) * speed + tu(3) * turb;
@@ -74,7 +74,7 @@ export class ChimePhysics {
     this.sailYawV = 0;
     this.cap = new Body(0, -D.Lh, 0, 0.16, 0.0045, 0.3);
     const cy = -D.Lh - D.capT / 2;
-    this.clapper = new Body(0, cy - D.Lc, 0, 0.03, 0.0012, 0.15);
+    this.clapper = new Body(0, cy - D.Lc, 0, 0.05, 0.0012, 0.15);
     this.sail = new Body(0, cy - D.Lc - D.Ls, 0, 0.007, 0.0105, 0.1);
     this.touch = new Array(8).fill(false);
     this.onStrike = null;
@@ -141,7 +141,7 @@ export class ChimePhysics {
         const uh = Math.hypot(ux, uz) || 1;
         const phase = this.t * TAU * (0.2 * um / D.sailW) + noise(this.t * 2.3) * 6;
         const facing = 0.55 + 0.45 * Math.abs(Math.cos(this.sailYaw));
-        const lat = k * um * 0.35 * Math.sin(phase);
+        const lat = k * um * 0.2 * Math.sin(phase);
         fx = fx * facing + (-uz / uh) * lat;
         fz = fz * facing + (ux / uh) * lat;
         this.sailYawV += ((noise(this.t * 1.9 + 5) - 0.5) * um * 30 - this.sailYawV * 2.5 - Math.sin(2 * this.sailYaw) * 3) * h;
