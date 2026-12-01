@@ -76,6 +76,17 @@ export const STYLES = [
     goal: 'Wander the infinite ochre plain, sweep the low sunset to stretch shadows, and awaken the floating visage.',
     preview: 'previews/surrealist.jpg',
   },
+  {
+    id: 'risograph',
+    title: 'Scooter Breeze',
+    subtitle: 'Japanese Risograph & Pastel Gouache',
+    accent: '#e84c35',
+    bg: '#5a9ec9',
+    medium: 'Grainy risograph gouache washes, warm sepia ink contours & cumulus sky',
+    controls: 'A / D steer breeze · Space or Click beep-beep & rev · Drag orbit 3D layers',
+    goal: 'Cruise down the sunlit coastal road with a wide-eyed cat and fluffy puppy on a vermilion retro scooter.',
+    preview: 'previews/risograph.jpg',
+  },
 ];
 
 export function getStyleMeta(id) {

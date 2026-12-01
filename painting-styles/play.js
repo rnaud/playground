@@ -72,6 +72,7 @@ const MODULES = {
   aquatint: () => import('./styles/aquatint.js'),
   frottage: () => import('./styles/frottage.js'),
   surrealist: () => import('./styles/surrealist.js'),
+  risograph: () => import('./styles/risograph.js'),
 };
 
 let demo = null;

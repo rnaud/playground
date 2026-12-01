@@ -84,8 +84,9 @@
   }
   .thumb {
     width: 100%;
-    aspect-ratio: 16/9;
-    object-fit: cover;
+    aspect-ratio: 4/3;
+    object-fit: contain;
+    padding: 8px;
     display: block;
     background: var(--bg, #222530);
     border-bottom: 1px solid #343640;
@@ -138,7 +139,7 @@
   </div>
   <header class="intro">
     <h1>Painting Styles in Three.js</h1>
-    <p>Seven distinct painterly art styles translated into interactive, playable Three.js scenes with bespoke GLSL shaders, procedural surface media, and full-screen painterly post-processing. Pick a canvas and step inside.</p>
+    <p>Eight distinct painterly art styles translated into interactive, playable 3D Three.js scenes with perspective-compensated directional brushstroke layers, bespoke GLSL shaders, and sculptural parallax. Pick a canvas and step inside.</p>
   </header>
   <ul class="grid" id="gallery" aria-label="Painting style demos"></ul>
 </main>
