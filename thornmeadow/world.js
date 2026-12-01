@@ -11,6 +11,17 @@ export const CIRCLE = { x: -46, z: -6 };
 export const ARENA = { x: 0, z: -82, r: 14 };
 export const GATE = { x: 0, z: -63.8 };
 export const CLIFF = { z0: -66, z1: -61.6, gap: 2.2 };
+export const LOOKOUT = { x: -28, z: 24 };
+export const WARCAMP = { x: 68, z: -14 };
+export const MOLEFIELD = { x: -64, z: 8 };
+export const HIVES = [{ x: 58, z: 30 }, { x: -72, z: -24 }];
+export const HOLLOW = { x: 64, z: 50, r: 12 };
+export const PEDDLER = { x: -13, z: 57 };
+// places kept clear of trees, rocks and bushes
+export function reserved(x, z) {
+  return dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
+    Math.hypot(x - PEDDLER.x, z - PEDDLER.z) < 4 || HIVES.some((h) => dist(x, z, h) < 3);
+}
 export const DIG_SPOTS = [{ x: 22, z: 44 }, { x: -30, z: 30 }, { x: 58, z: -40 }, { x: -60, z: -40 }];
 const PATHS = [
   [[0, 112], [0, 72], [-4, 52], [2, 28], [-3, 2], [4, -24], [0, -46], [0, -64], [0, -76]],
@@ -215,6 +226,15 @@ export function buildGround(scene) {
           mix(col, tmp, smooth(6.5, 5.5, da), col);
         }
       }
+      // trampled goblin camps, the mole field, the hollow's floor
+      for (const [c, r] of [[LOOKOUT, 6], [WARCAMP, 9.5]]) {
+        const dd = dist(x, z, c) + (vnoise(x * 0.8, z * 0.8) - 0.5) * 1.6;
+        if (dd < r && hash2(px * 3, py * 7) < smooth(r, r - 2, dd) * 1.05) { const dc = PATH_C[hash2(px, py * 3) < 0.4 ? 0 : 1]; col[0] = dc[0]; col[1] = dc[1]; col[2] = dc[2]; }
+      }
+      { const dm = dist(x, z, MOLEFIELD) + (vnoise(x * 0.6, z * 0.6) - 0.5) * 2;
+        if (dm < 7 && hash2(px * 5, py) < smooth(7, 4.5, dm) * 0.8) { const sc = SAND_C[hash2(px, py + 5) < 0.5 ? 0 : 1]; col[0] = sc[0] * 0.85; col[1] = sc[1] * 0.85; col[2] = sc[2] * 0.82; } }
+      { const dh = dist(x, z, HOLLOW);
+        if (dh < HOLLOW.r - 0.5) { const n2 = hash2(px * 2, py * 9); if (n2 < 0.18) { col[0] = 92; col[1] = 70; col[2] = 44; } else if (n2 < 0.24) { col[0] = 140; col[1] = 96; col[2] = 52; } else { col[0] *= 0.82; col[1] *= 0.84; col[2] *= 0.8; } } }
       // camp ring
       const dc = Math.hypot(x - CAMP.x - 1.6, z - CAMP.z);
       if (dc < 3) mix(col, dc < 0.9 ? [40, 36, 32] : dirt, smooth(3, 1.6, dc), col);
@@ -304,7 +324,7 @@ function flowerGeometry(seed, palette) {
 }
 
 export function grassBlocked(x, z) {
-  return pathDist(x, z) < 1.0 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
+  return pathDist(x, z) < 1.0 || dist(x, z, MOLEFIELD) < 5 || dist(x, z, WARCAMP) < 7 || dist(x, z, LOOKOUT) < 4 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
     Math.hypot(x - CAMP.x - 1.6, z - CAMP.z) < 2.6 || inCliff(x, z) || edgeDist(x, z) < 7 || northForest(x, z);
 }
 
@@ -520,7 +540,7 @@ export function stoneMaterial(color, repeat = 1) {
 export function buildProps(scene, cols) {
   const R = rng(1234);
   const trees = [];
-  const okTree = (x, z) => !(pathDist(x, z) < 2.5 || dist(x, z, ARENA) < ARENA.r + 1.5 || dist(x, z, POND) < POND.r + 2 || inCliff(x, z) || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 ||
+  const okTree = (x, z) => !(reserved(x, z) || pathDist(x, z) < 2.5 || dist(x, z, ARENA) < ARENA.r + 1.5 || dist(x, z, POND) < POND.r + 2 || inCliff(x, z) || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 ||
     dist(x, z, CIRCLE) < 11 || Math.hypot(x - START.x, z - START.z) < 6);
   for (let z = -HALF + 1; z < HALF; z += 3.1) for (let x = -HALF + 1; x < HALF; x += 3.1) {
     const px = x + (R() - 0.5) * 2.4, pz = z + (R() - 0.5) * 2.4;
@@ -568,7 +588,7 @@ export function buildProps(scene, cols) {
   const rocks = [];
   for (let n = 0; n < 70; n++) {
     let x, z, tries = 0;
-    do { x = (R() * 2 - 1) * (HALF - 14); z = (R() * 2 - 1) * (HALF - 14); tries++; } while (tries < 20 && (grassBlocked(x, z) || pathDist(x, z) < 3 || dist(x, z, CIRCLE) < 10 || Math.hypot(x - START.x, z - START.z) < 8));
+    do { x = (R() * 2 - 1) * (HALF - 14); z = (R() * 2 - 1) * (HALF - 14); tries++; } while (tries < 20 && (reserved(x, z) || grassBlocked(x, z) || pathDist(x, z) < 3 || dist(x, z, CIRCLE) < 10 || Math.hypot(x - START.x, z - START.z) < 8));
     rocks.push({ x, z, s: 0.5 + R() * 0.9, sy: 0.55 + R() * 0.4, rot: R() * 6.28 });
   }
   for (let n = 0; n < 14; n++) { const a = R() * 6.28, r = POND.r + 0.5 + R() * 1.5; rocks.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: 0.4 + R() * 0.5, sy: 0.6, rot: R() * 6 }); }
@@ -643,7 +663,7 @@ export function buildProps(scene, cols) {
       }`,
   }));
   water.rotation.x = -Math.PI / 2; water.position.set(POND.x, 0.04, POND.z); scene.add(water);
-  cols.add({ x: POND.x, z: POND.z, r: POND.r - 0.5 });
+  cols.add({ x: POND.x, z: POND.z, r: POND.r - 0.5, water: true });
   const padM = lambert(0x4f8a3a);
   for (let n = 0; n < 9; n++) {
     const a = R() * 6.28, r = POND.r * (0.35 + R() * 0.5);
@@ -665,7 +685,7 @@ export function buildBushes(scene) {
     for (let s = 3; s < len; s += 5 + R() * 6) {
       const t = s / len, nx = -(bz - az) / len, nz = (bx - ax) / len, side = R() < 0.5 ? -1 : 1, off = 2.4 + R() * 1.6;
       const x = ax + (bx - ax) * t + nx * off * side, z = az + (bz - az) * t + nz * off * side;
-      if (inCliff(x, z) || edgeDist(x, z) < 12 || Math.hypot(x - CAMP.x, z - CAMP.z) < 6 || dist(x, z, ARENA) < ARENA.r + 1 || Math.abs(z - START.z) < 3 && Math.abs(x) < 4) continue;
+      if (reserved(x, z) || inCliff(x, z) || edgeDist(x, z) < 12 || Math.hypot(x - CAMP.x, z - CAMP.z) < 6 || dist(x, z, ARENA) < ARENA.r + 1 || Math.abs(z - START.z) < 3 && Math.abs(x) < 4) continue;
       if (R() < 0.55) list.push({ x, z });
     }
   }
@@ -674,7 +694,7 @@ export function buildBushes(scene) {
     const a = R() * 6.28, rr = HALF - 15 - R() * 4;
     const x = Math.max(-rr, Math.min(rr, Math.cos(a) * 140)), z = Math.max(-rr, Math.min(rr, Math.sin(a) * 140));
     if (z < CLIFF.z1 + 3) continue;
-    for (let k = 0; k < 3; k++) list.push({ x: x + (R() - 0.5) * 3, z: z + (R() - 0.5) * 3 });
+    for (let k = 0; k < 3; k++) { const bx = x + (R() - 0.5) * 3, bz = z + (R() - 0.5) * 3; if (!reserved(bx, bz)) list.push({ x: bx, z: bz }); }
   }
   for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + 0.4; list.push({ x: CIRCLE.x + Math.cos(a) * 9.5, z: CIRCLE.z + Math.sin(a) * 9.5 }); }
   for (const b of list) {

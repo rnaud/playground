@@ -41,6 +41,18 @@
   #end h2 { margin:0 0 6px; color:#ffe08a; font-size:22px; }
   #end p { margin:4px 0; max-width:none; color:#e6efd2; }
   #end button { margin-top:12px; font:inherit; background:#ffcf5c; color:#1a1300; border:0; padding:6px 16px; cursor:pointer; }
+  #shop { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:5; width:min(460px, calc(100vw - 24px));
+          background:rgba(16,22,14,.95); border:3px solid #e9e2c4; box-shadow:0 0 0 3px #141a10, 6px 6px 0 3px rgba(0,0,0,.35); padding:12px 14px; }
+  #shop[hidden] { display:none; }
+  #shop .sh { display:flex; justify-content:space-between; color:#ffcf5c; margin-bottom:8px; }
+  #shop .sh span { color:#7ff08a; }
+  #shop .it { display:grid; grid-template-columns:1fr auto; gap:0 10px; width:100%; text-align:left; margin:0 0 6px; padding:6px 9px; font:inherit; font-size:14px;
+              color:#f4f0dc; background:rgba(255,255,255,.04); border:2px solid transparent; border-radius:0; cursor:pointer; text-shadow:inherit; }
+  #shop .it.sel { border-color:#ffcf5c; background:rgba(255,207,92,.1); }
+  #shop .it.no { opacity:.55; }
+  #shop .it i { font-style:normal; color:#7ff08a; }
+  #shop .it small { grid-column:1 / -1; color:#cfd8bd; font-size:12px; font-weight:400; }
+  #shop .ft { margin-top:4px; font-size:12px; color:#cfd8bd; }
   #stick { position:fixed; z-index:3; width:96px; height:96px; margin:-48px 0 0 -48px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(0,0,0,.18); display:none; pointer-events:none; }
   #knob { position:absolute; left:28px; top:28px; width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,.45); }
   body.full #pad { justify-content:flex-end; }
@@ -67,7 +79,8 @@
   <h1>Thornmeadow</h1>
   <p>A small action-RPG vertical slice</p>
   <div class="go">Press any key or tap to begin</div>
-  <div class="keys"><kbd>WASD</kbd> move &middot; <kbd>Space</kbd>/<kbd>J</kbd> sword &middot; hold <kbd>Shift</kbd>/<kbd>K</kbd> shield &middot; <kbd>E</kbd> talk / use</div>
+  <div class="keys"><kbd>WASD</kbd> move &middot; <kbd>Space</kbd>/<kbd>J</kbd> sword (tap for a combo, hold for a spin) &middot; hold <kbd>Shift</kbd>/<kbd>K</kbd> shield<br>
+    <kbd>L</kbd>/<kbd>C</kbd> roll &middot; <kbd>F</kbd> bow &middot; <kbd>E</kbd> talk / use</div>
 </div>
 <div id="end" class="px" hidden>
   <h2>Vertical slice complete</h2>
@@ -75,11 +88,14 @@
   <p>Time <b id="endTime"></b> &middot; Gems <b id="endGems"></b></p>
   <button id="endClose">Keep wandering</button>
 </div>
+<div id="shop" class="px" hidden></div>
 <div id="loading" class="px">Growing the meadow&hellip;</div>
 <div id="stick"><div id="knob"></div></div>
 <div id="pad">
   <div>
     <button data-k="act" aria-label="Talk or use">USE</button>
+    <button data-k="item" aria-label="Bow">BOW</button>
+    <button data-k="roll" aria-label="Roll">ROLL</button>
     <button data-k="shield" aria-label="Shield">SHLD</button>
     <button id="bA" data-k="attack" aria-label="Sword">SWORD</button>
   </div>
@@ -89,11 +105,15 @@
   <p><a href="../">&larr; Playground</a></p>
   <p>An original top-down action-RPG slice, drawn in 3D at a tiny resolution and blown up to hard pixels:
      wind in thick grass, drifting cloud shadows, flowers, and a soft lens vignette.</p>
-  <p class="hint"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows move &middot; <kbd>Space</kbd>/<kbd>J</kbd> swing the sword (it cuts grass and bushes) &middot;
-     hold <kbd>Shift</kbd>/<kbd>K</kbd> to raise the shield &middot; <kbd>E</kbd>/<kbd>Enter</kbd> talk, open, use &middot; mouse wheel zooms.</span>
-     On touch, drag on the left half to move.</p>
+  <p class="hint"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows move &middot; <kbd>Space</kbd>/<kbd>J</kbd> sword: tap up to three times for a combo
+     (the third blow breaks guards), hold and release for a spin &middot; hold <kbd>Shift</kbd>/<kbd>K</kbd> to raise the shield: raise it just as a hit lands
+     for a perfect block that staggers the attacker and sends arrows back &middot; <kbd>L</kbd>/<kbd>C</kbd> roll through attacks &middot; <kbd>F</kbd> shoot the bow
+     &middot; <kbd>E</kbd>/<kbd>Enter</kbd> talk, open, use &middot; mouse wheel zooms.</span>
+     Red on the ground means an attack is coming. On touch, drag on the left half to move.</p>
   <p>Talk to the hermit, wake the three runestones together, take the key to the shrine gate in the northern cliffs, and face Old Thornback.
-     Your dog Biscuit fights beside you and sniffs out buried gems.</p>
+     Then win back the ranger's bow from the goblin warcamp in the east, open the Briar Hollow in the south-east with an arrow, and bring down the Hornet Matriarch.
+     Mira the peddler, by the hermit's camp, sells arrows, potions, an iron shield, a collar for Biscuit and an extra heart.
+     Biscuit fights beside you and sniffs out buried gems.</p>
 </details>
 <script type="module" src="game.js"></script>
 </body>

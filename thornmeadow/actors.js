@@ -232,6 +232,10 @@ export function makePickup(kind) {
     for (const [x, y, w, h] of [[0, 0.18, 0.22, 0.22], [0, -0.06, 0.07, 0.36], [0.08, -0.18, 0.12, 0.06], [0.08, -0.08, 0.1, 0.05]]) {
       const b = new THREE.Mesh(boxG, m); b.scale.set(w, h, 0.07); b.position.set(x, y, 0); root.add(b);
     }
+  } else if (kind === 'bow') {
+    const b = makeBow(); b.scale.setScalar(1.1); root.add(b);
+  } else if (kind === 'arrows') {
+    for (let k = -1; k <= 1; k++) { const a = makeArrow(); a.scale.setScalar(0.7); a.rotation.x = -Math.PI / 2 + 0.2; a.position.x = k * 0.07; root.add(a); }
   } else {
     const color = kind === 'gem5' ? 0x4aa8ff : kind === 'gem20' ? 0xff4a6a : 0x5ae070;
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color }));
@@ -240,4 +244,181 @@ export function makePickup(kind) {
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return root;
+}
+
+// ---------- goblins, mole, wasps, the matriarch, the peddler, shrine pieces ----------
+export function makeGoblin(kind = 'spear') {
+  // small hunched goblins: grey-green skin, leather, a hood; spearmen carry a round wooden shield
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
+  const skin = 0x7f9a5a, skinD = 0x5e7444, leather = kind === 'chief' ? 0x6a2a22 : 0x6b4a2e, cloth = kind === 'archer' ? 0x4a5a3a : 0x5a4636;
+  const legL = pivot(body, 0.11, 0.42, 0), legR = pivot(body, -0.11, 0.42, 0);
+  for (const l of [legL, legR]) { box(l, 0.16, 0.26, 0.18, cloth, 0, -0.13, 0, mats); box(l, 0.18, 0.14, 0.24, 0x3a2a1e, 0, -0.34, 0.03, mats); }
+  const torso = pivot(body, 0, 0.42, 0);
+  box(torso, 0.46, 0.44, 0.3, leather, 0, 0.22, 0, mats);
+  box(torso, 0.48, 0.07, 0.32, 0x2e2018, 0, 0.04, 0, mats);
+  const head = pivot(torso, 0, 0.44, 0.04);
+  box(head, 0.36, 0.3, 0.32, skin, 0, 0.15, 0, mats);
+  box(head, 0.1, 0.08, 0.1, skinD, 0, 0.1, 0.19, mats);                       // nose
+  box(head, 0.06, 0.05, 0.03, 0xffd040, 0.09, 0.2, 0.165, mats); box(head, 0.06, 0.05, 0.03, 0xffd040, -0.09, 0.2, 0.165, mats);
+  box(head, 0.16, 0.08, 0.06, skin, 0.24, 0.2, -0.02, mats).rotation.z = -0.4; // ears
+  box(head, 0.16, 0.08, 0.06, skin, -0.24, 0.2, -0.02, mats).rotation.z = 0.4;
+  if (kind === 'chief') { box(head, 0.4, 0.1, 0.36, 0xc9b27a, 0, 0.34, 0, mats); for (const x of [-0.14, 0, 0.14]) box(head, 0.06, 0.16, 0.06, 0xe8e0c8, x, 0.45, 0, mats); }
+  else box(head, 0.4, 0.14, 0.38, cloth, 0, 0.33, -0.03, mats);                 // hood
+  const armL = pivot(torso, 0.3, 0.38, 0), armR = pivot(torso, -0.3, 0.38, 0);
+  armL.rotation.order = armR.rotation.order = 'YXZ';
+  for (const a of [armL, armR]) { box(a, 0.12, 0.34, 0.14, skin, 0, -0.16, 0, mats); }
+  let weapon, shield = null;
+  if (kind === 'archer') {
+    weapon = pivot(armL, 0, -0.32, 0.08);
+    box(weapon, 0.05, 0.9, 0.05, 0x6b4a2c, 0, 0, 0, mats);
+    box(weapon, 0.02, 0.86, 0.02, 0xe8e0c8, 0, 0, -0.1, mats);
+  } else {
+    weapon = pivot(armR, 0, -0.32, 0);
+    box(weapon, 0.05, 0.05, 1.7, 0x7a5a36, 0, 0, 0.45, mats);
+    box(weapon, 0.1, 0.06, 0.22, 0xb8bcc2, 0, 0, 1.38, mats);
+    shield = pivot(torso, 0.14, 0.2, 0.26);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 9), lambert(kind === 'chief' ? 0x8a3a22 : 0x7a5a32)); disc.rotation.x = Math.PI / 2; disc.castShadow = true; shield.add(disc); mats.push(disc.material);
+    box(shield, 0.1, 0.1, 0.06, 0x9a9a9a, 0, 0, 0.05, mats);
+    box(shield, 0.56, 0.05, 0.02, 0x4a3420, 0, 0.1, 0.04, mats);
+  }
+  if (kind === 'chief') root.scale.setScalar(1.35);
+  return { root, body, torso, head, legL, legR, armL, armR, weapon, shield, mats };
+}
+
+export function makeMole() {
+  const root = new THREE.Group(), mats = [];
+  const body = pivot(root, 0, 0, 0);
+  const fur = 0x5a4434, furD = 0x3e2e24;
+  box(body, 0.62, 0.5, 0.66, fur, 0, 0.3, 0, mats);
+  box(body, 0.5, 0.12, 0.5, furD, 0, 0.58, -0.04, mats);
+  box(body, 0.3, 0.24, 0.2, fur, 0, 0.36, 0.38, mats);
+  box(body, 0.13, 0.1, 0.08, 0xe89aa8, 0, 0.36, 0.5, mats);
+  box(body, 0.05, 0.04, 0.03, 0x101010, 0.09, 0.46, 0.47, mats); box(body, 0.05, 0.04, 0.03, 0x101010, -0.09, 0.46, 0.47, mats);
+  for (const s of [1, -1]) { box(body, 0.2, 0.08, 0.22, 0xd8c8b0, s * 0.36, 0.2, 0.24, mats); }
+  const mound = new THREE.Group(); root.add(mound);
+  const mm = lambert(0x6e5a3e, { flatShading: true });
+  for (let k = 0; k < 5; k++) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 + (k === 0 ? 0.15 : 0), 0), mm);
+    const a = k / 5 * Math.PI * 2; m.position.set(k ? Math.cos(a) * 0.32 : 0, 0.05, k ? Math.sin(a) * 0.32 : 0); m.scale.y = 0.55; m.castShadow = true; mound.add(m);
+  }
+  return { root, body, mound, mats };
+}
+
+export function makeWasp(big = false) {
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
+  const y = 0xe8b830, k = 0x2a2218;
+  box(body, 0.24, 0.22, 0.24, y, 0, 0, 0.16, mats);             // thorax
+  box(body, 0.2, 0.2, 0.2, k, 0, 0.02, 0.36, mats);             // head
+  box(body, 0.06, 0.06, 0.04, 0xff5030, 0.06, 0.06, 0.46, mats); box(body, 0.06, 0.06, 0.04, 0xff5030, -0.06, 0.06, 0.46, mats);
+  const abd = pivot(body, 0, 0, 0.02);
+  box(abd, 0.28, 0.26, 0.16, y, 0, -0.02, -0.1, mats);
+  box(abd, 0.29, 0.27, 0.07, k, 0, -0.02, -0.2, mats);
+  box(abd, 0.24, 0.22, 0.14, y, 0, -0.04, -0.3, mats);
+  box(abd, 0.06, 0.06, 0.16, k, 0, -0.08, -0.44, mats);         // stinger
+  const wm = new THREE.MeshBasicMaterial({ color: 0xe8f0f0, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const wings = [];
+  for (const s of [1, -1]) {
+    const w = pivot(body, s * 0.1, 0.12, 0.18);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.2), wm); m.rotation.x = -Math.PI / 2; m.position.x = s * 0.22; w.add(m); wings.push(w);
+  }
+  if (big) {
+    box(body, 0.3, 0.08, 0.06, 0xd04030, 0, 0.16, 0.36, mats);
+    for (const x of [-0.1, 0, 0.1]) box(body, 0.05, 0.1, 0.05, 0xffd34a, x, 0.2, 0.34, mats);
+    root.scale.setScalar(3);
+  }
+  return { root, body, abd, wings, mats };
+}
+
+export function makeHive() {
+  const root = new THREE.Group(), mats = [];
+  box(root, 0.8, 0.6, 0.8, 0x5b4130, 0, 0.3, 0, mats);           // stump
+  box(root, 0.9, 0.08, 0.9, 0x7a5e44, 0, 0.62, 0, mats);
+  const paper = [0xb8a888, 0x9c8e72, 0xc8b898];
+  for (let k = 0; k < 4; k++) {
+    const r = [0.42, 0.52, 0.48, 0.32][k];
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, 0.26, 8), lambert(paper[k % 3], { flatShading: true }));
+    c.position.y = 0.8 + k * 0.24; c.castShadow = true; root.add(c); mats.push(c.material);
+  }
+  box(root, 0.16, 0.12, 0.05, 0x1a1410, 0, 1.05, 0.48, mats);
+  return { root, mats };
+}
+
+export function makeArrow() {
+  const root = new THREE.Group();
+  box(root, 0.03, 0.03, 0.62, 0x8a6a40);
+  box(root, 0.05, 0.05, 0.1, 0xb8bcc2, 0, 0, 0.33);
+  box(root, 0.12, 0.01, 0.12, 0xe8e0d0, 0, 0, -0.27);
+  box(root, 0.01, 0.12, 0.12, 0xe8e0d0, 0, 0, -0.27);
+  root.traverse((o) => { o.castShadow = true; });
+  return root;
+}
+
+export function makeBow() {
+  const g = new THREE.Group();
+  box(g, 0.05, 0.5, 0.05, 0x7a5430, 0, 0.32, -0.08).rotation.x = 0.35;
+  box(g, 0.05, 0.5, 0.05, 0x7a5430, 0, -0.32, -0.08).rotation.x = -0.35;
+  box(g, 0.06, 0.16, 0.06, 0x3a2618, 0, 0, 0);
+  box(g, 0.012, 1.1, 0.012, 0xe8e0c8, 0, 0, -0.2);
+  return g;
+}
+
+export function makeStake(h) {
+  const g = new THREE.Group();
+  box(g, 0.2, h, 0.2, 0x6b4e32, 0, h / 2, 0);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), lambert(0x8a6a44)); tip.position.y = h + 0.15; tip.castShadow = true; g.add(tip);
+  return g;
+}
+
+export function makePlatform() {
+  // a small lookout platform of planks on four legs
+  const g = new THREE.Group();
+  for (const [x, z] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) box(g, 0.16, 1.2, 0.16, 0x5b4130, x, 0.6, z);
+  box(g, 1.8, 0.12, 1.8, 0x8a6a44, 0, 1.24, 0);
+  for (const z of [-0.5, 0, 0.5]) box(g, 1.82, 0.02, 0.06, 0x5b4130, 0, 1.31, z);
+  return g;
+}
+
+export function makePeddler() {
+  const root = new THREE.Group();
+  // cart with a striped awning
+  const cart = new THREE.Group(); cart.position.set(1.3, 0, -0.4); root.add(cart);
+  box(cart, 1.6, 0.5, 0.9, 0x7a5430, 0, 0.6, 0);
+  for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 8), lambert(0x4a3420)); w.rotation.x = Math.PI / 2; w.position.set(0.5 * s, 0.34, 0.5); w.castShadow = true; cart.add(w); }
+  box(cart, 0.08, 1.1, 0.08, 0x5b4130, 0.75, 1.4, 0.4); box(cart, 0.08, 1.1, 0.08, 0x5b4130, -0.75, 1.4, 0.4);
+  for (let k = 0; k < 5; k++) box(cart, 0.34, 0.06, 1.2, k % 2 ? 0xe8e0c8 : 0xc0503a, -0.68 + k * 0.34, 1.98, 0.2).rotation.x = 0.25;
+  box(cart, 0.3, 0.24, 0.3, 0xb84a3a, -0.4, 0.97, 0); box(cart, 0.26, 0.3, 0.26, 0x4a8ad0, 0.1, 1.0, -0.1); box(cart, 0.4, 0.14, 0.2, 0x8a6a44, 0.5, 0.92, 0.1);
+  // the peddler: round hat, scarf, big pack
+  const p = new THREE.Group(); root.add(p);
+  box(p, 0.2, 0.5, 0.24, 0x3e4a6a, 0.11, 0.25, 0); box(p, 0.2, 0.5, 0.24, 0x3e4a6a, -0.11, 0.25, 0);
+  box(p, 0.52, 0.56, 0.34, 0x8a5a7a, 0, 0.78, 0);
+  box(p, 0.54, 0.1, 0.36, 0xe8c050, 0, 1.0, 0.01);
+  box(p, 0.34, 0.32, 0.32, 0xe0b090, 0, 1.24, 0);
+  box(p, 0.56, 0.06, 0.56, 0x5a3e2a, 0, 1.42, 0); box(p, 0.32, 0.18, 0.32, 0x5a3e2a, 0, 1.52, 0);
+  box(p, 0.5, 0.6, 0.3, 0x7a6a48, 0, 0.9, -0.32);
+  return { root, person: p };
+}
+
+export function makeEyeStone() {
+  const root = new THREE.Group();
+  const st = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.6), lambert(0x8a857a, { flatShading: true })); st.position.y = 0.8; st.castShadow = st.receiveShadow = true; root.add(st);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.05), new THREE.MeshBasicMaterial({ color: 0xf0ece0 })); lid.position.set(0, 1.15, 0.31); root.add(lid);
+  const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xc03a2a })); pupil.position.set(0, 1.15, 0.34); root.add(pupil);
+  const shut = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.06), new THREE.MeshBasicMaterial({ color: 0x3a3630 })); shut.position.set(0, 1.15, 0.33); shut.visible = false; root.add(shut);
+  return { root, lid, pupil, shut };
+}
+
+export function makeVineDoor() {
+  // a low bramble gate: two short stone posts and a wall of thorny vines (kept low so it never hides the fight)
+  const root = new THREE.Group();
+  box(root, 1.1, 2.3, 1.3, 0x6e6a60, -2.6, 1.15, 0); box(root, 1.1, 2.3, 1.3, 0x6e6a60, 2.6, 1.15, 0);
+  box(root, 1.3, 0.3, 1.5, 0x5e5a52, -2.6, 2.4, 0); box(root, 1.3, 0.3, 1.5, 0x5e5a52, 2.6, 2.4, 0);
+  const vines = pivot(root, 0, 0, 0);
+  const vm = [lambert(0x2e4a26), lambert(0x3e5e2e), lambert(0x5a3a2a)];
+  for (let i = 0; i < 9; i++) {
+    const v = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.1, 0.22), vm[i % 2]); v.position.set(-2 + i * 0.5, 1.05, (i % 2) * 0.12); v.rotation.z = (i % 3 - 1) * 0.15; v.castShadow = true; vines.add(v);
+  }
+  for (let k = 0; k < 14; k++) {
+    const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 4), vm[2]); t.position.set(-2 + Math.random() * 4, 0.3 + Math.random() * 1.6, 0.18); t.rotation.x = Math.PI / 2; vines.add(t);
+  }
+  return { root, vines };
 }
