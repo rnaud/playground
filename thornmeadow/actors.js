@@ -18,57 +18,77 @@ export function box(parent, w, h, d, color, x = 0, y = 0, z = 0, mats) {
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
 export function makeHero() {
+  // Matches the reference: steel helmet with a bright crown, big dark-red round shield carried in front,
+  // mustard cape streaming behind, blue trousers, sword resting upright on the shoulder.
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
-  const trousers = 0x3e5a88, boot = 0x3a2a1e, tunic = 0xb88a3c, leather = 0x5a3c22, skin = 0xe2b48c, steel = 0xc6cad0, steelD = 0x6d727a;
-  const legL = pivot(body, 0.14, 0.6, 0), legR = pivot(body, -0.14, 0.6, 0);
-  for (const l of [legL, legR]) { box(l, 0.22, 0.5, 0.26, trousers, 0, -0.25, 0, mats); box(l, 0.24, 0.16, 0.32, boot, 0, -0.52, 0.03, mats); }
-  const torso = pivot(body, 0, 0.6, 0);
-  box(torso, 0.56, 0.56, 0.36, tunic, 0, 0.3, 0, mats);
-  box(torso, 0.58, 0.09, 0.38, leather, 0, 0.06, 0, mats);
-  box(torso, 0.1, 0.1, 0.04, 0xd8b860, 0, 0.06, 0.2, mats);
-  box(torso, 0.6, 0.12, 0.38, 0x8a2f22, 0, 0.56, -0.02, mats); // scarf
+  const trousers = 0x4a6891, boot = 0x4a3c30, tunic = 0x6b5a46, collar = 0xe6d6b2, glove = 0x5a3c26;
+  const steel = 0x838991, shine = 0xd6dade, steelD = 0x50565e, cape = 0xc99a2e, capeD = 0xa77a22;
+  const legL = pivot(body, 0.13, 0.58, 0), legR = pivot(body, -0.13, 0.58, 0);
+  for (const l of [legL, legR]) {
+    box(l, 0.22, 0.32, 0.25, trousers, 0, -0.16, 0, mats);
+    box(l, 0.24, 0.26, 0.28, boot, 0, -0.45, 0.02, mats);
+  }
+  const torso = pivot(body, 0, 0.58, 0);
+  box(torso, 0.54, 0.56, 0.34, tunic, 0, 0.28, 0, mats);
+  box(torso, 0.56, 0.08, 0.36, 0x3a2a1c, 0, 0.04, 0, mats);
+  box(torso, 0.48, 0.1, 0.36, collar, 0, 0.58, 0.01, mats);
+  // cape: a mantle over the shoulders and a long panel down the back
+  box(torso, 0.62, 0.14, 0.4, cape, 0, 0.52, -0.03, mats);
+  const capeP = pivot(torso, 0, 0.56, -0.2);
+  box(capeP, 0.6, 0.62, 0.06, cape, 0, -0.31, 0, mats);
+  box(capeP, 0.62, 0.24, 0.06, capeD, 0, -0.72, 0, mats);
+  // head: face in the helmet's shadow, steel cap with a shiny crown, nasal and cheek guards
   const head = pivot(torso, 0, 0.62, 0);
-  box(head, 0.36, 0.34, 0.34, skin, 0, 0.17, 0, mats);
-  box(head, 0.42, 0.2, 0.42, steel, 0, 0.32, 0, mats);
-  box(head, 0.46, 0.06, 0.46, steelD, 0, 0.23, 0, mats);
-  box(head, 0.06, 0.18, 0.05, steelD, 0, 0.16, 0.2, mats);
-  box(head, 0.08, 0.1, 0.08, 0xe8e2d0, 0, 0.47, -0.05, mats);
-  const armL = pivot(torso, 0.37, 0.52, 0), armR = pivot(torso, -0.37, 0.52, 0);
+  box(head, 0.32, 0.28, 0.3, 0xc89a74, 0, 0.14, 0, mats);
+  box(head, 0.26, 0.12, 0.04, 0x3a342e, 0, 0.2, 0.15, mats);
+  box(head, 0.42, 0.24, 0.42, steel, 0, 0.34, 0, mats);
+  box(head, 0.34, 0.1, 0.34, steel, 0, 0.5, 0, mats);
+  box(head, 0.2, 0.07, 0.2, shine, 0, 0.58, -0.02, mats);
+  box(head, 0.06, 0.18, 0.05, steelD, 0, 0.18, 0.2, mats);
+  box(head, 0.06, 0.2, 0.3, steelD, 0.2, 0.14, 0.04, mats);
+  box(head, 0.06, 0.2, 0.3, steelD, -0.2, 0.14, 0.04, mats);
+  const armL = pivot(torso, 0.36, 0.5, 0), armR = pivot(torso, -0.36, 0.5, 0);
   armL.rotation.order = armR.rotation.order = 'YXZ';
-  for (const a of [armL, armR]) { box(a, 0.16, 0.42, 0.18, tunic, 0, -0.2, 0, mats); box(a, 0.15, 0.13, 0.16, skin, 0, -0.46, 0, mats); }
-  // round shield on the left arm, face pointing out (+x)
-  const shield = pivot(armL, 0.13, -0.3, 0.05);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10), lambert(0x5a2219)); disc.rotation.z = Math.PI / 2; disc.castShadow = true; shield.add(disc); mats.push(disc.material);
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 10), lambert(0x3a2a20)); rim.rotation.z = Math.PI / 2; rim.position.x = -0.02; shield.add(rim); mats.push(rim.material);
-  box(shield, 0.06, 0.14, 0.14, 0xcdb27a, 0.06, 0, 0, mats);
-  box(shield, 0.03, 0.7, 0.05, 0x3a1812, 0.045, 0, 0, mats);
-  // sword in the right hand, blade continuing the arm
-  const sword = pivot(armR, 0, -0.5, 0.02);
-  box(sword, 0.06, 0.18, 0.06, 0x4a3020, 0, -0.02, 0, mats);
-  box(sword, 0.3, 0.06, 0.08, 0xd4b050, 0, -0.12, 0, mats);
-  box(sword, 0.08, 0.92, 0.035, 0xe4e8ee, 0, -0.6, 0, mats);
-  box(sword, 0.04, 0.9, 0.04, 0xa8b0bc, 0, -0.6, 0.0, mats).position.x = 0.02;
-  return { root, body, torso, head, legL, legR, armL, armR, shield, sword, mats };
+  for (const a of [armL, armR]) { box(a, 0.16, 0.42, 0.18, tunic, 0, -0.2, 0, mats); box(a, 0.16, 0.14, 0.18, glove, 0, -0.46, 0, mats); }
+  // the shield rides in front of the torso
+  const shieldG = pivot(torso, 0.1, 0.22, 0.3);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12), lambert(0x521d14)); disc.rotation.x = Math.PI / 2; disc.castShadow = true; shieldG.add(disc); mats.push(disc.material);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.05, 12), lambert(0x2c1812)); rim.rotation.x = Math.PI / 2; rim.position.z = -0.02; shieldG.add(rim); mats.push(rim.material);
+  box(shieldG, 0.7, 0.05, 0.02, 0x3e1610, 0, 0.16, 0.045, mats);
+  box(shieldG, 0.7, 0.05, 0.02, 0x3e1610, 0, -0.16, 0.045, mats);
+  box(shieldG, 0.13, 0.13, 0.08, 0xd2d2d0, 0, 0, 0.06, mats);
+  // sword: blade continues the arm when swinging; rotated to rest upright when idle
+  const sword = pivot(armR, 0, -0.48, 0.02);
+  box(sword, 0.06, 0.16, 0.06, 0x3a2618, 0, -0.02, 0, mats);
+  box(sword, 0.28, 0.05, 0.07, 0x8a8e94, 0, -0.11, 0, mats);
+  box(sword, 0.07, 0.9, 0.035, 0x5c6168, 0, -0.58, 0, mats);
+  box(sword, 0.03, 0.88, 0.04, 0x8e949c, 0.02, -0.58, 0, mats);
+  return { root, body, torso, head, legL, legR, armL, armR, shieldG, sword, cape: capeP, mats };
 }
 
 export function makeDog() {
+  // A long, low, coyote-like dog: sandy back, brown flanks, dark legs, darker head, drooping tail.
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
-  const tan = 0xb8976e, dark = 0x5c4632, light = 0xe0cdb0;
-  const trunk = pivot(body, 0, 0.42, 0);
-  box(trunk, 0.32, 0.28, 0.72, tan);
-  box(trunk, 0.26, 0.1, 0.5, dark, 0, 0.15, -0.04);
-  box(trunk, 0.24, 0.12, 0.3, light, 0, -0.12, 0.18);
-  const head = pivot(trunk, 0, 0.16, 0.42);
-  box(head, 0.28, 0.26, 0.28, tan, 0, 0.04, 0);
-  box(head, 0.16, 0.13, 0.18, dark, 0, -0.02, 0.2);
-  box(head, 0.06, 0.05, 0.05, 0x111111, 0, 0.03, 0.3);
-  box(head, 0.08, 0.14, 0.06, dark, 0.1, 0.22, -0.04).rotation.z = -0.3;
-  box(head, 0.08, 0.14, 0.06, dark, -0.1, 0.22, -0.04).rotation.z = 0.3;
-  const tail = pivot(trunk, 0, 0.1, -0.36);
-  box(tail, 0.07, 0.07, 0.32, tan, 0, 0.06, -0.14).rotation.x = -0.7;
+  const flank = 0x84674a, back = 0xc2a882, dark = 0x54402e, headC = 0x7a5c40, muzzle = 0xc8b08e;
+  const trunk = pivot(body, 0, 0.46, 0);
+  box(trunk, 0.28, 0.3, 0.84, flank);
+  box(trunk, 0.24, 0.08, 0.76, back, 0, 0.17, -0.02);
+  box(trunk, 0.24, 0.08, 0.6, dark, 0, -0.15, -0.04);
+  box(trunk, 0.24, 0.2, 0.16, 0xb39a78, 0, 0.0, 0.38);
+  const head = pivot(trunk, 0, 0.12, 0.44);
+  box(head, 0.17, 0.2, 0.16, flank, 0, 0.04, 0.02).rotation.x = -0.5;
+  box(head, 0.23, 0.2, 0.24, headC, 0, 0.14, 0.12);
+  box(head, 0.12, 0.1, 0.2, muzzle, 0, 0.09, 0.3);
+  box(head, 0.05, 0.05, 0.04, 0x141010, 0, 0.12, 0.41);
+  box(head, 0.07, 0.16, 0.05, dark, 0.08, 0.3, 0.06);
+  box(head, 0.07, 0.16, 0.05, dark, -0.08, 0.3, 0.06);
+  const tail = pivot(trunk, 0, 0.06, -0.42);
+  const t1 = pivot(tail, 0, 0, 0); t1.rotation.x = -0.75;
+  box(t1, 0.08, 0.08, 0.26, flank, 0, 0, -0.13);
+  box(t1, 0.07, 0.07, 0.18, dark, 0, 0, -0.34);
   const legs = [];
-  for (const [x, z] of [[0.11, 0.25], [-0.11, 0.25], [0.11, -0.25], [-0.11, -0.25]]) {
-    const l = pivot(body, x, 0.32, z); box(l, 0.09, 0.32, 0.09, tan, 0, -0.16, 0); box(l, 0.1, 0.06, 0.12, light, 0, -0.3, 0.02); legs.push(l);
+  for (const [x, z] of [[0.09, 0.3], [-0.09, 0.3], [0.09, -0.3], [-0.09, -0.3]]) {
+    const l = pivot(body, x, 0.4, z); box(l, 0.08, 0.26, 0.09, flank, 0, -0.13, 0); box(l, 0.07, 0.16, 0.08, dark, 0, -0.33, 0.01); legs.push(l);
   }
   return { root, body, trunk, head, tail, legs };
 }

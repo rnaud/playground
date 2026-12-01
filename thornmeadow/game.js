@@ -242,9 +242,9 @@ const hero = {
   ...makeHero(), x: START.x, z: START.z, r: 0.38, face: Math.PI, vx: 0, vz: 0, kx: 0, kz: 0,
   hp: 6, maxHp: 6, inv: 0, atk: 0, atkCd: 0, hits: new Set(), shield: false, walk: 0, gems: 0, key: false, cutDone: false,
 };
-hero.root.position.set(hero.x, 0, hero.z); scene.add(hero.root);
+hero.root.position.set(hero.x, 0, hero.z); hero.root.scale.setScalar(1.2); scene.add(hero.root);
 const dog = { ...makeDog(), x: START.x + 1.5, z: START.z + 1, r: 0.3, face: Math.PI, state: 'follow', t: 0, target: null, bite: 0, walk: 0, spot: null, sit: 0, barkT: 0 };
-dog.root.position.set(dog.x, 0, dog.z); scene.add(dog.root);
+dog.root.position.set(dog.x, 0, dog.z); dog.root.scale.setScalar(1.2); scene.add(dog.root);
 const dug = DIG_SPOTS.map(() => false);
 
 // ---------- enemies ----------
@@ -478,16 +478,26 @@ function updateHero(dt) {
   const sw = Math.sin(hero.walk) * Math.min(1, sp / 3);
   hero.legL.rotation.x = sw * 0.8; hero.legR.rotation.x = -sw * 0.8;
   hero.body.position.y = Math.abs(Math.cos(hero.walk)) * 0.06 * Math.min(1, sp / 3);
+  const run = Math.min(1, sp / 6);
   if (hero.atk > 0) {
     const p = 1 - hero.atk / ATK, e = 1 - Math.pow(1 - p, 3);
     hero.armR.rotation.x = -1.45; hero.armR.rotation.y = -1.5 + e * 2.9; hero.armR.rotation.z = 0;
+    hero.sword.rotation.x = 0;
     hero.torso.rotation.y = -0.4 + e * 0.8;
   } else {
-    hero.armR.rotation.x = -0.35 - sw * 0.5; hero.armR.rotation.y = 0; hero.armR.rotation.z = 0.15;
+    // sword resting upright against the shoulder
+    hero.armR.rotation.x = -0.55 - sw * 0.25; hero.armR.rotation.y = 0.15; hero.armR.rotation.z = 0.1;
+    hero.sword.rotation.x += (2.55 - hero.sword.rotation.x) * Math.min(1, dt * 14);
     hero.torso.rotation.y *= 0.8;
   }
-  if (hero.shield) { hero.armL.rotation.x = -1.2; hero.armL.rotation.y = -1.25; }
-  else { hero.armL.rotation.x = sw * 0.4 - 0.15; hero.armL.rotation.y = -0.5; }
+  // shield in front; raised and centred while blocking
+  const sg = hero.shieldG, up = hero.shield ? 1 : 0;
+  sg.position.set(0.16 - up * 0.14, 0.22 + up * 0.12 + sw * 0.02, 0.27 + up * 0.13);
+  sg.rotation.y = 0.6 * (1 - up);
+  hero.armL.rotation.x = -0.9 - up * 0.4; hero.armL.rotation.y = -0.3;
+  hero.torso.rotation.x = run * 0.12;
+  // cape streams out behind when running
+  hero.cape.rotation.x = 0.1 + run * 0.5 + Math.sin(G.time * 9 + hero.walk) * 0.07 * (0.3 + run);
   R.visible = hero.inv > 0 ? Math.floor(hero.inv * 18) % 2 === 0 : true;
   // footstep dust and grass rustle
   if (sp > 3 && Math.random() < dt * 6) emit(hero.x, 0.05, hero.z, 1, [0x9cbf68, 0x7fa24e], { size: 0.06, sp: 0.6, up: 1.2, life: 0.4 });
@@ -548,11 +558,12 @@ function updateDog(dt) {
   dog.root.position.set(dog.x, 0, dog.z); dog.root.rotation.y = dog.face;
   const s = Math.sin(dog.walk) * Math.min(1, sp / 3);
   dog.legs[0].rotation.x = s * 0.9; dog.legs[3].rotation.x = s * 0.9; dog.legs[1].rotation.x = -s * 0.9; dog.legs[2].rotation.x = -s * 0.9;
-  dog.trunk.rotation.x = -dog.sit * 0.45; dog.trunk.position.y = 0.42 - dog.sit * 0.08;
+  dog.trunk.rotation.x = -dog.sit * 0.45; dog.trunk.position.y = 0.46 - dog.sit * 0.1;
   dog.legs[2].rotation.x -= dog.sit * 1.2; dog.legs[3].rotation.x -= dog.sit * 1.2;
   dog.hop = Math.max(0, (dog.hop || 0) - dt);
   dog.body.position.y = Math.abs(Math.sin(dog.walk)) * 0.07 * Math.min(1, sp / 3) + Math.sin((dog.hop / 0.25) * Math.PI) * 0.25;
-  dog.tail.rotation.y = Math.sin(G.time * (want === 'sniff' || want === 'dig' ? 22 : 12)) * 0.7;
+  dog.tail.rotation.y = Math.sin(G.time * (want === 'sniff' || want === 'dig' ? 22 : 12)) * (sp > 2 ? 0.25 : 0.6);
+  dog.tail.rotation.x = sp > 2 ? 0.35 : 0;
   dog.head.rotation.x = want === 'dig' || want === 'sniff' ? 0.5 + Math.sin(G.time * 18) * 0.1 : dog.sit * 0.3;
 }
 
@@ -861,7 +872,7 @@ function updateCamera(dt) {
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   const s = G.shake > 0 ? G.shake * 0.6 : 0;
   const ox = rand(-s, s), oz = rand(-s, s);
-  const D = 31 * cam.zoom * cam.fz;
+  const D = 25 * cam.zoom * cam.fz;
   camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz);
   camera.lookAt(cam.x + ox, 0, cam.z + oz);
   sun.target.position.set(cam.x, 0, cam.z);
