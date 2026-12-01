@@ -30,7 +30,7 @@ const BASE = {
   path: [[98, 84, 58], [122, 104, 70], [146, 126, 86]], sand: [[132, 120, 84], [156, 142, 102], [178, 164, 122]],
   specks: ['rgba(196,178,122,0.75)', 'rgba(160,150,100,0.6)', 'rgba(26,52,24,0.6)'],
   turf: [[44, 80, 40], [62, 104, 54], [86, 124, 60], [132, 166, 74]],
-  trunk: 0x4e3f30, stone: [0x8a8478, 0x726c62, 0x958f83], ruin: 0xb4aa96, pads: 0x4f8a3a,
+  trunk: 0x4e3f30, stone: [0x8a8478, 0x726c62, 0x958f83], ruin: 0xb4aa96, pads: 0x4f8a3a, tent: [0x9a8a66, 0x8a7a58],
   water: [[30, 64, 70], [40, 84, 86], [58, 108, 100], [86, 128, 108], [150, 184, 164], [176, 196, 168]], waterGlow: 1,
   flowersWarm: [[246, 200, 52], [250, 214, 72], [244, 238, 210], [240, 186, 44]], flowersCool: [[232, 130, 166], [126, 132, 226], [146, 122, 218], [238, 158, 188]],
   flowerDensity: 1, flowerGlow: 0, grassDensity: 1, tuftScale: 1,
@@ -56,6 +56,7 @@ export const LOOKS = {
   }),
   // 1: hot-pink blossom over deep teal moss, beige stepping stones
   sakura: look({
+    pathStyle: 'stones', torii: true,
     ruin: 0xa89e8a,
     ground: [[12, 74, 70], [20, 116, 96], [54, 156, 104]], tips: [[18, 92, 80], [40, 138, 96], [104, 184, 96]], tuftBase: [8, 52, 52],
     reeds: [[20, 96, 80], [50, 140, 96], [110, 180, 100]], reedBase: [8, 50, 50],
@@ -73,6 +74,7 @@ export const LOOKS = {
   }),
   // 2: blue-white snow, dark snow-dusted pines, crimson shrubs, icy turquoise water, warm low sun
   winter: look({
+    tent: [0x8a2a2a, 0x6a2424],
     ruin: 0x9a948c,
     pines: 0.85, pine: [[10, 34, 48], [30, 76, 92], [222, 236, 250]],
     ground: [[150, 176, 216], [204, 220, 240], [240, 246, 255]], tips: [[150, 178, 216], [206, 222, 244], [250, 252, 255]], tuftBase: [104, 134, 180],
@@ -91,6 +93,7 @@ export const LOOKS = {
   }),
   // 3: saffron grass, limestone paving, vivid turquoise water, dark olive trees, crimson bougainvillea
   mediterranean: look({
+    pathStyle: 'cobble',
     ruin: 0xdcd0b8,
     ground: [[166, 100, 38], [204, 138, 56], [232, 176, 86]], tips: [[176, 106, 38], [222, 150, 62], [248, 198, 112]], tuftBase: [116, 68, 28],
     reeds: [[60, 110, 90], [90, 150, 120], [140, 190, 160]], reedBase: [40, 70, 60],
@@ -108,6 +111,7 @@ export const LOOKS = {
   }),
   // 4: autumn dusk: red-orange canopies, golden straw grass over teal shade, glowing turquoise water, firelight
   ember: look({
+    tent: [0xc4602a, 0x9a4420], mushrooms: 0xff5a3a,
     tuftScale: 1.45,
     ruin: 0x9a8c80,
     pines: 0.12, pine: [[8, 34, 42], [24, 74, 80], [64, 124, 116]],
@@ -127,6 +131,7 @@ export const LOOKS = {
   }),
   // 5: glow forest at night: crimson, violet and teal shrubs, glowing pool, lantern light
   glow: look({
+    mushrooms: 0xff6a2a, lanterns: true, crystals: 0x6af0ff,
     ruin: 0x7a8288,
     pines: 0.25, pine: [[6, 22, 26], [16, 50, 54], [40, 86, 84]],
     ground: [[30, 64, 62], [46, 88, 80], [72, 112, 94]], tips: [[28, 54, 54], [58, 94, 80], [108, 140, 110]], tuftBase: [14, 28, 32],
@@ -145,6 +150,7 @@ export const LOOKS = {
   }),
   // 6: risograph: cream ground, crimson / pink / mustard trees, dark teal pines
   riso: look({
+    tent: [0xf08a20, 0xb8bca4],
     pines: 0.45, pine: [[8, 40, 50], [18, 70, 80], [40, 100, 104]],
     ground: [[208, 198, 174], [230, 222, 202], [246, 240, 224]], tips: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], tuftBase: [16, 64, 74], grassDensity: 0.45,
     reeds: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], reedBase: [16, 64, 74],
@@ -178,6 +184,7 @@ export const LOOKS = {
   }),
   // 8: volcanic: dark slate and cobble, crimson grass, teal ferns, lava for water, crystal flowers
   volcanic: look({
+    pathStyle: 'cobble', lavaCracks: 0xff5a1a, crystals: 0x5ff6e0,
     ruin: 0x6a6a70,
     ground: [[40, 46, 54], [62, 68, 76], [92, 98, 104]], tips: [[90, 10, 30], [182, 24, 50], [238, 62, 82]], tuftBase: [40, 10, 20], grassDensity: 0.55,
     reeds: [[90, 20, 20], [180, 40, 30], [240, 90, 50]], reedBase: [40, 12, 12],
@@ -424,7 +431,21 @@ export function buildGround(scene) {
       // paths
       // paths: hard pixels from three dirt tones, a ragged dithered edge, worn ruts and pebbles
       const pd = pathDist(x, z) + (vnoise(x * 0.9, z * 0.9) - 0.5) * 0.9;
-      if (pd < 1.8) {
+      if (LOOK.pathStyle && pd < 2.0) {
+        // stepping stones / cobbles: nearest jittered cell centre, a rounded stone inside it, ground in the gaps
+        const cs = LOOK.pathStyle === 'cobble' ? 0.62 : 1.05, gx = x / cs, gz = z / cs, ix = Math.floor(gx), iz = Math.floor(gz);
+        let best = 9, bx = 0, bz = 0, id = 0;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+          const cx = ix + a + 0.2 + hash2(ix + a, iz + b) * 0.6, cz = iz + b + 0.2 + hash2(iz + b + 31, ix + a + 7) * 0.6, dd = Math.hypot(gx - cx, gz - cz);
+          if (dd < best) { best = dd; bx = cx; bz = cz; id = hash2(ix + a + 91, iz + b - 13); }
+        }
+        const rad = (LOOK.pathStyle === 'cobble' ? 0.47 : 0.4) + id * 0.08, onPath = pathDist(bx * cs, bz * cs) < 1.5;
+        if (onPath && best < rad) {
+          const sh = (gx - bx) * -0.9 + (gz - bz) * -1.1, e = best > rad - 0.07 ? 0 : sh > 0.12 ? 2 : 1;   // lit top-left, dark rim
+          const dc = PATH_C[e]; const k = 0.92 + id * 0.16;
+          col[0] = dc[0] * k; col[1] = dc[1] * k; col[2] = dc[2] * k;
+        } else if (onPath && best < rad + 0.06) { col[0] *= 0.55; col[1] *= 0.6; col[2] *= 0.6; }   // contact shadow round each stone
+      } else if (pd < 1.8) {
         const h = hash2(px * 3 + 1, py * 5 + 2);
         if (h < smooth(1.8, 0.9, pd) * 1.05) {
           const tn = vnoise(x * 2.1, z * 2.1) * 0.6 + hash2(px, py + 17) * 0.4 - (pd > 0.2 && pd < 0.55 ? 0.18 : 0);
@@ -1026,7 +1047,138 @@ export function buildProps(scene, cols) {
     pad.position.set(POND.x + Math.cos(a) * r, 0.07, POND.z + Math.sin(a) * r); pad.receiveShadow = true; scene.add(pad);
     if (R() < 0.4) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.14), lambert(0xf2b8d0)); f.position.copy(pad.position).y += 0.08; scene.add(f); }
   }
+  buildSetPieces(scene, cols, R, trees, rocks);
   return { trees, rocks };
+}
+
+// a stepped radial halo, shared by fires and lanterns so glows stay pixel art
+let haloTex = null;
+export function haloTexture() {
+  if (haloTex) return haloTex;
+  const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const r = Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2), v = Math.floor(Math.max(0, 1 - r) ** 1.6 * 5) / 5, o = (y * N + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = v * 200;
+  }
+  ctx.putImageData(img, 0, 0);
+  haloTex = new THREE.CanvasTexture(cv); haloTex.magFilter = haloTex.minFilter = THREE.NearestFilter; haloTex.generateMipmaps = false;
+  return haloTex;
+}
+export function halo(color, size, opacity = 0.8) {
+  const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+  h.scale.set(size, size, 1); return h;
+}
+const glowM = (c, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
+
+// Set pieces from the references: cliff caves (all looks), torii over the paths, lava cracks, crystals,
+// glowing mushrooms and lantern posts, each switched on by the look.
+function buildSetPieces(scene, cols, R, trees, rocks) {
+  const box = (parent, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const clear = (x, z, r) => !(reserved(x, z) || grassBlocked(x, z) || dist(x, z, POND) < POND.r + 1 || trees.some((t) => Math.hypot(t.x - x, t.z - z) < r) || rocks.some((k) => Math.hypot(k.x - x, k.z - z) < r));
+
+  // caves in the north cliff: a dark arched mouth in a dressed-stone frame, a round wooden door ajar, a lantern
+  {
+    const stone = stoneMaterial(LOOK.ruin); stone.emissive = new THREE.Color(LOOK.ruin).multiplyScalar(0.25); stone.emissiveMap = stone.map;
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0a0808 }), wood = lambert(0x6a4428), iron = lambert(0x2a2622);
+    for (const cx of [-34, 24, 62]) {
+      const g = new THREE.Group(); g.position.set(cx, 0, CLIFF.z1 + 0.5); scene.add(g);
+      box(g, 2.4, 2.1, 0.5, dark, 0, 1.05, 0);
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.5, 10, 1, false, -Math.PI / 2, Math.PI), dark); arch.rotation.x = Math.PI / 2; arch.rotation.z = Math.PI / 2; arch.position.set(0, 2.1, 0); g.add(arch);
+      for (let k = 0; k < 9; k++) { const a = Math.PI * (k / 8), r = 1.55; box(g, 0.62, 0.55, 0.62, stone, Math.cos(a) * r, 2.1 + Math.sin(a) * r * 0.95, 0.12).rotation.z = a - Math.PI / 2; }
+      for (const sx of [-1, 1]) for (let y = 0; y < 4; y++) box(g, 0.66, 0.5, 0.66, stone, sx * 1.55, 0.25 + y * 0.52, 0.12);
+      const door = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.14, 12), wood); door.rotation.x = Math.PI / 2; door.position.set(-0.3, 1.25, 0.28); door.rotation.y = 0.5; g.add(door);
+      box(g, 0.12, 0.12, 0.05, iron, 0.2, 1.25, 0.4);
+      const post = box(g, 0.14, 1.6, 0.14, wood, 2.4, 0.8, 0.6); void post;
+      const lan = box(g, 0.3, 0.36, 0.3, glowM(0xffb050), 2.4, 1.75, 0.6); void lan;
+      const h = halo(0xff9a40, 2.6, 0.7); h.position.set(2.4, 1.75, 0.6); g.add(h);
+      for (let k = 0; k < 2; k++) box(g, 0.7, 0.6, 0.7, wood, -2.6 - k * 0.8, 0.3, 0.7 + k * 0.3).rotation.y = 0.3 * k;
+      cols.add({ x: cx + 2.4, z: CLIFF.z1 + 1.1, r: 0.3 });
+      cols.add({ x: cx - 2.9, z: CLIFF.z1 + 1.3, r: 0.8 });
+    }
+  }
+
+  // torii over the paths
+  if (LOOK.torii) {
+    const red = lambert(0xc02a26), black = lambert(0x2a1612), moss = lambert(new THREE.Color().setRGB(...LOOK.moss[0].map((v) => v / 255), THREE.SRGBColorSpace));
+    const spots = [];
+    for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
+      const [ax, az] = pl[i], [bx, bz] = pl[i + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let t = 8; t < L - 4; t += 34) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; if (Math.abs(x) < HALF - 14 && Math.abs(z) < HALF - 14 && !inCliff(x, z) && Math.hypot(x - START.x, z - START.z) > 8 && !reserved(x, z)) spots.push([x, z, Math.atan2(bx - ax, bz - az)]); }
+    }
+    for (const [x, z, ang] of spots) {
+      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ang; scene.add(g);
+      for (const sx of [-2.2, 2.2]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.8, 8), red); p.position.set(sx, 1.9, 0); p.castShadow = true; g.add(p);
+        box(g, 0.56, 0.4, 0.56, black, sx, 0.2, 0);
+        const th = ang; cols.add({ x: x + sx * Math.cos(th), z: z - sx * Math.sin(th), r: 0.35 });
+      }
+      box(g, 5.0, 0.26, 0.3, red, 0, 3.0, 0);
+      box(g, 0.3, 0.6, 0.2, black, 0, 3.4, 0.02);
+      box(g, 6.0, 0.3, 0.5, red, 0, 3.8, 0);
+      box(g, 6.4, 0.18, 0.62, black, 0, 4.02, 0);
+      box(g, 5.6, 0.08, 0.5, moss, 0.2, 4.14, 0);
+      for (const sx of [-1, 1]) box(g, 0.5, 0.22, 0.62, black, sx * 3.25, 4.12, 0).rotation.z = sx * 0.25;
+    }
+  }
+
+  // glowing cracks across the ground (volcanic)
+  if (LOOK.lavaCracks) {
+    const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const ctx = cv.getContext('2d');
+    const Rc = rng(5150); ctx.fillStyle = '#fff';
+    for (let b = 0; b < 3; b++) { let x = N / 2, y = N / 2, a = Rc() * 6.28; for (let k = 0; k < 40; k++) { a += (Rc() - 0.5) * 1.1; x += Math.cos(a) * 1.4; y += Math.sin(a) * 1.4; const w = k < 25 ? 2 : 1; ctx.fillRect(Math.round(x), Math.round(y), w, w); } }
+    const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+    const m = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(LOOK.lavaCracks).multiplyScalar(1.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+    const list = []; for (let n = 0; n < 600 && list.length < 180; n++) { const x = (R() * 2 - 1) * (HALF - 8), z = (R() * 2 - 1) * (HALF - 8); if (!grassBlocked(x, z) && pathDist(x, z) > 1.8 && !reserved(x, z)) list.push([x, z]); }
+    const im = new THREE.InstancedMesh(geo, m, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    list.forEach(([x, z], i) => { const s2 = 3 + R() * 4; e.set(0, R() * 6.28, 0); q.setFromEuler(e); im.setMatrixAt(i, m4.compose(v.set(x, 0.035, z), q, sc.set(s2, 1, s2))); });
+    im.frustumCulled = false; scene.add(im);
+  }
+
+  // crystal clusters (volcanic, glow), mostly near rocks
+  if (LOOK.crystals) {
+    const pts = [];
+    for (const k of rocks) if (R() < 0.3) { const a = R() * 6.28; pts.push([k.x + Math.cos(a) * (k.s + 0.4), k.z + Math.sin(a) * (k.s + 0.4)]); }
+    const geo = new THREE.OctahedronGeometry(0.3, 0), im = new THREE.InstancedMesh(geo, glowM(LOOK.crystals, 1.3), pts.length * 4);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(); let n = 0;
+    for (const [x, z] of pts) for (let c = 0; c < 4; c++) { const h = 0.8 + R() * 1.4; e.set((R() - 0.5) * 0.6, R() * 3, (R() - 0.5) * 0.6); q.setFromEuler(e); im.setMatrixAt(n++, m4.compose(v.set(x + (R() - 0.5) * 0.6, h * 0.3, z + (R() - 0.5) * 0.6), q, sc.set(0.5 + R() * 0.3, h, 0.5 + R() * 0.3))); }
+    im.count = n; im.castShadow = true; scene.add(im);
+    for (const [x, z] of pts.filter((_, i) => i % 3 === 0)) { const h = halo(LOOK.crystals, 1.8, 0.3); h.position.set(x, 0.8, z); scene.add(h); }
+  }
+
+  // glowing mushrooms in clusters under the trees (glow forest, ember)
+  if (LOOK.mushrooms) {
+    const pts = [];
+    for (const t of trees) if (R() < 0.18) { const a = R() * 6.28, r = 1.4 + R() * 1.4, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r; if (pathDist(x, z) > 2) for (let k = 0; k < 3 + R() * 4; k++) pts.push([x + (R() - 0.5) * 1.2, z + (R() - 0.5) * 1.2, 0.6 + R() * 0.7]); }
+    const stemG = new THREE.CylinderGeometry(0.05, 0.07, 1, 5); stemG.translate(0, 0.5, 0);
+    const capG = new THREE.SphereGeometry(0.2, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2);
+    const stems = new THREE.InstancedMesh(stemG, lambert(0xe8dcc0), pts.length), caps = new THREE.InstancedMesh(capG, glowM(LOOK.mushrooms, 1.25), pts.length);
+    const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    pts.forEach(([x, z, s2], i) => { stems.setMatrixAt(i, m4.compose(v.set(x, 0, z), q0, sc.set(s2, s2 * 0.32, s2))); caps.setMatrixAt(i, m4.compose(v.set(x, s2 * 0.32, z), q0, sc.set(s2, s2 * 0.8, s2))); });
+    stems.frustumCulled = caps.frustumCulled = false; scene.add(stems, caps);
+  }
+
+  // lantern posts along the paths (glow forest)
+  if (LOOK.lanterns) {
+    const wood = lambert(0x3a2a20), lamp = glowM(0xffb24a, 1.7);
+    // a flat pool of lamplight on the ground
+    const poolG = new THREE.PlaneGeometry(5, 5); poolG.rotateX(-Math.PI / 2);
+    const poolM = new THREE.MeshBasicMaterial({ map: haloTexture(), color: new THREE.Color(0xff9030).multiplyScalar(0.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
+      const [ax, az] = pl[i], [bx, bz] = pl[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (let t = 6, side = 1; t < L; t += 16, side = -side) {
+        const x = ax + (bx - ax) * t / L + nx * 2.4 * side, z = az + (bz - az) * t / L + nz * 2.4 * side;
+        if (!clear(x, z, 1.2) || inCliff(x, z)) continue;
+        const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+        box(g, 0.16, 2.4, 0.16, wood, 0, 1.2, 0); box(g, 0.7, 0.1, 0.1, wood, -0.28 * side, 2.3, 0);
+        box(g, 0.28, 0.34, 0.28, lamp, -0.55 * side, 2.0, 0);
+        const h = halo(0xffa040, 2.2, 0.45); h.position.set(-0.55 * side, 2.0, 0); g.add(h);
+        const pool = new THREE.Mesh(poolG, poolM); pool.position.set(-0.55 * side, 0.06, 0); g.add(pool);
+        cols.add({ x, z, r: 0.25 });
+      }
+    }
+  }
 }
 
 // Bushes you can cut. Returns their state list.

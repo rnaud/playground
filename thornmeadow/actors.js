@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial, LOOK } from './world.js?v=20261201j';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261201k';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -149,20 +149,6 @@ export function makeHermit() {
   return { root, hood };
 }
 
-let haloTex = null;
-function haloTexture() {
-  if (haloTex) return haloTex;
-  // stepped radial falloff, so the halo stays pixel art
-  const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const r = Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2), v = Math.floor(Math.max(0, 1 - r) ** 1.6 * 5) / 5, o = (y * N + x) * 4;
-    img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = v * 200;
-  }
-  ctx.putImageData(img, 0, 0);
-  haloTex = new THREE.CanvasTexture(cv); haloTex.magFilter = haloTex.minFilter = THREE.NearestFilter; haloTex.generateMipmaps = false;
-  return haloTex;
-}
 export function makeCampfire() {
   const root = new THREE.Group();
   const logM = 0x5a3a24;
@@ -184,8 +170,8 @@ export function makeCampfire() {
 
 export function makeTent() {
   const root = new THREE.Group();
-  const a = box(root, 2.0, 0.08, 1.6, 0x9a8a66, 0, 0.62, 0.45); a.rotation.x = 0.85;
-  const b = box(root, 2.0, 0.08, 1.6, 0x8a7a58, 0, 0.62, -0.45); b.rotation.x = -0.85;
+  const a = box(root, 2.0, 0.08, 1.6, LOOK.tent[0], 0, 0.62, 0.45); a.rotation.x = 0.85;
+  const b = box(root, 2.0, 0.08, 1.6, LOOK.tent[1], 0, 0.62, -0.45); b.rotation.x = -0.85;
   box(root, 0.07, 1.3, 0.07, 0x5a3c22, 0.98, 0.65, 0); box(root, 0.07, 1.3, 0.07, 0x5a3c22, -0.98, 0.65, 0);
   return { root };
 }

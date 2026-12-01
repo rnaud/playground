@@ -4,7 +4,7 @@
 // the damped-spring gust. Rebuilt here as small flat meshes with hard colour steps so they sit in
 // the game's low-resolution pixel look. See THIRD_PARTY_NOTICES.md.
 import * as THREE from 'three';
-import { U } from './world.js?v=20261201j';
+import { U } from './world.js?v=20261201k';
 
 let scene, camera;
 const live = [];
