@@ -7,12 +7,12 @@ import {
 
 /**
  * Modernist Color-Field & Fine Ink — "Chromatic Monoliths"
- * Faithfully matches the reference painting's exact organic-geometric color blocks,
- * soft airbrushed edge glazes, curved monolith corners, watchful eye with vertical
- * iris crease, figure-8 infinity ribbon, left architectural face sketch, powdery
- * cyan-rimmed pale lemon dome, glowing crimson spot on the left slate panel,
- * mottled seafoam-teal right wing, and satin gallery sheen — all as an interactive
- * 3D sculptural relief you can shift, glide through, and orbit.
+ * Coordinate-locked to the 50/50 reference overlay grid:
+ * Exact interlocking proportions of vermilion arches, cadmium-saffron monoliths,
+ * hairline almond eye with vertical iris crease, figure-8 infinity bow, left contour
+ * sketch, butter-cream parabolic dome with cyan aura, glowing crimson orb smudge
+ * in the left blue panel, indigo-teal & soft charcoal pillars, emerald plinth,
+ * and angled seafoam-teal right glaze — all shiftable in 3D relief.
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
@@ -20,7 +20,6 @@ export function createDemo(api) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#272623');
 
-  // Telephoto perspective keeps the front-on composition faithfully aligned like the painting
   const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 0.5, 140);
   camera.position.set(0, 0, 27.5);
 
@@ -28,8 +27,7 @@ export function createDemo(api) {
   const crackTex = makeCraquelureTexture(512, 38, 71);
   const sharedTime = { value: 0 };
 
-  /* ---- Procedural High-Res Hairline Ink Textures Matching Painting 1 ---- */
-  // 1. Watchful Almond Eye (inside lower lip of the red diagonal lintel, with subtle vertical iris mark!)
+  /* ---- 1. Watchful Almond Eye (Embedded right above central yellow monolith!) ---- */
   const eyeCanvas = document.createElement('canvas');
   eyeCanvas.width = 512;
   eyeCanvas.height = 256;
@@ -43,39 +41,36 @@ export function createDemo(api) {
     eyeCtx.clearRect(0, 0, w, h);
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const rx = 175;
-    const ry = Math.max(4, 64 * (1 - blink));
+    const rx = 185;
+    const ry = Math.max(4, 62 * (1 - blink));
 
     eyeCtx.save();
     eyeCtx.translate(cx, cy);
-    eyeCtx.rotate(0.06); // slight natural tilt like the painting
+    eyeCtx.rotate(-0.04);
     eyeCtx.beginPath();
-    eyeCtx.moveTo(-rx, 6);
+    eyeCtx.moveTo(-rx, 4);
     eyeCtx.quadraticCurveTo(0, -ry * 1.48, rx, -4);
-    eyeCtx.quadraticCurveTo(0, ry * 1.42, -rx, 6);
+    eyeCtx.quadraticCurveTo(0, ry * 1.42, -rx, 4);
     eyeCtx.closePath();
 
-    // Soft smoky-rose & warm-white sclera glaze
     const sg = eyeCtx.createLinearGradient(-rx, 0, rx, 0);
-    sg.addColorStop(0, '#c77c72');
-    sg.addColorStop(0.5, '#d99890');
-    sg.addColorStop(1, '#c4786e');
+    sg.addColorStop(0, '#cf887e');
+    sg.addColorStop(0.5, '#e0a59c');
+    sg.addColorStop(1, '#c98076');
     eyeCtx.fillStyle = sg;
     eyeCtx.fill();
     eyeCtx.clip();
 
-    // Warm smoky brown-umber iris + curved vertical slit/highlight crease inside!
     const ix = lookX * 36;
     const iy = lookY * 14;
     eyeCtx.beginPath();
-    eyeCtx.arc(ix, iy, 54, 0, Math.PI * 2);
+    eyeCtx.arc(ix, iy, 55, 0, Math.PI * 2);
     eyeCtx.fillStyle = '#99645a';
     eyeCtx.fill();
     eyeCtx.lineWidth = 3.2;
     eyeCtx.strokeStyle = '#181412';
     eyeCtx.stroke();
 
-    // Signature tiny curved vertical ink stroke inside the iris (not a solid dot!)
     eyeCtx.beginPath();
     eyeCtx.moveTo(ix - 2, iy - 34);
     eyeCtx.quadraticCurveTo(ix + 10, iy - 4, ix - 6, iy + 22);
@@ -84,14 +79,13 @@ export function createDemo(api) {
     eyeCtx.stroke();
     eyeCtx.restore();
 
-    // Razor-thin black hairline eye contour
     eyeCtx.save();
     eyeCtx.translate(cx, cy);
-    eyeCtx.rotate(0.06);
+    eyeCtx.rotate(-0.04);
     eyeCtx.beginPath();
-    eyeCtx.moveTo(-rx, 6);
+    eyeCtx.moveTo(-rx, 4);
     eyeCtx.quadraticCurveTo(0, -ry * 1.48, rx, -4);
-    eyeCtx.quadraticCurveTo(0, ry * 1.42, -rx, 6);
+    eyeCtx.quadraticCurveTo(0, ry * 1.42, -rx, 4);
     eyeCtx.closePath();
     eyeCtx.lineWidth = 3.4;
     eyeCtx.strokeStyle = '#161311';
@@ -102,7 +96,6 @@ export function createDemo(api) {
   }
   redrawEye(0, 0, 0);
 
-  // 2. Delicate Hairline Figure-8 Infinity Ribbon at base of central yellow monolith
   function makeBowTexture() {
     const c = document.createElement('canvas');
     c.width = 512;
@@ -112,18 +105,17 @@ export function createDemo(api) {
     ctx.lineWidth = 2.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(16, 174);
-    ctx.bezierCurveTo(90, 96, 200, 126, 256, 146);
-    ctx.bezierCurveTo(320, 168, 438, 194, 496, 118);
+    ctx.moveTo(14, 174);
+    ctx.bezierCurveTo(92, 92, 200, 126, 256, 146);
+    ctx.bezierCurveTo(320, 168, 438, 194, 498, 118);
     ctx.bezierCurveTo(476, 62, 342, 86, 256, 146);
-    ctx.bezierCurveTo(174, 198, 52, 232, 16, 174);
+    ctx.bezierCurveTo(174, 198, 50, 232, 14, 174);
     ctx.stroke();
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
   }
 
-  // 3. Delicate Hairline Contour Sketch inside base of left saffron monolith
   function makeLeftSketchTexture() {
     const c = document.createElement('canvas');
     c.width = 512;
@@ -133,37 +125,23 @@ export function createDemo(api) {
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Soft dome outline
     ctx.beginPath();
     ctx.arc(256, 366, 214, Math.PI * 1.06, Math.PI * 1.94);
     ctx.stroke();
-    // Little lip/mustache curve at upper center
     ctx.beginPath();
-    ctx.moveTo(212, 234);
-    ctx.quadraticCurveTo(234, 212, 256, 228);
-    ctx.quadraticCurveTo(278, 212, 300, 234);
-    ctx.quadraticCurveTo(276, 246, 256, 234);
-    ctx.quadraticCurveTo(236, 246, 212, 234);
+    ctx.moveTo(212, 234); ctx.quadraticCurveTo(234, 212, 256, 228); ctx.quadraticCurveTo(278, 212, 300, 234);
+    ctx.quadraticCurveTo(276, 246, 256, 234); ctx.quadraticCurveTo(236, 246, 212, 234);
     ctx.stroke();
-    // Stepped architectural portal / nose & waving base contour
     ctx.beginPath();
-    ctx.moveTo(82, 376);
-    ctx.quadraticCurveTo(118, 344, 156, 374);
-    ctx.lineTo(196, 368);
-    ctx.lineTo(196, 278);
-    ctx.quadraticCurveTo(222, 260, 246, 276);
-    ctx.quadraticCurveTo(256, 284, 266, 276);
-    ctx.quadraticCurveTo(292, 260, 316, 278);
-    ctx.lineTo(316, 368);
-    ctx.quadraticCurveTo(356, 396, 386, 364);
-    ctx.quadraticCurveTo(418, 336, 444, 372);
+    ctx.moveTo(82, 376); ctx.quadraticCurveTo(118, 344, 156, 374); ctx.lineTo(196, 368); ctx.lineTo(196, 278);
+    ctx.quadraticCurveTo(222, 260, 246, 276); ctx.quadraticCurveTo(256, 284, 266, 276); ctx.quadraticCurveTo(292, 260, 316, 278);
+    ctx.lineTo(316, 368); ctx.quadraticCurveTo(356, 396, 386, 364); ctx.quadraticCurveTo(418, 336, 444, 372);
     ctx.stroke();
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
   }
 
-  /* ---- Painterly Satin Acrylic/Oil Glaze Shader (Smooth Feathered Color Bleeds & Subtle Craquelure) ---- */
   function makeGlazeMat({
     color,
     colorTop = null,
@@ -245,44 +223,33 @@ export function createDemo(api) {
           vec4 n2 = texture2D(uFbm, vWorldPos.xy * 0.92);
           float crack = texture2D(uCrack, vWorldPos.xy * 0.55).r;
 
-          // Smooth vertical atmospheric color glaze (e.g. indigo-top fading to cerulean-teal bottom!)
           vec3 col = mix(uColor, uColorTop, smoothstep(0.08, 0.94, vUv.y + (n1.r - 0.5) * 0.14));
-
-          // Soft painterly oil brushstroke modulation
           col *= (1.0 + (n1.r - 0.5) * uMottle + (n2.g - 0.5) * (uMottle * 0.5));
 
-          // Optional glowing crimson-coral smudge in upper left blue block (exact detail in Painting 1!)
           if (uRedSpot > 0.5) {
-            float dSpot = length((vUv - vec2(0.62, 0.72)) * vec2(1.1, 1.4));
-            col = mix(col, vec3(0.66, 0.26, 0.22), exp(-dSpot * dSpot * 18.0) * 0.55);
+            float dSpot = length((vUv - vec2(0.45, 0.78)) * vec2(1.1, 1.4));
+            col = mix(col, vec3(0.68, 0.26, 0.22), exp(-dSpot * dSpot * 16.0) * 0.55);
           }
 
-          // Optional softly brushed vertical mottled seafoam-white & teal oil glaze on far-right panel!
           if (uSeafoam > 0.5) {
-            vec4 ns = texture2D(uFbm, vec2(vUv.x * 1.1, vUv.y * 1.4));
-            vec4 ns2 = texture2D(uFbm, vec2(vUv.x * 2.4, vUv.y * 0.9));
-            float pale = smoothstep(0.32, 0.78, ns.r * 0.65 + ns2.g * 0.35) * (1.0 - smoothstep(0.35, 0.85, vUv.x));
-            col = mix(col, vec3(0.76, 0.84, 0.80), pale * 0.62);
+            // Soft cloudlike brushed pale-seafoam highlight on the upper-left curve of the right wing!
+            float band1 = exp(-pow((vUv.y - 0.65) * 4.5, 2.0)) * smoothstep(0.7, 0.08, vUv.x);
+            float band2 = exp(-pow((vUv.y - 0.34) * 5.0, 2.0)) * smoothstep(0.6, 0.1, vUv.x) * 0.65;
+            col = mix(col, vec3(0.84, 0.88, 0.84), clamp((band1 + band2) * (0.65 + 0.35 * n1.r), 0.0, 0.78));
           }
 
-          // Soft feathered chromatic edge-bleed ONLY near the silhouette rim
           float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
           float bleedMask = smoothstep(uEdgeWidth, 0.0, borderDist + (n1.g - 0.5) * 0.03) * uEdgeBleed;
           col = mix(col, uEdgeColor, bleedMask);
 
-          // Keeps front faces faithfully painterly flat while giving bevels/sides gentle 3D sculptural depth
           float ndl = dot(N, L) * 0.5 + 0.5;
           col = mix(uShadowColor, col, smoothstep(0.15, 0.72, ndl));
-
-          // Fine delicate oil craquelure texture (visible on luminous saffron wedges)
           col = mix(col, col * 0.91, crack * uCrackStrength);
 
-          // Subtle waxy gallery sheen
           vec3 H = normalize(L + V);
           col += vec3(1.0, 0.96, 0.9) * pow(max(dot(N, H), 0.0), 36.0) * 0.06;
           col *= (1.0 + uGlow + uPulse * 0.22);
 
-          // Razor-thin hairline ink drawing overlay on front face
           if (uHasInk > 0.5 && N.z > 0.45) {
             vec2 iuv = vUv * uInkScale + uInkOffset;
             if (iuv.x >= 0.0 && iuv.x <= 1.0 && iuv.y >= 0.0 && iuv.y <= 1.0) {
@@ -301,8 +268,8 @@ export function createDemo(api) {
     const geom = new THREE.ExtrudeGeometry(shape, {
       depth,
       bevelEnabled: true,
-      bevelThickness: 0.08,
-      bevelSize: 0.06,
+      bevelThickness: 0.07,
+      bevelSize: 0.05,
       bevelSegments: 3,
       curveSegments: 28,
     });
@@ -333,10 +300,16 @@ export function createDemo(api) {
     return s;
   }
 
+  // World visible bounds at z=0 with fov=24, dist=27.5, aspect=16:9:
+  // Y: [-5.84, +5.84], X: [-10.38, +10.38]
+  // Exact mapping from 10x10 overlay grid (u in [0..1], v in [0..1] top->bottom):
+  // x = (u - 0.5) * 20.76, y = (0.5 - v) * 11.68
+  const gx = (u) => (u - 0.5) * 20.76;
+  const gy = (v) => (0.5 - v) * 11.68;
+
   const world = new THREE.Group();
   scene.add(world);
 
-  // Velvety dark charcoal-umber ground with smoky lavender-slate diagonal veil behind dome
   const backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(38, 24),
     new THREE.ShaderMaterial({
@@ -351,11 +324,10 @@ export function createDemo(api) {
         varying vec2 vUv;
         void main() {
           vec4 n = texture2D(uFbm, vUv * 2.4);
-          vec3 charcoal = vec3(0.165, 0.16, 0.145);
-          vec3 smokyPlum = vec3(0.41, 0.42, 0.46);
-          // Diagonal smoky veil upper-right behind the lemon dome & red lintel
-          float diag = smoothstep(0.47, 0.68, vUv.x + (vUv.y - 0.5) * 0.25) * smoothstep(0.32, 0.72, vUv.y);
-          vec3 col = mix(charcoal, smokyPlum, diag * 0.85 * (0.85 + 0.15 * n.r));
+          vec3 charcoal = vec3(0.17, 0.165, 0.15);
+          vec3 smokyPlum = vec3(0.42, 0.43, 0.48);
+          float diag = smoothstep(0.50, 0.68, vUv.x + (vUv.y - 0.5) * 0.22) * smoothstep(0.32, 0.72, vUv.y);
+          vec3 col = mix(charcoal, smokyPlum, diag * 0.88 * (0.85 + 0.15 * n.r));
           col += vec3(0.12, 0.1, 0.04) * uAlign * diag;
           col *= (0.94 + 0.1 * n.g);
           gl_FragColor = vec4(col, 1.0);
@@ -366,248 +338,189 @@ export function createDemo(api) {
   backdrop.position.set(0, 0, -4.5);
   world.add(backdrop);
 
-  /* ---- 1. Top Luminous Warm-Orange Lintel & Bottom Two-Toned Scalloped Vermilion Band ---- */
+  /* ---- 1. Top Luminous Warm-Orange Lintel (v=0..0.095) & Bottom Vermilion Band (v=0.92..1.0) ---- */
   const topBeamShape = new THREE.Shape();
-  topBeamShape.moveTo(-12.5, 4.95);
-  topBeamShape.quadraticCurveTo(0, 5.2, 12.5, 5.45);
-  topBeamShape.lineTo(12.5, 6.8);
-  topBeamShape.lineTo(-12.5, 6.8);
+  topBeamShape.moveTo(gx(-0.1), gy(0.105));
+  topBeamShape.quadraticCurveTo(gx(0.5), gy(0.08), gx(1.1), gy(0.062));
+  topBeamShape.lineTo(gx(1.1), gy(-0.12));
+  topBeamShape.lineTo(gx(-0.1), gy(-0.12));
   topBeamShape.closePath();
-  const topBeam = makeExtrudedSlab(topBeamShape, 1.3, makeGlazeMat({
-    color: '#ff5c18',
-    colorTop: '#ff6f1c',
-    edgeColor: '#e03510',
-    shadowColor: '#8c220c',
-    edgeBleed: 0.26,
+  const topBeam = makeExtrudedSlab(topBeamShape, 1.2, makeGlazeMat({
+    color: '#ff6418', colorTop: '#ff781c', edgeColor: '#e03c10', shadowColor: '#8c220c', edgeBleed: 0.24,
   }));
   topBeam.position.set(0, 0, 0.35);
   world.add(topBeam);
 
-  // Bottom warm vermilion-red band with subtle scalloped left-hand orange lobe
   const botBeamShape = new THREE.Shape();
-  botBeamShape.moveTo(-12.5, -6.6);
-  botBeamShape.lineTo(12.5, -6.6);
-  botBeamShape.lineTo(12.5, -4.95);
-  botBeamShape.quadraticCurveTo(0, -5.0, -12.5, -5.05);
+  botBeamShape.moveTo(gx(-0.1), gy(1.12));
+  botBeamShape.lineTo(gx(1.1), gy(1.12));
+  botBeamShape.lineTo(gx(1.1), gy(0.915));
+  botBeamShape.lineTo(gx(-0.1), gy(0.92));
   botBeamShape.closePath();
-  const bottomBeam = makeExtrudedSlab(botBeamShape, 1.4, makeGlazeMat({
-    color: '#f23214',
-    colorTop: '#ff521a',
-    edgeColor: '#c41c0c',
-    shadowColor: '#751208',
-    edgeBleed: 0.34,
+  const bottomBeam = makeExtrudedSlab(botBeamShape, 1.3, makeGlazeMat({
+    color: '#f23214', colorTop: '#ff521a', edgeColor: '#c41c0c', shadowColor: '#751208', edgeBleed: 0.3,
   }));
   bottomBeam.position.set(0, 0, 0.45);
   world.add(bottomBeam);
 
-  /* ---- 2. Sweeping Left Vermilion Arch & Tapered Cadmium-Gold Wedge (With Hairline Sketch!) ---- */
+  /* ---- 2. Left Sweeping Vermilion Arch (u=0..0.33, v=0.19..0.75) & Left Saffron Wedge (u=0.12..0.32, v=0.29..0.755) ---- */
   const leftArchShape = new THREE.Shape();
-  leftArchShape.moveTo(-12.0, 3.85);
-  leftArchShape.lineTo(-4.15, 3.6);
-  leftArchShape.quadraticCurveTo(-2.75, 0.5, -2.85, -3.55);
-  leftArchShape.lineTo(-4.5, -3.55);
-  leftArchShape.quadraticCurveTo(-4.65, 0.1, -5.5, 2.35);
-  leftArchShape.lineTo(-12.0, 2.35);
+  leftArchShape.moveTo(gx(-0.08), gy(0.19));
+  leftArchShape.lineTo(gx(0.265), gy(0.205));
+  leftArchShape.quadraticCurveTo(gx(0.325), gy(0.45), gx(0.328), gy(0.755));
+  leftArchShape.lineTo(gx(0.24), gy(0.755));
+  leftArchShape.quadraticCurveTo(gx(0.22), gy(0.42), gx(0.14), gy(0.30));
+  leftArchShape.lineTo(gx(-0.08), gy(0.30));
   leftArchShape.closePath();
-  const leftArch = makeExtrudedSlab(leftArchShape, 1.05, makeGlazeMat({
-    color: '#ff3412',
-    colorTop: '#ff4916',
-    edgeColor: '#cc1c0c',
-    shadowColor: '#731408',
-    edgeBleed: 0.28,
+  const leftArch = makeExtrudedSlab(leftArchShape, 1.0, makeGlazeMat({
+    color: '#ff3412', colorTop: '#ff4916', edgeColor: '#cc1c0c', shadowColor: '#731408', edgeBleed: 0.28,
   }));
   leftArch.position.set(0, 0, -0.35);
   world.add(leftArch);
 
-  // Luminous cadmium yellow-gold left wedge (bright yellow-gold core, delicate thin vermilion border glow!)
   const leftYellowShape = new THREE.Shape();
-  leftYellowShape.moveTo(-6.2, -3.35);
-  leftYellowShape.quadraticCurveTo(-4.6, -3.65, -3.05, -3.32);
-  leftYellowShape.quadraticCurveTo(-3.45, 0.65, -5.85, 2.85);
-  leftYellowShape.lineTo(-6.25, 2.75);
+  leftYellowShape.moveTo(gx(0.124), gy(0.745));
+  leftYellowShape.quadraticCurveTo(gx(0.225), gy(0.768), gx(0.324), gy(0.748));
+  leftYellowShape.quadraticCurveTo(gx(0.29), gy(0.44), gx(0.145), gy(0.294));
+  leftYellowShape.lineTo(gx(0.122), gy(0.30));
   leftYellowShape.closePath();
 
   const leftYellowMat = makeGlazeMat({
-    color: '#ffb014',
-    colorTop: '#ffc41f',
-    edgeColor: '#ff3c10',
-    shadowColor: '#b3660a',
-    edgeBleed: 0.34,
-    edgeWidth: 0.085,
-    crackStrength: 0.26,
-    mottle: 0.14,
-    inkTex: makeLeftSketchTexture(),
-    inkUvScale: [1.14, 2.55],
-    inkUvOffset: [-0.07, -0.02],
+    color: '#ffb014', colorTop: '#ffc41f', edgeColor: '#ff3c10', shadowColor: '#b3660a',
+    edgeBleed: 0.34, edgeWidth: 0.08, crackStrength: 0.25, mottle: 0.14,
+    inkTex: makeLeftSketchTexture(), inkUvScale: [1.14, 2.5], inkUvOffset: [-0.07, -0.02],
   });
-  const leftYellow = makeExtrudedSlab(leftYellowShape, 1.15, leftYellowMat);
+  const leftYellow = makeExtrudedSlab(leftYellowShape, 1.12, leftYellowMat);
   leftYellow.position.set(0, 0, 0.15);
   world.add(leftYellow);
 
-  /* ---- 3. Sweeping Right Diagonal Vermilion Lintel + Embedded Watchful Almond Eye ---- */
+  /* ---- 3. Right Diagonal Vermilion Lintel (u=0.36..1.0, v=0.085..0.34) + Watchful Almond Eye (u=0.455, v=0.318) ---- */
   const rightBeamShape = new THREE.Shape();
-  rightBeamShape.moveTo(-2.25, 1.65);
-  rightBeamShape.lineTo(-1.62, 3.65);
-  rightBeamShape.lineTo(12.2, 5.15);
-  rightBeamShape.lineTo(12.2, 3.25);
-  rightBeamShape.lineTo(0.35, 1.65);
+  rightBeamShape.moveTo(gx(0.36), gy(0.34));
+  rightBeamShape.lineTo(gx(0.395), gy(0.195));
+  rightBeamShape.lineTo(gx(1.08), gy(0.075));
+  rightBeamShape.lineTo(gx(1.08), gy(0.225));
+  rightBeamShape.lineTo(gx(0.54), gy(0.33));
   rightBeamShape.closePath();
 
-  const rightBeam = makeExtrudedSlab(rightBeamShape, 1.18, makeGlazeMat({
-    color: '#ff4214',
-    colorTop: '#ff5218',
-    edgeColor: '#d11e0c',
-    shadowColor: '#731408',
-    edgeBleed: 0.3,
+  const rightBeam = makeExtrudedSlab(rightBeamShape, 1.15, makeGlazeMat({
+    color: '#ff4214', colorTop: '#ff5218', edgeColor: '#d11e0c', shadowColor: '#731408', edgeBleed: 0.28,
   }));
   rightBeam.position.set(0, 0, 0.12);
   world.add(rightBeam);
 
-  // Subtle intense red lip strip right under the watching eye
   const eyePlaque = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.75, 0.86),
+    new THREE.PlaneGeometry(2.15, 0.92),
     new THREE.MeshBasicMaterial({ map: eyeTex, transparent: true, depthWrite: false })
   );
-  eyePlaque.position.set(-0.62, 2.02, 1.44);
+  eyePlaque.position.set(gx(0.452), gy(0.318), 1.42);
   world.add(eyePlaque);
 
-  /* ---- 4. Center Trapezoidal Cadmium-Gold Monolith (With Hairline Figure-8 Ribbon!) ---- */
+  /* ---- 4. Center Trapezoidal Cadmium-Gold Monolith (u=0.33..0.54, v=0.332..0.635) ---- */
   const midYellowShape = new THREE.Shape();
-  midYellowShape.moveTo(-2.7, -1.85);
-  midYellowShape.quadraticCurveTo(-1.15, -1.62, 0.35, -1.72);
-  midYellowShape.lineTo(0.62, 1.84);
-  midYellowShape.lineTo(-2.05, 1.72);
+  midYellowShape.moveTo(gx(0.33), gy(0.635));
+  midYellowShape.quadraticCurveTo(gx(0.43), gy(0.61), gx(0.532), gy(0.62));
+  midYellowShape.lineTo(gx(0.545), gy(0.332));
+  midYellowShape.lineTo(gx(0.362), gy(0.342));
   midYellowShape.closePath();
 
   const midYellowMat = makeGlazeMat({
-    color: '#ffa912',
-    colorTop: '#ffc41e',
-    edgeColor: '#ff3410',
-    shadowColor: '#a65a08',
-    edgeBleed: 0.32,
-    edgeWidth: 0.085,
-    crackStrength: 0.28,
-    mottle: 0.14,
-    inkTex: makeBowTexture(),
-    inkUvScale: [1.02, 4.3],
-    inkUvOffset: [-0.01, -0.02],
+    color: '#ffa912', colorTop: '#ffc41e', edgeColor: '#ff3410', shadowColor: '#a65a08',
+    edgeBleed: 0.3, edgeWidth: 0.08, crackStrength: 0.28, mottle: 0.14,
+    inkTex: makeBowTexture(), inkUvScale: [1.02, 4.2], inkUvOffset: [-0.01, -0.02],
   });
-  const midYellow = makeExtrudedSlab(midYellowShape, 1.22, midYellowMat);
+  const midYellow = makeExtrudedSlab(midYellowShape, 1.2, midYellowMat);
   midYellow.position.set(0, 0, 0.18);
   world.add(midYellow);
 
-  /* ---- 5. Pale Lemon-Cream Parabolic Dome with Powdery Cyan-Turquoise Rim ---- */
+  /* ---- 5. Pale Butter-Cream Parabolic Dome with Powdery Cyan Aura (u=0.53..0.785, v=0.315..0.47) ---- */
   const domeShape = new THREE.Shape();
-  domeShape.moveTo(0.45, 0.06);
-  domeShape.quadraticCurveTo(1.32, 1.88, 2.42, 2.15);
-  domeShape.quadraticCurveTo(3.55, 1.55, 4.35, 0.08);
+  domeShape.moveTo(gx(0.53), gy(0.47));
+  domeShape.quadraticCurveTo(gx(0.575), gy(0.355), gx(0.652), gy(0.315));
+  domeShape.quadraticCurveTo(gx(0.74), gy(0.365), gx(0.782), gy(0.47));
   domeShape.closePath();
 
   const domeMat = makeGlazeMat({
-    color: '#fff299',
-    colorTop: '#fff6b5',
-    edgeColor: '#5c9c9e',
-    shadowColor: '#a89f63',
-    edgeBleed: 0.56,
-    edgeWidth: 0.13,
-    crackStrength: 0.04,
-    glow: 0.1,
+    color: '#ffe98a', colorTop: '#fff3ad', edgeColor: '#5c9fa1', shadowColor: '#a89a5c',
+    edgeBleed: 0.56, edgeWidth: 0.13, crackStrength: 0.04, glow: 0.06,
   });
-  const lemonDome = makeExtrudedSlab(domeShape, 0.92, domeMat);
+  const lemonDome = makeExtrudedSlab(domeShape, 0.9, domeMat);
   lemonDome.position.set(0, 0, -0.5);
   world.add(lemonDome);
 
-  /* ---- 6. Soft-Cornered Sculpted Prussian-Teal, Charcoal & Mottled Seafoam Monoliths ---- */
+  /* ---- 6. Exact Overlay-Locked Prussian-Teal, Charcoal, Emerald & Angled Seafoam Monoliths ---- */
   const leftBlueMat = makeGlazeMat({
-    color: '#2c6882',
-    colorTop: '#244d66',
-    edgeColor: '#1a3645',
-    shadowColor: '#132530',
-    edgeBleed: 0.38,
-    mottle: 0.18,
-    redSpot: 1.0,
+    color: '#2c6882', colorTop: '#244d66', edgeColor: '#1a3645', shadowColor: '#132530',
+    edgeBleed: 0.38, mottle: 0.18, redSpot: 1.0,
   });
   const tealPillarMat = makeGlazeMat({
-    color: '#327896',
-    colorTop: '#2a3d66', // soft indigo-slate transition near the top under the lemon dome!
-    edgeColor: '#183645',
-    shadowColor: '#142630',
-    edgeBleed: 0.34,
-    mottle: 0.16,
+    color: '#347b99', colorTop: '#2f456e', edgeColor: '#183645', shadowColor: '#142630',
+    edgeBleed: 0.34, mottle: 0.16,
   });
   const emeraldMat = makeGlazeMat({
-    color: '#19706c',
-    colorTop: '#165e5e',
-    edgeColor: '#0e3636',
-    shadowColor: '#0a2122',
-    edgeBleed: 0.32,
+    color: '#19706c', colorTop: '#165e5e', edgeColor: '#0e3636', shadowColor: '#0a2122', edgeBleed: 0.32,
   });
   const charcoalMat = makeGlazeMat({
-    color: '#2b2a28',
-    colorTop: '#232220',
-    edgeColor: '#181817',
-    shadowColor: '#121211',
-    edgeBleed: 0.28,
-    mottle: 0.12,
+    color: '#2b2a28', colorTop: '#232220', edgeColor: '#181817', shadowColor: '#121211', edgeBleed: 0.28, mottle: 0.12,
   });
 
-  // Far-left blue window with glowing dark-red orb smudge & lower-left soft-cornered teal blocks
-  const farLeftBlue = makeExtrudedSlab(makeRoundedRectShape(-11.4, -2.5, 4.9, 4.9, 0.45), 0.9, leftBlueMat);
+  // Far-left blue window (u=0..0.125, v=0.30..0.72) + lower-left blue block (u=0..0.075, v=0.70..0.93)
+  const farLeftBlue = makeExtrudedSlab(makeRoundedRectShape(gx(-0.04), gy(0.72), gx(0.135) - gx(-0.04), gy(0.30) - gy(0.72), 0.32), 0.85, leftBlueMat);
   farLeftBlue.position.set(0, 0, -0.85);
   world.add(farLeftBlue);
 
-  const farLeftLowerBlue = makeExtrudedSlab(makeRoundedRectShape(-11.6, -5.2, 4.2, 2.8, 0.25), 0.95, tealPillarMat);
+  const farLeftLowerBlue = makeExtrudedSlab(makeRoundedRectShape(gx(-0.04), gy(0.93), gx(0.076) - gx(-0.04), gy(0.70) - gy(0.93), 0.18), 0.95, tealPillarMat);
   farLeftLowerBlue.position.set(0, 0, -0.4);
   world.add(farLeftLowerBlue);
 
-  // Subtle vertical emerald strip tucked beside left yellow wedge
-  const emeraldStrip = makeExtrudedSlab(makeRoundedRectShape(-7.3, -5.1, 1.1, 2.8, 0.15), 0.85, emeraldMat);
+  const emeraldStrip = makeExtrudedSlab(makeRoundedRectShape(gx(0.07), gy(0.93), gx(0.125) - gx(0.07), gy(0.70) - gy(0.93), 0.12), 0.85, emeraldMat);
   emeraldStrip.position.set(0, 0, -0.55);
   world.add(emeraldStrip);
 
-  const lowLeftTeal = makeExtrudedSlab(makeRoundedRectShape(-6.3, -5.15, 4.2, 1.85, 0.28), 1.15, makeGlazeMat({
-    color: '#2d6882',
-    colorTop: '#337591',
-    edgeColor: '#193b4d',
-    edgeBleed: 0.34,
+  // Lower-left teal plinth directly under left saffron wedge (u=0.12..0.39, v=0.752..0.925)
+  const lowLeftTeal = makeExtrudedSlab(makeRoundedRectShape(gx(0.12), gy(0.925), gx(0.39) - gx(0.12), gy(0.752) - gy(0.925), 0.24), 1.1, makeGlazeMat({
+    color: '#2d6a85', colorTop: '#367c99', edgeColor: '#193b4d', edgeBleed: 0.34,
   }));
   lowLeftTeal.position.set(0, 0, 0.2);
   world.add(lowLeftTeal);
 
-  // Center-low charcoal monolith beneath center yellow wedge
-  const centerDark = makeExtrudedSlab(makeRoundedRectShape(-2.6, -5.05, 3.35, 3.4, 0.25), 0.95, charcoalMat);
+  // Center-low charcoal monolith under central yellow wedge (u=0.32..0.55, v=0.61..0.92)
+  const centerDark = makeExtrudedSlab(makeRoundedRectShape(gx(0.32), gy(0.92), gx(0.55) - gx(0.32), gy(0.61) - gy(0.92), 0.2), 0.92, charcoalMat);
   centerDark.position.set(0, 0, -0.35);
   world.add(centerDark);
 
-  // Right twin soft-cornered pillars beneath glowing lemon dome (Indigo-Teal left, Curved Charcoal right)
-  const rightBluePillar = makeExtrudedSlab(makeRoundedRectShape(0.45, -4.9, 2.35, 5.05, 0.25), 1.1, tealPillarMat);
+  // Twin pillars under lemon dome: Blue left (u=0.53..0.688, v=0.47..0.89), Curved Charcoal right (u=0.68..0.92, v=0.47..0.92)
+  const rightBluePillar = makeExtrudedSlab(makeRoundedRectShape(gx(0.53), gy(0.89), gx(0.688) - gx(0.53), gy(0.47) - gy(0.89), 0.2), 1.08, tealPillarMat);
   rightBluePillar.position.set(0, 0, -0.1);
   world.add(rightBluePillar);
 
   const rightCharcoalShape = new THREE.Shape();
-  rightCharcoalShape.moveTo(2.75, -5.15);
-  rightCharcoalShape.lineTo(6.35, -5.15);
-  rightCharcoalShape.quadraticCurveTo(6.05, -2.4, 5.65, -0.35);
-  rightCharcoalShape.quadraticCurveTo(5.55, 0.1, 5.0, 0.12);
-  rightCharcoalShape.lineTo(2.95, 0.12);
-  rightCharcoalShape.quadraticCurveTo(2.75, 0.1, 2.75, -0.2);
+  rightCharcoalShape.moveTo(gx(0.68), gy(0.92));
+  rightCharcoalShape.lineTo(gx(0.925), gy(0.92));
+  rightCharcoalShape.quadraticCurveTo(gx(0.895), gy(0.72), gx(0.87), gy(0.52));
+  rightCharcoalShape.quadraticCurveTo(gx(0.865), gy(0.472), gx(0.82), gy(0.47));
+  rightCharcoalShape.lineTo(gx(0.695), gy(0.47));
+  rightCharcoalShape.quadraticCurveTo(gx(0.68), gy(0.472), gx(0.68), gy(0.5));
   rightCharcoalShape.closePath();
-  const rightCharcoalPillar = makeExtrudedSlab(rightCharcoalShape, 1.08, charcoalMat);
+  const rightCharcoalPillar = makeExtrudedSlab(rightCharcoalShape, 1.05, charcoalMat);
   rightCharcoalPillar.position.set(0, 0, -0.15);
   world.add(rightCharcoalPillar);
 
-  // Horizontal emerald plinth bar under center & blue pillar
-  const lowerEmeraldBar = makeExtrudedSlab(makeRoundedRectShape(-1.6, -5.15, 4.5, 0.8, 0.16), 1.25, emeraldMat);
+  // Emerald horizontal plinth bar (u=0.41..0.69, v=0.865..0.925)
+  const lowerEmeraldBar = makeExtrudedSlab(makeRoundedRectShape(gx(0.41), gy(0.925), gx(0.69) - gx(0.41), gy(0.865) - gy(0.925), 0.14), 1.2, emeraldMat);
   lowerEmeraldBar.position.set(0, 0, 0.35);
   world.add(lowerEmeraldBar);
 
-  // Far-right softly brushed mottled seafoam-white & teal vertical panel
-  const farRightGlass = makeExtrudedSlab(makeRoundedRectShape(5.9, -4.95, 5.5, 5.8, 0.65), 0.9, makeGlazeMat({
-    color: '#2e666e',
-    colorTop: '#568582',
-    edgeColor: '#1c3b3d',
-    edgeBleed: 0.36,
-    seafoamStreaks: 1.0,
+  // Far-right soft angled seafoam-teal wing (u=0.86..1.05, v=0.40..0.92)
+  const farRightShape = new THREE.Shape();
+  farRightShape.moveTo(gx(0.91), gy(0.92));
+  farRightShape.lineTo(gx(1.06), gy(0.92));
+  farRightShape.lineTo(gx(1.06), gy(0.395));
+  farRightShape.lineTo(gx(0.96), gy(0.40));
+  farRightShape.quadraticCurveTo(gx(0.855), gy(0.55), gx(0.875), gy(0.72));
+  farRightShape.closePath();
+  const farRightGlass = makeExtrudedSlab(farRightShape, 0.85, makeGlazeMat({
+    color: '#2d6870', colorTop: '#568582', edgeColor: '#1d3c40', edgeBleed: 0.34, seafoamStreaks: 1.0,
   }));
   farRightGlass.position.set(0, 0, -0.45);
   world.add(farRightGlass);
@@ -616,7 +529,7 @@ export function createDemo(api) {
   const shiftables = [
     { mesh: leftYellow, mat: leftYellowMat, home: leftYellow.position.clone(), states: [0, 0.7, -0.45], idx: 0, name: 'Left Saffron Wedge' },
     { mesh: midYellow, mat: midYellowMat, home: midYellow.position.clone(), states: [0, 0.85, -0.35], idx: 0, name: 'Central Saffron Wedge' },
-    { mesh: lemonDome, mat: domeMat, home: lemonDome.position.clone(), states: [0, 0.95, 0.45], idx: 0, name: 'Lemon Parabolic Dome' },
+    { mesh: lemonDome, mat: domeMat, home: lemonDome.position.clone(), states: [0, 0.95, 0.45], idx: 0, name: 'Butter-Cream Dome' },
     { mesh: rightBluePillar, mat: tealPillarMat, home: rightBluePillar.position.clone(), states: [0, 0.55, -0.5], idx: 0, name: 'Indigo-Teal Pillar' },
   ];
 
@@ -624,15 +537,15 @@ export function createDemo(api) {
   const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.038, 12, 32), new THREE.MeshBasicMaterial({ color: '#181512' }));
   const innerDot = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), new THREE.MeshBasicMaterial({ color: '#fff3a8' }));
   glider.add(outerRing, innerDot);
-  glider.position.set(-0.6, -0.2, 2.35);
+  glider.position.set(gx(0.44), gy(0.5), 2.35);
   scene.add(glider);
 
   let resonanceCount = 0;
   let aligned = false;
   const targets = [
-    { pos: new THREE.Vector3(-4.6, -1.6, 2.35), active: false },
-    { pos: new THREE.Vector3(-1.0, -0.2, 2.35), active: false },
-    { pos: new THREE.Vector3(2.4, 0.95, 2.35), active: false },
+    { pos: new THREE.Vector3(gx(0.22), gy(0.62), 2.35), active: false },
+    { pos: new THREE.Vector3(gx(0.44), gy(0.48), 2.35), active: false },
+    { pos: new THREE.Vector3(gx(0.65), gy(0.40), 2.35), active: false },
   ];
   const targetRings = targets.map((t) => {
     const m = new THREE.Mesh(
@@ -691,7 +604,6 @@ export function createDemo(api) {
 
   setStatus('Glide through the 3 ink rings or click monoliths to shift · Space aligns flat');
 
-  /* ---- Full-Screen Satin Acrylic/Oil Gallery Glaze Post-Processing ---- */
   const postFrag = /* glsl */ `
     uniform sampler2D uColorTex;
     uniform sampler2D uFbm;
@@ -702,8 +614,6 @@ export function createDemo(api) {
       vec4 n = texture2D(uFbm, vUv * vec2(7.0, 5.0));
 
       c += (n.r - 0.5) * 0.018 + (n.a - 0.5) * 0.014;
-
-      // Iconic warm satin gallery sheen near top-right of the painting!
       float sheen1 = exp(-length((vUv - vec2(0.81, 0.90)) * vec2(4.6, 2.4)));
       float sheen2 = exp(-length((vUv - vec2(0.82, 0.72)) * vec2(2.8, 3.0))) * 0.35;
       c += vec3(0.22, 0.2, 0.17) * (sheen1 + sheen2);
@@ -732,8 +642,8 @@ export function createDemo(api) {
     }
 
     const ax = input.axis();
-    glider.position.x = THREE.MathUtils.clamp(glider.position.x + ax.x * dt * 6.2, -7.2, 6.5);
-    glider.position.y = THREE.MathUtils.clamp(glider.position.y + ax.y * dt * 6.2, -4.4, 4.4);
+    glider.position.x = THREE.MathUtils.clamp(glider.position.x + ax.x * dt * 6.2, -8.5, 8.5);
+    glider.position.y = THREE.MathUtils.clamp(glider.position.y + ax.y * dt * 6.2, -4.6, 4.6);
     outerRing.rotation.z = elapsed * 0.8;
 
     targets.forEach((t, i) => {
@@ -767,7 +677,7 @@ export function createDemo(api) {
       blinkTimer = 2.6 + Math.random() * 3.5;
     }
     blinkAmount = Math.max(0, blinkAmount - dt * 5.5);
-    const lookX = captureMode ? -0.02 : THREE.MathUtils.clamp((glider.position.x + 0.6) * 0.14 + input.pointer.x * 0.45, -1, 1);
+    const lookX = captureMode ? -0.02 : THREE.MathUtils.clamp((glider.position.x + 1.0) * 0.14 + input.pointer.x * 0.45, -1, 1);
     const lookY = captureMode ? 0.0 : THREE.MathUtils.clamp((-glider.position.y + 1.9) * 0.12 - input.pointer.y * 0.35, -1, 1);
     redrawEye(lookX, lookY, Math.sin(blinkAmount * Math.PI));
 

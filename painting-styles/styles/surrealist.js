@@ -106,29 +106,28 @@ export function createDemo(api) {
   plain.receiveShadow = true;
   scene.add(plain);
 
-  /* ---- Monumental Smooth Matte-Satin Terracotta Cylinder Bisecting Sky & Void ---- */
+  /* ---- Monumental Smooth Terracotta Cylinder Locked to u=0.16..0.38 on 50/50 Overlay! ---- */
   const giantCylinder = new THREE.Mesh(
     new THREE.CylinderGeometry(5.6, 5.6, 26, 48),
     new THREE.MeshStandardMaterial({ color: '#c4341c', roughness: 0.44, metalness: 0.04 })
   );
-  giantCylinder.position.set(-1.7, 13.0, -14.5);
+  giantCylinder.position.set(-7.0, 13.0, -14.5);
   giantCylinder.castShadow = true;
   giantCylinder.receiveShadow = true;
   scene.add(giantCylinder);
 
-  // Dark curving obsidian backdrop extending smoothly to the RIGHT of the monumental terracotta cylinder!
-  const voidWall = new THREE.Mesh(new THREE.PlaneGeometry(46, 30), new THREE.MeshBasicMaterial({ color: '#080706' }));
-  voidWall.position.set(21.0, 12.0, -15.2);
+  // Dark curving obsidian backdrop extending smoothly right behind the terracotta cylinder!
+  const voidWall = new THREE.Mesh(new THREE.PlaneGeometry(48, 30), new THREE.MeshBasicMaterial({ color: '#080706' }));
+  voidWall.position.set(16.0, 12.0, -15.2);
   scene.add(voidWall);
 
-  /* ---- Distant Left Sunlit Vignette: Sculpted Baroque S-Scroll Pedestal, Columns & 3 Tiny Figures ---- */
+  /* ---- Distant Left Sunlit Vignette: Baroque S-Scroll Pedestal at Far Left (u=0.00..0.14)! ---- */
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#d4be8e', roughness: 0.52 });
   const darkSuitMat = new THREE.MeshStandardMaterial({ color: '#5c534c', roughness: 0.65 });
   const terraFigureMat = new THREE.MeshStandardMaterial({ color: '#d46c50', roughness: 0.46 });
 
-  // Baroque S-scroll volute pedestal built from a real extruded S-curve!
   const pedestalGroup = new THREE.Group();
-  pedestalGroup.position.set(-8.9, 0, -4.4);
+  pedestalGroup.position.set(-10.8, 0, -5.6);
   scene.add(pedestalGroup);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.36, 2.2), stoneMat);
@@ -195,7 +194,7 @@ export function createDemo(api) {
     scene.add(fg);
   }
 
-  /* ---- Masterpiece Academic Chiaroscuro Oil Visage, Continuous Bust & Sculptural Liquid-Membrane Collar! ---- */
+  /* ---- Masterpiece Academic Chiaroscuro Oil Visage, Continuous Bust & Organic Seafoam-Wave Frame! ---- */
   function makeDaliMasterTableauTex() {
     const r = mulberry32(1933);
     const c = document.createElement('canvas');
@@ -204,58 +203,54 @@ export function createDemo(api) {
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, 1280, 1152);
 
-    // ---- 1. Voluminous Sculptural Chiaroscuro Liquid-Hair & Seafoam Collar Folds (Normal-Offset Ribbons!) ----
-    const drawBillowingWave = (pts, maxThick, midCol, hiCol) => {
+    // ---- 1. Organic Sculptural Seafoam-Curl Hair & Ruffled Shell Frame (Leaves Top Void Empty Like REF!) ----
+    const drawLiquidRibbon = (pts, maxThick, midCol, hiCol, hiAlpha = 0.82) => {
       const n = pts.length;
       const upper = [];
       const lower = [];
       for (let i = 0; i < n; i++) {
         const pPrev = pts[Math.max(0, i - 1)];
         const pNext = pts[Math.min(n - 1, i + 1)];
-        let dx = pNext[0] - pPrev[0];
-        let dy = pNext[1] - pPrev[1];
+        const dx = pNext[0] - pPrev[0];
+        const dy = pNext[1] - pPrev[1];
         const len = Math.hypot(dx, dy) || 1;
-        // Perpendicular normal to the curve!
         const nx = -dy / len;
         const ny = dx / len;
         const t = i / (n - 1);
-        const swell = Math.sin(t * Math.PI) * (0.62 + 0.38 * Math.sin(t * Math.PI * 3.0));
-        const halfW = maxThick * Math.max(0.08, swell);
+        const swell = Math.pow(Math.sin(t * Math.PI), 0.72) * (0.68 + 0.32 * Math.sin(t * Math.PI * 3.5));
+        const halfW = maxThick * Math.max(0.06, swell);
         upper.push([pts[i][0] + nx * halfW, pts[i][1] + ny * halfW]);
         lower.push([pts[i][0] - nx * halfW, pts[i][1] - ny * halfW]);
       }
-      const traceRibbon = (arrU, arrL) => {
-        ctx.beginPath();
-        ctx.moveTo(arrU[0][0], arrU[0][1]);
-        for (let i = 1; i < arrU.length; i++) {
-          const prev = arrU[i - 1], cur = arrU[i];
-          ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
-        }
-        ctx.lineTo(arrU[arrU.length - 1][0], arrU[arrU.length - 1][1]);
-        for (let i = arrL.length - 1; i >= 1; i--) {
-          const prev = arrL[i], cur = arrL[i - 1];
-          ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
-        }
-        ctx.closePath();
-      };
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(upper[0][0], upper[0][1]);
+      for (let i = 1; i < upper.length; i++) {
+        const prev = upper[i - 1], cur = upper[i];
+        ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
+      }
+      ctx.lineTo(upper[upper.length - 1][0], upper[upper.length - 1][1]);
+      for (let i = lower.length - 1; i >= 1; i--) {
+        const prev = lower[i], cur = lower[i - 1];
+        ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
+      }
+      ctx.closePath();
 
       const allY = [...upper, ...lower].map((p) => p[1]);
       const minY = Math.min(...allY);
       const maxY = Math.max(...allY);
       const g = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 10, maxY));
       g.addColorStop(0.0, hiCol);
-      g.addColorStop(0.42, midCol);
-      g.addColorStop(0.85, '#193134');
-      g.addColorStop(1.0, '#0a1212');
-
-      ctx.save();
-      traceRibbon(upper, lower);
+      g.addColorStop(0.38, midCol);
+      g.addColorStop(0.78, '#172e32');
+      g.addColorStop(1.0, '#080e0e');
       ctx.fillStyle = g;
       ctx.fill();
 
-      // Sculptural glossy ivory highlight crest along the illuminated edge
-      ctx.strokeStyle = 'rgba(246, 248, 236, 0.78)';
-      ctx.lineWidth = Math.max(2.0, maxThick * 0.16);
+      // Glossy sunlit foam ridge along upper crest
+      ctx.strokeStyle = `rgba(244, 248, 240, ${hiAlpha})`;
+      ctx.lineWidth = Math.max(1.8, maxThick * 0.14);
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(upper[0][0], upper[0][1]);
       for (let i = 1; i < upper.length; i++) {
@@ -265,67 +260,82 @@ export function createDemo(api) {
       ctx.restore();
     };
 
-    // Deep pitch-black velvet shadow halo anchoring the visage & collar seamlessly against the void
-    const halo = ctx.createRadialGradient(560, 560, 120, 560, 560, 520);
+    // Soft velvety tenebrism shadow behind visage & torso (starts BELOW v=0.18 so top sky stays clean!)
+    const halo = ctx.createRadialGradient(560, 620, 110, 560, 620, 500);
     halo.addColorStop(0, 'rgba(9, 8, 7, 0.98)');
-    halo.addColorStop(0.68, 'rgba(9, 8, 7, 0.92)');
-    halo.addColorStop(0.88, 'rgba(9, 8, 7, 0.45)');
+    halo.addColorStop(0.62, 'rgba(9, 8, 7, 0.90)');
+    halo.addColorStop(0.86, 'rgba(9, 8, 7, 0.35)');
     halo.addColorStop(1, 'rgba(9, 8, 7, 0)');
     ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.ellipse(580, 560, 560, 480, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(580, 620, 540, 440, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Sweeping thick chiaroscuro seafoam-and-ivory hair locks streaming above & rightward into the void!
-    drawBillowingWave([[150, 210], [275, 165], [440, 212], [635, 190], [855, 152], [1075, 185], [1265, 148]], 58, '#386368', '#d4e4dc');
-    drawBillowingWave([[195, 265], [355, 224], [545, 250], [775, 225], [995, 252], [1245, 212]], 44, '#294c52', '#b8d4cc');
-    drawBillowingWave([[595, 308], [790, 265], [950, 322], [1120, 278], [1268, 302]], 54, '#3e6b6b', '#eef4ec');
-    drawBillowingWave([[645, 392], [830, 350], [990, 415], [1165, 368], [1270, 388]], 50, '#2e5757', '#f5f9f0');
-    drawBillowingWave([[700, 472], [885, 446], [1035, 492], [1215, 442]], 38, '#234242', '#cadfd6');
+    // Top-left hooked seafoam crest starting at v=0.18 (y=245) & fanning right into lush feathered foam plumes!
+    drawLiquidRibbon([[138, 266], [240, 248], [385, 270], [565, 278], [775, 268], [995, 286], [1235, 262]], 42, '#294c5a', '#9fc2cc', 0.42);
+    drawLiquidRibbon([[152, 294], [285, 322], [415, 344], [590, 320], [810, 312], [1035, 322], [1255, 302]], 36, '#23424c', '#b8d6d2', 0.48);
+    // Radiant clustered white-seafoam feathered burst streaming right of the temple (lush painterly glow!)
+    drawLiquidRibbon([[685, 352], [805, 340], [920, 372], [1045, 336], [1185, 358], [1268, 330]], 62, '#9ec0c2', '#f4f9f5', 0.52);
+    drawLiquidRibbon([[740, 396], [865, 382], [975, 416], [1110, 376], [1265, 390]], 56, '#8ab4b8', '#f7fbf6', 0.55);
+    drawLiquidRibbon([[770, 444], [895, 428], [1015, 458], [1165, 422], [1265, 438]], 46, '#5a888e', '#e2f0ec', 0.48);
+    drawLiquidRibbon([[785, 490], [910, 478], [1035, 504], [1170, 470]], 32, '#2c5056', '#bdd9d4', 0.38);
 
-    // Lush undulating ivory-rimmed ruffled shell collar curving down the left cheek, shoulder & beneath the bust!
-    drawBillowingWave([[155, 218], [218, 342], [285, 468], [202, 590], [148, 725], [208, 868], [255, 1005]], 52, '#324d46', '#e0e8da');
-    drawBillowingWave([[235, 585], [182, 715], [235, 855], [295, 985], [515, 1045], [765, 1005], [995, 1015], [1215, 945]], 48, '#29423c', '#e6eee0');
+    // Subtle deep-indigo & turquoise recessed pocket inside the upper-left wave crest (matching Painting 6!)
+    const crestBlue = ctx.createRadialGradient(270, 285, 10, 270, 285, 95);
+    crestBlue.addColorStop(0, 'rgba(32, 118, 178, 0.78)');
+    crestBlue.addColorStop(0.65, 'rgba(24, 72, 102, 0.35)');
+    crestBlue.addColorStop(1, 'rgba(12, 24, 32, 0)');
+    ctx.fillStyle = crestBlue;
+    ctx.beginPath(); ctx.ellipse(275, 288, 105, 34, 0.08, 0, Math.PI * 2); ctx.fill();
+
+    // Organic ruffled vertical & scalloped foam curls wrapping down the left of the face, cheek, shoulder & under chest!
+    drawLiquidRibbon([[138, 258], [182, 338], [262, 405], [294, 488], [250, 548]], 28, '#38574f', '#dbe4d4', 0.8);
+    drawLiquidRibbon([[278, 535], [218, 572], [258, 612], [202, 650], [272, 682]], 26, '#3b584d', '#e4ece0', 0.84);
+    drawLiquidRibbon([[202, 652], [134, 725], [166, 788], [148, 868], [206, 946], [285, 1018]], 32, '#30473f', '#d6dfd0', 0.78);
+    drawLiquidRibbon([[280, 1016], [425, 1058], [585, 1026], [745, 1054], [915, 1024], [1085, 1044], [1225, 982]], 34, '#2a423b', '#e2eadc', 0.82);
+
+    // Vertical curly hair tendrils framing the brow & cascading down past the chin onto the shoulder
+    drawLiquidRibbon([[372, 344], [392, 298], [430, 326], [468, 288], [516, 324], [568, 296], [622, 332]], 18, '#3d5c5a', '#dbe6dc', 0.75);
+    drawLiquidRibbon([[392, 628], [418, 684], [388, 742], [412, 804], [386, 858]], 16, '#3b5248', '#e6ecd8', 0.78);
 
     // ---- 2. Continuous Classical Shoulder, Neck & Luminous Verdigris-Emerald Sculptural Bust ----
-    // Soft pale-ivory classical neck flowing continuously down from under the chin
-    const neckG = ctx.createLinearGradient(445, 580, 560, 725);
+    const neckG = ctx.createLinearGradient(440, 620, 560, 750);
     neckG.addColorStop(0, '#e8dbb2');
-    neckG.addColorStop(0.55, '#8c8a6e');
-    neckG.addColorStop(1, '#121714');
+    neckG.addColorStop(0.45, '#7c7e64');
+    neckG.addColorStop(1, '#0b0e0d');
     ctx.fillStyle = neckG;
     ctx.beginPath();
-    ctx.moveTo(455, 565);
-    ctx.bezierCurveTo(448, 635, 455, 685, 475, 720);
-    ctx.lineTo(615, 710);
-    ctx.bezierCurveTo(595, 650, 575, 600, 565, 560);
+    ctx.moveTo(452, 610);
+    ctx.bezierCurveTo(446, 668, 456, 712, 476, 745);
+    ctx.lineTo(610, 738);
+    ctx.bezierCurveTo(590, 685, 572, 640, 560, 600);
     ctx.closePath();
     ctx.fill();
 
     // Left sunlit ivory-alabaster shoulder & upper arm (warm chiaroscuro modeling!)
-    const armG = ctx.createRadialGradient(345, 785, 22, 375, 845, 185);
+    const armG = ctx.createRadialGradient(340, 815, 22, 368, 865, 180);
     armG.addColorStop(0, '#faf0c8');
     armG.addColorStop(0.42, '#d4bf84');
     armG.addColorStop(0.75, '#594e32');
-    armG.addColorStop(1, '#0e0e0b');
+    armG.addColorStop(1, '#0d0d0a');
     ctx.fillStyle = armG;
     ctx.beginPath();
-    ctx.moveTo(355, 720);
-    ctx.bezierCurveTo(445, 695, 485, 775, 475, 925);
-    ctx.bezierCurveTo(455, 1025, 365, 1045, 295, 985);
-    ctx.bezierCurveTo(255, 915, 275, 755, 355, 720);
+    ctx.moveTo(352, 748);
+    ctx.bezierCurveTo(438, 725, 476, 795, 468, 938);
+    ctx.bezierCurveTo(450, 1028, 365, 1044, 298, 990);
+    ctx.bezierCurveTo(260, 922, 278, 782, 352, 748);
     ctx.closePath();
     ctx.fill();
 
     // Luminous Translucent Verdigris-Emerald & Chartreuse Sculptural Torso Chest (Exact Palette of Painting 6!)
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(452, 725);
-    ctx.bezierCurveTo(545, 735, 695, 722, 865, 675);
-    ctx.bezierCurveTo(965, 745, 960, 915, 915, 1015);
-    ctx.bezierCurveTo(755, 1045, 565, 1045, 455, 1015);
-    ctx.bezierCurveTo(425, 915, 428, 795, 452, 725);
+    ctx.moveTo(450, 750);
+    ctx.bezierCurveTo(548, 756, 705, 738, 872, 695);
+    ctx.bezierCurveTo(968, 760, 966, 925, 922, 1018);
+    ctx.bezierCurveTo(758, 1046, 565, 1044, 454, 1016);
+    ctx.bezierCurveTo(426, 922, 428, 815, 450, 750);
     ctx.closePath();
 
-    const chestG = ctx.createRadialGradient(645, 795, 35, 680, 845, 295);
+    const chestG = ctx.createRadialGradient(640, 818, 32, 678, 862, 290);
     chestG.addColorStop(0.0, '#96c992');
     chestG.addColorStop(0.32, '#5a9c7d');
     chestG.addColorStop(0.66, '#28574c');
@@ -335,119 +345,132 @@ export function createDemo(api) {
     ctx.fill();
     ctx.clip();
 
-    // Soft glowing chartreuse-yellow top rim & anatomical clavicle/rib chiaroscuro highlights
-    const topRim = ctx.createRadialGradient(600, 728, 12, 620, 740, 165);
-    topRim.addColorStop(0, 'rgba(222, 232, 118, 0.72)');
+    // Glowing chartreuse-yellow top rim & anatomical clavicle/rib chiaroscuro highlights
+    const topRim = ctx.createRadialGradient(600, 750, 12, 620, 762, 165);
+    topRim.addColorStop(0, 'rgba(222, 232, 118, 0.74)');
     topRim.addColorStop(0.55, 'rgba(135, 185, 108, 0.35)');
     topRim.addColorStop(1, 'rgba(40, 85, 72, 0)');
     ctx.fillStyle = topRim;
-    ctx.beginPath(); ctx.ellipse(615, 735, 210, 48, -0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(615, 758, 210, 48, -0.05, 0, Math.PI * 2); ctx.fill();
 
-    // Soft sculpted bosom/sternum volumetric shadow trough in center of verdigris torso
-    const sternum = ctx.createRadialGradient(675, 935, 15, 675, 935, 130);
+    const sternum = ctx.createRadialGradient(672, 948, 15, 672, 948, 128);
     sternum.addColorStop(0, 'rgba(14, 34, 32, 0.65)');
     sternum.addColorStop(1, 'rgba(14, 34, 32, 0)');
     ctx.fillStyle = sternum;
-    ctx.beginPath(); ctx.ellipse(675, 945, 62, 120, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(672, 956, 62, 118, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // ---- 3. Classical Greco-Roman / Gala-Dalí 3/4-Profile Closed-Eyed Visage! ----
+    // ---- 3. Renaissance Chiaroscuro Closed-Eyed Dalí 3/4-Profile Visage (Soft Modeling, ZERO Alien Holes!) ----
     ctx.save();
-    ctx.translate(475, 445);
+    ctx.translate(458, 494);
 
-    // Classic elongated serene head silhouette turning 3/4 left with graceful jaw & chin
+    // Classic elongated serene head silhouette turning 3/4 left with protruding brow, nose tip & small chin
     ctx.beginPath();
-    ctx.moveTo(-48, -162);
-    ctx.bezierCurveTo(68, -168, 136, -88, 124, 32);
-    ctx.bezierCurveTo(112, 130, 38, 194, -36, 178);
-    ctx.bezierCurveTo(-78, 168, -96, 128, -92, 96); // chin
-    ctx.bezierCurveTo(-98, 66, -108, 38, -118, 18); // upper lip / nose tip indent
-    ctx.bezierCurveTo(-116, -24, -108, -72, -102, -118); // brow & forehead
-    ctx.bezierCurveTo(-96, -148, -78, -160, -48, -162);
+    ctx.moveTo(-42, -150);
+    ctx.bezierCurveTo(65, -155, 134, -80, 124, 32);
+    ctx.bezierCurveTo(110, 126, 36, 178, -32, 164);
+    ctx.bezierCurveTo(-72, 156, -88, 122, -84, 92); // rounded chin
+    ctx.bezierCurveTo(-88, 66, -98, 42, -108, 24); // philtrum / nose base
+    ctx.bezierCurveTo(-110, -18, -102, -68, -96, -110); // brow & forehead
+    ctx.bezierCurveTo(-90, -138, -72, -148, -42, -150);
     ctx.closePath();
 
-    // Masterful academic tenebrism shading (luminous warm alabaster left -> soft taupe -> velvety black right!)
-    const fGrad = ctx.createRadialGradient(-44, -46, 18, 12, 16, 195);
-    fGrad.addColorStop(0.0, '#faf0cb');
-    fGrad.addColorStop(0.42, '#dfd0a2');
-    fGrad.addColorStop(0.68, '#7a7054');
-    fGrad.addColorStop(0.86, '#26231b');
-    fGrad.addColorStop(1.0, '#0c0b09');
+    // Luminous warm alabaster left -> soft muted ochre -> seamless velvety black shadow on right!
+    const fGrad = ctx.createRadialGradient(-44, -54, 16, 16, 18, 185);
+    fGrad.addColorStop(0.0, '#fbf1cc');
+    fGrad.addColorStop(0.36, '#e2d2a4');
+    fGrad.addColorStop(0.62, '#7d7256');
+    fGrad.addColorStop(0.82, '#201d17');
+    fGrad.addColorStop(1.0, '#090807');
     ctx.fillStyle = fGrad;
     ctx.fill();
     ctx.clip();
 
-    // Soft sculpted cheekbone highlight & hollow cheek shadow (gives authentic classical relief!)
-    const cheekSh = ctx.createRadialGradient(22, 68, 10, 24, 68, 86);
-    cheekSh.addColorStop(0, 'rgba(16, 14, 11, 0.72)');
-    cheekSh.addColorStop(1, 'rgba(16, 14, 11, 0)');
-    ctx.fillStyle = cheekSh;
-    ctx.beginPath(); ctx.ellipse(26, 72, 65, 92, 0.25, 0, Math.PI * 2); ctx.fill();
+    // Deep chiaroscuro right temple & cheek melting smoothly into obsidian darkness (purely horizontal, zero seam!)
+    const rightMelt = ctx.createLinearGradient(0, 0, 122, 0);
+    rightMelt.addColorStop(0, 'rgba(9, 8, 7, 0)');
+    rightMelt.addColorStop(0.55, 'rgba(9, 8, 7, 0.72)');
+    rightMelt.addColorStop(1, 'rgba(9, 8, 7, 0.98)');
+    ctx.fillStyle = rightMelt;
+    ctx.fillRect(-130, -170, 270, 360);
 
-    // Soft, serene closed alabaster eyelids (subtle classical sepia shading — ZERO dark raccoon circles!)
-    const drawClassicalClosedEye = (ex, ey, rx, ry, tilt) => {
-      // Gentle upper orbital hollow shadow
-      const orb = ctx.createRadialGradient(ex + 6, ey - 12, 4, ex + 4, ey - 6, rx * 1.45);
-      orb.addColorStop(0, 'rgba(42, 34, 24, 0.55)');
-      orb.addColorStop(1, 'rgba(42, 34, 24, 0)');
-      ctx.fillStyle = orb;
-      ctx.beginPath(); ctx.ellipse(ex + 4, ey - 8, rx * 1.35, ry * 1.25, tilt, 0, Math.PI * 2); ctx.fill();
+    // Sculpted brow shadow recess beneath the illuminated forehead
+    const browShadow = ctx.createRadialGradient(-16, -24, 10, -16, -12, 82);
+    browShadow.addColorStop(0, 'rgba(28, 22, 16, 0.68)');
+    browShadow.addColorStop(0.6, 'rgba(42, 34, 24, 0.35)');
+    browShadow.addColorStop(1, 'rgba(42, 34, 24, 0)');
+    ctx.fillStyle = browShadow;
+    ctx.beginPath(); ctx.ellipse(-18, -16, 86, 48, 0.05, 0, Math.PI * 2); ctx.fill();
 
-      // Smooth alabaster domed closed eyelid
-      const lidG = ctx.createRadialGradient(ex - 7, ey - 4, 2, ex, ey, rx * 1.05);
-      lidG.addColorStop(0, '#f7ecc6');
-      lidG.addColorStop(0.62, '#bfa97c');
-      lidG.addColorStop(1, 'rgba(54, 45, 32, 0.6)');
+    // Serene closed sculpted eyelids: soft ivory-ochre dome + delicate dark lower lash crease ONLY (NO dark circles!)
+    const drawSereneEyelid = (ex, ey, rx, ry, tilt, litBias) => {
+      const lidG = ctx.createRadialGradient(ex - rx * 0.28, ey - ry * 0.25, 2, ex, ey, rx * 1.15);
+      lidG.addColorStop(0, litBias > 0.5 ? '#f8edc6' : '#dfd0a4');
+      lidG.addColorStop(0.68, litBias > 0.5 ? '#b8a57a' : '#7a6d52');
+      lidG.addColorStop(1, 'rgba(32, 26, 18, 0)');
       ctx.fillStyle = lidG;
-      ctx.beginPath(); ctx.ellipse(ex, ey, rx * 0.88, ry * 0.96, tilt, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, tilt, 0, Math.PI * 2); ctx.fill();
 
-      // Delicate thin closed lash-line arc
-      ctx.strokeStyle = 'rgba(34, 26, 18, 0.65)';
-      ctx.lineWidth = 2.4;
+      // Delicate crescent lash crease at bottom of closed eyelid
+      ctx.strokeStyle = 'rgba(22, 17, 12, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(ex, ey + ry * 0.12, rx * 0.78, 0.22, Math.PI - 0.22);
+      ctx.arc(ex, ey + ry * 0.14, rx * 0.82, 0.25, Math.PI - 0.25);
       ctx.stroke();
     };
-    drawClassicalClosedEye(-72, -16, 22, 32, -0.06);
-    drawClassicalClosedEye(8, -14, 29, 36, 0.04);
+    drawSereneEyelid(-72, -16, 22, 30, -0.08, 0.9);
+    drawSereneEyelid(6, -14, 28, 34, 0.04, 0.65);
 
-    // Classical slender aquiline nose (crisp warm ivory bridge left, soft sharp shadow right!)
-    const noseSh = ctx.createLinearGradient(-44, -22, -10, 48);
-    noseSh.addColorStop(0, 'rgba(22, 18, 14, 0.72)');
-    noseSh.addColorStop(1, 'rgba(22, 18, 14, 0.15)');
-    ctx.fillStyle = noseSh;
+    // Classic straight aquiline nose with razor-sharp cast shadow falling diagonally onto right cheek
+    const noseShadow = ctx.createLinearGradient(-44, -22, 8, 52);
+    noseShadow.addColorStop(0, 'rgba(18, 14, 10, 0.85)');
+    noseShadow.addColorStop(0.75, 'rgba(18, 14, 10, 0.42)');
+    noseShadow.addColorStop(1, 'rgba(18, 14, 10, 0)');
+    ctx.fillStyle = noseShadow;
     ctx.beginPath();
-    ctx.moveTo(-42, -26);
-    ctx.lineTo(-18, 42);
-    ctx.lineTo(-56, 54);
+    ctx.moveTo(-40, -24);
+    ctx.lineTo(-10, 44);
+    ctx.lineTo(-54, 56);
     ctx.closePath();
     ctx.fill();
 
-    const noseBridge = ctx.createLinearGradient(-64, -32, -38, 38);
-    noseBridge.addColorStop(0, '#fcf3d2');
-    noseBridge.addColorStop(1, '#d9ca9e');
+    const noseBridge = ctx.createLinearGradient(-72, -30, -34, 38);
+    noseBridge.addColorStop(0, '#fcf4d4');
+    noseBridge.addColorStop(0.65, '#dfd0a2');
+    noseBridge.addColorStop(1, '#998b68');
     ctx.fillStyle = noseBridge;
     ctx.beginPath();
-    ctx.moveTo(-48, -36);
-    ctx.lineTo(-76, 36);
-    ctx.quadraticCurveTo(-56, 48, -36, 38);
-    ctx.lineTo(-34, -32);
+    ctx.moveTo(-46, -34);
+    ctx.lineTo(-78, 34);
+    ctx.quadraticCurveTo(-56, 46, -36, 36);
+    ctx.lineTo(-34, -30);
     ctx.closePath();
     ctx.fill();
 
-    // Sculpted pale-ivory cheek & chin highlights
-    const chinHi = ctx.createRadialGradient(-56, 134, 5, -52, 138, 42);
-    chinHi.addColorStop(0, 'rgba(250, 240, 202, 0.9)');
-    chinHi.addColorStop(1, 'rgba(250, 240, 202, 0)');
+    // Tiny crisp dark nostril accent
+    ctx.fillStyle = 'rgba(20, 15, 11, 0.82)';
+    ctx.beginPath(); ctx.ellipse(-54, 41, 7, 3.2, -0.15, 0, Math.PI * 2); ctx.fill();
+
+    // Sculpted pale-ivory illuminated right cheekbone & chin highlight
+    const cheekHi = ctx.createRadialGradient(8, 42, 4, 8, 46, 38);
+    cheekHi.addColorStop(0, 'rgba(246, 236, 198, 0.72)');
+    cheekHi.addColorStop(1, 'rgba(246, 236, 198, 0)');
+    ctx.fillStyle = cheekHi;
+    ctx.beginPath(); ctx.ellipse(8, 44, 36, 28, -0.2, 0, Math.PI * 2); ctx.fill();
+
+    const chinHi = ctx.createRadialGradient(-52, 126, 4, -48, 130, 38);
+    chinHi.addColorStop(0, 'rgba(250, 240, 204, 0.9)');
+    chinHi.addColorStop(1, 'rgba(250, 240, 204, 0)');
     ctx.fillStyle = chinHi;
-    ctx.beginPath(); ctx.arc(-54, 136, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-50, 128, 38, 0, Math.PI * 2); ctx.fill();
 
     // Iconic Dalí tiny crisp swarming ants clustered right over the lips/mouth!
-    for (let i = 0; i < 165; i++) {
+    for (let i = 0; i < 190; i++) {
       const a = r() * Math.PI * 2;
-      const d = Math.pow(r(), 0.72) * 34;
-      const ax = -52 + Math.cos(a) * d * 0.9;
-      const ay = 86 + Math.sin(a) * d * 0.85;
+      const d = Math.pow(r(), 0.72) * 32;
+      const ax = -48 + Math.cos(a) * d * 0.92;
+      const ay = 82 + Math.sin(a) * d * 0.86;
       ctx.fillStyle = `rgba(18, 14, 10, ${0.42 + r() * 0.55})`;
       ctx.beginPath();
       ctx.ellipse(ax, ay, 1.3 + r() * 1.9, 0.8 + r() * 1.1, r() * Math.PI, 0, Math.PI * 2);
@@ -501,10 +524,10 @@ export function createDemo(api) {
   });
 
   const visageGroup = new THREE.Group();
-  visageGroup.position.set(1.65, 3.8, 1.85);
+  visageGroup.position.set(0.55, 3.85, 1.85);
   scene.add(visageGroup);
 
-  const visagePlane = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 10.45, 36, 32), visageMat);
+  const visagePlane = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 10.6, 36, 32), visageMat);
   visageGroup.add(visagePlane);
 
   /* ---- Playable Surrealist Wanderer & Dream Artifacts ---- */

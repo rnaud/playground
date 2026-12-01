@@ -148,44 +148,42 @@ export function createDemo(api) {
         r() > 0.5 ? '#2e1a12' : '#120b09', 0.35);
     }
 
-    // ---- Sweeping Molten Gold-Leaf Banyan Canopies Across the ENTIRE Top 44% (Matching Painting 0!) ----
-    const canopyClusters = [
-      // Far left glowing gold-orange boughs
-      [110, 115, 220, 150], [230, 210, 145, 90],
-      // Huge radiant central-left molten gold canopy framing Turtle Tower
-      [480, 120, 270, 210], [420, 260, 175, 130], [560, 180, 165, 140],
-      // Huge radiant central-right golden-orange canopy framing Turtle Tower
-      [960, 145, 265, 200], [1050, 250, 185, 125], [880, 220, 160, 125],
-      // Far right sweeping burnished orange-gold foliage
-      [1420, 150, 240, 185], [1510, 260, 165, 120],
+    // ---- Sweeping Jagged Molten Gold-Leaf Banyan Canopies Across Top 30% (Matching 50/50 Overlay!) ----
+    const canopyPolys = [
+      // Far left jagged gold-leaf cluster
+      [[0, 0], [220, 0], [250, 95], [160, 155], [210, 215], [110, 245], [30, 195], [0, 140]],
+      // Huge central-left molten gold canopy framing Turtle Tower (x=250..690, y=0..255)
+      [[255, 0], [685, 0], [665, 115], [610, 185], [565, 255], [475, 235], [420, 265], [355, 215], [385, 145], [295, 155], [240, 80]],
+      // Huge central-right molten gold canopy framing Turtle Tower (x=760..1160, y=0..270)
+      [[810, 0], [1165, 0], [1120, 130], [1080, 235], [965, 275], [885, 245], [765, 225], [740, 135], [825, 85]],
+      // Far right burnished orange-gold foliage (x=1260..1600, y=0..280)
+      [[1265, 0], [1600, 0], [1600, 265], [1485, 290], [1375, 255], [1295, 200], [1340, 135], [1265, 85]],
     ];
-    for (const [cx, cy, rx, ry] of canopyClusters) {
-      // Layer 1: Deep blazing orange-vermilion outer silhouette
-      for (let k = 0; k < 28; k++) {
-        const a = (k / 28) * Math.PI * 2 + r() * 0.4;
-        const d = r() * 0.72;
-        const bx = cx + Math.cos(a) * rx * d;
-        const by = cy + Math.sin(a) * ry * d;
-        const g = ctx.createRadialGradient(bx, by, 8, bx, by, 52 + r() * 68);
-        g.addColorStop(0, '#ffd424');
-        g.addColorStop(0.55, '#ff880a');
-        g.addColorStop(0.88, '#c93c06');
-        g.addColorStop(1, 'rgba(90, 22, 5, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(bx, by, 58 + r() * 64, 42 + r() * 48, r() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
+    for (const poly of canopyPolys) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (let i = 1; i < poly.length; i++) {
+        const prev = poly[i - 1], cur = poly[i];
+        ctx.quadraticCurveTo(prev[0] + (r() - 0.5) * 24, prev[1] + (r() - 0.5) * 24, cur[0], cur[1]);
       }
-      // Layer 2: Soft glowing molten gold-yellow brush washes (NO hard dark oval blobs!)
-      for (let k = 0; k < 28; k++) {
-        const bx = cx + (r() - 0.5) * rx * 1.1;
-        const by = cy + (r() - 0.5) * ry * 0.95;
-        const gr = ctx.createRadialGradient(bx, by, 4, bx, by, 38 + r() * 44);
-        gr.addColorStop(0, r() > 0.4 ? 'rgba(255, 232, 95, 0.72)' : 'rgba(255, 184, 24, 0.65)');
-        gr.addColorStop(1, 'rgba(255, 120, 10, 0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.arc(bx, by, 44 + r() * 48, 0, Math.PI * 2); ctx.fill();
+      ctx.closePath();
+      const fg = ctx.createLinearGradient(0, 10, 0, 285);
+      fg.addColorStop(0.0, '#ffe038');
+      fg.addColorStop(0.45, '#ff9c0e');
+      fg.addColorStop(0.85, '#d94808');
+      fg.addColorStop(1.0, '#782206');
+      ctx.fillStyle = fg;
+      ctx.fill();
+      ctx.clip();
+      // Gleaming burnished gold-leaf highlights & painterly fiery strokes inside the jagged foliage!
+      for (let k = 0; k < 55; k++) {
+        const bx = poly[0][0] + r() * 440;
+        const by = r() * 270;
+        brushDab(ctx, bx, by, 18 + r() * 46, 8 + r() * 20, (r() - 0.5) * 1.4,
+          r() > 0.35 ? '#ffd830' : '#ff680a', 0.42);
       }
+      ctx.restore();
     }
 
     // ---- Gnarled Twisting Charcoal-Brown Banyan Trunks & Smooth Curved Branches ----
@@ -211,43 +209,42 @@ export function createDemo(api) {
         ctx.stroke();
       }
     };
-    drawGnarledLimb([[275, 760], [295, 560], [260, 360], [185, 220], [115, 110]], 56, 14);
-    drawGnarledLimb([[268, 360], [340, 250], [385, 140], [420, 40]], 32, 10);
-    drawGnarledLimb([[1240, 760], [1205, 540], [1235, 340], [1150, 185], [1050, 60]], 62, 14);
-    drawGnarledLimb([[1225, 340], [1320, 225], [1420, 130], [1510, 50]], 34, 10);
-    drawGnarledLimb([[1180, 400], [1065, 330], [995, 260]], 24, 8);
+    drawGnarledLimb([[275, 760], [295, 560], [260, 340], [185, 195], [115, 85]], 52, 14);
+    drawGnarledLimb([[268, 340], [340, 230], [385, 120], [420, 30]], 28, 10);
+    drawGnarledLimb([[1200, 760], [1180, 520], [1205, 320], [1120, 165], [1030, 50]], 58, 14);
+    drawGnarledLimb([[1195, 320], [1290, 210], [1390, 120], [1480, 45]], 32, 10);
+    drawGnarledLimb([[1155, 380], [1055, 315], [985, 245]], 22, 8);
 
-    // ---- Delicate Horizontal Band of Shimmering Vertical Festival Lanterns & Reflections ----
+    // ---- Delicate Horizontal Band of Shimmering Vertical Festival Lanterns & Reflections (y=265..360) ----
     const lanternColors = ['#ff3b14', '#ffbe1c', '#f5e4c8', '#2a785e', '#ff7b14', '#e8c454'];
-    for (let x = 20; x < 1580; x += 14 + Math.floor(r() * 12)) {
-      if (x > 640 && x < 920) continue;
-      if (r() < 0.22) continue;
-      const lh = 48 + r() * 68;
-      const ly = 455 + (r() - 0.5) * 28;
+    for (let x = 20; x < 1580; x += 13 + Math.floor(r() * 11)) {
+      if (x > 610 && x < 815) continue;
+      if (r() < 0.2) continue;
+      const lh = 46 + r() * 58;
+      const ly = 268 + (r() - 0.5) * 22;
       ctx.fillStyle = lanternColors[Math.floor(r() * lanternColors.length)];
-      ctx.globalAlpha = 0.72 + r() * 0.25;
+      ctx.globalAlpha = 0.78 + r() * 0.2;
       ctx.fillRect(x, ly, 6 + r() * 8, lh);
-      ctx.globalAlpha = 0.28;
-      ctx.fillRect(x - 1, ly + lh, 8 + r() * 8, lh * 0.85);
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(x - 1, ly + lh, 8 + r() * 8, lh * 0.7);
     }
     ctx.globalAlpha = 1.0;
 
-    // ---- Iconic Golden Multi-Tiered Turtle Tower (Tháp Rùa) Grounded Smoothly into Lake Reflections! ----
-    const tx = 775;
-    // Soft glowing molten-amber island reflection melting down into dark lake
-    const lakeG = ctx.createRadialGradient(tx, 545, 20, tx, 560, 185);
-    lakeG.addColorStop(0, 'rgba(232, 138, 22, 0.82)');
+    // ---- Iconic Golden Multi-Tiered Turtle Tower (Tháp Rùa) Aligned at u=0.44, v=0.08..0.38! ----
+    const tx = 708;
+    const lakeG = ctx.createRadialGradient(tx, 395, 20, tx, 415, 185);
+    lakeG.addColorStop(0, 'rgba(232, 148, 22, 0.85)');
     lakeG.addColorStop(0.55, 'rgba(138, 48, 12, 0.55)');
     lakeG.addColorStop(1, 'rgba(42, 16, 8, 0)');
     ctx.fillStyle = lakeG;
-    ctx.fillRect(tx - 210, 445, 420, 290);
+    ctx.fillRect(tx - 210, 315, 420, 260);
 
-    const baseG = ctx.createLinearGradient(tx - 95, 445, tx + 95, 535);
+    const baseG = ctx.createLinearGradient(tx - 95, 320, tx + 95, 405);
     baseG.addColorStop(0, '#8c3b10');
     baseG.addColorStop(0.5, '#e89d1c');
     baseG.addColorStop(1, '#5e220a');
     ctx.fillStyle = baseG;
-    ctx.beginPath(); ctx.roundRect(tx - 105, 455, 210, 86, 18); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(tx - 100, 325, 200, 82, 16); ctx.fill();
 
     const drawTier = (y, w, h, arches) => {
       const g = ctx.createLinearGradient(tx - w * 0.5, y, tx + w * 0.5, y + h);
@@ -256,43 +253,85 @@ export function createDemo(api) {
       g.addColorStop(1, '#c97810');
       ctx.fillStyle = g;
       ctx.fillRect(tx - w * 0.5, y, w, h);
-      // Swept decorative lacquer eaves
       ctx.fillStyle = '#a85210';
-      ctx.fillRect(tx - w * 0.56, y - 8, w * 1.12, 11);
-      // Pointed Vietnamese Gothic-style dark arches with warm amber depth!
+      ctx.fillRect(tx - w * 0.56, y - 7, w * 1.12, 10);
       for (let i = 0; i < arches; i++) {
         const ax = tx + (i - (arches - 1) / 2) * (w / (arches + 0.35));
         ctx.fillStyle = '#4a2e18';
         ctx.beginPath();
-        ctx.moveTo(ax - 15, y + h - 4);
-        ctx.lineTo(ax - 15, y + 22);
-        ctx.quadraticCurveTo(ax, y + 4, ax + 15, y + 22);
-        ctx.lineTo(ax + 15, y + h - 4);
+        ctx.moveTo(ax - 14, y + h - 4);
+        ctx.lineTo(ax - 14, y + 20);
+        ctx.quadraticCurveTo(ax, y + 4, ax + 14, y + 20);
+        ctx.lineTo(ax + 14, y + h - 4);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 198, 56, 0.32)';
-        ctx.fillRect(ax - 7, y + 22, 14, h - 32);
+        ctx.fillStyle = 'rgba(255, 198, 56, 0.34)';
+        ctx.fillRect(ax - 6, y + 20, 12, h - 28);
       }
     };
-    drawTier(344, 166, 94, 3);
-    drawTier(264, 124, 78, 3);
-    drawTier(202, 86, 60, 2);
+    drawTier(242, 162, 86, 3);
+    drawTier(172, 122, 70, 3);
+    drawTier(118, 84, 54, 2);
 
-    // Pagoda spire, crimson-ringed gold star & small waving red flag at apex!
     ctx.fillStyle = '#e5a422';
-    ctx.beginPath(); ctx.moveTo(tx - 48, 200); ctx.quadraticCurveTo(tx, 164, tx + 48, 200); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(tx - 46, 116); ctx.quadraticCurveTo(tx, 84, tx + 46, 116); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#d93224';
-    ctx.beginPath(); ctx.arc(tx, 146, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, 68, 18, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffd942';
-    ctx.beginPath(); ctx.arc(tx, 146, 10, 0, Math.PI * 2); ctx.fill();
-    // Little fluttering red flag above star
+    ctx.beginPath(); ctx.arc(tx, 68, 9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e54238';
     ctx.beginPath();
-    ctx.moveTo(tx - 10, 110); ctx.quadraticCurveTo(tx + 18, 98, tx + 42, 108);
-    ctx.lineTo(tx + 38, 76); ctx.quadraticCurveTo(tx + 16, 68, tx - 10, 78); ctx.closePath();
+    ctx.moveTo(tx - 8, 36); ctx.quadraticCurveTo(tx + 18, 26, tx + 40, 34);
+    ctx.lineTo(tx + 36, 8); ctx.quadraticCurveTo(tx + 16, 2, tx - 8, 10); ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#ffd942';
-    ctx.beginPath(); ctx.arc(tx + 14, 92, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx + 14, 22, 5, 0, Math.PI * 2); ctx.fill();
+
+    // ---- Dense Organic Overlapping Midground Festival Crowd Painted Right Beneath Lanterns ----
+    const midPalettes = [
+      ['#e07e28', '#ffd26b'], ['#36505c', '#6e8c99'], ['#ebb4a4', '#fff0e8'],
+      ['#cc4624', '#ff8e66'], ['#d4982c', '#ffe078'], ['#4a3428', '#8a6850'],
+      ['#f2dfd4', '#ffffff'], ['#2b3e47', '#5a7885'],
+    ];
+    for (let row = 0; row < 2; row++) {
+      const count = row === 0 ? 32 : 24;
+      for (let i = 0; i < count; i++) {
+        const mx = 20 + r() * 1560;
+        const my = (row === 0 ? 378 : 445) + (r() - 0.5) * 42;
+        const sc = (row === 0 ? 0.85 : 1.08) + r() * 0.26;
+        const tilt = (r() - 0.5) * 0.18;
+        const [cBase, cHi] = midPalettes[Math.floor(r() * midPalettes.length)];
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(tilt);
+        // Loose impressionist torso & shoulder brushstrokes (no uniform picket-fence rectangles!)
+        ctx.fillStyle = cBase;
+        ctx.globalAlpha = 0.78 + r() * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(-26 * sc, 24 * sc);
+        ctx.quadraticCurveTo(0, 10 * sc, 28 * sc, 26 * sc);
+        ctx.lineTo(36 * sc, 155 * sc);
+        ctx.lineTo(-34 * sc, 155 * sc);
+        ctx.closePath();
+        ctx.fill();
+        brushDab(ctx, -4 * sc, 66 * sc, 15 * sc, 36 * sc, (r() - 0.5) * 0.4, cHi, 0.34);
+        brushDab(ctx, 10 * sc, 92 * sc, 12 * sc, 30 * sc, (r() - 0.5) * 0.4, '#24120a', 0.25);
+        // Warm ochre lacquer head & dark hair
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = '#dfa05c';
+        ctx.beginPath(); ctx.ellipse(0, 0, 12.5 * sc, 16 * sc, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1c120d';
+        ctx.beginPath(); ctx.arc(0, -5 * sc, 13.5 * sc, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    // Warm crimson-amber ground haze blending crowd bottoms into the lacquered plaza
+    const crowdBlend = ctx.createLinearGradient(0, 500, 0, 700);
+    crowdBlend.addColorStop(0, 'rgba(65, 22, 10, 0)');
+    crowdBlend.addColorStop(1, 'rgba(92, 28, 10, 0.58)');
+    ctx.fillStyle = crowdBlend;
+    ctx.fillRect(0, 500, 1600, 200);
+    ctx.globalAlpha = 1.0;
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -418,85 +457,97 @@ export function createDemo(api) {
       ctx.restore();
     };
 
+    // Natural expressive asymmetrical poses (relaxed arms, sculpted necks, NO stiff bowling-pin cutouts!)
+    const lean = (opts.seed % 2 === 0 ? 1 : -1) * 8;
+    const armTiltL = (opts.seed % 3) * 14 - 10;
+    const armTiltR = ((opts.seed + 1) % 3) * 16 - 12;
+
     if (opts.aoDai) {
       // Sweeping graceful Vietnamese Áo Dài in motion (flowing skirt panel!)
-      const sway = opts.sway || 1;
+      const sway = opts.sway || (opts.seed % 2 === 0 ? 0.7 : -0.5);
       drawBristleShape(() => {
         ctx.beginPath();
-        ctx.moveTo(116, 128);
-        ctx.quadraticCurveTo(140, 120, 162, 130);
-        ctx.bezierCurveTo(176, 215, 178 + sway * 18, 330, 218 + sway * 34, 488);
-        ctx.quadraticCurveTo(146 + sway * 16, 514, 66 + sway * 8, 494);
-        ctx.bezierCurveTo(88, 345, 96, 222, 116, 128);
+        ctx.moveTo(106 + lean * 0.3, 126);
+        ctx.quadraticCurveTo(140 + lean * 0.3, 114, 174 + lean * 0.3, 128);
+        ctx.bezierCurveTo(186, 215, 192 + sway * 24, 330, 234 + sway * 36, 496);
+        ctx.quadraticCurveTo(146 + sway * 18, 522, 54 + sway * 10, 498);
+        ctx.bezierCurveTo(78, 345, 90, 222, 106 + lean * 0.3, 126);
         ctx.closePath();
       }, opts.top, opts.hi, opts.sh);
 
-      // Graceful angled sleeves
+      // Relaxed draped sleeves
       drawBristleShape(() => {
         ctx.beginPath();
-        ctx.moveTo(114, 134); ctx.lineTo(54, 268); ctx.lineTo(74, 276); ctx.lineTo(120, 186); ctx.closePath();
+        ctx.moveTo(108, 134); ctx.quadraticCurveTo(72, 198, 62 + armTiltL, 268);
+        ctx.lineTo(84 + armTiltL, 274); ctx.quadraticCurveTo(96, 218, 120, 184); ctx.closePath();
       }, opts.top, opts.hi, opts.sh);
       drawBristleShape(() => {
         ctx.beginPath();
-        ctx.moveTo(160, 134); ctx.lineTo(222, 260); ctx.lineTo(202, 272); ctx.lineTo(156, 186); ctx.closePath();
+        ctx.moveTo(170, 134); ctx.quadraticCurveTo(206, 198, 216 + armTiltR, 262);
+        ctx.lineTo(194 + armTiltR, 270); ctx.quadraticCurveTo(182, 214, 160, 184); ctx.closePath();
       }, opts.top, opts.hi, opts.sh);
     } else {
       // Striding trousers with expressive painted fold shading
       drawBristleShape(() => {
         ctx.beginPath();
-        ctx.moveTo(96, 286); ctx.lineTo(74, 512); ctx.lineTo(124, 516);
-        ctx.lineTo(140, 368); ctx.lineTo(154, 516); ctx.lineTo(206, 506); ctx.lineTo(182, 286); ctx.closePath();
+        ctx.moveTo(92, 282); ctx.lineTo(66, 514); ctx.lineTo(124, 518);
+        ctx.lineTo(140, 366); ctx.lineTo(154, 518); ctx.lineTo(212, 506); ctx.lineTo(186, 282); ctx.closePath();
       }, opts.leg, '#6e645a', '#140c09');
 
-      // Shirt / work jacket with natural slumped shoulders & sleeves
+      // Shirt / work jacket with natural broad slumped shoulders & curved relaxed sleeves
       drawBristleShape(() => {
         ctx.beginPath();
-        ctx.moveTo(104, 128); ctx.quadraticCurveTo(140, 118, 176, 128);
-        ctx.lineTo(224, 260); ctx.lineTo(194, 270); ctx.lineTo(180, 210);
-        ctx.lineTo(186, 314); ctx.lineTo(94, 314); ctx.lineTo(98, 210);
-        ctx.lineTo(82, 270); ctx.lineTo(54, 258); ctx.closePath();
+        ctx.moveTo(92, 132); ctx.quadraticCurveTo(140, 114, 188, 132);
+        ctx.quadraticCurveTo(216, 196, 220 + armTiltR * 0.5, 262);
+        ctx.lineTo(192 + armTiltR * 0.4, 270); ctx.lineTo(182, 212);
+        ctx.lineTo(188, 316); ctx.lineTo(92, 316); ctx.lineTo(96, 212);
+        ctx.lineTo(84 + armTiltL * 0.4, 270);
+        ctx.quadraticCurveTo(64, 262, 58 + armTiltL * 0.5, 256);
+        ctx.closePath();
       }, opts.top, opts.hi, opts.sh);
     }
 
-    // Painterly hands
-    brushDab(ctx, 64, 276, 9, 13, 0.2, '#dfa262', 0.9);
-    brushDab(ctx, 214, 272, 9, 13, -0.2, '#dfa262', 0.9);
+    // Painterly neck connecting head organically to collar (NO floating lollipop heads!)
+    ctx.fillStyle = '#c48446';
+    ctx.fillRect(126 + lean * 0.3, 102, 28, 30);
 
-    // Sculpted oval painter's head (warm burnished ochre-peach skin, subtle chiaroscuro cheek, NO cartoon dots!)
-    const hg = ctx.createRadialGradient(134, 78, 5, 140, 86, 30);
+    // Painterly hands
+    brushDab(ctx, 70 + armTiltL * 0.6, 276, 10, 13, 0.2, '#dfa262', 0.9);
+    brushDab(ctx, 208 + armTiltR * 0.6, 272, 10, 13, -0.2, '#dfa262', 0.9);
+
+    // Natural painterly head (soft ochre-peach skin, warm brow/cheek modeling, subtle dark hair!)
+    const hx = 140 + lean * 0.35;
+    const hg = ctx.createRadialGradient(hx - 6, 76, 5, hx, 84, 34);
     hg.addColorStop(0, '#f2bd78');
     hg.addColorStop(0.65, '#c98846');
     hg.addColorStop(1, '#5e3214');
     ctx.fillStyle = hg;
-    ctx.beginPath(); ctx.ellipse(140, 86, 21, 28, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(28, 14, 8, 0.8)';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(hx, 84, 24, 30, lean * 0.008, 0, Math.PI * 2); ctx.fill();
 
     // Swept dark lacquer hair or peaked work cap
     ctx.fillStyle = opts.cap ? '#2f4954' : '#1c120d';
     ctx.beginPath();
     if (opts.backView) {
-      ctx.ellipse(140, 82, 22, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(hx, 82, 25, 28, 0, 0, Math.PI * 2);
     } else {
-      ctx.arc(140, 74, 23, Math.PI * 0.96, Math.PI * 2.04);
-      ctx.quadraticCurveTo(140, 62, 117, 76);
+      ctx.arc(hx, 72, 26, Math.PI * 0.94, Math.PI * 2.06);
+      ctx.quadraticCurveTo(hx, 60, hx - 25, 74);
     }
     ctx.fill();
     if (opts.cap) {
       ctx.fillStyle = '#233842';
-      ctx.beginPath(); ctx.ellipse(144, 62, 27, 8, -0.08, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(hx + 5, 60, 30, 9, -0.08, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Subtle painterly Impressionist facial suggestion (gentle brows, delicate nose shadow — NOT smiley dots!)
+    // Subtle painterly Impressionist facial suggestion
     if (!opts.backView) {
       ctx.strokeStyle = 'rgba(42, 22, 12, 0.72)';
       ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(128, 82); ctx.lineTo(135, 81);
-      ctx.moveTo(145, 81); ctx.lineTo(152, 82);
-      ctx.moveTo(140, 82); ctx.lineTo(139, 94);
-      ctx.moveTo(135, 102); ctx.lineTo(145, 102);
+      ctx.moveTo(hx - 12, 80); ctx.lineTo(hx - 5, 79);
+      ctx.moveTo(hx + 5, 79); ctx.lineTo(hx + 12, 80);
+      ctx.moveTo(hx, 80); ctx.lineTo(hx - 1, 93);
+      ctx.moveTo(hx - 5, 101); ctx.lineTo(hx + 5, 101);
       ctx.stroke();
     }
 
@@ -514,8 +565,9 @@ export function createDemo(api) {
       emissive: opts.emissive ?? 0.2,
       sanded: 0.22,
     });
-    const h = (opts.scale || 1.0) * 2.85;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.52, h), mat);
+    // Taller naturalistic human scale so the bustling crowd fills v=0.34..1.00 seamlessly up to Turtle Tower!
+    const h = (opts.scale || 1.0) * 4.35;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.48, h), mat);
     mesh.position.y = h * 0.49;
     const g = new THREE.Group();
     g.add(mesh);

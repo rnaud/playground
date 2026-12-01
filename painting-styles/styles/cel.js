@@ -167,8 +167,8 @@ export function createDemo(api) {
       ctx.strokeRect(w * 0.28, 0, w * 0.44, h);
     }, 192, 640)
   );
-  const poleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 10.6), poleMat);
-  poleMesh.position.set(2.35, 0.8, -2.5);
+  const poleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 9.6), poleMat);
+  poleMesh.position.set(2.95, 1.3, -2.5);
   scene.add(poleMesh);
 
   /* ---- Layer 2: Floating Red-and-Purple Polka-Dotted UFO Saucers (Top Right!) ---- */
@@ -281,24 +281,24 @@ export function createDemo(api) {
       }
     }, 640, 512)
   );
-  const blueBooth = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 5.3), blueBoothMat);
-  blueBooth.position.set(5.1, -0.35, -1.0);
-  blueBooth.userData = { baseY: -0.35, bounce: 0 };
+  const blueBooth = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.6), blueBoothMat);
+  blueBooth.position.set(5.35, 0.45, -1.0);
+  blueBooth.userData = { baseY: 0.45, bounce: 0 };
   scene.add(blueBooth);
   clickables.push({ obj: blueBooth, group: blueBooth, name: 'Blue Cone-Head Booth', pitch: 523.25 });
 
   /* ---- Layer 4: Giant Sweeping Orange-and-White Flame-Swirl Open-Mouthed Carnival Pod (Hero Left!) ---- */
   const orangePodBackMat = registerCel(
     makeBoilingCelMat((ctx, w, h, j) => {
-      // Sweeping giant C-curved bright tangerine-orange spiral body reaching off top-left & bottom-left!
+      // Sweeping giant C-curved bright tangerine-orange spiral body curving smoothly right & down!
       ctx.fillStyle = '#ff7200';
       ctx.beginPath();
-      ctx.moveTo(w * 0.86 + j(3), h * 0.14 + j(3));
-      ctx.bezierCurveTo(w * 0.72, -h * 0.08, w * 0.05, -h * 0.05, -w * 0.05, h * 0.38);
-      ctx.bezierCurveTo(-w * 0.08, h * 0.96, w * 0.42, h * 1.06, w * 0.86, h * 0.98);
-      ctx.lineTo(w * 0.96, h * 0.62);
-      ctx.bezierCurveTo(w * 0.82, h * 0.85, w * 0.28, h * 0.84, w * 0.26, h * 0.48);
-      ctx.bezierCurveTo(w * 0.25, h * 0.18, w * 0.68, h * 0.15, w * 0.86 + j(3), h * 0.14 + j(3));
+      ctx.moveTo(w * 0.82 + j(3), h * 0.13 + j(3));
+      ctx.bezierCurveTo(w * 0.72, -h * 0.08, w * 0.04, -h * 0.06, -w * 0.06, h * 0.36);
+      ctx.bezierCurveTo(-w * 0.08, h * 0.96, w * 0.36, h * 1.08, w * 0.84, h * 1.02);
+      ctx.quadraticCurveTo(w * 0.88, h * 0.78, w * 0.78, h * 0.65);
+      ctx.bezierCurveTo(w * 0.66, h * 0.82, w * 0.28, h * 0.82, w * 0.26, h * 0.48);
+      ctx.bezierCurveTo(w * 0.25, h * 0.18, w * 0.65, h * 0.14, w * 0.82 + j(3), h * 0.13 + j(3));
       ctx.closePath();
       ctx.fill();
 
@@ -519,8 +519,8 @@ export function createDemo(api) {
       }
     }, 640, 512)
   );
-  const charsMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.45), charactersMat);
-  charsMesh.position.set(1.3, 0.55, 0.55);
+  const charsMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.9, 5.7), charactersMat);
+  charsMesh.position.set(1.75, 0.8, 0.55);
   orangePodGroup.add(charsMesh);
 
   /* ---- Layer 6: Curved White-and-Scarlet Counter Table in Front of the Characters! ---- */
@@ -535,8 +535,8 @@ export function createDemo(api) {
       ctx.stroke();
     }, 640, 192)
   );
-  const counterMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 2.05), counterMat);
-  counterMesh.position.set(1.5, -1.75, 0.85);
+  const counterMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.95), counterMat);
+  counterMesh.position.set(1.7, -1.35, 0.85);
   orangePodGroup.add(counterMesh);
 
   /* ---- Layer 7: Chartreuse-Lime Foreground Creature Dome (Bottom-Right Corner!) ---- */
@@ -560,8 +560,8 @@ export function createDemo(api) {
     }, 512, 448)
   );
   const limePod = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.9), limeMat);
-  limePod.position.set(6.2, -3.55, 1.85);
-  limePod.userData = { baseY: -3.55, bounce: 0 };
+  limePod.position.set(5.45, -3.15, 1.85);
+  limePod.userData = { baseY: -3.15, bounce: 0 };
   scene.add(limePod);
   clickables.push({ obj: limePod, group: limePod, name: 'Lime Carnival Creature', pitch: 330 });
 

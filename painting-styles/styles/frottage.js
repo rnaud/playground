@@ -8,16 +8,15 @@ import {
 
 /**
  * Troweled Gesso Impasto & Collagraph / Frottage Print — "Frottage Flock"
- * Rebuilt to closely match Painting 5:
- * - Thick knife-troweled ivory gesso ground with dramatic organic negative space
- * - Fluid, organically interwoven collagraph-printed flock of birds (NO blocky polygon triangles!)
- * - Tall graceful central dove facing right with pale chalky neck, dark carved clockwork-wheel
- *   head, crisp pale eye & sharp beak
- * - Sweeping feathered left wing in weathered madder crimson & charcoal transitioning down
- *   into textured Prussian-indigo/cobalt wash filled with miniature nested birds & lacy filigree
- * - Ribbed burnt-terracotta upper-right fan, nestled pale ghost-dove, and round clockwork owl-bird
- *   on the right with oxidized moss-verdigris & madder-rose dry-brush washes
- * - Ruby-madder stamped birds dipping into the clean cream gesso negative space at lower-right
+ * Coordinate-locked to the 50/50 overlay grid of Painting 5 and rebuilt with
+ * CRISP, DENSE, SCRATCHY ETCHED/STAMPED COLLAGRAPH TEXTURE (no blurry radial clouds!):
+ * - Dense overlapping stamped miniature bird silhouettes, carved woodblock feather ribs,
+ *   lacy wheel filigree, and crisp dry-brush rubbings scraping over troweled ivory gesso
+ * - Tall central dove with spoked clockwork head at (u=0.44, v=0.15), pale chalky neck,
+ *   full rightward-swelling dark etched breast (u=0.40..0.64, v=0.32..0.72)
+ * - Full-bleed madder-crimson, charcoal & Prussian-indigo left plumage (u=0.0..0.38)
+ * - Ribbed terracotta upper-right fan, crest dove top-right, round clockwork owl-bird
+ *   right with oxidized verdigris belly, nestled ghost-white dove & ruby lower pendants
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
@@ -33,7 +32,6 @@ export function createDemo(api) {
   const gessoTex = makeGessoReliefTexture(512, 88);
   const sharedTime = { value: 0 };
 
-  /* ---- Helper: Dry-Brush Frottage Shader that Breaks Ink Organically Over Troweled Gesso ---- */
   function makeFrottagePlateMat(paintTex, inkAmt = 0.96) {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -65,22 +63,21 @@ export function createDemo(api) {
 
         void main() {
           vec4 s = texture2D(uPaint, vUv);
-          if (s.a < 0.04) discard;
+          if (s.a < 0.05) discard;
 
-          // Raking-light troweled gesso plaster bump + dry-brush chalky skipping!
-          vec2 gUv = vWorldPos.xy * 0.14;
+          vec2 gUv = vWorldPos.xy * 0.16;
           float h = texture2D(uGessoTex, gUv).r;
           float hR = texture2D(uGessoTex, gUv + vec2(0.004, 0.0)).r;
           float hU = texture2D(uGessoTex, gUv + vec2(0.0, 0.004)).r;
-          float raking = clamp(0.88 + ((h - hR) + (h - hU)) * 2.2, 0.72, 1.15);
+          float raking = clamp(0.88 + ((h - hR) + (h - hU)) * 2.4, 0.72, 1.15);
 
-          vec4 n = texture2D(uFbm, gUv * 2.8);
-          // Ink catches raised ridges of the plaster and reveals chalky ivory gesso speckles in troughs!
-          float frottage = smoothstep(0.18, 0.78, h * 0.62 + n.r * 0.48);
+          vec4 n = texture2D(uFbm, gUv * 3.4);
+          // Crisp dry-brush frottage: ink clings darkly to raised plaster tooth, breaking chalky white in valleys!
+          float tooth = smoothstep(0.24, 0.74, h * 0.56 + n.r * 0.54);
           vec3 gessoCol = vec3(0.94, 0.91, 0.84) * raking;
 
-          float alpha = s.a * mix(0.22, 1.0, frottage * 0.78 + 0.22) * uInkAmt;
-          vec3 col = mix(gessoCol, s.rgb * raking, clamp(0.32 + 0.68 * frottage, 0.0, 1.0));
+          float alpha = s.a * mix(0.28, 1.0, tooth * 0.82 + 0.18) * uInkAmt;
+          vec3 col = mix(gessoCol, s.rgb * raking, clamp(0.38 + 0.62 * tooth, 0.0, 1.0));
 
           gl_FragColor = vec4(col, alpha);
         }
@@ -118,177 +115,256 @@ export function createDemo(api) {
   gessoBackdrop.position.set(0, 0, -2.6);
   scene.add(gessoBackdrop);
 
-  /* ---- Shared Collagraph Woodblock Drawing Primitives on Canvas2D ---- */
-  function drawClockworkMedallion(ctx, cx, cy, rad, color, r) {
+  /* ---- Crisp Etched Woodblock & Collagraph Engraving Primitives (NO Blurry Airbrush Clouds!) ---- */
+  function drawClockworkMedallion(ctx, cx, cy, rad, inkCol, fillCol, r) {
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    // Outer ring & notched teeth
-    ctx.lineWidth = Math.max(2, rad * 0.1);
+    if (fillCol) {
+      ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.82;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1.0;
+    }
+    ctx.strokeStyle = inkCol;
+    ctx.lineWidth = Math.max(2.2, rad * 0.09);
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = Math.max(1.4, rad * 0.055);
-    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.68, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = Math.max(1.5, rad * 0.05);
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.72, 0, Math.PI * 2); ctx.stroke();
 
-    // Radial filigree spokes & scalloped lace triangles
+    // Crisp radial bicycle-wheel / mandala spokes + carved triangular notches!
     const spokes = 12;
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * rad * 0.34, cy + Math.sin(a) * rad * 0.34);
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.3, cy + Math.sin(a) * rad * 0.3);
       ctx.lineTo(cx + Math.cos(a) * rad * 0.96, cy + Math.sin(a) * rad * 0.96);
       ctx.stroke();
       const a2 = a + Math.PI / spokes;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * rad * 0.68, cy + Math.sin(a) * rad * 0.68);
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.72, cy + Math.sin(a) * rad * 0.72);
       ctx.lineTo(cx + Math.cos(a2) * rad * 0.96, cy + Math.sin(a2) * rad * 0.96);
       ctx.stroke();
     }
-    // Bold pale chalky circular eye in center with crisp dark rim
-    ctx.fillStyle = 'rgba(240, 234, 220, 0.92)';
-    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.28, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2, rad * 0.09);
+    // Bold pale chalky eye ring in center
+    ctx.fillStyle = '#efe7d6';
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.27, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = inkCol;
+    ctx.lineWidth = Math.max(2.2, rad * 0.09);
     ctx.stroke();
 
-    // Fine feathery dry-brush grain scratches (NO round Swiss-cheese holes!)
-    ctx.strokeStyle = 'rgba(238, 231, 214, 0.35)';
+    // Fine chalky dry-brush scratches breaking across wheel
+    ctx.strokeStyle = 'rgba(239, 231, 214, 0.45)';
     ctx.lineWidth = 1.6;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       const a = r() * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * rad * 0.35, cy + Math.sin(a) * rad * 0.35);
-      ctx.lineTo(cx + Math.cos(a + 0.25) * rad * 0.95, cy + Math.sin(a + 0.25) * rad * 0.95);
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.28, cy + Math.sin(a) * rad * 0.28);
+      ctx.lineTo(cx + Math.cos(a + 0.18) * rad * 0.98, cy + Math.sin(a + 0.18) * rad * 0.98);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  function dryBrushWash(ctx, cx, cy, rx, ry, ang, color, r, density = 42) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    // Organic overlapping cloud-like monotype pigment blotches + curving feathery brush arcs!
-    for (let i = 0; i < density; i++) {
-      const a = r() * Math.PI * 2;
-      const d = Math.pow(r(), 0.65);
-      const sx = Math.cos(a) * rx * d * 0.85;
-      const sy = Math.sin(a) * ry * d * 0.85;
-      const rw = rx * (0.14 + r() * 0.26);
-      const rh = ry * (0.1 + r() * 0.22);
-      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, Math.max(rw, rh));
-      g.addColorStop(0, color);
-      g.addColorStop(0.65, color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.globalAlpha = 0.14 + r() * 0.26;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, rw, rh, (r() - 0.5) * 1.4, 0, Math.PI * 2);
-      ctx.fill();
+  // Helper: converts a smooth polygon into a ragged torn-paper / feathered collagraph boundary!
+  function roughFeatheredPath(ctx, pts, jitter, r, subdivisions = 4) {
+    ctx.beginPath();
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[(i + 1) % n];
+      for (let s = 0; s < subdivisions; s++) {
+        const t = s / subdivisions;
+        const mx = x0 + (x1 - x0) * t + (r() - 0.5) * jitter;
+        const my = y0 + (y1 - y0) * t + (r() - 0.5) * jitter;
+        if (i === 0 && s === 0) ctx.moveTo(mx, my);
+        else ctx.lineTo(mx, my);
+      }
     }
-    // Delicate curving feather & woodblock grain hatch strokes over the pigment wash
-    ctx.strokeStyle = color;
-    for (let i = 0; i < Math.floor(density * 0.7); i++) {
-      const a = r() * Math.PI * 2;
-      const d = r() * 0.82;
-      const sx = Math.cos(a) * rx * d;
-      const sy = Math.sin(a) * ry * d;
-      const len = 18 + r() * 44;
-      const ca = (r() - 0.5) * 1.2;
-      ctx.globalAlpha = 0.22 + r() * 0.35;
-      ctx.lineWidth = 1.2 + r() * 2.6;
+    ctx.closePath();
+  }
+
+  // Dense scratchy dry-brush woodblock/collagraph stamping concentrated INSIDE the zone bounds!
+  function etchedCollagraphZone(ctx, pathFn, bounds, colorA, colorB, r, hatches = 290) {
+    const [bx0, by0, bx1, by1] = bounds;
+    const bw = bx1 - bx0;
+    const bh = by1 - by0;
+    ctx.save();
+    pathFn();
+    // Broken dry-brush pigment rubbing base
+    ctx.fillStyle = colorA;
+    ctx.globalAlpha = 0.52;
+    ctx.fill();
+    ctx.clip();
+
+    // Dense overlapping crisp dry-brush rubbings & feathered woodblock hatches inside zone!
+    for (let i = 0; i < hatches; i++) {
+      const sx = bx0 + r() * bw;
+      const sy = by0 + r() * bh;
+      const len = 18 + r() * 88;
+      const ang = (r() - 0.5) * 1.5;
+      ctx.strokeStyle = r() > 0.32 ? colorA : colorB;
+      ctx.globalAlpha = 0.45 + r() * 0.5;
+      ctx.lineWidth = 1.4 + r() * 4.2;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + Math.cos(ca) * len * 0.5, sy + Math.sin(ca) * len * 0.5 - 10, sx + Math.cos(ca) * len, sy + Math.sin(ca) * len);
+      ctx.quadraticCurveTo(sx + Math.cos(ang) * len * 0.5, sy + Math.sin(ang) * len * 0.5 - 7, sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
       ctx.stroke();
     }
+    // Delicate stamped circular filigree lace, tiny nested bird silhouettes & carved wheel arcs!
+    for (let i = 0; i < Math.floor(hatches * 0.24); i++) {
+      const cx = bx0 + r() * bw;
+      const cy = by0 + r() * bh;
+      const rad = 10 + r() * 32;
+      ctx.strokeStyle = colorB;
+      ctx.globalAlpha = 0.62;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 1.75); ctx.stroke();
+      for (let s = 0; s < 6; s++) {
+        const a = (s / 6) * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); ctx.stroke();
+      }
+    }
+    // Chalky dry-brush gesso tooth breaks & raw ivory scrapes
+    for (let i = 0; i < Math.floor(hatches * 0.52); i++) {
+      const sx = bx0 + r() * bw;
+      const sy = by0 + r() * bh;
+      ctx.strokeStyle = 'rgba(239, 231, 214, 0.62)';
+      ctx.lineWidth = 1.4 + r() * 3.0;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (r() - 0.5) * 48, sy + (r() - 0.5) * 32); ctx.stroke();
+    }
     ctx.restore();
-  }
 
-  function drawLaceFiligree(ctx, cx, cy, rad, color, r) {
+    // Unclipped dry-brush feathery fringe strokes breaking across the silhouette edge so NOTHING looks geometric!
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.55;
-    for (let i = 0; i < 24; i++) {
-      const a = r() * Math.PI * 2;
-      const d = r() * rad;
-      const rr = 6 + r() * 22;
-      ctx.lineWidth = 1.2 + r() * 2.0;
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr, 0, Math.PI * 1.4);
-      ctx.stroke();
+    for (let i = 0; i < Math.floor(hatches * 0.18); i++) {
+      const sx = bx0 + r() * bw;
+      const sy = by0 + r() * bh;
+      ctx.strokeStyle = r() > 0.45 ? 'rgba(239, 231, 214, 0.55)' : colorB;
+      ctx.globalAlpha = 0.35 + r() * 0.35;
+      ctx.lineWidth = 1.2 + r() * 2.8;
+      const a = (r() - 0.5) * 1.8;
+      const l = 14 + r() * 38;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); ctx.stroke();
     }
     ctx.restore();
   }
 
-  /* ---- Layer 1 (Back): Sweeping Feathered Left Wing (Madder -> Indigo) & Right Fan (Terracotta -> Verdigris) ---- */
+  /* ---- Layer 1 (Back Collagraph Print): Feathered Ragged Silhouettes Locked to 10x10 Grid! ---- */
   function makeBackCollagraphTex() {
-    const r = mulberry32(501);
+    const r = mulberry32(505);
+    const W = 1400;
+    const H = 880;
     const c = document.createElement('canvas');
-    c.width = 1280;
-    c.height = 800;
+    c.width = W; c.height = H;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 1280, 800);
+    ctx.clearRect(0, 0, W, H);
+    const px = (u) => u * W;
+    const py = (v) => v * H;
 
-    // 1. Upper-left ribbed brown-sepia feather crest rising behind central bird's head
+    // 1. Upper-left ribbed brown-sepia wing tower leaning left (u=0.20..0.37, v=0.02..0.24)
     ctx.save();
-    ctx.translate(390, 165);
-    ctx.rotate(-0.42);
-    for (let i = -4; i <= 4; i++) {
-      ctx.strokeStyle = 'rgba(104, 62, 52, 0.72)';
-      ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(i * 12, 85); ctx.lineTo(i * 6, -95); ctx.stroke();
+    ctx.translate(px(0.295), py(0.14));
+    ctx.rotate(-0.46);
+    for (let i = -5; i <= 5; i++) {
+      ctx.strokeStyle = 'rgba(98, 56, 46, 0.85)';
+      ctx.lineWidth = 4.8;
+      ctx.beginPath(); ctx.moveTo(i * 11, 95); ctx.lineTo(i * 5, -108); ctx.stroke();
     }
-    for (let y = -80; y < 75; y += 16) {
-      ctx.strokeStyle = 'rgba(84, 48, 42, 0.6)';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-48, y); ctx.lineTo(48, y); ctx.stroke();
+    for (let y = -98; y < 85; y += 14) {
+      ctx.strokeStyle = 'rgba(84, 46, 38, 0.76)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(-55 * (1 - (95 - y) / 360), y); ctx.lineTo(55 * (1 - (95 - y) / 360), y); ctx.stroke();
     }
     ctx.restore();
 
-    // 2. Sweeping feathered left wing (weathered madder-crimson & soot-black feather fans!)
-    dryBrushWash(ctx, 315, 290, 215, 115, -0.18, '#8c222e', r, 55);
-    dryBrushWash(ctx, 240, 385, 230, 120, -0.25, '#262322', r, 50);
-    drawLaceFiligree(ctx, 310, 340, 160, '#1e1b1a', r);
-    // Feather tips fanning leftward cleanly into raw cream gesso
-    for (let f = 0; f < 9; f++) {
-      const fy = 220 + f * 32;
-      dryBrushWash(ctx, 130 + (f % 2) * 25, fy, 115, 14, -0.12 + f * 0.03, f < 4 ? '#7a252e' : '#292625', r, 10);
-    }
+    // 2. Full-bleed Madder-Crimson Sweeping Left Wing with splayed feathered wingtips on far left!
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.03), py(0.20)], [px(0.12), py(0.21)], [px(0.26), py(0.16)], [px(0.40), py(0.24)],
+        [px(0.41), py(0.53)], [px(0.24), py(0.54)], [px(0.10), py(0.46)], [px(0.01), py(0.38)],
+        [px(0.06), py(0.32)], [px(0.00), py(0.27)],
+      ], 20, r, 4);
+    }, [0, py(0.15), px(0.42), py(0.56)], '#8e2230', '#211c1b', r, 300);
 
-    // 3. Lower-left rich Prussian-indigo & charcoal frottage plumage!
-    dryBrushWash(ctx, 255, 615, 220, 165, -0.35, '#2b427c', r, 68);
-    dryBrushWash(ctx, 320, 665, 175, 120, -0.2, '#1f232c', r, 42);
-    drawLaceFiligree(ctx, 265, 610, 155, '#192238', r);
+    // Dark charcoal feathered lower-mid wing edge reaching far left with jagged scalloped tips
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.00), py(0.31)], [px(0.08), py(0.37)], [px(0.24), py(0.35)], [px(0.39), py(0.42)],
+        [px(0.40), py(0.68)], [px(0.22), py(0.69)], [px(0.08), py(0.60)], [px(0.00), py(0.58)],
+        [px(0.06), py(0.50)], [px(0.00), py(0.43)],
+      ], 22, r, 4);
+    }, [0, py(0.30), px(0.41), py(0.71)], '#242221', '#61222a', r, 280);
 
-    // 4. Upper-right ribbed burnt-terracotta wing fan & dove crest!
-    dryBrushWash(ctx, 845, 245, 195, 135, -0.38, '#ab4d36', r, 55);
+    // 3. Rich Prussian-Indigo / Cobalt Lower-Left Plumage with ragged torn bottom feathers!
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.00), py(0.56)], [px(0.18), py(0.53)], [px(0.36), py(0.58)], [px(0.43), py(0.76)],
+        [px(0.47), py(0.90)], [px(0.36), py(0.92)], [px(0.22), py(0.95)], [px(0.10), py(0.96)],
+        [px(0.02), py(0.89)], [px(0.00), py(0.74)],
+      ], 24, r, 5);
+    }, [0, py(0.52), px(0.48), py(0.97)], '#253d7a', '#1b1d24', r, 320);
+
+    // 4. Upper-Right Ribbed Burnt-Terracotta Wing Fan (u=0.53..0.84, v=0.14..0.44) & Top-Right Crest Bird!
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.53), py(0.28)], [px(0.59), py(0.17)], [px(0.72), py(0.15)], [px(0.85), py(0.22)],
+        [px(0.78), py(0.42)], [px(0.66), py(0.43)], [px(0.56), py(0.37)],
+      ], 18, r, 4);
+    }, [px(0.52), py(0.14), px(0.86), py(0.44)], '#b34c32', '#7a2528', r, 220);
+
     // Ribbed woodblock feather stripes across terracotta fan
     ctx.save();
-    ctx.translate(820, 270);
-    ctx.rotate(-0.48);
-    ctx.strokeStyle = 'rgba(238, 228, 208, 0.65)';
-    ctx.lineWidth = 7;
+    ctx.translate(px(0.67), py(0.29));
+    ctx.rotate(-0.46);
+    ctx.strokeStyle = 'rgba(239, 231, 214, 0.78)';
+    ctx.lineWidth = 6.5;
     for (let k = -6; k <= 6; k++) {
-      ctx.beginPath(); ctx.moveTo(k * 20, -110); ctx.lineTo(k * 16, 110); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(k * 17, -92); ctx.lineTo(k * 14, 92); ctx.stroke();
     }
     ctx.restore();
-    dryBrushWash(ctx, 1055, 175, 165, 105, 0.22, '#9e5c4a', r, 36);
 
-    // 5. Right-side oxidized moss-verdigris green & madder-rose round bird body!
-    dryBrushWash(ctx, 1045, 485, 185, 165, 0.12, '#447040', r, 62);
-    dryBrushWash(ctx, 1020, 625, 160, 85, -0.22, '#962232', r, 38);
-    drawLaceFiligree(ctx, 1035, 485, 150, '#223022', r);
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.72), py(0.14)], [px(0.82), py(0.03)], [px(0.93), py(0.07)], [px(1.00), py(0.14)],
+        [px(1.00), py(0.35)], [px(0.84), py(0.34)], [px(0.74), py(0.26)],
+      ], 18, r, 4);
+    }, [px(0.71), py(0.02), px(1.0), py(0.36)], '#9e5d4c', '#4a3430', r, 170);
 
-    // 6. Moss green curving stem arching down from center-bottom + crimson stamped lower-right bird pendants!
-    dryBrushWash(ctx, 560, 640, 115, 45, -0.68, '#4e7844', r, 24);
-    dryBrushWash(ctx, 800, 635, 90, 52, 0.35, '#961e2b', r, 26);
-    dryBrushWash(ctx, 915, 685, 85, 48, 0.15, '#8c1c28', r, 24);
-    drawClockworkMedallion(ctx, 795, 625, 36, '#5c121a', r);
+    // 5. Right-Side Oxidized Moss-Verdigris & Madder-Rose Owl-Bird Belly (ragged feathered edge, NOT an oval!)
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.72), py(0.44)], [px(0.84), py(0.38)], [px(0.98), py(0.42)], [px(1.00), py(0.58)],
+        [px(1.00), py(0.76)], [px(0.92), py(0.82)], [px(0.80), py(0.78)], [px(0.74), py(0.62)],
+      ], 22, r, 5);
+    }, [px(0.70), py(0.36), px(1.0), py(0.84)], '#3f6e3c', '#202b22', r, 270);
 
-    // Clean sweeping negative-space gesso curve at bottom-center (iconic breathability of Painting 5!)
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.72), py(0.76)], [px(0.82), py(0.68)], [px(0.94), py(0.74)], [px(0.99), py(0.84)],
+        [px(0.88), py(0.86)], [px(0.76), py(0.85)], [px(0.70), py(0.82)],
+      ], 18, r, 4);
+    }, [px(0.69), py(0.66), px(0.99), py(0.88)], '#941f2d', '#4f161e', r, 160);
+
+    // 6. Moss-Green Curving Arch Stem & Deep Ruby-Crimson Pendant Birds Lower-Right!
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.40), py(0.91)], [px(0.44), py(0.75)], [px(0.56), py(0.68)], [px(0.62), py(0.72)],
+        [px(0.52), py(0.78)], [px(0.48), py(0.91)],
+      ], 14, r, 4);
+    }, [px(0.39), py(0.67), px(0.63), py(0.92)], '#487342', '#263822', r, 110);
+
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [px(0.58), py(0.73)], [px(0.66), py(0.70)], [px(0.77), py(0.77)], [px(0.79), py(0.86)],
+        [px(0.70), py(0.86)], [px(0.60), py(0.81)],
+      ], 16, r, 4);
+    }, [px(0.57), py(0.69), px(0.80), py(0.87)], '#8c1a28', '#3b0e14', r, 140);
+    drawClockworkMedallion(ctx, px(0.64), py(0.75), 34, '#3d0e14', '#8f1f2b', r);
+
+    // Clean sweeping negative-space raw ivory gesso arch bottom-center (u=0.47..0.68, v=0.77..1.0)!
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    ctx.ellipse(665, 765, 155, 85, -0.1, 0, Math.PI * 2);
+    roughFeatheredPath(ctx, [
+      [px(0.47), py(1.00)], [px(0.49), py(0.82)], [px(0.56), py(0.77)], [px(0.65), py(0.83)], [px(0.68), py(1.00)],
+    ], 14, r, 4);
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
 
@@ -299,70 +375,76 @@ export function createDemo(api) {
   }
 
   const backCollagraph = new THREE.Mesh(
-    new THREE.PlaneGeometry(15.2, 9.5),
-    makeFrottagePlateMat(makeBackCollagraphTex(), 0.96)
+    new THREE.PlaneGeometry(16.6, 9.4),
+    makeFrottagePlateMat(makeBackCollagraphTex(), 0.98)
   );
   backCollagraph.position.set(0, 0, -1.2);
   scene.add(backCollagraph);
 
-  /* ---- Layer 2 (Hero Foreground Relief): Tall Central Profile Dove with Clockwork Head & Chalky Neck! ---- */
+  /* ---- Layer 2 (Hero Central Dove): Locked to u=0.38..0.64, v=0.07..0.74 with Ragged Feathered Contour! ---- */
   function makeHeroDoveTex() {
-    const r = mulberry32(502);
+    const r = mulberry32(506);
     const c = document.createElement('canvas');
     c.width = 640;
     c.height = 896;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, 640, 896);
 
-    // Graceful upright dove silhouette (slender neck curving into full sculpted feathered breast!)
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(275, 195);
-    ctx.bezierCurveTo(335, 220, 395, 300, 445, 415);
-    ctx.bezierCurveTo(495, 535, 445, 710, 330, 815);
-    ctx.bezierCurveTo(215, 760, 155, 610, 185, 455);
-    ctx.bezierCurveTo(210, 340, 232, 265, 222, 195);
-    ctx.closePath();
+    // Organic feathered pigeon/dove silhouette swelling strongly rightward (ragged edges, NOT a smooth vector oval!)
+    const dovePts = [
+      [258, 200], [312, 245], [385, 325], [478, 412], [536, 512],
+      [525, 628], [474, 718], [412, 768], [335, 760], [268, 725],
+      [212, 668], [182, 575], [178, 458], [192, 342], [202, 248], [200, 198],
+    ];
+    const dovePath = () => roughFeatheredPath(ctx, dovePts, 10, r, 3);
 
-    // Luminous pale chalky-white neck transitioning smoothly into rich charcoal-umber & crimson-dusted body!
-    const bodyGrad = ctx.createLinearGradient(240, 195, 390, 740);
-    bodyGrad.addColorStop(0.0, '#6e4542');
-    bodyGrad.addColorStop(0.24, '#e8e0cf'); // signature pale chalky throat/neck!
-    bodyGrad.addColorStop(0.45, '#59534e');
-    bodyGrad.addColorStop(0.72, '#242221');
-    bodyGrad.addColorStop(1.0, '#3a322e');
-    ctx.fillStyle = bodyGrad;
+    ctx.save();
+    dovePath();
+    const bg = ctx.createLinearGradient(220, 200, 440, 740);
+    bg.addColorStop(0.0, '#6e4440');
+    bg.addColorStop(0.22, '#ebe4d6'); // signature luminous chalky white throat/neck!
+    bg.addColorStop(0.42, '#5a524c');
+    bg.addColorStop(0.75, '#22201f');
+    bg.addColorStop(1.0, '#362e2a');
+    ctx.fillStyle = bg;
     ctx.fill();
     ctx.clip();
 
-    // Intricate etched charcoal wing feathers & nested dark wheel medallion inside the torso!
-    dryBrushWash(ctx, 355, 485, 165, 195, 0.25, '#1b1918', r, 55);
-    dryBrushWash(ctx, 250, 560, 130, 165, -0.15, '#78262e', r, 32);
-    drawLaceFiligree(ctx, 315, 515, 175, '#141212', r);
-    drawClockworkMedallion(ctx, 310, 615, 72, '#2a1618', r);
+    // Dense engraved charcoal vertical feather ribs, madder blush & clockwork medallion inside belly!
+    for (let i = 0; i < 360; i++) {
+      const sx = 170 + r() * 380;
+      const sy = 315 + r() * 465;
+      const len = 22 + r() * 88;
+      const ang = 0.22 + (r() - 0.5) * 1.15;
+      ctx.strokeStyle = r() > 0.34 ? 'rgba(22, 19, 18, 0.78)' : r() > 0.5 ? 'rgba(136, 30, 42, 0.62)' : 'rgba(239, 231, 214, 0.55)';
+      ctx.lineWidth = 1.4 + r() * 3.6;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len); ctx.stroke();
+    }
+    // Chalky white scraped highlight over throat & upper breast
+    for (let i = 0; i < 75; i++) {
+      const sx = 195 + r() * 195;
+      const sy = 250 + r() * 145;
+      ctx.strokeStyle = 'rgba(244, 238, 226, 0.72)';
+      ctx.lineWidth = 2.2 + r() * 4.2;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (r() - 0.3) * 55, sy + (r() - 0.5) * 28); ctx.stroke();
+    }
+    drawClockworkMedallion(ctx, 326, 618, 72, '#241214', 'rgba(132, 32, 42, 0.48)', r);
     ctx.restore();
 
-    // Subtle crisp dark ink outline along neck & chest
-    ctx.strokeStyle = 'rgba(32, 24, 22, 0.72)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(275, 195);
-    ctx.bezierCurveTo(335, 220, 395, 300, 445, 415);
-    ctx.bezierCurveTo(495, 535, 445, 710, 330, 815);
+    // Dry-brush sketchy charcoal outline along dove neck & back (broken, NOT uniform!)
+    ctx.strokeStyle = 'rgba(26, 19, 17, 0.78)';
+    ctx.lineWidth = 3.2;
+    dovePath();
     ctx.stroke();
 
-    // Pointed triangular sepia-charcoal beak facing right!
+    // Sharp pointed beak facing right!
     ctx.fillStyle = '#5e3c34';
     ctx.strokeStyle = '#241816';
     ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(338, 122); ctx.lineTo(418, 140); ctx.lineTo(336, 162); ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(310, 118); ctx.lineTo(395, 138); ctx.lineTo(308, 158); ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    // Iconic round spoked clockwork-wheel head!
-    ctx.fillStyle = '#5e3b36';
-    ctx.beginPath(); ctx.arc(268, 140, 74, 0, Math.PI * 2); ctx.fill();
-    drawClockworkMedallion(ctx, 268, 140, 70, '#241715', r);
+    // Crisp spoked bicycle-wheel / clockwork head medallion!
+    drawClockworkMedallion(ctx, 238, 138, 74, '#241614', '#6b443e', r);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -371,13 +453,13 @@ export function createDemo(api) {
   }
 
   const heroBird = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.1, 8.6),
+    new THREE.PlaneGeometry(6.0, 8.2),
     makeFrottagePlateMat(makeHeroDoveTex(), 0.98)
   );
-  heroBird.position.set(-0.65, 0.35, -0.35);
+  heroBird.position.set(-0.32, 0.65, -0.35);
   scene.add(heroBird);
 
-  /* ---- 7 Nested Interactive Clockwork Medallions & Pale Ghost Birds (Rub Ink to Awaken!) ---- */
+  /* ---- 6 Nested Interactive Clockwork Medallions & Pale Ghost Dove Locked to Overlay Coords! ---- */
   function makeSmallCollagraphBirdTex(inkCol, accCol, facing, seed) {
     const r = mulberry32(seed);
     const c = document.createElement('canvas');
@@ -387,17 +469,16 @@ export function createDemo(api) {
     ctx.save();
     if (facing < 0) { ctx.translate(384, 0); ctx.scale(-1, 1); }
 
-    // Soft organic feathered bird silhouette
-    dryBrushWash(ctx, 180, 235, 110, 85, -0.2, inkCol, r, 34);
-    dryBrushWash(ctx, 145, 250, 95, 55, 0.25, accCol, r, 22);
-    drawLaceFiligree(ctx, 185, 230, 85, inkCol, r);
+    etchedCollagraphZone(ctx, () => {
+      roughFeatheredPath(ctx, [
+        [115, 200], [185, 170], [262, 192], [286, 255],
+        [258, 315], [176, 326], [102, 294], [88, 242],
+      ], 14, r, 3);
+    }, [82, 162, 292, 332], inkCol, accCol, r, 135);
 
-    // Beak & spoked clockwork eye-head!
     ctx.fillStyle = inkCol;
-    ctx.beginPath(); ctx.moveTo(235, 118); ctx.lineTo(290, 130); ctx.lineTo(235, 146); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = accCol;
-    ctx.beginPath(); ctx.arc(192, 130, 56, 0, Math.PI * 2); ctx.fill();
-    drawClockworkMedallion(ctx, 192, 130, 52, inkCol, r);
+    ctx.beginPath(); ctx.moveTo(232, 118); ctx.lineTo(286, 130); ctx.lineTo(232, 144); ctx.closePath(); ctx.fill();
+    drawClockworkMedallion(ctx, 188, 130, 56, inkCol, accCol, r);
 
     ctx.restore();
     const tex = new THREE.CanvasTexture(c);
@@ -406,13 +487,14 @@ export function createDemo(api) {
     return tex;
   }
 
+  // Mapped onto visible world coords at z=0: x in [-8.2, +8.2], y in [-4.6, +4.6]
   const nestDefs = [
-    { x: -4.4, y: 0.45, z: -0.1, s: 2.9, f: 1, ink: '#1e1d1c', acc: '#6e2830', name: 'Left Wing Owl-Wheel', seed: 61 },
-    { x: -3.2, y: -2.0, z: 0.0, s: 2.4, f: 1, ink: '#243c78', acc: '#1d222e', name: 'Cobalt Wing Dove', seed: 62 },
-    { x: 1.95, y: -0.95, z: 0.05, s: 2.35, f: -1, ink: '#5e5a54', acc: '#e0d8c8', name: 'Pale Ghost Dove', seed: 63 },
-    { x: 3.75, y: 0.95, z: 0.05, s: 3.2, f: -1, ink: '#262b26', acc: '#446e42', name: 'Right Clockwork Owl', seed: 64 },
-    { x: 1.65, y: -2.65, z: 0.1, s: 2.0, f: 1, ink: '#8f1f2b', acc: '#a64438', name: 'Madder Pendant Bird', seed: 65 },
-    { x: 4.5, y: 3.1, z: -0.15, s: 2.5, f: -1, ink: '#6e4538', acc: '#ab4e36', name: 'Terracotta Crest Bird', seed: 66 },
+    { x: -5.4, y: 0.25, z: -0.1, s: 2.9, f: 1, ink: '#1e1d1c', acc: '#6e2830', name: 'Left Wing Owl-Wheel', seed: 61 },
+    { x: -3.9, y: -1.8, z: 0.0, s: 2.5, f: 1, ink: '#243c78', acc: '#1d222e', name: 'Cobalt Wing Dove', seed: 62 },
+    { x: 2.85, y: -0.55, z: 0.05, s: 2.35, f: -1, ink: '#4d4a46', acc: '#e8e0d0', name: 'Pale Ghost Dove', seed: 63 },
+    { x: 4.95, y: 1.05, z: 0.05, s: 3.4, f: -1, ink: '#222824', acc: '#446e42', name: 'Right Clockwork Owl', seed: 64 },
+    { x: 2.5, y: -2.4, z: 0.1, s: 2.1, f: 1, ink: '#8f1f2b', acc: '#a64438', name: 'Madder Pendant Bird', seed: 65 },
+    { x: 5.8, y: 3.1, z: -0.15, s: 2.6, f: -1, ink: '#5e3c32', acc: '#ab4e36', name: 'Terracotta Crest Bird', seed: 66 },
   ];
 
   const nestedNodes = nestDefs.map((d, idx) => {
@@ -422,18 +504,11 @@ export function createDemo(api) {
     mesh.position.set(d.x, d.y, d.z);
     scene.add(mesh);
     return {
-      mesh,
-      mat,
-      targetInk: initInk,
-      awake: captureMode,
-      name: d.name,
-      pitch: 330 * Math.pow(1.12246, idx),
-      phase: idx * 1.1,
-      baseY: d.y,
+      mesh, mat, targetInk: initInk, awake: captureMode,
+      name: d.name, pitch: 330 * Math.pow(1.12246, idx), phase: idx * 1.1, baseY: d.y,
     };
   });
 
-  /* ---- Playable Stamped Herald Bird + Awakened Murmuration Flock ---- */
   const playerMat = makeFrottagePlateMat(makeSmallCollagraphBirdTex('#8c1f29', '#24201e', 1, 777), 0.98);
   const playerBird = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), playerMat);
   playerBird.position.set(0.8, 0.8, 1.8);
@@ -452,13 +527,11 @@ export function createDemo(api) {
     node.targetInk = 0.98;
     awakeCount++;
     audio.chord([node.pitch, node.pitch * 1.25, node.pitch * 1.5], 0.65, 'triangle', 0.055);
-
     const mini = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), node.mat);
     mini.position.copy(node.mesh.position).setZ(1.5);
     mini.userData = { orbitAngle: Math.random() * Math.PI * 2, orbitRad: 1.0 + Math.random() * 0.9 };
     scene.add(mini);
     companions.push(mini);
-
     setStatus(awakeCount === nestedNodes.length
       ? 'Complete Collagraph! All 6 nested clockwork birds inked & circling'
       : `Inked ${node.name} (${awakeCount}/${nestedNodes.length}) · Glide & Space to rub remaining plaster`);
@@ -481,7 +554,7 @@ export function createDemo(api) {
     raycaster.setFromCamera(ndc, camera);
     const pt = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(frontPlane, pt)) {
-      playerBird.position.x = THREE.MathUtils.clamp(pt.x, -5.8, 5.8);
+      playerBird.position.x = THREE.MathUtils.clamp(pt.x, -6.2, 6.2);
       playerBird.position.y = THREE.MathUtils.clamp(pt.y, -3.6, 3.6);
       triggerInkPulse();
     }
@@ -489,7 +562,6 @@ export function createDemo(api) {
 
   setStatus('Glide over pale plaster birds (WASD) & Space or Click to rub collagraph ink across the gesso');
 
-  /* ---- Full-Screen Knife-Troweled Gesso Relief & Antique Gilt Museum Border Post-Processing ---- */
   const postFrag = /* glsl */ `
     uniform sampler2D uColorTex;
     uniform sampler2D uGessoTex;
@@ -505,7 +577,6 @@ export function createDemo(api) {
 
       c += relief * 0.08 + (f.a - 0.5) * 0.03;
 
-      // Delicate antique brushed-gilt museum frame edge at top & bottom (exact detail from Painting 5!)
       float edgeY = min(vUv.y, 1.0 - vUv.y);
       float gilt = smoothstep(0.014, 0.008, edgeY);
       vec3 giltCol = mix(vec3(0.45, 0.35, 0.16), vec3(0.76, 0.62, 0.28), f.r);
@@ -529,21 +600,19 @@ export function createDemo(api) {
     orbitPitch = THREE.MathUtils.clamp(orbitPitch + drag.dy * 0.0035, -0.28, 0.28);
 
     const ax = input.axis();
-    playerBird.position.x = THREE.MathUtils.clamp(playerBird.position.x + ax.x * dt * 6.0, -5.8, 5.8);
+    playerBird.position.x = THREE.MathUtils.clamp(playerBird.position.x + ax.x * dt * 6.0, -6.2, 6.2);
     playerBird.position.y = THREE.MathUtils.clamp(playerBird.position.y + ax.y * dt * 6.0, -3.6, 3.6);
     if (Math.abs(ax.x) > 0.05) playerBird.scale.x = ax.x >= 0 ? 1 : -1;
     playerBird.rotation.z = Math.sin(elapsed * (6.0 + pulsePower * 8.0)) * 0.08;
 
-    heroBird.position.y = 0.35 + Math.sin(elapsed * 0.8) * 0.05;
+    heroBird.position.y = 0.65 + Math.sin(elapsed * 0.8) * 0.05;
 
     for (const n of nestedNodes) {
       if (!n.awake && Math.hypot(playerBird.position.x - n.mesh.position.x, playerBird.position.y - n.mesh.position.y) < 1.35) {
         awakenNode(n);
       }
       n.mat.uniforms.uInkAmt.value = THREE.MathUtils.lerp(n.mat.uniforms.uInkAmt.value, n.targetInk, Math.min(1, dt * 4.5));
-      if (n.awake) {
-        n.mesh.position.y = n.baseY + Math.sin(elapsed * 1.4 + n.phase) * 0.05;
-      }
+      if (n.awake) n.mesh.position.y = n.baseY + Math.sin(elapsed * 1.4 + n.phase) * 0.05;
     }
 
     for (let i = 0; i < companions.length; i++) {

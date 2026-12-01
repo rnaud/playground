@@ -313,10 +313,10 @@ export function createDemo(api) {
   }
 
   const templeLayer = new THREE.Mesh(
-    new THREE.PlaneGeometry(17.8, 13.3),
+    new THREE.PlaneGeometry(23.2, 13.6),
     makeImpastoLayerMat(makeTempleArchTex(), 0.55)
   );
-  templeLayer.position.set(0, -0.35, -2.4);
+  templeLayer.position.set(0, -0.15, -2.4);
   scene.add(templeLayer);
 
   /* ---- Layer 2: Blazing Crimson & Pale-Gold Spiky Sunburst Radiance Behind Jupiter's Head ---- */
@@ -363,7 +363,7 @@ export function createDemo(api) {
       `,
     })
   );
-  sunburst.position.set(0, 2.75, -1.6);
+  sunburst.position.set(0, 2.32, -1.6);
   scene.add(sunburst);
 
   /* ---- Layer 3: Classical Academic Chiaroscuro Oil-Painted Central Tableau (Jupiter, Semele, Lyre, Serpent!) ---- */
@@ -451,167 +451,241 @@ export function createDemo(api) {
       ctx.beginPath(); ctx.ellipse(356 + Math.cos(a) * 18, 316 + Math.sin(a) * 18, 22, 8, a, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Little haloed crimson-flame spirit standing behind Jupiter's left shoulder (exact Moreau detail!)
-    ctx.fillStyle = '#f5d27a';
-    ctx.beginPath(); ctx.arc(658, 368, 56, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3b2418';
-    ctx.beginPath(); ctx.arc(658, 368, 42, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e5b88a';
-    ctx.beginPath(); ctx.ellipse(658, 376, 22, 28, 0, 0, Math.PI * 2); ctx.fill();
+    // Little haloed crimson-flame spirit standing behind Jupiter's left shoulder (painted classical portrait + starry halo!)
+    ctx.save();
+    ctx.translate(658, 368);
+    ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 4;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    const haloG = ctx.createRadialGradient(0, 0, 12, 0, 0, 52);
+    haloG.addColorStop(0, '#5a3a22'); haloG.addColorStop(0.75, '#a87c3e'); haloG.addColorStop(1, 'rgba(245,210,122,0)');
+    ctx.fillStyle = haloG;
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.fill();
+    // Hair + delicate 3/4 classical maiden face
+    ctx.fillStyle = '#2e1b12';
+    ctx.beginPath(); ctx.ellipse(0, 6, 30, 34, -0.1, 0, Math.PI * 2); ctx.fill();
+    const mFace = ctx.createRadialGradient(-4, 4, 3, 0, 8, 24);
+    mFace.addColorStop(0, '#f2cc9d'); mFace.addColorStop(1, '#9e6b44');
+    ctx.fillStyle = mFace;
+    ctx.beginPath(); ctx.ellipse(-2, 10, 19, 24, -0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b1810';
+    ctx.beginPath(); ctx.arc(-9, 8, 2.2, 0, Math.PI * 2); ctx.arc(4, 7, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#99483b';
+    ctx.beginPath(); ctx.ellipse(-3, 21, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     // Glowing crimson taper flame in her hand!
     const flG = ctx.createRadialGradient(738, 362, 4, 738, 362, 34);
     flG.addColorStop(0, '#fff0b0'); flG.addColorStop(0.5, '#ff4524'); flG.addColorStop(1, 'rgba(220,30,18,0)');
     ctx.fillStyle = flG;
     ctx.beginPath(); ctx.ellipse(738, 362, 16, 44, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Ornate Ivory, Crimson & Gold Carved Lyre on right side!
+    // Ornate Ivory, Crimson & Gold Carved Lyre on right side with Jupiter's draped hand resting atop!
     ctx.save();
     ctx.translate(712, 545);
     ctx.strokeStyle = '#efe2c4';
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 24;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-66, -110); ctx.bezierCurveTo(-110, 30, -82, 130, 0, 145);
-    ctx.bezierCurveTo(82, 130, 110, 30, 66, -110);
+    ctx.moveTo(-66, -110); ctx.bezierCurveTo(-112, 30, -84, 130, 0, 145);
+    ctx.bezierCurveTo(84, 130, 112, 30, 66, -110);
     ctx.stroke();
     ctx.strokeStyle = '#c43224';
     ctx.lineWidth = 6;
     ctx.stroke();
+    // Carved scroll flourishes & jewel base on lyre
+    ctx.fillStyle = '#3c8c80';
+    ctx.beginPath(); ctx.ellipse(0, 148, 38, 18, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fae08e';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.6;
     for (let s = -2; s <= 2; s++) {
-      ctx.beginPath(); ctx.moveTo(s * 14, -95); ctx.lineTo(s * 12, 115); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(s * 14, -95); ctx.lineTo(s * 12, 118); ctx.stroke();
     }
     ctx.restore();
 
-    // 2. Classical Chiaroscuro Head of Enthroned Jupiter (Refined Academic Oil Modeling!)
-    // Flowing dark wavy hair & pearl-beaded diadem crown
-    ctx.fillStyle = '#261710';
-    ctx.beginPath(); ctx.ellipse(cx, 258, 78, 92, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#d4aa62'; ctx.lineWidth = 4;
+    // 2. Classical Sculpted Chiaroscuro Head of Enthroned Jupiter (Lush Flowing Hair & Renaissance Modeling!)
+    // Rich shoulder-length dark-chestnut wavy locks framing face & shoulders
+    ctx.fillStyle = '#24150e';
+    ctx.beginPath();
+    ctx.moveTo(cx - 86, 368);
+    ctx.bezierCurveTo(cx - 104, 290, cx - 96, 178, cx, 164);
+    ctx.bezierCurveTo(cx + 96, 178, cx + 104, 290, cx + 86, 368);
+    ctx.quadraticCurveTo(cx, 345, cx - 86, 368);
+    ctx.closePath();
+    ctx.fill();
+    // Painterly auburn highlights in wavy hair locks
+    ctx.strokeStyle = 'rgba(138, 86, 48, 0.45)';
+    ctx.lineWidth = 5;
+    for (let h = -3; h <= 3; h++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + h * 24, 190);
+      ctx.quadraticCurveTo(cx + h * 30, 270, cx + h * 24, 346);
+      ctx.stroke();
+    }
+    // Jeweled pearl-and-gold diadem crown
+    ctx.strokeStyle = '#e5bd6c'; ctx.lineWidth = 5;
     ctx.setLineDash([4, 6]);
-    ctx.beginPath(); ctx.arc(cx, 242, 70, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, 240, 74, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
     ctx.setLineDash([]);
 
-    // Neck with soft shadow under chin
-    const neckG = ctx.createLinearGradient(cx - 32, 300, cx + 32, 370);
-    neckG.addColorStop(0, '#c78c5a'); neckG.addColorStop(0.5, '#dfaa74'); neckG.addColorStop(1, '#784826');
+    // Strong classical neck with soft shadow under chin
+    const neckG = ctx.createLinearGradient(cx - 38, 296, cx + 38, 376);
+    neckG.addColorStop(0, '#965d38'); neckG.addColorStop(0.45, '#e2ae78'); neckG.addColorStop(1, '#5e341a');
     ctx.fillStyle = neckG;
-    ctx.fillRect(cx - 30, 302, 60, 74);
+    ctx.fillRect(cx - 34, 296, 68, 82);
+    const chinSh = ctx.createRadialGradient(cx, 326, 6, cx, 326, 38);
+    chinSh.addColorStop(0, 'rgba(38, 18, 10, 0.62)'); chinSh.addColorStop(1, 'rgba(38, 18, 10, 0)');
+    ctx.fillStyle = chinSh;
+    ctx.beginPath(); ctx.ellipse(cx, 330, 38, 18, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Sculpted Renaissance oval face with soft sfumato modeling (NO cartoon eyes!)
-    const fG = ctx.createRadialGradient(cx - 8, 242, 12, cx, 258, 72);
-    fG.addColorStop(0, '#f0c492');
-    fG.addColorStop(0.55, '#c98e5c');
-    fG.addColorStop(0.9, '#7a4a2a');
-    fG.addColorStop(1, '#4a2a16');
+    // Sculpted Renaissance chiaroscuro face (broader natural cheekbones & jaw!)
+    const fG = ctx.createRadialGradient(cx - 8, 242, 10, cx, 256, 78);
+    fG.addColorStop(0, '#f4c898');
+    fG.addColorStop(0.52, '#cd9260');
+    fG.addColorStop(0.86, '#7a492a');
+    fG.addColorStop(1, '#442414');
     ctx.fillStyle = fG;
     ctx.beginPath();
-    ctx.moveTo(cx - 52, 224);
-    ctx.bezierCurveTo(cx - 54, 175, cx + 54, 175, cx + 52, 224);
-    ctx.bezierCurveTo(cx + 50, 294, cx + 22, 326, cx, 328);
-    ctx.bezierCurveTo(cx - 22, 326, cx - 50, 294, cx - 52, 224);
+    ctx.moveTo(cx - 58, 222);
+    ctx.bezierCurveTo(cx - 60, 174, cx + 60, 174, cx + 58, 222);
+    ctx.bezierCurveTo(cx + 56, 286, cx + 28, 324, cx, 328);
+    ctx.bezierCurveTo(cx - 28, 324, cx - 56, 286, cx - 58, 222);
     ctx.closePath();
     ctx.fill();
 
-    // Soft classical shadowed brows, serene solemn gaze, slender nose & shaded lips
-    ctx.fillStyle = 'rgba(72, 42, 24, 0.38)';
-    ctx.beginPath(); ctx.ellipse(cx - 22, 242, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(cx + 22, 242, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // Deep sculptural eye-socket sfumato shading & solemn almond gaze
+    ctx.fillStyle = 'rgba(64, 34, 18, 0.45)';
+    ctx.beginPath(); ctx.ellipse(cx - 24, 244, 20, 10, 0.08, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 24, 244, 20, 10, -0.08, 0, Math.PI * 2); ctx.fill();
 
-    ctx.strokeStyle = '#382014'; ctx.lineWidth = 3;
+    ctx.strokeStyle = '#321a10'; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(cx - 36, 234); ctx.quadraticCurveTo(cx - 22, 227, cx - 8, 235);
-    ctx.moveTo(cx + 8, 235); ctx.quadraticCurveTo(cx + 22, 227, cx + 36, 234);
+    ctx.moveTo(cx - 42, 236); ctx.quadraticCurveTo(cx - 24, 228, cx - 8, 236);
+    ctx.moveTo(cx + 8, 236); ctx.quadraticCurveTo(cx + 24, 228, cx + 42, 236);
     ctx.stroke();
 
-    ctx.fillStyle = '#e8d9c5';
-    ctx.beginPath(); ctx.ellipse(cx - 21, 244, 11, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(cx + 21, 244, 11, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e5d4be';
+    ctx.beginPath(); ctx.ellipse(cx - 23, 245, 11.5, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 23, 245, 11.5, 4.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#24140c';
-    ctx.beginPath(); ctx.arc(cx - 21, 244, 4.8, 0, Math.PI * 2); ctx.arc(cx + 21, 244, 4.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - 23, 245, 4.4, 0, Math.PI * 2); ctx.arc(cx + 23, 245, 4.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#24140c'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(cx - 23, 247, 11.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 23, 247, 11.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
 
-    // Slender chiaroscuro nose & calm mouth
-    ctx.fillStyle = 'rgba(248, 214, 174, 0.65)';
-    ctx.beginPath(); ctx.moveTo(cx - 2, 242); ctx.lineTo(cx - 5, 274); ctx.lineTo(cx + 3, 274); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(78, 42, 24, 0.45)';
-    ctx.beginPath(); ctx.moveTo(cx + 2, 242); ctx.lineTo(cx + 8, 276); ctx.lineTo(cx - 4, 278); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#8f4c3a';
-    ctx.beginPath(); ctx.ellipse(cx, 294, 14, 4.5, 0, 0, Math.PI * 2); ctx.fill();
-    // Forehead pearl diadem
+    // Sculpted straight nose, warm cheek modeling & full shaded lips
+    ctx.fillStyle = 'rgba(250, 218, 178, 0.7)';
+    ctx.beginPath(); ctx.moveTo(cx - 3, 240); ctx.lineTo(cx - 6, 274); ctx.lineTo(cx + 2, 274); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(68, 36, 18, 0.5)';
+    ctx.beginPath(); ctx.moveTo(cx + 2, 240); ctx.lineTo(cx + 9, 276); ctx.lineTo(cx - 5, 279); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a4636';
+    ctx.beginPath(); ctx.ellipse(cx, 294, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(54, 24, 16, 0.7)'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(cx - 14, 294); ctx.quadraticCurveTo(cx, 296, cx + 14, 294); ctx.stroke();
+    // Forehead pearl-and-diamond diadem jewel
     ctx.fillStyle = '#fff2c8';
     ctx.beginPath(); ctx.arc(cx, 206, 6.5, 0, Math.PI * 2); ctx.fill();
 
     // 3. Radiant Pearlescent Reclining Semele Draped Gracefully Across Jupiter's Lap!
     ctx.save();
-    // Dark crimson-feathered winged Eros supporting her from below!
-    ctx.fillStyle = '#781e1a';
-    ctx.beginPath(); ctx.moveTo(260, 820); ctx.quadraticCurveTo(185, 760, 125, 795); ctx.quadraticCurveTo(170, 850, 260, 855); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(295, 795); ctx.quadraticCurveTo(335, 705, 372, 650); ctx.quadraticCurveTo(368, 725, 325, 815); ctx.closePath(); ctx.fill();
+    // Dark crimson-feathered winged Eros supporting her from below (wings + curled golden-bronze body!)
+    ctx.fillStyle = '#7c1e1a';
+    ctx.beginPath(); ctx.moveTo(260, 820); ctx.quadraticCurveTo(185, 760, 118, 795); ctx.quadraticCurveTo(165, 855, 260, 860); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(295, 795); ctx.quadraticCurveTo(335, 705, 376, 646); ctx.quadraticCurveTo(372, 728, 326, 818); ctx.closePath(); ctx.fill();
+    const erosG = ctx.createRadialGradient(295, 835, 10, 305, 845, 72);
+    erosG.addColorStop(0, '#e5b27a'); erosG.addColorStop(1, '#784826');
+    ctx.fillStyle = erosG;
+    ctx.beginPath(); ctx.ellipse(306, 838, 62, 26, -0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(248, 825, 22, 0, Math.PI * 2); ctx.fill();
 
     // Flowing wavy golden-blonde hair strands streaming leftward from Semele's head!
-    for (let s = 0; s < 14; s++) {
-      const sy = 615 + s * 6;
-      const g = ctx.createLinearGradient(55, sy, 300, sy);
+    for (let s = 0; s < 16; s++) {
+      const sy = 612 + s * 5.5;
+      const g = ctx.createLinearGradient(48, sy, 300, sy);
       g.addColorStop(0, 'rgba(232, 198, 128, 0)');
-      g.addColorStop(0.45, s % 2 === 0 ? 'rgba(244, 214, 138, 0.78)' : 'rgba(196, 148, 68, 0.65)');
-      g.addColorStop(1, 'rgba(220, 178, 96, 0.85)');
+      g.addColorStop(0.45, s % 2 === 0 ? 'rgba(244, 214, 138, 0.82)' : 'rgba(196, 148, 68, 0.68)');
+      g.addColorStop(1, 'rgba(220, 178, 96, 0.88)');
       ctx.strokeStyle = g;
-      ctx.lineWidth = 3.5 + (s % 3) * 2.2;
+      ctx.lineWidth = 3.2 + (s % 3) * 2.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(295, 608 + s * 3.5);
-      ctx.bezierCurveTo(220, 622 + Math.sin(s) * 18, 140, 665 + s * 2.2, 65 + s * 4, 678 + Math.cos(s) * 16);
+      ctx.moveTo(295, 604 + s * 3.5);
+      ctx.bezierCurveTo(215, 618 + Math.sin(s) * 18, 135, 662 + s * 2.2, 55 + s * 4, 676 + Math.cos(s) * 16);
       ctx.stroke();
     }
 
-    // Luminous alabaster anatomical torso, outstretched arm, head & graceful bent leg!
-    const semG = ctx.createRadialGradient(345, 665, 25, 360, 700, 195);
-    semG.addColorStop(0, '#fff7e2');
-    semG.addColorStop(0.65, '#f0d8b2');
-    semG.addColorStop(1, '#b58d66');
+    // Luminous alabaster anatomical torso, arched raised right arm behind head, horizontal left arm, profile head & bent leg!
+    const semG = ctx.createRadialGradient(345, 615, 24, 365, 665, 235);
+    semG.addColorStop(0, '#fff9e6');
+    semG.addColorStop(0.58, '#f0d7b0');
+    semG.addColorStop(0.88, '#c79f78');
+    semG.addColorStop(1, '#946e4e');
     ctx.fillStyle = semG;
 
-    // Head tilted upward in classical rapture
-    ctx.beginPath(); ctx.ellipse(294, 596, 26, 32, -0.45, 0, Math.PI * 2); ctx.fill();
-    // Outstretched graceful arm reaching leftward
-    ctx.strokeStyle = '#f8e6c6'; ctx.lineWidth = 22; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(316, 622); ctx.quadraticCurveTo(222, 636, 135, 608); ctx.stroke();
-    // Arching pale classical torso & hip
+    // Raised right arm arching gracefully behind Semele's tilted head (iconic Moreau diagonal silhouette!)
+    ctx.strokeStyle = '#f2d9b4'; ctx.lineWidth = 22; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(312, 542); ctx.lineTo(278, 480); ctx.lineTo(348, 524); ctx.stroke();
+
+    // Tilted profile head looking upward toward Jupiter at (272, 524)
+    ctx.beginPath(); ctx.ellipse(272, 524, 27, 32, -0.52, 0, Math.PI * 2); ctx.fill();
+    // Outstretched graceful left arm reaching horizontally leftward to u=0.11, v=0.46!
+    ctx.strokeStyle = '#faebd0'; ctx.lineWidth = 20;
+    ctx.beginPath(); ctx.moveTo(296, 556); ctx.quadraticCurveTo(195, 574, 102, 544); ctx.stroke();
+
+    // Arching classical nude torso, slender waist, bent knee & dangling alabaster lower leg!
     ctx.beginPath();
-    ctx.moveTo(295, 625);
-    ctx.bezierCurveTo(345, 585, 425, 640, 488, 720);
-    ctx.bezierCurveTo(525, 770, 520, 845, 508, 915);
-    ctx.lineTo(468, 915);
-    ctx.bezierCurveTo(475, 845, 462, 795, 422, 765);
-    ctx.bezierCurveTo(368, 735, 320, 695, 295, 625);
+    ctx.moveTo(278, 552);
+    ctx.bezierCurveTo(335, 522, 442, 578, 514, 650);
+    ctx.bezierCurveTo(552, 695, 556, 785, 538, 868);
+    ctx.lineTo(504, 868);
+    ctx.bezierCurveTo(510, 795, 492, 738, 448, 704);
+    ctx.bezierCurveTo(385, 672, 315, 624, 278, 552);
     ctx.closePath();
     ctx.fill();
 
-    // Jeweled flowing ivory silk drapery cascading down from Semele's waist to the serpent!
-    ctx.fillStyle = '#f5ebd6';
+    // Delicate symbolic crimson blood ribbon trickling down Semele's side (authentic Moreau detail!)
+    ctx.strokeStyle = 'rgba(186, 36, 32, 0.65)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(418, 616); ctx.quadraticCurveTo(432, 638, 424, 662); ctx.stroke();
+
+    // Richly folded ivory-and-gold brocade silk drapery cascading down from Semele's waist to the serpent!
+    const drapG = ctx.createLinearGradient(340, 650, 520, 1060);
+    drapG.addColorStop(0, '#faf2de'); drapG.addColorStop(0.55, '#dcd0b4'); drapG.addColorStop(1, '#8c7e62');
+    ctx.fillStyle = drapG;
     ctx.beginPath();
-    ctx.moveTo(362, 705);
-    ctx.bezierCurveTo(440, 690, 505, 745, 495, 920);
-    ctx.lineTo(445, 1140);
-    ctx.lineTo(395, 1140);
-    ctx.bezierCurveTo(422, 950, 412, 825, 345, 775);
+    ctx.moveTo(355, 646);
+    ctx.bezierCurveTo(455, 636, 525, 696, 515, 865);
+    ctx.lineTo(475, 1085);
+    ctx.lineTo(415, 1085);
+    ctx.bezierCurveTo(445, 895, 425, 765, 340, 716);
     ctx.closePath();
     ctx.fill();
-    encrustArea(ctx, 365, 715, 115, 120, r, 45);
+    // Painterly shadowed silk folds & subtle jeweled trim (NO polka dots!)
+    ctx.strokeStyle = 'rgba(112, 94, 68, 0.55)';
+    ctx.lineWidth = 3.5;
+    for (let f = 0; f < 5; f++) {
+      ctx.beginPath();
+      ctx.moveTo(368 + f * 26, 660 + f * 8);
+      ctx.quadraticCurveTo(430 + f * 12, 790, 428 + f * 10, 1020);
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // 4. Coiled Emerald-Moss Ouroboros Serpent Beneath Jupiter's Bare Foot!
+    // 4. Coiled Emerald-Moss Ouroboros Serpent Beneath Jupiter's Bare Foot (u=0.47, v=0.81)!
     ctx.strokeStyle = '#2d6642';
     ctx.lineWidth = 34;
-    ctx.beginPath(); ctx.arc(478, 1105, 64, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(478, 1055, 66, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = '#6da678';
     ctx.lineWidth = 9;
     ctx.setLineDash([10, 12]);
-    ctx.beginPath(); ctx.arc(478, 1105, 64, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(478, 1055, 66, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
-    // Classical foot resting atop serpent
     ctx.fillStyle = '#e8c498';
-    ctx.beginPath(); ctx.ellipse(466, 1028, 28, 44, -0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(466, 978, 28, 44, -0.1, 0, Math.PI * 2); ctx.fill();
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -620,10 +694,10 @@ export function createDemo(api) {
   }
 
   const tableauMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(10.6, 13.2),
+    new THREE.PlaneGeometry(13.2, 13.4),
     makeImpastoLayerMat(makeMasterTableauTex(), 0.42)
   );
-  tableauMesh.position.set(0, -0.15, -0.3);
+  tableauMesh.position.set(0, -0.48, -0.3);
   scene.add(tableauMesh);
 
   /* ---- Floating Painterly Botanical Dandelion Starbursts in the Cerulean Sky ---- */
