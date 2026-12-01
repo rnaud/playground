@@ -17,6 +17,7 @@ export const MOLEFIELD = { x: -64, z: 8 };
 export const HIVES = [{ x: 58, z: 30 }, { x: -72, z: -24 }];
 export const HOLLOW = { x: 64, z: 50, r: 12 };
 export const PEDDLER = { x: -13, z: 57 };
+export const RUINS = [];              // filled by buildProps: where the ruins stand
 
 // ---------- palette ----------
 // One place for the colours of the world, so both games share them. ?look=<name> picks a preset; each of the
@@ -29,13 +30,13 @@ const BASE = {
   path: [[98, 84, 58], [122, 104, 70], [146, 126, 86]], sand: [[132, 120, 84], [156, 142, 102], [178, 164, 122]],
   specks: ['rgba(196,178,122,0.75)', 'rgba(160,150,100,0.6)', 'rgba(26,52,24,0.6)'],
   turf: [[44, 80, 40], [62, 104, 54], [86, 124, 60], [132, 166, 74]],
-  trunk: 0x4e3f30, stone: [0x8a8478, 0x726c62, 0x958f83], pads: 0x4f8a3a,
+  trunk: 0x4e3f30, stone: [0x8a8478, 0x726c62, 0x958f83], ruin: 0xb4aa96, pads: 0x4f8a3a,
   water: [[30, 64, 70], [40, 84, 86], [58, 108, 100], [86, 128, 108], [150, 184, 164], [176, 196, 168]], waterGlow: 1,
   flowersWarm: [[246, 200, 52], [250, 214, 72], [244, 238, 210], [240, 186, 44]], flowersCool: [[232, 130, 166], [126, 132, 226], [146, 122, 218], [238, 158, 188]],
-  flowerDensity: 1, flowerGlow: 0, grassDensity: 1,
+  flowerDensity: 1, flowerGlow: 0, grassDensity: 1, tuftScale: 1,
   bg: 0x2d4a26, hemiSky: 0xd0e6ff, hemiGround: 0x52703a, hemi: 1.6, sun: 0xfff0d2, sunI: 2.6, lantern: 0, lanternColor: 0xffb060,
   grade: { sat: 0.9, vib: 0, gain: [1.08, 1.04, 1.06], lift: [0.012, 0.01, 0.008], shadow: [0, 0, 0], high: [0, 0, 0] },
-  mute: 0.5, gems: [0x5ae070, 0x4aa8ff, 0xff4a6a], gemOutline: false,
+  mute: 0.5, gems: [0x5ae070, 0x4aa8ff, 0xff4a6a], gemOutline: false, pines: 0,
 };
 const G0 = { sat: 1.08, vib: 0.25, gain: [1.04, 1.03, 1.02], lift: [0, 0.004, 0.012], shadow: [-0.015, 0, 0.04], high: [0.035, 0.016, -0.01] };
 const look = (o) => ({ ...BASE, mute: 0.95, gemOutline: true, ...o, grade: { ...G0, ...(o.grade || {}) } });
@@ -55,6 +56,7 @@ export const LOOKS = {
   }),
   // 1: hot-pink blossom over deep teal moss, beige stepping stones
   sakura: look({
+    ruin: 0xa89e8a,
     ground: [[12, 74, 70], [20, 116, 96], [54, 156, 104]], tips: [[18, 92, 80], [40, 138, 96], [104, 184, 96]], tuftBase: [8, 52, 52],
     reeds: [[20, 96, 80], [50, 140, 96], [110, 180, 100]], reedBase: [8, 50, 50],
     canopies: [[[110, 14, 44], [214, 44, 88], [255, 128, 156]], [[110, 14, 44], [214, 44, 88], [255, 128, 156]], [[120, 24, 60], [236, 76, 120], [255, 170, 190]], [[10, 56, 50], [30, 108, 80], [96, 160, 92]]],
@@ -71,6 +73,8 @@ export const LOOKS = {
   }),
   // 2: blue-white snow, dark snow-dusted pines, crimson shrubs, icy turquoise water, warm low sun
   winter: look({
+    ruin: 0x9a948c,
+    pines: 0.85, pine: [[10, 34, 48], [30, 76, 92], [222, 236, 250]],
     ground: [[150, 176, 216], [204, 220, 240], [240, 246, 255]], tips: [[150, 178, 216], [206, 222, 244], [250, 252, 255]], tuftBase: [104, 134, 180],
     reeds: [[110, 40, 60], [160, 50, 70], [200, 90, 100]], reedBase: [60, 30, 44], grassDensity: 0.35,
     canopies: [[[10, 34, 48], [26, 70, 86], [206, 224, 240]], [[12, 40, 54], [32, 80, 94], [220, 234, 248]], [[14, 30, 44], [36, 64, 84], [190, 210, 232]]],
@@ -87,6 +91,7 @@ export const LOOKS = {
   }),
   // 3: saffron grass, limestone paving, vivid turquoise water, dark olive trees, crimson bougainvillea
   mediterranean: look({
+    ruin: 0xdcd0b8,
     ground: [[166, 100, 38], [204, 138, 56], [232, 176, 86]], tips: [[176, 106, 38], [222, 150, 62], [248, 198, 112]], tuftBase: [116, 68, 28],
     reeds: [[60, 110, 90], [90, 150, 120], [140, 190, 160]], reedBase: [40, 70, 60],
     canopies: [[[16, 46, 36], [38, 88, 58], [92, 132, 70]], [[20, 52, 40], [46, 96, 60], [110, 146, 76]], [[90, 8, 18], [180, 28, 38], [232, 72, 62]]],
@@ -103,6 +108,9 @@ export const LOOKS = {
   }),
   // 4: autumn dusk: red-orange canopies, golden straw grass over teal shade, glowing turquoise water, firelight
   ember: look({
+    tuftScale: 1.45,
+    ruin: 0x9a8c80,
+    pines: 0.12, pine: [[8, 34, 42], [24, 74, 80], [64, 124, 116]],
     ground: [[30, 70, 74], [52, 98, 94], [92, 124, 104]], tips: [[150, 130, 76], [222, 190, 110], [255, 232, 160]], tuftBase: [40, 60, 56], grassDensity: 1.9,
     reeds: [[120, 110, 70], [200, 176, 104], [246, 220, 150]], reedBase: [36, 50, 48],
     canopies: [[[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[110, 12, 22], [214, 56, 34], [255, 140, 60]], [[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[8, 38, 46], [28, 80, 86], [72, 132, 122]]],
@@ -119,6 +127,8 @@ export const LOOKS = {
   }),
   // 5: glow forest at night: crimson, violet and teal shrubs, glowing pool, lantern light
   glow: look({
+    ruin: 0x7a8288,
+    pines: 0.25, pine: [[6, 22, 26], [16, 50, 54], [40, 86, 84]],
     ground: [[30, 64, 62], [46, 88, 80], [72, 112, 94]], tips: [[28, 54, 54], [58, 94, 80], [108, 140, 110]], tuftBase: [14, 28, 32],
     reeds: [[100, 30, 70], [170, 50, 110], [220, 100, 160]], reedBase: [40, 16, 34],
     canopies: [[[56, 8, 30], [150, 20, 60], [222, 62, 104]], [[30, 14, 50], [82, 42, 124], [146, 96, 190]], [[6, 40, 52], [20, 104, 124], [72, 176, 188]], [[6, 22, 26], [18, 48, 52], [40, 80, 80]]],
@@ -135,6 +145,7 @@ export const LOOKS = {
   }),
   // 6: risograph: cream ground, crimson / pink / mustard trees, dark teal pines
   riso: look({
+    pines: 0.45, pine: [[8, 40, 50], [18, 70, 80], [40, 100, 104]],
     ground: [[208, 198, 174], [230, 222, 202], [246, 240, 224]], tips: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], tuftBase: [16, 64, 74], grassDensity: 0.45,
     reeds: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], reedBase: [16, 64, 74],
     canopies: [[[120, 10, 40], [222, 30, 72], [255, 92, 112]], [[170, 60, 92], [240, 122, 152], [255, 184, 204]], [[140, 108, 20], [222, 180, 40], [246, 222, 92]], [[8, 40, 50], [18, 70, 80], [40, 100, 104]], [[8, 40, 50], [18, 70, 80], [40, 100, 104]]],
@@ -167,6 +178,7 @@ export const LOOKS = {
   }),
   // 8: volcanic: dark slate and cobble, crimson grass, teal ferns, lava for water, crystal flowers
   volcanic: look({
+    ruin: 0x6a6a70,
     ground: [[40, 46, 54], [62, 68, 76], [92, 98, 104]], tips: [[90, 10, 30], [182, 24, 50], [238, 62, 82]], tuftBase: [40, 10, 20], grassDensity: 0.55,
     reeds: [[90, 20, 20], [180, 40, 30], [240, 90, 50]], reedBase: [40, 12, 12],
     canopies: [[[6, 38, 42], [18, 98, 94], [60, 162, 140]], [[6, 30, 34], [14, 74, 74], [44, 130, 116]], [[70, 8, 20], [170, 22, 44], [230, 60, 76]]],
@@ -189,6 +201,7 @@ export const LOOK = LOOKS[new URLSearchParams(location.search).get('look')] || L
 const ramp5 = ([a, b, c]) => [a.map((v) => v * 0.7), a.map((v, i) => (v + b[i]) / 2), b, b.map((v, i) => (v + c[i]) / 2), c];
 export const CANOPIES = LOOK.canopies ? LOOK.canopies.map(ramp5) : [LOOK.leaves];
 export const BUSHES = LOOK.bushes ? LOOK.bushes.map(ramp5) : CANOPIES;
+export const PINE = ramp5(LOOK.pine || [[8, 30, 34], [22, 64, 66], [52, 104, 92]]);
 // places kept clear of trees, rocks and bushes
 export function reserved(x, z) {
   return dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
@@ -563,7 +576,7 @@ export function buildGrass(scene) {
     let p = 0.19 + (1 - m) * 0.45 + (clump - 0.5) * 1.2;
     if (dist(px, pz, ARENA) < ARENA.r) p *= 0.35;
     if (pathDist(px, pz) < 2.4) p *= 0.5;
-    if (R() < p * LOOK.grassDensity) add(px, pz, 0.8 + R() * 0.45, 0);
+    if (R() < p * LOOK.grassDensity) add(px, pz, (0.8 + R() * 0.45) * LOOK.tuftScale, 0);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   const list = [];
@@ -694,7 +707,7 @@ function rockGeometry(seed) {
   }
   g.computeVertexNormals();
   const col = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
-  const stone = [C(70, 70, 64), C(100, 98, 88), C(128, 124, 110), C(160, 154, 134)], moss = LOOK.moss.map((c) => C(...c));
+  const sb = new THREE.Color(LOOK.stone[0]), stone = [0.5, 0.72, 0.92, 1.15].map((k) => sb.clone().multiplyScalar(k)), moss = LOOK.moss.map((c) => C(...c));
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
     nrm.subVectors(c, b).cross(a.clone().sub(b)).normalize();
@@ -754,6 +767,57 @@ export function stoneMaterial(color, repeat = 1) {
 }
 
 // ---------- trees, rocks, cliffs, water ----------
+// A tapered trunk with a root flare that forks into three branches up into the crown, shaded per facet.
+function trunkGeometry() {
+  const parts = [];
+  const seg = (x0, y0, z0, x1, y1, z1, r0, r1) => {
+    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), d = b.clone().sub(a), L = d.length();
+    const g = new THREE.CylinderGeometry(r1, r0, L, 6, 1); g.translate(0, L / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z);
+    parts.push(g.toNonIndexed());
+  };
+  seg(0, 0, 0, 0.05, 2.7, 0, 0.44, 0.26);
+  seg(0.05, 2.3, 0, 1.4, 3.6, 0.2, 0.2, 0.08); seg(0.05, 2.4, 0, -1.3, 3.6, -0.2, 0.2, 0.08); seg(0.05, 2.6, 0, 0.2, 4.0, -0.5, 0.18, 0.07);
+  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; seg(0, 0.35, 0, Math.cos(a) * 0.7, -0.05, Math.sin(a) * 0.7, 0.16, 0.06); }
+  const g = mergeGeometries(parts.map((p) => { p.deleteAttribute('uv'); return p; }));
+  const base = new THREE.Color(LOOK.trunk), p = g.attributes.position, n = g.attributes.normal, col = [];
+  for (let i = 0; i < p.count; i++) {
+    const L = 0.55 + Math.max(0, n.getX(i) * SUN.x + n.getY(i) * SUN.y + n.getZ(i) * SUN.z) * 0.6 + (hash2(Math.floor(p.getY(i) * 6), i % 7) - 0.5) * 0.15;
+    col.push(base.r * L, base.g * L, base.b * L);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+// A tiered pine: stacked cones of leaf flecks over dark cores; the sunlit upper faces take the light end of the
+// ramp, which is snow in the winter look.
+export function pineGeometry(seed, ramp) {
+  const R = rng(seed), pos = [], col = [], sw = [], nor = [], pal = ramp.map((c) => C(...c));
+  const tiers = 5;
+  for (let k = 0; k < tiers; k++) {
+    const y0 = 0.9 + k * 0.78, rad = 1.55 - k * 0.27, h = 1.05;
+    const core = new THREE.ConeGeometry(rad * 0.85, h, 7, 1, true).toNonIndexed(); core.translate(0, y0 + h / 2, 0);
+    const cp = core.attributes.position, cn = core.attributes.normal;
+    for (let i = 0; i < cp.count; i++) { pos.push(cp.getX(i), cp.getY(i), cp.getZ(i)); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i)); col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(0.02 * cp.getY(i)); }
+    const n = Math.round(150 * rad * rad);
+    for (let i = 0; i < n; i++) {
+      const a = R() * Math.PI * 2, t = Math.pow(R(), 0.7), r = rad * (1 - t) * (0.92 + R() * 0.16), x = Math.cos(a) * r, z = Math.sin(a) * r, y = y0 + t * h;
+      const nx = Math.cos(a), nz = Math.sin(a), up = 0.8;
+      let L = 0.45 + (nx * SUN.x + up * SUN.y + nz * SUN.z) * 0.32 + (1 - t) * -0.12 + (R() - 0.5) * 0.4 + (t > 0.05 && R() < 0.35 ? 0.3 : 0);
+      const c = pal[Math.max(1, Math.min(4, Math.floor(L * 5)))];
+      const sz = 0.12 * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
+      const P = [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
+      for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...P[q]); col.push(c.r, c.g, c.b); sw.push(0.03 * y); nor.push(0, 1, 0); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aSway', new THREE.Float32BufferAttribute(sw, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
 export function buildProps(scene, cols) {
   const R = rng(1234);
   const trees = [];
@@ -764,24 +828,30 @@ export function buildProps(scene, cols) {
     if (!okTree(px, pz)) continue;
     const ed = edgeDist(px, pz);
     const grove = fbm(px * 0.06 + 9, pz * 0.06 - 4, 3) > 0.7 && ed > 8 && pathDist(px, pz) > 6;
-    if (ed < 12 + vnoise(px * 0.2, pz * 0.2) * 5 || northForest(px, pz) || (grove && R() < 0.55)) trees.push({ x: px, z: pz, s: 0.75 + R() * 0.45, rot: R() * 6.28, t: R() });
+    // frame the places you walk, as the references do: trees along the paths, round the camp and by the water
+    const pd = pathDist(px, pz), dc = Math.hypot(px - CAMP.x, pz - CAMP.z), dw = dist(px, pz, POND) - POND.r;
+    const framing = (pd > 3.4 && pd < 8 && vnoise(px * 0.13 + 4, pz * 0.13) > 0.42) || (dc > 7.5 && dc < 13) || (dw > 2.5 && dw < 7 && vnoise(px * 0.2, pz * 0.2 + 9) > 0.35);
+    if (ed < 12 + vnoise(px * 0.2, pz * 0.2) * 5 || northForest(px, pz) || (grove && R() < 0.55) || (framing && R() < 0.5)) trees.push({ x: px, z: pz, s: 0.75 + R() * 0.45, rot: R() * 6.28, t: R() });
   }
-  const trunkGeo = new THREE.BoxGeometry(0.4, 1.6, 0.4); trunkGeo.translate(0, 0.8, 0);
-  const root = new THREE.BoxGeometry(0.62, 0.22, 0.62); root.translate(0, 0.11, 0);
-  const trunkAll = mergeGeometries([trunkGeo, root]);
+  // Trees after the references: a broad, layered crown of leaf flecks on a tapered trunk that forks into
+  // branches, or (in snowy / riso looks) a tiered pine. Hues come from LOOK.canopies, picked by grove.
+  const trunkAll = trunkGeometry();
   const variants = [
-    [[0, 2.45, 0, 1.4], [0.7, 3.2, 0.15, 0.95], [-0.6, 3.0, -0.3, 0.95], [0.05, 3.75, -0.1, 0.72]],
-    [[0, 2.5, 0, 1.3], [-0.55, 3.3, 0.2, 1.0], [0.6, 2.9, -0.25, 0.85], [-0.1, 3.9, 0, 0.6]],
-    [[0, 2.35, 0, 1.45], [0.5, 3.1, -0.3, 1.05], [-0.7, 2.8, 0.25, 0.8], [0.2, 3.7, 0.2, 0.75]],
-  ].map((b, k) => CANOPIES.map((rp, h) => leafGeometry(300 + k + h * 17, b, 70, 0.13, 0.06, rp)));
+    [[0, 3.8, 0, 1.5], [1.4, 3.6, 0.3, 1.2], [-1.4, 3.7, -0.2, 1.25], [0.6, 4.4, -0.5, 1.1], [-0.5, 4.5, 0.5, 1.0], [0.2, 3.3, 1.0, 1.0]],
+    [[0, 3.6, 0, 1.4], [0.8, 4.3, 0.2, 1.05], [-0.75, 4.1, -0.3, 1.1], [0.1, 5.0, 0, 0.85], [0, 3.2, 0.9, 0.9]],
+    [[0.3, 3.7, 0, 1.4], [1.6, 3.4, 0.2, 1.15], [-1.1, 3.9, 0, 1.15], [0.5, 4.5, 0.3, 1.0], [2.4, 3.1, -0.3, 0.8]],
+  ].map((b, k) => CANOPIES.map((rp, h) => leafGeometry(300 + k + h * 17, b, 90, 0.1, 0.06, rp)));
+  const pineVariants = [0, 1].map((k) => pineGeometry(400 + k, PINE));
   // groves share a hue, with the odd tree of another
   const hueAt = (t) => { const n = CANOPIES.length, u = vnoise(t.x * 0.16 + 3, t.z * 0.16 - 5) * 0.55 + t.t * 0.45; return Math.max(0, Math.min(n - 1, Math.floor(u * n))); };
   const leafM = leafMaterial();
-  const trunks = new THREE.InstancedMesh(trunkAll, envLambert(LOOK.trunk), trees.length);
-  // canopies are grouped by variant and by map chunk so off-screen forest is culled
+  const trunks = new THREE.InstancedMesh(trunkAll, envLambert(0xffffff, { vertexColors: true, flatShading: true }), trees.length);
+  // canopies are grouped by kind and by map chunk so off-screen forest is culled
   const groupMap = new Map();
   trees.forEach((t) => {
-    const k = Math.floor(t.t * variants.length) % variants.length, h = hueAt(t), key = (h * 10 + k) * 10000 + Math.floor((t.x + HALF) / 28) * 100 + Math.floor((t.z + HALF) / 28);
+    t.pine = (t.t * 7.3) % 1 < LOOK.pines;
+    const k = t.pine ? 9 : Math.floor(t.t * variants.length) % variants.length, h = t.pine ? Math.floor(t.t * 13) % 2 : hueAt(t);
+    const key = (h * 10 + k) * 10000 + Math.floor((t.x + HALF) / 28) * 100 + Math.floor((t.z + HALF) / 28);
     if (!groupMap.has(key)) groupMap.set(key, { k, h, list: [] });
     groupMap.get(key).list.push(t);
   });
@@ -789,15 +859,15 @@ export function buildProps(scene, cols) {
   const q0 = new THREE.Quaternion();
   trees.forEach((t, i) => {
     e.set(0, t.rot, 0); q.setFromEuler(e);
-    trunks.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q, sc.set(t.s, t.s, t.s)));
+    trunks.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q, t.pine ? sc.set(t.s * 0.8, t.s * 0.55, t.s * 0.8) : sc.set(t.s, t.s, t.s)));
     cols.add({ x: t.x, z: t.z, r: 0.5 * t.s });
   });
   trunks.castShadow = trunks.receiveShadow = true; trunks.computeBoundingSphere(); scene.add(trunks);
   for (const { k, h, list } of groupMap.values()) {
     // canopies keep facing the camera (no yaw); mirroring and scale give the variety
-    const mesh = new THREE.InstancedMesh(variants[k][h], leafM, list.length);
+    const mesh = new THREE.InstancedMesh(k === 9 ? pineVariants[h] : variants[k][h], leafM, list.length);
     list.forEach((t, i) => {
-      mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * (t.rot > 3.14 ? -1 : 1), t.s, t.s)));
+      mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * (t.rot > 3.14 ? -1 : 1), t.s * (k === 9 ? 1.15 : 1), t.s)));
       const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
     });
     mesh.castShadow = true; mesh.receiveShadow = false; mesh.computeBoundingSphere(); scene.add(mesh);
@@ -810,7 +880,16 @@ export function buildProps(scene, cols) {
     do { x = (R() * 2 - 1) * (HALF - 14); z = (R() * 2 - 1) * (HALF - 14); tries++; } while (tries < 20 && (reserved(x, z) || grassBlocked(x, z) || pathDist(x, z) < 3 || dist(x, z, CIRCLE) < 10 || Math.hypot(x - START.x, z - START.z) < 8));
     rocks.push({ x, z, s: 0.5 + R() * 0.9, sy: 0.55 + R() * 0.4, rot: R() * 6.28 });
   }
-  for (let n = 0; n < 14; n++) { const a = R() * 6.28, r = POND.r + 0.5 + R() * 1.5; rocks.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: 0.4 + R() * 0.5, sy: 0.6, rot: R() * 6 }); }
+  // a ring of dark boulders along the pond shore, some standing in the water (as in the references)
+  for (let n = 0; n < 52; n++) { const a = n / 52 * 6.28 + R() * 0.1, r = POND.r - 0.6 + R() * 1.6; if (R() < 0.18) continue; rocks.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: 0.8 + R() * 0.9, sy: 0.5 + R() * 0.35, rot: R() * 6 }); }
+  // outcrops: clusters of big slabs and boulders out in the fields
+  for (let n = 0; n < 22; n++) {
+    let x, z, tries = 0;
+    do { x = (R() * 2 - 1) * (HALF - 16); z = (R() * 2 - 1) * (HALF - 16); tries++; } while (tries < 30 && (reserved(x, z) || grassBlocked(x, z) || pathDist(x, z) < 5 || dist(x, z, CIRCLE) < 12 || dist(x, z, POND) < POND.r + 4 || Math.hypot(x - START.x, z - START.z) < 12 || Math.hypot(x - CAMP.x, z - CAMP.z) < 9));
+    if (tries >= 30) continue;
+    const m = 3 + Math.floor(R() * 4);
+    for (let k = 0; k < m; k++) { const a = R() * 6.28, r = k ? 0.8 + R() * 1.6 : 0; rocks.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, s: (k ? 0.8 : 1.6) + R() * 0.9, sy: 0.45 + R() * 0.5, rot: R() * 6 }); }
+  }
   const rockGeos = [0, 1, 2, 3].map((k) => rockGeometry(700 + k));
   const rockMat = envLambert(0xffffff, { vertexColors: true, flatShading: true });
   rockGeos.forEach((geo, k) => {
@@ -824,6 +903,56 @@ export function buildProps(scene, cols) {
     });
     mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
   });
+
+  // ruins: crumbling block walls (after the stone ruin reference), batched into one instanced mesh
+  {
+    const blocks = [], tops = [], spots = [];
+    const free = (x, z) => !(reserved(x, z) || grassBlocked(x, z) || pathDist(x, z) < 7 || dist(x, z, CIRCLE) < 14 || dist(x, z, POND) < POND.r + 6 || dist(x, z, ARENA) < ARENA.r + 6 ||
+      Math.hypot(x - START.x, z - START.z) < 14 || Math.hypot(x - CAMP.x, z - CAMP.z) < 12 || edgeDist(x, z) < 16 || inCliff(x, z) || z < CLIFF.z1 + 6);
+    for (let tries = 0; tries < 400 && spots.length < 7; tries++) {
+      const x = (R() * 2 - 1) * (HALF - 18), z = (R() * 2 - 1) * (HALF - 18);
+      if ([[-4, -3], [4, -3], [-4, 3], [4, 3], [0, 0]].every(([dx, dz]) => free(x + dx, z + dz)) && spots.every((p) => Math.hypot(p.x - x, p.z - z) > 30) && trees.every((t) => Math.hypot(t.x - x, t.z - z) > 6) && rocks.every((r) => Math.hypot(r.x - x, r.z - z) > 6)) spots.push({ x, z, rot: R() < 0.5 ? 0 : 1 });
+    }
+    // a wall from (ax,az) to (bx,bz) in local space: courses of offset blocks, broken towards the ends
+    const wall = (sp, ax, az, bx, bz, hMax, door) => {
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.9)), CH2 = 0.5;
+      const tr = (lx, lz) => sp.rot ? [sp.x - lz, sp.z + lx] : [sp.x + lx, sp.z + lz];
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n, lx = ax + (bx - ax) * t, lz = az + (bz - az) * t;
+        const broken = Math.min(1, Math.min(t, 1 - t) * 3.2 + 0.25) * (0.75 + R() * 0.25);
+        const h = Math.max(1, Math.round(hMax * broken / CH2));
+        for (let c = 0; c < h; c++) {
+          if (door && Math.abs(t - 0.5) < 0.12 && c < h - 1 && c < 4) continue;
+          const off = (c % 2) * 0.45 * (bx !== ax ? 1 : 0), offz = (c % 2) * 0.45 * (bz !== az ? 1 : 0);
+          const [wx, wz] = tr(lx + off * 0.5 + (R() - 0.5) * 0.05, lz + offz * 0.5 + (R() - 0.5) * 0.05);
+          const along = bx !== ax ? !sp.rot : !!sp.rot;
+          blocks.push({ x: wx, y: c * CH2 + CH2 / 2, z: wz, sx: along ? 0.86 : 0.8, sy: CH2 * 0.94, sz: along ? 0.8 : 0.86, b: 0.82 + R() * 0.3, ry: (R() - 0.5) * 0.08 });
+        }
+        if (R() < 0.7) { const [wx, wz] = tr(lx, lz); tops.push({ x: wx, y: h * CH2 + 0.06, z: wz }); }
+      }
+      const [x0, z0] = tr(ax, az), [x1, z1] = tr(bx, bz);
+      cols.add({ x0: Math.min(x0, x1) - 0.45, x1: Math.max(x0, x1) + 0.45, z0: Math.min(z0, z1) - 0.45, z1: Math.max(z0, z1) + 0.45 });
+    };
+    for (const sp of spots) {
+      wall(sp, -3.2, -1.8, 3.2, -1.8, 3.2, true);
+      wall(sp, -3.2, -1.3, -3.2, 1.8, 2.0, false);
+      if (R() < 0.6) wall(sp, 3.2, -1.3, 3.2, 0.4, 1.4, false);
+      for (let k = 0; k < 7; k++) { const a = R() * 6.28, r = 2.5 + R() * 3; blocks.push({ x: sp.x + Math.cos(a) * r, y: 0.22, z: sp.z + Math.sin(a) * r, sx: 0.7 + R() * 0.4, sy: 0.45, sz: 0.6 + R() * 0.3, b: 0.8 + R() * 0.25, ry: R() * 3 }); }
+    }
+    const ruinM = stoneMaterial(LOOK.ruin);
+    // the faces the camera sees are on the shade side, so the stone carries a little of its own light
+    ruinM.emissive = new THREE.Color(LOOK.ruin).multiplyScalar(0.32); ruinM.emissiveMap = ruinM.map;
+    const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), ruinM, blocks.length);
+    blocks.forEach((b, i) => {
+      e.set(0, b.ry, 0); q.setFromEuler(e);
+      bm.setMatrixAt(i, m4.compose(v.set(b.x, b.y, b.z), q, sc.set(b.sx, b.sy, b.sz))); bm.setColorAt(i, cc.setRGB(b.b, b.b, b.b * 0.97));
+    });
+    bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); scene.add(bm);
+    const tm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.14, 0.95), envLambert(0xffffff, { map: turfTexture() }), tops.length);
+    tops.forEach((t, i) => tm.setMatrixAt(i, m4.compose(v.set(t.x, t.y, t.z), q0, sc.set(1, 1, 1))));
+    tm.receiveShadow = true; tm.computeBoundingSphere(); scene.add(tm);
+    RUINS.push(...spots);
+  }
 
   // cliff wall across the north with a gap for the shrine gate
   const rockM = stoneMaterial(LOOK.stone[0]), rockDark = stoneMaterial(LOOK.stone[1]), topM = envLambert(0xffffff, { map: turfTexture() });

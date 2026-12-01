@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial, LOOK } from './world.js?v=20261201i';
+import { lambert, stoneMaterial, LOOK } from './world.js?v=20261201j';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -149,6 +149,20 @@ export function makeHermit() {
   return { root, hood };
 }
 
+let haloTex = null;
+function haloTexture() {
+  if (haloTex) return haloTex;
+  // stepped radial falloff, so the halo stays pixel art
+  const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const r = Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2), v = Math.floor(Math.max(0, 1 - r) ** 1.6 * 5) / 5, o = (y * N + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = v * 200;
+  }
+  ctx.putImageData(img, 0, 0);
+  haloTex = new THREE.CanvasTexture(cv); haloTex.magFilter = haloTex.minFilter = THREE.NearestFilter; haloTex.generateMipmaps = false;
+  return haloTex;
+}
 export function makeCampfire() {
   const root = new THREE.Group();
   const logM = 0x5a3a24;
@@ -161,8 +175,11 @@ export function makeCampfire() {
     const f = new THREE.Mesh(new THREE.ConeGeometry(0.28 - k * 0.08, 0.7 - k * 0.15, 5), fm[k]);
     f.position.y = 0.4 - k * 0.04; root.add(f); flames.push(f);
   }
-  const light = new THREE.PointLight(0xff9a40, 6, 9, 1.6); light.position.y = 0.9; root.add(light);
-  return { root, flames, light };
+  // firelight strong enough to paint the tent, grass and trunks around it, and a soft halo round the flames
+  const light = new THREE.PointLight(0xff8a30, 16, 17, 1.25); light.position.y = 1.1; root.add(light);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: 0xff9a40, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  halo.scale.set(3.2, 3.2, 1); halo.position.y = 0.7; root.add(halo);
+  return { root, flames, light, halo };
 }
 
 export function makeTent() {

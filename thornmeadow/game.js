@@ -4,16 +4,16 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261201i';
+} from './world.js?v=20261201j';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261201i';
+} from './actors.js?v=20261201j';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261201i';
+} from './vfx.js?v=20261201j';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -431,7 +431,7 @@ function buildCamp(c, spec, contents, o) {
   }
   for (const [dx, dz, rot] of o.tents || []) { const t = makeTent(); t.root.position.set(c.x + dx, 0, c.z + dz); t.root.rotation.y = rot; scene.add(t.root); cols.add({ x: c.x + dx, z: c.z + dz, r: 1.1 }); }
   for (const [dx, dz] of o.platforms || []) { const pl = makePlatform(); pl.position.set(c.x + dx, 0, c.z + dz); scene.add(pl); cols.add({ x: c.x + dx, z: c.z + dz, r: 1.0 }); }
-  if (o.fire) { const f = makeCampfire(); f.root.remove(f.light); f.root.position.set(c.x + o.fire[0], 0, c.z + o.fire[1]); scene.add(f.root); camp.fire = f; cols.add({ x: c.x + o.fire[0], z: c.z + o.fire[1], r: 0.7 }); }
+  if (o.fire) { const f = makeCampfire(); f.light.intensity = 11; f.root.position.set(c.x + o.fire[0], 0, c.z + o.fire[1]); scene.add(f.root); camp.fire = f; cols.add({ x: c.x + o.fire[0], z: c.z + o.fire[1], r: 0.7 }); }
   for (const [kind, dx, dz] of spec) spawnGoblin(kind, c.x + dx, c.z + dz, camp);
   camp.chest = makeChestAt(c.x + o.chest[0], c.z + o.chest[1], contents, true);
   camps.push(camp); return camp;
@@ -1506,7 +1506,7 @@ function updateWorld(dt) {
   // campfire
   const fl = Math.sin(G.time * 17) * 0.5 + Math.sin(G.time * 29) * 0.3;
   camp.flames.forEach((f, i) => { f.scale.set(1 + fl * 0.08, 1 + fl * 0.18 * (i + 1) * 0.5, 1 + fl * 0.08); f.rotation.y = G.time * (i + 1); });
-  camp.light.intensity = 6 + fl * 1.5;
+  camp.light.intensity = 16 + fl * 4; camp.halo.material.opacity = 0.75 + fl * 0.2;
   if (Math.random() < dt * 8) emit(CAMP.x + 1.6, 0.6, CAMP.z, 1, [0xffb040, 0xff7020, 0xffe080], { size: 0.07, g: -3, up: 1.5, upMin: 0.5, sp: 0.4, life: 1, spread: 0.2 });
   if (Math.random() < dt * 3) emit(CAMP.x + 1.6, 1.0, CAMP.z, 1, [0x9a9a9a, 0x7a7a7a], { size: 0.16, g: -1.2, up: 0.8, upMin: 0.3, sp: 0.3, life: 2.2, spread: 0.2 });
   hermit.hood.rotation.x = Math.sin(G.time * 1.3) * 0.04;
@@ -1539,7 +1539,7 @@ function updateWorld(dt) {
       cp.cleared = true; revealChest(cp.chest); sfx.solve();
       showBanner(cp === camps[0] ? 'Lookout cleared!' : 'Warcamp cleared!', 'A chest rises from the trampled earth.');
     }
-    if (cp.fire) { const f2 = Math.sin(G.time * 19 + cp.x) * 0.5; cp.fire.flames.forEach((fl, i) => { fl.scale.y = 1 + f2 * 0.2 * (i + 1) * 0.5; }); }
+    if (cp.fire) { const f2 = Math.sin(G.time * 19 + cp.x) * 0.5 + Math.sin(G.time * 7.3 + cp.z) * 0.3; cp.fire.flames.forEach((fl, i) => { fl.scale.y = 1 + f2 * 0.2 * (i + 1) * 0.5; }); cp.fire.light.intensity = 11 + f2 * 3; }
   }
   peddler.person.position.y = Math.abs(Math.sin(G.time * 1.6)) * 0.03;
   // the Hollow's vine door
@@ -1727,7 +1727,7 @@ const QM = new URLSearchParams(location.search);
 const WX = { rain: QM.has('rain') ? 1 : 0, target: QM.has('rain') ? 1 : 0, next: QM.has('rain') ? 1e9 : rand(140, 200), audio: null };
 const mist = makeMist(), rainFx = makeRain(), devilFx = makeDustDevil();
 const devil = { active: false, t: 0, life: 0, x: 0, z: 0, vx: 0, vz: 0, next: QM.has('devil') ? 2 : rand(40, 70) };
-const glows = [glowPool(CAMP.x + 1.6, CAMP.z, 3.6), ...camps.map((c) => glowPool(c.fire.root.position.x, c.fire.root.position.z, 3.0))];
+const glows = [glowPool(CAMP.x + 1.6, CAMP.z, 6.5), ...camps.map((c) => glowPool(c.fire.root.position.x, c.fire.root.position.z, 5.5))];
 const shafts = [[-14, 84], [18, 80], [-86, 30], [86, -8], [-84, -42], [-6, -96], [HOLLOW.x - 4, HOLLOW.z - 3], [40, -60], [-40, 72]]
   .map(([x, z]) => makeShaft(x, z, SUN_DIR));
 function rainAudio(amount) {
