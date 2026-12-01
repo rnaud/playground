@@ -169,7 +169,7 @@ export function buildGround(scene) {
   // Coarse mottle field (1 sample per unit), bilinear in the loop.
   const MN = HALF * 2 + 2, mf = new Float32Array(MN * MN);
   for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) mf[j * MN + i] = mottle(i - HALF, j - HALF);
-  const dark = [46, 92, 42], mid = [58, 112, 50], light = [76, 128, 56];
+  const dark = [48, 92, 44], mid = [58, 112, 54], light = [74, 126, 60];
   const dirt = [120, 104, 70], dirtL = [150, 130, 88], sand = [168, 152, 106], mud = [70, 74, 52], stone = [116, 112, 100], mortar = [74, 72, 64];
   const mix = (a, b, t, o) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; };
   const col = [0, 0, 0], tmp = [0, 0, 0];
@@ -230,19 +230,26 @@ export function buildGround(scene) {
 }
 
 // ---------- grass ----------
-function tuftGeometry(seed, blades, hMin, hMax, tipA, tipB, base) {
+// A tuft is a low, wide clump of short blades that face the camera, so at low resolution it
+// reads like the reference: a dithered blob of 1-pixel strokes, dark at the root, olive to pale at the tips.
+function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [];
   for (let i = 0; i < blades; i++) {
-    const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * 0.38;
-    const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr;
-    const h = hMin + R() * (hMax - hMin), w = 0.07 + R() * 0.06;
-    const pa = (R() - 0.5) * 1.2, px = Math.cos(pa), pz = Math.sin(pa);
-    const lx = Math.cos(a) * (0.08 + R() * 0.12), lz = Math.sin(a) * (0.08 + R() * 0.12);
-    pos.push(bx - px * w, 0, bz - pz * w, bx + px * w, 0, bz + pz * w, bx + lx, h, bz + lz);
-    const tip = tipA.clone().lerp(tipB, R());
-    col.push(base.r, base.g, base.b, base.r, base.g, base.b, tip.r, tip.g, tip.b);
-    sw.push(0, 0, h * 1.6);
-    nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * spread;
+    const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr * 0.7;
+    // shorter blades towards the rim make a rounded clump
+    const h = (hMin + R() * (hMax - hMin)) * (1 - 0.4 * rr / spread), w = 0.045 + R() * 0.025;
+    const pa = (R() - 0.5) * 0.7, px = Math.cos(pa) * w, pz = Math.sin(pa) * w;
+    const lean = 0.03 + R() * 0.07, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
+    const r = R(), tip = tips[r < 0.34 ? 0 : r < 0.74 ? 1 : 2].clone().multiplyScalar(0.92 + R() * 0.16);
+    // a square-ended strip: dark root, then the tip colour over the top two thirds
+    const rows = [[0, 0, base], [0.42, 0.7, tip], [1, 1.8, tip]];
+    for (let k = 0; k < 2; k++) {
+      const [f0, s0, c0] = rows[k], [f1, s1, c1] = rows[k + 1];
+      const y0 = h * f0, y1 = h * f1, x0 = bx + lx * f0, z0 = bz + lz * f0, x1 = bx + lx * f1, z1 = bz + lz * f1;
+      const P = [[x0 - px, y0, z0 - pz, c0, s0 * h], [x0 + px, y0, z0 + pz, c0, s0 * h], [x1 + px, y1, z1 + pz, c1, s1 * h], [x1 - px, y1, z1 - pz, c1, s1 * h]];
+      for (const j of [0, 1, 2, 0, 2, 3]) { const q = P[j]; pos.push(q[0], q[1], q[2]); col.push(q[3].r, q[3].g, q[3].b); sw.push(q[4]); nor.push(0, 1, 0); }
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -252,23 +259,25 @@ function tuftGeometry(seed, blades, hMin, hMax, tipA, tipB, base) {
   return g;
 }
 
-function flowerGeometry(seed) {
+// A cluster of stemless "+" flowers facing the camera, each 3 pixels across, colours mixed within the cluster.
+function flowerGeometry(seed, palette) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [];
-  const n = 3 + Math.floor(R() * 3);
-  const quad = (cx, cy, cz, ux, uy, uz, vx, vy, vz, c, s) => {
-    const p = [[cx - ux - vx, cy - uy - vy, cz - uz - vz], [cx + ux - vx, cy + uy - vy, cz + uz - vz], [cx + ux + vx, cy + uy + vy, cz + uz + vz], [cx - ux + vx, cy - uy + vy, cz - uz + vz]];
+  const quad = (cx, cy, cz, ux, vy, c, s) => {
+    // u along x, v up the screen (perpendicular to the view direction)
+    const vyy = vy * 0.6, vz = -vy * 0.8;
+    const p = [[cx - ux, cy - vyy, cz - vz], [cx + ux, cy - vyy, cz - vz], [cx + ux, cy + vyy, cz + vz], [cx - ux, cy + vyy, cz + vz]];
     for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); col.push(c.r, c.g, c.b); sw.push(s); nor.push(0, 1, 0); }
   };
-  const white = new THREE.Color(1, 1, 1), stem = C(40, 80, 34);
+  const n = 3 + Math.floor(R() * 5);
+  // flowers in a loose line or clump, about 3-4 pixels apart
+  let x = (R() - 0.5) * 0.3, z = (R() - 0.5) * 0.3; const dir = R() * Math.PI * 2;
   for (let i = 0; i < n; i++) {
-    const a = R() * Math.PI * 2, rr = R() * 0.6;
-    const x = Math.cos(a) * rr, z = Math.sin(a) * rr, h = 0.2 + R() * 0.18;
-    // stem
-    quad(x, h * 0.5, z, 0.018, 0, 0, 0, h * 0.5, 0, stem, h * 0.6);
-    // a little plus-shaped head facing the camera
-    const s = 0.045 + R() * 0.02;
-    quad(x, h, z, s * 1.9, 0, 0, 0, s * 0.6 * 0.55, -s * 0.6 * 0.8, white, h * 1.6);
-    quad(x, h, z, s * 0.6, 0, 0, 0, s * 1.9 * 0.55, -s * 1.9 * 0.8, white, h * 1.6);
+    const h = 0.14 + R() * 0.12, c = palette[Math.floor(R() * palette.length)].clone().multiplyScalar(1.1 + R() * 0.15);
+    const arm = 0.115, bar = 0.042;
+    quad(x, h, z, arm, bar, c, h * 1.5);
+    quad(x, h, z, bar, arm, c, h * 1.5);
+    const t = dir + (R() - 0.5) * 2.2, step = 0.26 + R() * 0.14;
+    x += Math.cos(t) * step; z += Math.sin(t) * step * 0.8;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -286,14 +295,15 @@ export function grassBlocked(x, z) {
 const CH = 22;
 export function buildGrass(scene) {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
-  const geo = tuftGeometry(3, 12, 0.26, 0.6, C(172, 198, 92), C(104, 146, 58), C(30, 62, 28));
-  const reedGeo = tuftGeometry(11, 9, 0.7, 1.25, C(120, 150, 70), C(90, 128, 58), C(34, 60, 30));
+  const tips = [C(52, 90, 42), C(98, 136, 60), C(150, 178, 90)];
+  const geo = tuftGeometry(3, 26, 0.2, 0.44, tips, C(30, 60, 28), 0.56);
+  const reedGeo = tuftGeometry(11, 10, 0.7, 1.25, [C(60, 96, 46), C(96, 132, 60), C(124, 154, 74)], C(34, 60, 30), 0.35);
   const R = rng(42);
   const chunks = new Map();
   const add = (x, z, s, kind) => {
     const k = Math.floor((x + HALF) / CH) * 100 + Math.floor((z + HALF) / CH) + (kind ? 10000 : 0);
     if (!chunks.has(k)) chunks.set(k, { kind, list: [] });
-    chunks.get(k).list.push({ x, z, s, rot: R() * Math.PI * 2, tint: R(), cut: false });
+    chunks.get(k).list.push({ x, z, s, rot: (R() - 0.5) * 0.9, tint: R(), cut: false });
   };
   const sp = 0.78;
   for (let z = -HALF; z < HALF; z += sp) for (let x = -HALF; x < HALF; x += sp) {
@@ -301,11 +311,11 @@ export function buildGrass(scene) {
     const dp = dist(px, pz, POND);
     if (dp > POND.r - 0.4 && dp < POND.r + 1.4 && R() < 0.55) { add(px, pz, 0.8 + R() * 0.5, 1); continue; }
     if (grassBlocked(px, pz)) continue;
-    const m = mottle(px, pz), clump = vnoise(px * 0.55, pz * 0.55);
-    let p = 0.22 + (1 - m) * 0.55 + (clump - 0.5) * 1.0;
+    const m = mottle(px, pz), clump = vnoise(px * 0.42, pz * 0.42);
+    let p = 0.19 + (1 - m) * 0.45 + (clump - 0.5) * 1.2;
     if (dist(px, pz, ARENA) < ARENA.r) p *= 0.35;
     if (pathDist(px, pz) < 2.4) p *= 0.5;
-    if (R() < p) add(px, pz, 0.75 + R() * 0.6, 0);
+    if (R() < p) add(px, pz, 0.8 + R() * 0.45, 0);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   const list = [];
@@ -314,7 +324,7 @@ export function buildGrass(scene) {
     ch.list.forEach((t, i) => {
       e.set(0, t.rot, 0); q.setFromEuler(e); v.set(t.x, 0, t.z); sc.set(t.s, t.s, t.s);
       mesh.setMatrixAt(i, m4.compose(v, q, sc));
-      const b = 0.82 + t.tint * 0.34; c.setRGB(b, b * (0.97 + t.tint * 0.06), b * 0.9); mesh.setColorAt(i, c);
+      const b = 0.86 + t.tint * 0.24; c.setRGB(b, b, b * 0.94); mesh.setColorAt(i, c);
     });
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
@@ -344,29 +354,35 @@ export function buildGrass(scene) {
 
 export function buildFlowers(scene) {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
-  const geo = flowerGeometry(5);
-  const warm = [C(250, 204, 60), C(250, 214, 80), C(248, 240, 214), C(244, 190, 50)];
-  const cool = [C(236, 132, 168), C(128, 132, 230), C(150, 120, 220), C(240, 160, 190)];
-  const R = rng(99), pts = [];
-  for (let z = -HALF; z < HALF; z += 0.95) for (let x = -HALF; x < HALF; x += 0.95) {
-    const px = x + (R() - 0.5), pz = z + (R() - 0.5);
+  const warm = [C(246, 200, 52), C(250, 214, 72), C(244, 238, 210), C(240, 186, 44)];
+  const cool = [C(232, 130, 166), C(126, 132, 226), C(146, 122, 218), C(238, 158, 188)];
+  const kinds = [];
+  for (let k = 0; k < 4; k++) kinds.push({ geo: flowerGeometry(5 + k, warm), pts: [] }, { geo: flowerGeometry(50 + k, cool), pts: [] });
+  const R = rng(99);
+  for (let z = -HALF; z < HALF; z += 0.8) for (let x = -HALF; x < HALF; x += 0.8) {
+    const px = x + (R() - 0.5) * 0.8, pz = z + (R() - 0.5) * 0.8;
     if (grassBlocked(px, pz) || dist(px, pz, ARENA) < ARENA.r) continue;
     const f = flowerPatch(px, pz);
-    const p = f > 0.6 ? 0.6 : f > 0.56 ? 0.18 : 0.006;
-    if (R() < p) pts.push({ x: px, z: pz, pal: vnoise(px * 0.05 - 7, pz * 0.05 + 3) > 0.5 ? warm : cool });
+    const p = f > 0.6 ? 0.5 : f > 0.55 ? 0.12 : 0.007;
+    if (R() >= p) continue;
+    // each patch has a dominant palette, with the odd cluster of the other
+    const warmPatch = vnoise(px * 0.05 - 7, pz * 0.05 + 3) > 0.36;
+    const warmHere = R() < 0.85 ? warmPatch : !warmPatch;
+    kinds[Math.floor(R() * 4) * 2 + (warmHere ? 0 : 1)].pts.push({ x: px, z: pz });
   }
-  const mesh = new THREE.InstancedMesh(geo, mat, pts.length);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  pts.forEach((p, i) => {
-    e.set(0, R() * Math.PI * 2, 0); q.setFromEuler(e);
-    const s = 0.9 + R() * 0.4;
-    mesh.setMatrixAt(i, m4.compose(v.set(p.x, 0, p.z), q, sc.set(s, s, s)));
-    mesh.setColorAt(i, p.pal[Math.floor(R() * p.pal.length)]);
-  });
-  mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  scene.add(mesh);
-  return mesh;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+  for (const k of kinds) {
+    const mesh = new THREE.InstancedMesh(k.geo, mat, k.pts.length);
+    k.pts.forEach((p, i) => {
+      // no yaw: the little crosses must keep facing the camera
+      const s = 0.95 + R() * 0.15, flip = R() < 0.5 ? -1 : 1;
+      mesh.setMatrixAt(i, m4.compose(v.set(p.x, 0, p.z), q, sc.set(s * flip, s, s)));
+      const b = 0.92 + R() * 0.12; mesh.setColorAt(i, c.setRGB(b, b, b));
+    });
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+  }
 }
 
 // ---------- trees, rocks, cliffs, water ----------
