@@ -10,10 +10,17 @@ import {
 
 /**
  * Gustave Moreau Symbolist Jeweled Oil Impasto — "Sanctum of Radiance"
- * Ornate Byzantine/Baroque brocade filigree texture (no repeating stripes!),
- * cracked cerulean oil sky with floating botanical starbursts, blazing crimson
- * sunburst halo, painted Symbolist deity portrait + jeweled cuirass, graceful
- * reclining alabaster figure, emerald ouroboros serpent, and lush botanicals.
+ * Rebuilt as a lush, hyper-ornate multi-layered 3D Symbolist oil diorama matching
+ * Gustave Moreau's "Jupiter and Semele" (1895):
+ * - Cracked cerulean-cobalt oil sky with wispy clouds & glowing botanical dandelion starbursts
+ * - Towering encrusted Hindu/Byzantine baroque temple architecture (scalloped domed baldachin,
+ *   flanking lapis-and-bronze carved columns, jewel-encrusted pedestals, embroidered stairways)
+ * - Blazing ragged crimson-and-gold sunburst crown behind Jupiter's head
+ * - Classical chiaroscuro oil-painted central tableau: enthroned Jupiter in jeweled filigree armor
+ *   holding a white lily & resting on an ornate scrolled lyre beside a haloed flame-bearer,
+ *   radiant alabaster Semele draped across his lap with flowing golden hair & crimson-winged Eros,
+ *   coiled emerald Ouroboros serpent, and lush botanical garlands
+ * - Custom gilded-impasto specular/relief GLSL shader so orbiting in 3D makes jewels & gold gleam!
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
@@ -22,196 +29,74 @@ export function createDemo(api) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#3b7ec2');
 
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 150);
-  camera.position.set(0, 5.2, 15.8);
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.2, 150);
+  camera.position.set(0, 0.1, 15.2);
 
   const fbmTex = makeFbmTexture(256, 1895);
   const goldTex = makeGoldLeafTexture(512, 95);
   const crackTex = makeCraquelureTexture(512, 36, 404);
   const sharedTime = { value: 0 };
-  const radianceUniform = { value: 0.42 };
+  const radianceUniform = { value: 0.48 };
 
-  /* ---- Procedural Intricate Moreau Byzantine/Baroque Filigree & Jewel Brocade Texture ---- */
-  function makeBrocadeTex() {
-    const r = mulberry32(895);
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#5c3c1b';
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Rich dark antique umber & gold impasto brushwork base
-    for (let i = 0; i < 420; i++) {
-      const x = r() * 512;
-      const y = r() * 512;
-      ctx.fillStyle = r() > 0.45 ? 'rgba(204,152,64,0.22)' : 'rgba(32,18,10,0.3)';
-      ctx.beginPath();
-      ctx.ellipse(x, y, 6 + r() * 18, 4 + r() * 12, r() * Math.PI, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Ornate repeating temple niches, filigree arches & jewel rosette medallions
-    const cell = 128;
-    for (let gx = 0; gx < 4; gx++) {
-      for (let gy = 0; gy < 4; gy++) {
-        const cx = gx * cell + cell * 0.5;
-        const cy = gy * cell + cell * 0.5;
-
-        // Carved gilded arch frame
-        ctx.strokeStyle = 'rgba(245, 208, 118, 0.72)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 46, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(42, 22, 10, 0.75)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Petaled Byzantine rosette spokes
-        ctx.strokeStyle = 'rgba(255, 226, 145, 0.65)';
-        ctx.lineWidth = 2.2;
-        for (let k = 0; k < 12; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14);
-          ctx.lineTo(cx + Math.cos(a) * 42, cy + Math.sin(a) * 42);
-          ctx.stroke();
-        }
-
-        // Tiny jeweled cabochon dot in center + pearl beading around border
-        const gemCols = ['#b81e24', '#1d8560', '#2b70b8', '#e8b648'];
-        ctx.fillStyle = gemCols[(gx + gy) % gemCols.length];
-        ctx.beginPath();
-        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,248,220,0.85)';
-        ctx.beginPath();
-        ctx.arc(cx - 3, cy - 3, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (let p = 0; p < 16; p++) {
-          const a = (p / 16) * Math.PI * 2;
-          ctx.fillStyle = 'rgba(248, 228, 172, 0.8)';
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(a) * 53, cy + Math.sin(a) * 53, 2.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  const brocadeTex = makeBrocadeTex();
-
-  /* ---- Encrusted Gilded Filigree & Impasto Oil Shader ---- */
-  function makeMoreauMat({
-    color = '#c4923e',
-    shadow = '#29180d',
-    highlight = '#fae08e',
-    brocadeMix = 0.72,
-    brocadeScale = 0.32,
-    emissive = 0.0,
-    paintTex = null,
-    doubleSide = false,
-  }) {
+  /* ---- Gilded Impasto Specular Shader (Makes Painted Filigree & Jewels Gleam in 3D!) ---- */
+  function makeImpastoLayerMat(paintTex, glintStrength = 0.45) {
     return new THREE.ShaderMaterial({
-      transparent: !!paintTex,
-      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
       uniforms: {
-        uColor: { value: new THREE.Color(color) },
-        uShadow: { value: new THREE.Color(shadow) },
-        uHighlight: { value: new THREE.Color(highlight) },
-        uBrocadeMix: { value: brocadeMix },
-        uBrocadeScale: { value: brocadeScale },
-        uEmissive: { value: emissive },
+        uPaint: { value: paintTex },
+        uGoldTex: { value: goldTex },
+        uFbm: { value: fbmTex },
+        uGlint: { value: glintStrength },
         uTime: sharedTime,
         uRadiance: radianceUniform,
-        uBrocade: { value: brocadeTex },
-        uFbm: { value: fbmTex },
-        uGoldTex: { value: goldTex },
-        uPaintTex: { value: paintTex },
-        uHasPaint: { value: paintTex ? 1.0 : 0.0 },
       },
       vertexShader: /* glsl */ `
-        varying vec3 vWorldPos;
-        varying vec3 vNormal;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
         void main() {
           vUv = uv;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
-          vNormal = normalize(mat3(modelMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        uniform vec3 uShadow;
-        uniform vec3 uHighlight;
-        uniform float uBrocadeMix;
-        uniform float uBrocadeScale;
-        uniform float uEmissive;
+        uniform sampler2D uPaint;
+        uniform sampler2D uGoldTex;
+        uniform sampler2D uFbm;
+        uniform float uGlint;
         uniform float uTime;
         uniform float uRadiance;
-        uniform sampler2D uBrocade;
-        uniform sampler2D uFbm;
-        uniform sampler2D uGoldTex;
-        uniform sampler2D uPaintTex;
-        uniform float uHasPaint;
-        varying vec3 vWorldPos;
-        varying vec3 vNormal;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
 
         void main() {
-          vec4 paint = vec4(1.0);
-          if (uHasPaint > 0.5) {
-            paint = texture2D(uPaintTex, vUv);
-            if (paint.a < 0.25) discard;
-          }
+          vec4 s = texture2D(uPaint, vUv);
+          if (s.a < 0.08) discard;
 
-          vec3 N = normalize(vNormal);
           vec3 V = normalize(cameraPosition - vWorldPos);
-          vec3 L1 = normalize(vec3(0.25, 0.82, 0.78));
-          vec3 L2 = normalize(vec3(0.0, 7.6, -1.5) - vWorldPos);
+          vec4 leaf = texture2D(uGoldTex, vWorldPos.xy * 0.45);
+          vec4 n = texture2D(uFbm, vWorldPos.xy * 0.9);
 
-          vec2 p = vWorldPos.xy * uBrocadeScale + vWorldPos.zy * (uBrocadeScale * 0.45);
-          vec3 broc = texture2D(uBrocade, p).rgb;
-          vec4 n1 = texture2D(uFbm, p * 0.8);
-          vec4 g = texture2D(uGoldTex, p * 1.4);
+          // View-dependent metallic gold filigree shimmer + subtle impasto texture!
+          float goldness = smoothstep(0.15, 0.65, s.r - s.b * 0.65) * smoothstep(0.25, 0.85, s.r);
+          float angleGlint = pow(max(0.0, sin(V.x * 5.0 + vWorldPos.x * 0.9 + leaf.r * 5.0)), 4.0);
+          vec3 col = s.rgb + vec3(1.0, 0.84, 0.42) * goldness * angleGlint * uGlint * (0.4 + uRadiance * 0.45);
 
-          vec3 surfColor = uHasPaint > 0.5 ? paint.rgb : mix(uColor, uColor * (broc * 1.65), uBrocadeMix);
+          // Warm impasto brushstroke micro-relief
+          col *= (0.93 + 0.14 * n.r);
 
-          float ndl = dot(N, L1) * 0.5 + 0.5;
-          float ndlSun = max(dot(N, L2), 0.0);
-          vec3 base = mix(uShadow, surfColor, smoothstep(0.08, 0.86, ndl + (n1.r - 0.5) * 0.16));
-
-          // Gilded impasto sheen
-          vec3 H = normalize(L1 + V);
-          float spec = pow(max(dot(N, H), 0.0), 22.0);
-          base += uHighlight * spec * (0.28 + uBrocadeMix * 0.35) * (0.55 + 0.45 * g.r);
-
-          // Warm crimson-gold light cast from apex sunburst
-          float sunProx = 1.0 / (1.0 + length(vWorldPos - vec3(0.0, 7.6, -1.2)) * 0.22);
-          base += vec3(1.0, 0.42, 0.16) * sunProx * ndlSun * (0.22 + uRadiance * 0.42);
-          base += surfColor * uEmissive;
-
-          gl_FragColor = vec4(base, 1.0);
+          gl_FragColor = vec4(col, s.a);
         }
       `,
     });
   }
 
-  /* ---- Cerulean Oil-Painted Sky Backdrop with Fine Craquelure ---- */
+  /* ---- Layer 0: Cracked Cerulean-Cobalt Oil Sky ---- */
   const skyPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(52, 34),
+    new THREE.PlaneGeometry(36, 22),
     new THREE.ShaderMaterial({
       uniforms: { uTime: sharedTime, uFbm: { value: fbmTex }, uCrack: { value: crackTex }, uRadiance: radianceUniform },
       vertexShader: /* glsl */ `
@@ -225,32 +110,218 @@ export function createDemo(api) {
         uniform float uRadiance;
         varying vec2 vUv;
         void main() {
-          vec4 n1 = texture2D(uFbm, vUv * vec2(2.6, 2.0) + vec2(uTime * 0.004, 0.0));
-          vec4 n2 = texture2D(uFbm, vUv * vec2(6.5, 4.5));
-          float crack = texture2D(uCrack, vUv * 2.6).r;
+          vec4 n1 = texture2D(uFbm, vUv * vec2(2.8, 2.2) + vec2(uTime * 0.003, 0.0));
+          vec4 n2 = texture2D(uFbm, vUv * vec2(7.0, 5.0));
+          float crack = texture2D(uCrack, vUv * 2.8).r;
 
-          vec3 deepCerulean = vec3(0.22, 0.45, 0.76);
-          vec3 paleSky = vec3(0.58, 0.78, 0.93);
-          vec3 warmMist = vec3(0.78, 0.73, 0.62);
-
-          vec3 col = mix(paleSky, deepCerulean, smoothstep(0.15, 0.92, vUv.y + (n1.r - 0.5) * 0.24));
-          float cloud = smoothstep(0.42, 0.78, n1.g * 0.65 + n2.r * 0.35);
-          col = mix(col, vec3(0.8, 0.88, 0.96), cloud * 0.32);
-          float throneGlow = exp(-length((vUv - vec2(0.5, 0.58)) * vec2(2.4, 1.8)));
-          col = mix(col, warmMist, throneGlow * (0.28 + uRadiance * 0.22));
-          col = mix(col, col * 0.58, crack * 0.34);
+          vec3 deepCerulean = vec3(0.24, 0.48, 0.78);
+          vec3 brightSky = vec3(0.56, 0.78, 0.94);
+          vec3 col = mix(brightSky, deepCerulean, smoothstep(0.15, 0.95, vUv.y + (n1.r - 0.5) * 0.2));
+          // Wispy painterly oil sky clouds
+          float cloud = smoothstep(0.42, 0.78, n1.g * 0.6 + n2.r * 0.4);
+          col = mix(col, vec3(0.84, 0.9, 0.96), cloud * 0.38);
+          // Fine aged oil craquelure across the blue sky
+          col = mix(col, col * 0.62, crack * 0.34);
 
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     })
   );
-  skyPlane.position.set(0, 5.8, -11.5);
+  skyPlane.position.set(0, 0, -6.0);
   scene.add(skyPlane);
 
-  /* ---- Blazing Crimson & Gold Spiky Sunburst Halo ---- */
+  /* ---- Helper: Tonal Gilded Filigree Relief & Delicate Pearl-Gold Impasto (NO Rainbow Confetti!) ---- */
+  function encrustArea(ctx, x, y, w, h, r, count = 260) {
+    // Rich tonal antique-gold, burnished ochre, pearl & warm-bronze relief carving!
+    const tones = ['#d9ad54', '#f2d488', '#8c6228', '#543518', '#e8c47a', '#b5843c'];
+    for (let i = 0; i < count; i++) {
+      const gx = x + r() * w;
+      const gy = y + r() * h;
+      const rad = 1.4 + r() * 4.5;
+      ctx.fillStyle = tones[Math.floor(r() * tones.length)];
+      ctx.globalAlpha = 0.25 + r() * 0.35;
+      ctx.beginPath(); ctx.ellipse(gx, gy, rad, rad * (0.5 + r() * 0.8), r() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    }
+    // Fine carved arabesque arch filigree lines
+    ctx.strokeStyle = 'rgba(248, 218, 138, 0.32)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < Math.floor(count * 0.28); i++) {
+      const gx = x + r() * w;
+      const gy = y + r() * h;
+      ctx.beginPath(); ctx.arc(gx, gy, 5 + r() * 14, Math.PI, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  /* ---- Layer 1: Ornate Carved Temple Baldachin, Spires & Flanking Dark Lapis Columns ---- */
+  function makeTempleArchTex() {
+    const r = mulberry32(896);
+    const c = document.createElement('canvas');
+    c.width = 1280;
+    c.height = 960;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 1280, 960);
+
+    // 1. Far-left & far-right towering weathered carved bronze & lapis temple piers!
+    for (const [sx, wCol] of [[0, 145], [1135, 145]]) {
+      const cg = ctx.createLinearGradient(sx, 0, sx + wCol, 0);
+      cg.addColorStop(0, '#1e2438');
+      cg.addColorStop(0.5, '#3b4a62');
+      cg.addColorStop(1, '#4f3a26');
+      ctx.fillStyle = cg;
+      ctx.fillRect(sx, 0, wCol, 960);
+      // Carved column niches & warm gilded cornice ledges
+      for (let y = 30; y < 920; y += 72) {
+        ctx.fillStyle = 'rgba(186, 138, 66, 0.45)';
+        ctx.fillRect(sx + 8, y, wCol - 16, 14);
+        ctx.strokeStyle = 'rgba(24, 16, 12, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx + 14, y + 18, wCol - 28, 42);
+      }
+      encrustArea(ctx, sx + 10, 0, wCol - 20, 960, r, 180);
+    }
+
+    // 2. Monumental Domed Rose-Gold & Bronze Filigree Arch Behind Jupiter!
+    const cx = 640;
+    const archG = ctx.createRadialGradient(cx, 320, 110, cx, 320, 310);
+    archG.addColorStop(0, '#2e221e');
+    archG.addColorStop(0.58, '#4a3228');
+    archG.addColorStop(0.75, '#b87664');
+    archG.addColorStop(0.92, '#d49d72');
+    archG.addColorStop(1, '#5e3528');
+    ctx.fillStyle = archG;
+    ctx.beginPath();
+    ctx.arc(cx, 330, 295, Math.PI, Math.PI * 2);
+    ctx.lineTo(cx + 295, 760);
+    ctx.lineTo(cx - 295, 760);
+    ctx.closePath();
+    ctx.fill();
+
+    // Intricate concentric scalloped filigree rings around the grand dome arch
+    for (let rad = 215; rad <= 290; rad += 18) {
+      ctx.strokeStyle = rad % 36 === 0 ? 'rgba(250, 214, 134, 0.72)' : 'rgba(62, 30, 22, 0.68)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, 330, rad, Math.PI, Math.PI * 2); ctx.stroke();
+    }
+    // Scalloped baroque cresting along outer arch perimeter
+    for (let i = 0; i <= 26; i++) {
+      const a = Math.PI + (i / 26) * Math.PI;
+      const px = cx + Math.cos(a) * 298;
+      const py = 330 + Math.sin(a) * 298;
+      ctx.fillStyle = '#cf8f6e';
+      ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fce098';
+      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3. Symmetrical Stepped Hindu/Byzantine Temple Turrets Flanking the Throne!
+    for (const side of [-1, 1]) {
+      const tx = cx + side * 345;
+      const tg = ctx.createLinearGradient(tx - 95, 220, tx + 95, 760);
+      tg.addColorStop(0, '#6b4728');
+      tg.addColorStop(0.5, '#9e703c');
+      tg.addColorStop(1, '#362114');
+      ctx.fillStyle = tg;
+      ctx.fillRect(tx - 92, 315, 184, 440);
+      // Tiered baroque cupola spire
+      for (let tier = 0; tier < 4; tier++) {
+        const tw = 156 - tier * 30;
+        const ty = 290 - tier * 34;
+        ctx.fillStyle = tier % 2 === 0 ? '#a87842' : '#634124';
+        ctx.beginPath(); ctx.roundRect(tx - tw * 0.5, ty, tw, 36, 10); ctx.fill();
+        ctx.strokeStyle = '#f5d282'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      encrustArea(ctx, tx - 86, 320, 172, 420, r, 150);
+    }
+
+    // 4. Lower Grand Embroidered Tapestry Steps & Flanking Jewel-Studded Baroque Pedestals!
+    const stepG = ctx.createLinearGradient(360, 720, 920, 960);
+    stepG.addColorStop(0, '#a67b3c');
+    stepG.addColorStop(0.5, '#6e4e26');
+    stepG.addColorStop(1, '#3b2814');
+    ctx.fillStyle = stepG;
+    ctx.fillRect(360, 740, 560, 220);
+
+    // Cascading sapphire-blue & pearl-beaded stair draperies!
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#2d689e';
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 95, 755);
+      ctx.lineTo(cx + side * 215, 960);
+      ctx.lineTo(cx + side * 145, 960);
+      ctx.lineTo(cx + side * 65, 755);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fae6a8';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([6, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Ornate jewel-studded lower corner pedestals!
+    for (const px of [125, 925]) {
+      const pg = ctx.createLinearGradient(px, 680, px + 230, 960);
+      pg.addColorStop(0, '#c79644');
+      pg.addColorStop(0.5, '#7a5224');
+      pg.addColorStop(1, '#3b2412');
+      ctx.fillStyle = pg;
+      ctx.fillRect(px, 720, 230, 240);
+      // Row of large ruby, emerald & sapphire cabochons set in gold bezels!
+      for (let j = 0; j < 5; j++) {
+        const jx = px + 24 + j * 46;
+        ctx.fillStyle = '#fce08b';
+        ctx.beginPath(); ctx.arc(jx, 768, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = j % 2 === 0 ? '#b81d24' : '#1b8560';
+        ctx.beginPath(); ctx.arc(jx, 768, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff5d4';
+        ctx.beginPath(); ctx.arc(jx - 3, 765, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      encrustArea(ctx, px + 8, 725, 214, 225, r, 190);
+    }
+
+    // Lush Symbolist Botanicals: White Lilies & Crimson Blossoms rising from right & left lower pedestals!
+    const drawBotanicalCluster = (bx, by) => {
+      for (let i = 0; i < 16; i++) {
+        const a = -Math.PI * 0.9 + (i / 15) * Math.PI * 0.8;
+        const len = 32 + r() * 48;
+        ctx.fillStyle = '#2b5e36';
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(a);
+        ctx.beginPath(); ctx.ellipse(len * 0.5, 0, len * 0.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      for (let f = 0; f < 5; f++) {
+        const fx = bx + (r() - 0.5) * 95;
+        const fy = by - 25 - r() * 75;
+        for (let p = 0; p < 6; p++) {
+          const a = (p / 6) * Math.PI * 2;
+          ctx.fillStyle = f < 3 ? '#f7ecd4' : '#c92e2e';
+          ctx.beginPath(); ctx.ellipse(fx + Math.cos(a) * 14, fy + Math.sin(a) * 14, 13, 6, a, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#e5b038';
+        ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    drawBotanicalCluster(955, 675);
+    drawBotanicalCluster(295, 695);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const templeLayer = new THREE.Mesh(
+    new THREE.PlaneGeometry(17.8, 13.3),
+    makeImpastoLayerMat(makeTempleArchTex(), 0.55)
+  );
+  templeLayer.position.set(0, -0.35, -2.4);
+  scene.add(templeLayer);
+
+  /* ---- Layer 2: Blazing Crimson & Pale-Gold Spiky Sunburst Radiance Behind Jupiter's Head ---- */
   const sunburst = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 7.2),
+    new THREE.PlaneGeometry(6.8, 6.8),
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -269,249 +340,278 @@ export function createDemo(api) {
           float r = length(p);
           float ang = atan(p.y, p.x);
 
-          float rays1 = pow(abs(sin(ang * 9.0 + uTime * 0.2)), 2.8);
-          float rays2 = pow(abs(sin(ang * 15.0 - uTime * 0.14 + 0.7)), 3.5);
-          float rayLen = 0.42 + (rays1 * 0.36 + rays2 * 0.22) * (0.78 + uRadiance * 0.32);
-          rayLen += smoothstep(0.0, 1.0, p.y) * 0.18;
+          // Ragged hand-painted crimson & cream-gold spiky flames (tallest straight up like Painting 2!)
+          float r1 = pow(abs(sin(ang * 11.0 + uTime * 0.14)), 2.4);
+          float r2 = pow(abs(sin(ang * 19.0 - uTime * 0.1 + 0.8)), 3.2);
+          float upBoost = smoothstep(-0.1, 1.0, p.y) * 0.28;
+          float rayLen = 0.36 + (r1 * 0.35 + r2 * 0.22) * (0.76 + uRadiance * 0.28) + upBoost;
 
-          float mask = smoothstep(rayLen + 0.08, rayLen - 0.12, r);
-          float core = exp(-r * 3.1);
+          float mask = smoothstep(rayLen + 0.06, rayLen - 0.12, r);
+          float core = exp(-r * 3.0);
 
-          vec3 crimson = vec3(0.92, 0.15, 0.11);
-          vec3 vermilion = vec3(1.0, 0.42, 0.18);
-          vec3 goldWhite = vec3(1.0, 0.9, 0.54);
+          vec3 crimson = vec3(0.92, 0.17, 0.14);
+          vec3 vermilion = vec3(0.98, 0.38, 0.22);
+          vec3 paleGold = vec3(1.0, 0.92, 0.62);
 
-          vec3 col = mix(crimson, vermilion, smoothstep(0.15, 0.7, rays2));
-          col = mix(col, goldWhite, clamp(core * 1.15 + pow(rays1 * rays2, 1.5) * 0.6, 0.0, 1.0));
+          vec3 col = mix(crimson, vermilion, smoothstep(0.15, 0.72, r2));
+          col = mix(col, paleGold, clamp(core * 1.1 + pow(r1 * r2, 1.4) * 0.65, 0.0, 1.0));
 
-          float alpha = clamp(mask * (0.88 + uRadiance * 0.2) + core * 0.8, 0.0, 1.0) * smoothstep(1.0, 0.75, r);
+          float alpha = clamp(mask * 0.92 + core * 0.75, 0.0, 1.0) * smoothstep(1.0, 0.78, r);
           if (alpha < 0.02) discard;
           gl_FragColor = vec4(col, alpha);
         }
       `,
     })
   );
-  sunburst.position.set(0, 7.65, -2.0);
+  sunburst.position.set(0, 2.75, -1.6);
   scene.add(sunburst);
 
-  /* ---- Towering Symbolist Temple Throne & Flanking Dark-Lapis Columns ---- */
-  const shrine = new THREE.Group();
-  scene.add(shrine);
-
-  const antiqueGold = makeMoreauMat({ color: '#cfa04c', shadow: '#2b1b0d', highlight: '#fce08b', brocadeMix: 0.78, brocadeScale: 0.36 });
-  const darkBronze = makeMoreauMat({ color: '#785430', shadow: '#1c110a', highlight: '#dba856', brocadeMix: 0.85, brocadeScale: 0.32 });
-  const lapisColumn = makeMoreauMat({ color: '#2b5480', shadow: '#121a26', highlight: '#c9a058', brocadeMix: 0.65, brocadeScale: 0.28 });
-  const warmRoseArch = makeMoreauMat({ color: '#bf7962', shadow: '#3a1d19', highlight: '#f5c69c', brocadeMix: 0.82, brocadeScale: 0.4 });
-  const emeraldSerpentMat = makeMoreauMat({ color: '#2e704c', shadow: '#0e2919', highlight: '#89cf9b', brocadeMix: 0.42, brocadeScale: 0.6 });
-  const tapestryBlue = makeMoreauMat({ color: '#2e669c', shadow: '#122138', highlight: '#ebd082', brocadeMix: 0.85, brocadeScale: 0.48 });
-
-  const mainArch = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.62, 14, 36, Math.PI), warmRoseArch);
-  mainArch.position.set(0, 6.75, -2.55);
-  shrine.add(mainArch);
-
-  const innerArch = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.25, 10, 28, Math.PI), antiqueGold);
-  innerArch.position.set(0, 6.75, -2.35);
-  shrine.add(innerArch);
-
-  const throneBack = new THREE.Mesh(new THREE.BoxGeometry(6.4, 7.6, 0.8), darkBronze);
-  throneBack.position.set(0, 3.9, -2.8);
-  shrine.add(throneBack);
-
-  for (const side of [-1, 1]) {
-    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(1.75, 6.2, 1.3), darkBronze);
-    pilaster.position.set(side * 3.7, 4.1, -2.1);
-    shrine.add(pilaster);
-
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.25, 8), antiqueGold);
-    spire.position.set(side * 3.7, 8.2, -2.1);
-    shrine.add(spire);
-
-    const outerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.18, 13.8, 12), lapisColumn);
-    outerCol.position.set(side * 7.6, 5.8, -1.6);
-    shrine.add(outerCol);
-
-    const pedBase = new THREE.Mesh(new THREE.BoxGeometry(2.95, 2.8, 2.2), antiqueGold);
-    pedBase.position.set(side * 4.5, 1.0, 0.8);
-    shrine.add(pedBase);
-
-    const pedTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.45, 2.5), darkBronze);
-    pedTop.position.set(side * 4.5, 2.5, 0.8);
-    shrine.add(pedTop);
-
-    for (let j = -2; j <= 2; j++) {
-      const gem = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 10, 8),
-        makeMoreauMat({
-          color: j % 2 === 0 ? '#cc1f26' : '#1b8a64',
-          highlight: '#fff2b0',
-          brocadeMix: 0.05,
-          emissive: 0.35,
-        })
-      );
-      gem.position.set(side * 4.5 + j * 0.52, 2.15, 1.98);
-      shrine.add(gem);
-    }
-  }
-
-  for (let i = 0; i < 4; i++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(5.6 + i * 0.9, 0.48, 1.6 + i * 0.65), i % 2 === 0 ? antiqueGold : tapestryBlue);
-    step.position.set(0, 1.5 - i * 0.48, -0.3 + i * 0.45);
-    shrine.add(step);
-  }
-
-  /* ---- Hand-Painted Symbolist Deity & Pearlescent Semele Sculptural Painting Layer ---- */
-  function makeDeityTableauTex() {
+  /* ---- Layer 3: Classical Academic Chiaroscuro Oil-Painted Central Tableau (Jupiter, Semele, Lyre, Serpent!) ---- */
+  function makeMasterTableauTex() {
+    const r = mulberry32(1899);
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 768;
+    c.width = 1024;
+    c.height = 1280;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 512, 768);
+    ctx.clearRect(0, 0, 1024, 1280);
 
-    // Flowing gilded imperial mantle & embroidered tapestry robes
-    const robeGrad = ctx.createLinearGradient(120, 220, 390, 740);
-    robeGrad.addColorStop(0, '#c48f3e');
-    robeGrad.addColorStop(0.5, '#9e6828');
-    robeGrad.addColorStop(1, '#5c3818');
-    ctx.fillStyle = robeGrad;
+    const cx = 512;
+
+    // 1. Flowing Gilded Imperial Mantle & Jeweled Tapestry Robes of Enthroned Jupiter
+    const mantleG = ctx.createLinearGradient(250, 340, 770, 1180);
+    mantleG.addColorStop(0, '#c79642');
+    mantleG.addColorStop(0.45, '#8c5e24');
+    mantleG.addColorStop(0.85, '#4f3216');
+    mantleG.addColorStop(1, '#291a0d');
+    ctx.fillStyle = mantleG;
     ctx.beginPath();
-    ctx.moveTo(185, 215);
-    ctx.lineTo(327, 215);
-    ctx.bezierCurveTo(375, 360, 395, 570, 425, 748);
-    ctx.lineTo(105, 748);
-    ctx.bezierCurveTo(135, 560, 155, 355, 185, 215);
+    ctx.moveTo(395, 360);
+    ctx.quadraticCurveTo(512, 330, 630, 360);
+    ctx.bezierCurveTo(690, 560, 725, 860, 760, 1140);
+    ctx.lineTo(290, 1140);
+    ctx.bezierCurveTo(325, 860, 355, 560, 395, 360);
     ctx.closePath();
     ctx.fill();
 
-    // Jeweled turquoise, gold & crimson Byzantine pectoral & lotus waist motif
-    ctx.fillStyle = '#2d7d74';
+    // Richly embroidered golden filigree & jewel-encrusted breastplate/cuirass!
+    const cuirassG = ctx.createRadialGradient(cx, 500, 25, cx, 530, 185);
+    cuirassG.addColorStop(0, '#e5b864');
+    cuirassG.addColorStop(0.55, '#a67432');
+    cuirassG.addColorStop(1, '#4f3016');
+    ctx.fillStyle = cuirassG;
     ctx.beginPath();
-    ctx.ellipse(256, 252, 76, 32, 0, 0, Math.PI * 2);
+    ctx.moveTo(396, 385);
+    ctx.lineTo(628, 385);
+    ctx.bezierCurveTo(620, 530, 595, 650, 588, 720);
+    ctx.lineTo(436, 720);
+    ctx.bezierCurveTo(428, 650, 405, 530, 396, 385);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#f5d47a';
-    ctx.lineWidth = 4;
-    ctx.stroke();
 
-    // Central medallion jewel & lotus emblem on cuirass
-    ctx.fillStyle = '#1b5470';
-    ctx.beginPath();
-    ctx.arc(256, 286, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffe599';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    // Turquoise-and-gold Byzantine collar necklace & central ruby-emerald pectoral pendant!
+    ctx.strokeStyle = '#3c8c80';
+    ctx.lineWidth = 24;
+    ctx.beginPath(); ctx.arc(cx, 352, 108, 0.25, Math.PI - 0.25); ctx.stroke();
+    ctx.strokeStyle = '#fae08e';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath(); ctx.arc(cx, 352, 122, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Embroidered floral lotus on solar plexus
-    ctx.fillStyle = '#a83c5e';
+    ctx.fillStyle = '#244d5c';
+    ctx.strokeStyle = '#fae08e';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.ellipse(cx, 466, 26, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    encrustArea(ctx, 415, 395, 195, 315, r, 240);
+
+    // Embroidered purple-rose lotus blossom & green acanthus leaves on Jupiter's torso
     for (let p = -2; p <= 2; p++) {
-      ctx.save();
-      ctx.translate(256, 385);
-      ctx.rotate(p * 0.28);
-      ctx.beginPath();
-      ctx.ellipse(0, -24, 9, 26, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save(); ctx.translate(cx, 628); ctx.rotate(p * 0.25);
+      ctx.fillStyle = p === 0 ? '#9e4d72' : '#7a3558';
+      ctx.beginPath(); ctx.ellipse(0, -32, 11, 34, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-    ctx.fillStyle = '#367a4e';
-    ctx.beginPath();
-    ctx.ellipse(222, 398, 22, 9, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(290, 398, 22, 9, 0.4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = '#38704a';
+    ctx.beginPath(); ctx.ellipse(cx - 42, 636, 32, 11, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 42, 636, 32, 11, 0.35, 0, Math.PI * 2); ctx.fill();
 
-    // Dark curled hair & jeweled crown framing the deity's face
-    ctx.fillStyle = '#2b1810';
-    ctx.beginPath();
-    ctx.ellipse(256, 128, 66, 76, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Jupiter's Muscular Classical Arms, White Lily (left) & Ornate Gilded Lyre (right)!
+    const armG = ctx.createLinearGradient(310, 420, 420, 560);
+    armG.addColorStop(0, '#e3b07c'); armG.addColorStop(1, '#8c5a34');
+    ctx.fillStyle = armG;
+    ctx.beginPath(); ctx.ellipse(382, 462, 30, 82, 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(655, 468, 32, 85, -0.42, 0, Math.PI * 2); ctx.fill();
 
-    // Sculpted Renaissance/Symbolist face (warm bronze-amber shading)
-    const faceGrad = ctx.createRadialGradient(250, 118, 8, 256, 132, 54);
-    faceGrad.addColorStop(0, '#f2c794');
-    faceGrad.addColorStop(0.65, '#c48652');
-    faceGrad.addColorStop(1, '#63381c');
-    ctx.fillStyle = faceGrad;
-    ctx.beginPath();
-    ctx.ellipse(256, 134, 44, 58, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // White symbolic lily held delicately in Jupiter's right hand
+    ctx.strokeStyle = '#d9c896'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(372, 440); ctx.lineTo(356, 322); ctx.stroke();
+    for (let p = 0; p < 5; p++) {
+      const a = -Math.PI * 0.9 + p * 0.42;
+      ctx.fillStyle = '#faf3e4';
+      ctx.beginPath(); ctx.ellipse(356 + Math.cos(a) * 18, 316 + Math.sin(a) * 18, 22, 8, a, 0, Math.PI * 2); ctx.fill();
+    }
 
-    // Neck
-    ctx.fillStyle = '#b57848';
-    ctx.fillRect(236, 184, 40, 42);
+    // Little haloed crimson-flame spirit standing behind Jupiter's left shoulder (exact Moreau detail!)
+    ctx.fillStyle = '#f5d27a';
+    ctx.beginPath(); ctx.arc(658, 368, 56, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b2418';
+    ctx.beginPath(); ctx.arc(658, 368, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e5b88a';
+    ctx.beginPath(); ctx.ellipse(658, 376, 22, 28, 0, 0, Math.PI * 2); ctx.fill();
+    // Glowing crimson taper flame in her hand!
+    const flG = ctx.createRadialGradient(738, 362, 4, 738, 362, 34);
+    flG.addColorStop(0, '#fff0b0'); flG.addColorStop(0.5, '#ff4524'); flG.addColorStop(1, 'rgba(220,30,18,0)');
+    ctx.fillStyle = flG;
+    ctx.beginPath(); ctx.ellipse(738, 362, 16, 44, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Classic solemn Symbolist eyes, brows, straight nose, calm mouth & forehead jewel
-    ctx.strokeStyle = '#381e12';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(226, 118); ctx.quadraticCurveTo(238, 112, 248, 118);
-    ctx.moveTo(264, 118); ctx.quadraticCurveTo(274, 112, 286, 118);
-    ctx.stroke();
-
-    ctx.fillStyle = '#f5e8d6';
-    ctx.beginPath();
-    ctx.ellipse(238, 126, 9, 5, 0, 0, Math.PI * 2);
-    ctx.ellipse(274, 126, 9, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#24140d';
-    ctx.beginPath();
-    ctx.arc(238, 126, 4.2, 0, Math.PI * 2);
-    ctx.arc(274, 126, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#5e341c';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(256, 124); ctx.lineTo(254, 148); ctx.lineTo(260, 150);
-    ctx.stroke();
-    ctx.fillStyle = '#8f4434';
-    ctx.beginPath();
-    ctx.ellipse(256, 163, 12, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Forehead pearl diadem
-    ctx.fillStyle = '#fff2c4';
-    ctx.beginPath();
-    ctx.arc(256, 98, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Graceful reclining pearlescent Semele draped across lower left lap!
+    // Ornate Ivory, Crimson & Gold Carved Lyre on right side!
     ctx.save();
-    ctx.translate(182, 470);
-    ctx.rotate(-0.55);
-    const semGrad = ctx.createLinearGradient(-45, -120, 45, 110);
-    semGrad.addColorStop(0, '#fff5db');
-    semGrad.addColorStop(0.6, '#edd4b0');
-    semGrad.addColorStop(1, '#b58d68');
-    ctx.fillStyle = semGrad;
-    // Reclining torso & limbs
+    ctx.translate(712, 545);
+    ctx.strokeStyle = '#efe2c4';
+    ctx.lineWidth = 22;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 32, 92, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Head tilted back in rapture
-    ctx.beginPath();
-    ctx.ellipse(-8, -108, 22, 26, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    // Outstretched graceful arm
-    ctx.strokeStyle = '#f5e2c2';
-    ctx.lineWidth = 17;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-14, -70);
-    ctx.quadraticCurveTo(-78, -88, -128, -58);
+    ctx.moveTo(-66, -110); ctx.bezierCurveTo(-110, 30, -82, 130, 0, 145);
+    ctx.bezierCurveTo(82, 130, 110, 30, 66, -110);
     ctx.stroke();
-    // Flowing golden hair ribbon & ivory drapery
-    ctx.strokeStyle = '#e5be6a';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(-22, -112);
-    ctx.bezierCurveTo(-78, -100, -115, -35, -162, -14);
+    ctx.strokeStyle = '#c43224';
+    ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.fillStyle = '#f8ecd4';
+    ctx.strokeStyle = '#fae08e';
+    ctx.lineWidth = 2.5;
+    for (let s = -2; s <= 2; s++) {
+      ctx.beginPath(); ctx.moveTo(s * 14, -95); ctx.lineTo(s * 12, 115); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Classical Chiaroscuro Head of Enthroned Jupiter (Refined Academic Oil Modeling!)
+    // Flowing dark wavy hair & pearl-beaded diadem crown
+    ctx.fillStyle = '#261710';
+    ctx.beginPath(); ctx.ellipse(cx, 258, 78, 92, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d4aa62'; ctx.lineWidth = 4;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath(); ctx.arc(cx, 242, 70, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Neck with soft shadow under chin
+    const neckG = ctx.createLinearGradient(cx - 32, 300, cx + 32, 370);
+    neckG.addColorStop(0, '#c78c5a'); neckG.addColorStop(0.5, '#dfaa74'); neckG.addColorStop(1, '#784826');
+    ctx.fillStyle = neckG;
+    ctx.fillRect(cx - 30, 302, 60, 74);
+
+    // Sculpted Renaissance oval face with soft sfumato modeling (NO cartoon eyes!)
+    const fG = ctx.createRadialGradient(cx - 8, 242, 12, cx, 258, 72);
+    fG.addColorStop(0, '#f0c492');
+    fG.addColorStop(0.55, '#c98e5c');
+    fG.addColorStop(0.9, '#7a4a2a');
+    fG.addColorStop(1, '#4a2a16');
+    ctx.fillStyle = fG;
     ctx.beginPath();
-    ctx.moveTo(-25, 42);
-    ctx.quadraticCurveTo(38, 28, 52, 130);
-    ctx.lineTo(-15, 155);
+    ctx.moveTo(cx - 52, 224);
+    ctx.bezierCurveTo(cx - 54, 175, cx + 54, 175, cx + 52, 224);
+    ctx.bezierCurveTo(cx + 50, 294, cx + 22, 326, cx, 328);
+    ctx.bezierCurveTo(cx - 22, 326, cx - 50, 294, cx - 52, 224);
     ctx.closePath();
     ctx.fill();
+
+    // Soft classical shadowed brows, serene solemn gaze, slender nose & shaded lips
+    ctx.fillStyle = 'rgba(72, 42, 24, 0.38)';
+    ctx.beginPath(); ctx.ellipse(cx - 22, 242, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 22, 242, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = '#382014'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 36, 234); ctx.quadraticCurveTo(cx - 22, 227, cx - 8, 235);
+    ctx.moveTo(cx + 8, 235); ctx.quadraticCurveTo(cx + 22, 227, cx + 36, 234);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e8d9c5';
+    ctx.beginPath(); ctx.ellipse(cx - 21, 244, 11, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 21, 244, 11, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#24140c';
+    ctx.beginPath(); ctx.arc(cx - 21, 244, 4.8, 0, Math.PI * 2); ctx.arc(cx + 21, 244, 4.8, 0, Math.PI * 2); ctx.fill();
+
+    // Slender chiaroscuro nose & calm mouth
+    ctx.fillStyle = 'rgba(248, 214, 174, 0.65)';
+    ctx.beginPath(); ctx.moveTo(cx - 2, 242); ctx.lineTo(cx - 5, 274); ctx.lineTo(cx + 3, 274); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(78, 42, 24, 0.45)';
+    ctx.beginPath(); ctx.moveTo(cx + 2, 242); ctx.lineTo(cx + 8, 276); ctx.lineTo(cx - 4, 278); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8f4c3a';
+    ctx.beginPath(); ctx.ellipse(cx, 294, 14, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    // Forehead pearl diadem
+    ctx.fillStyle = '#fff2c8';
+    ctx.beginPath(); ctx.arc(cx, 206, 6.5, 0, Math.PI * 2); ctx.fill();
+
+    // 3. Radiant Pearlescent Reclining Semele Draped Gracefully Across Jupiter's Lap!
+    ctx.save();
+    // Dark crimson-feathered winged Eros supporting her from below!
+    ctx.fillStyle = '#781e1a';
+    ctx.beginPath(); ctx.moveTo(260, 820); ctx.quadraticCurveTo(185, 760, 125, 795); ctx.quadraticCurveTo(170, 850, 260, 855); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(295, 795); ctx.quadraticCurveTo(335, 705, 372, 650); ctx.quadraticCurveTo(368, 725, 325, 815); ctx.closePath(); ctx.fill();
+
+    // Flowing wavy golden-blonde hair strands streaming leftward from Semele's head!
+    for (let s = 0; s < 14; s++) {
+      const sy = 615 + s * 6;
+      const g = ctx.createLinearGradient(55, sy, 300, sy);
+      g.addColorStop(0, 'rgba(232, 198, 128, 0)');
+      g.addColorStop(0.45, s % 2 === 0 ? 'rgba(244, 214, 138, 0.78)' : 'rgba(196, 148, 68, 0.65)');
+      g.addColorStop(1, 'rgba(220, 178, 96, 0.85)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 3.5 + (s % 3) * 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(295, 608 + s * 3.5);
+      ctx.bezierCurveTo(220, 622 + Math.sin(s) * 18, 140, 665 + s * 2.2, 65 + s * 4, 678 + Math.cos(s) * 16);
+      ctx.stroke();
+    }
+
+    // Luminous alabaster anatomical torso, outstretched arm, head & graceful bent leg!
+    const semG = ctx.createRadialGradient(345, 665, 25, 360, 700, 195);
+    semG.addColorStop(0, '#fff7e2');
+    semG.addColorStop(0.65, '#f0d8b2');
+    semG.addColorStop(1, '#b58d66');
+    ctx.fillStyle = semG;
+
+    // Head tilted upward in classical rapture
+    ctx.beginPath(); ctx.ellipse(294, 596, 26, 32, -0.45, 0, Math.PI * 2); ctx.fill();
+    // Outstretched graceful arm reaching leftward
+    ctx.strokeStyle = '#f8e6c6'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(316, 622); ctx.quadraticCurveTo(222, 636, 135, 608); ctx.stroke();
+    // Arching pale classical torso & hip
+    ctx.beginPath();
+    ctx.moveTo(295, 625);
+    ctx.bezierCurveTo(345, 585, 425, 640, 488, 720);
+    ctx.bezierCurveTo(525, 770, 520, 845, 508, 915);
+    ctx.lineTo(468, 915);
+    ctx.bezierCurveTo(475, 845, 462, 795, 422, 765);
+    ctx.bezierCurveTo(368, 735, 320, 695, 295, 625);
+    ctx.closePath();
+    ctx.fill();
+
+    // Jeweled flowing ivory silk drapery cascading down from Semele's waist to the serpent!
+    ctx.fillStyle = '#f5ebd6';
+    ctx.beginPath();
+    ctx.moveTo(362, 705);
+    ctx.bezierCurveTo(440, 690, 505, 745, 495, 920);
+    ctx.lineTo(445, 1140);
+    ctx.lineTo(395, 1140);
+    ctx.bezierCurveTo(422, 950, 412, 825, 345, 775);
+    ctx.closePath();
+    ctx.fill();
+    encrustArea(ctx, 365, 715, 115, 120, r, 45);
     ctx.restore();
+
+    // 4. Coiled Emerald-Moss Ouroboros Serpent Beneath Jupiter's Bare Foot!
+    ctx.strokeStyle = '#2d6642';
+    ctx.lineWidth = 34;
+    ctx.beginPath(); ctx.arc(478, 1105, 64, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#6da678';
+    ctx.lineWidth = 9;
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath(); ctx.arc(478, 1105, 64, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // Classical foot resting atop serpent
+    ctx.fillStyle = '#e8c498';
+    ctx.beginPath(); ctx.ellipse(466, 1028, 28, 44, -0.1, 0, Math.PI * 2); ctx.fill();
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -519,91 +619,36 @@ export function createDemo(api) {
     return tex;
   }
 
-  const deityCard = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 8.2),
-    makeMoreauMat({
-      color: '#ffffff',
-      shadow: '#2b180d',
-      highlight: '#ffe89e',
-      brocadeMix: 0.0,
-      emissive: 0.22,
-      paintTex: makeDeityTableauTex(),
-      doubleSide: true,
-    })
+  const tableauMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(10.6, 13.2),
+    makeImpastoLayerMat(makeMasterTableauTex(), 0.42)
   );
-  deityCard.position.set(-0.15, 4.95, -0.35);
-  shrine.add(deityCard);
+  tableauMesh.position.set(0, -0.15, -0.3);
+  scene.add(tableauMesh);
 
-  // Ornate Gilded Lyre on right & Coiled Emerald Serpent at foot
-  const lyreGroup = new THREE.Group();
-  lyreGroup.position.set(1.95, 5.1, -0.15);
-  const lyreArcL = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.14, 8, 18, Math.PI * 0.9), antiqueGold);
-  lyreArcL.rotation.z = Math.PI * 0.55;
-  lyreGroup.add(lyreArcL);
-  const lyreArcR = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.14, 8, 18, Math.PI * 0.9), antiqueGold);
-  lyreArcR.rotation.z = -Math.PI * 0.45;
-  lyreArcR.position.x = 0.22;
-  lyreGroup.add(lyreArcR);
-  const stringMat = new THREE.MeshBasicMaterial({ color: '#fff2cc' });
-  for (let s = -2; s <= 2; s++) {
-    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.55, 5), stringMat);
-    str.position.set(0.11 + s * 0.12, 0.08, 0);
-    lyreGroup.add(str);
-  }
-  shrine.add(lyreGroup);
-
-  const serpent = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.2, 10, 24), emeraldSerpentMat);
-  serpent.position.set(-0.1, 2.2, 0.45);
-  shrine.add(serpent);
-
-  // Lush white lotus blossoms & crimson florals flanking the lower shrine pedestals
-  const lilyMat = makeMoreauMat({ color: '#f7ebd4', shadow: '#6b5a42', brocadeMix: 0.08, emissive: 0.18 });
-  const leafMat = makeMoreauMat({ color: '#2b5e36', shadow: '#0f2414', brocadeMix: 0.25 });
-  const floralSpots = [[3.1, 2.75, 1.15], [3.55, 3.25, 0.95], [2.85, 2.1, 1.35], [-3.2, 2.55, 1.1], [-3.7, 3.05, 0.85]];
-  for (const [fx, fy, fz] of floralSpots) {
-    const fg = new THREE.Group();
-    fg.position.set(fx, fy, fz);
-    for (let p = 0; p < 6; p++) {
-      const a = (p / 6) * Math.PI * 2;
-      const pet = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 5), p % 3 === 0 ? leafMat : lilyMat);
-      pet.position.set(Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0);
-      pet.rotation.z = a - Math.PI / 2;
-      fg.add(pet);
-    }
-    shrine.add(fg);
-  }
-
-  /* ---- Floating Painterly Botanical Starbursts in the Cerulean Sky ---- */
+  /* ---- Floating Painterly Botanical Dandelion Starbursts in the Cerulean Sky ---- */
   function makeStarburstTex(colorA, colorB) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 58);
-    g.addColorStop(0, colorA);
-    g.addColorStop(0.5, colorB);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
+    g.addColorStop(0, colorA); g.addColorStop(0.5, colorB); g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(64, 64, 58, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = colorA;
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(64, 64);
-      ctx.lineTo(64 + Math.cos(a) * (34 + (i % 3) * 10), 64 + Math.sin(a) * (34 + (i % 3) * 10));
-      ctx.stroke();
+    ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = colorA; ctx.lineWidth = 1.6;
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(64, 64); ctx.lineTo(64 + Math.cos(a) * (34 + (i % 3) * 10), 64 + Math.sin(a) * (34 + (i % 3) * 10)); ctx.stroke();
     }
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
   }
 
-  const burstTex1 = makeStarburstTex('rgba(255,244,196,0.9)', 'rgba(170,214,154,0.45)');
-  const burstTex2 = makeStarburstTex('rgba(255,212,140,0.9)', 'rgba(230,110,75,0.4)');
+  const burstTex1 = makeStarburstTex('rgba(255,244,196,0.92)', 'rgba(170,214,154,0.48)');
+  const burstTex2 = makeStarburstTex('rgba(255,212,140,0.92)', 'rgba(230,120,78,0.42)');
   const skyBursts = [];
-  for (const [i, [bx, by, bz, bs]] of [[-5.4, 6.2, -4.5, 1.6], [5.2, 6.4, -4.2, 1.55], [5.6, 5.2, -3.9, 1.25], [-4.8, 8.6, -5.0, 1.3], [4.4, 8.8, -4.8, 1.4]].entries()) {
+  for (const [i, [bx, by, bz, bs]] of [[-6.1, 1.4, -3.5, 1.55], [5.8, 1.6, -3.3, 1.55], [6.1, 0.3, -3.1, 1.25], [-5.4, 3.6, -3.8, 1.2], [5.2, 3.7, -3.6, 1.3]].entries()) {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(bs, bs),
       new THREE.MeshBasicMaterial({ map: i % 2 === 0 ? burstTex1 : burstTex2, transparent: true, depthWrite: false })
@@ -614,57 +659,58 @@ export function createDemo(api) {
     skyBursts.push(m);
   }
 
-  /* ---- 6 Interactive Dormant Cabochon Jewel Sconces ---- */
+  /* ---- 6 Interactive Glowing Cabochon Jewel Shrines ---- */
   const jewelDefs = [
-    { pos: new THREE.Vector3(-4.5, 3.05, 1.15), color: '#e6222e', name: 'Ruby Altar' },
-    { pos: new THREE.Vector3(4.5, 3.05, 1.15), color: '#1ea374', name: 'Emerald Altar' },
-    { pos: new THREE.Vector3(-3.3, 5.6, 0.25), color: '#2b82d6', name: 'Sapphire Pillar' },
-    { pos: new THREE.Vector3(2.2, 5.25, 0.55), color: '#ffb82e', name: 'Golden Lyre' },
-    { pos: new THREE.Vector3(-0.1, 2.25, 0.9), color: '#5be095', name: 'Ouroboros Coil' },
-    { pos: new THREE.Vector3(0.0, 9.0, -1.1), color: '#ff4824', name: 'Sunburst Crown' },
+    { pos: new THREE.Vector3(-4.8, -3.4, 0.4), color: '#e6222e', name: 'Ruby Pedestal' },
+    { pos: new THREE.Vector3(4.8, -3.4, 0.4), color: '#1ea374', name: 'Emerald Pedestal' },
+    { pos: new THREE.Vector3(-3.6, 0.6, 0.2), color: '#2b82d6', name: 'Sapphire Turret' },
+    { pos: new THREE.Vector3(2.3, 0.2, 0.35), color: '#ffb82e', name: 'Golden Lyre' },
+    { pos: new THREE.Vector3(-0.35, -3.85, 0.45), color: '#5be095', name: 'Ouroboros Coil' },
+    { pos: new THREE.Vector3(0.0, 3.65, 0.1), color: '#ff4824', name: 'Sunburst Crown' },
   ];
 
+  const goldBezelMat = new THREE.MeshBasicMaterial({ color: '#f5d076' });
   const jewelNodes = jewelDefs.map((j, idx) => {
     const g = new THREE.Group();
     g.position.copy(j.pos);
-    const mat = makeMoreauMat({ color: j.color, shadow: '#1a1210', highlight: '#fff6d1', brocadeMix: 0.08, emissive: 0.24 });
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), mat);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), antiqueGold);
+    const mat = new THREE.MeshBasicMaterial({ color: j.color });
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 1), mat);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 8, 22), goldBezelMat);
     g.add(gem, halo);
     scene.add(g);
-    return { group: g, gem, halo, mat, lit: false, name: j.name, note: 330 * Math.pow(1.12246, idx * 2) };
+    if (captureMode) g.visible = false;
+    return { group: g, gem, halo, lit: false, name: j.name, note: 330 * Math.pow(1.12246, idx * 2) };
   });
 
   const spark = new THREE.Group();
   spark.add(
-    new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshBasicMaterial({ color: '#fff2b0' })),
-    new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 24), new THREE.MeshBasicMaterial({ color: '#ff6430' }))
+    new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), new THREE.MeshBasicMaterial({ color: '#fff2b0' })),
+    new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 8, 24), new THREE.MeshBasicMaterial({ color: '#ff6430' }))
   );
-  spark.position.set(0, 4.4, 3.2);
+  spark.position.set(0, -0.8, 2.2);
   scene.add(spark);
   if (captureMode) spark.visible = false;
 
-  const moteCount = 140;
+  const moteCount = 120;
   const motePos = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
     motePos[i * 3 + 0] = (rand() - 0.5) * 14;
-    motePos[i * 3 + 1] = 0.6 + rand() * 10.5;
-    motePos[i * 3 + 2] = -3 + rand() * 7;
+    motePos[i * 3 + 1] = -5.0 + rand() * 10.5;
+    motePos[i * 3 + 2] = -2.5 + rand() * 5.0;
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  scene.add(new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: '#ffe285', size: 0.11, transparent: true, opacity: 0.68 })));
+  scene.add(new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: '#ffe285', size: 0.09, transparent: true, opacity: 0.65 })));
 
   let litCount = 0;
   let pulseWave = 0;
   let orbitYaw = 0;
-  let orbitPitch = 0.04;
+  let orbitPitch = 0;
 
   function awakenJewel(j) {
     if (j.lit) return;
     j.lit = true;
     litCount++;
-    j.mat.uniforms.uEmissive.value = 1.1;
     audio.chord([j.note, j.note * 1.25, j.note * 1.5], 0.85, 'triangle', 0.055);
     setStatus(litCount === jewelNodes.length
       ? 'Sanctum Illuminated! The Crimson Sunburst blazes at full radiance'
@@ -675,7 +721,9 @@ export function createDemo(api) {
     pulseWave = 1.0;
     audio.chime(587.33, 0.6, 'sine', 0.06);
     for (const j of jewelNodes) {
-      if (!j.lit && spark.position.distanceTo(j.group.position) < 2.8) awakenJewel(j);
+      if (!j.lit && Math.hypot(spark.position.x - j.group.position.x, spark.position.y - j.group.position.y) < 2.4) {
+        awakenJewel(j);
+      }
     }
   }
 
@@ -708,22 +756,22 @@ export function createDemo(api) {
       vec3 bloom = vec3(0.0);
       for (int x = -2; x <= 2; x++) {
         for (int y = -2; y <= 2; y++) {
-          vec3 s = texture2D(uColorTex, vUv + vec2(float(x), float(y)) * px * 2.5).rgb;
+          vec3 s = texture2D(uColorTex, vUv + vec2(float(x), float(y)) * px * 2.2).rgb;
           float l = dot(s, vec3(0.3, 0.59, 0.11));
-          bloom += s * smoothstep(0.7, 1.12, l);
+          bloom += s * smoothstep(0.72, 1.12, l);
         }
       }
       bloom /= 25.0;
-      c += bloom * vec3(1.06, 0.84, 0.5) * (0.3 + uRadiance * 0.2);
+      c += bloom * vec3(1.06, 0.84, 0.52) * (0.24 + uRadiance * 0.18);
 
-      float crack = texture2D(uCrack, vUv * vec2(3.2, 2.4)).r;
-      vec4 grain = texture2D(uFbm, vUv * vec2(7.0, 5.0));
-      c = mix(c, c * 0.76, crack * 0.24);
-      c += (grain.a - 0.5) * 0.026;
+      float crack = texture2D(uCrack, vUv * vec2(3.4, 2.5)).r;
+      vec4 grain = texture2D(uFbm, vUv * vec2(8.0, 6.0));
+      c = mix(c, c * 0.78, crack * 0.22);
+      c += (grain.a - 0.5) * 0.024;
       c *= vec3(1.03, 0.99, 0.93);
 
-      float vig = smoothstep(1.12, 0.28, length((vUv - 0.5) * vec2(1.15, 1.08)));
-      c *= mix(0.68, 1.0, vig);
+      float vig = smoothstep(1.18, 0.32, length((vUv - 0.5) * vec2(1.12, 1.06)));
+      c *= mix(0.72, 1.0, vig);
 
       gl_FragColor = vec4(c, 1.0);
     }
@@ -740,47 +788,47 @@ export function createDemo(api) {
     pulseWave = Math.max(0, pulseWave - dt * 1.8);
 
     const drag = input.consumeDrag();
-    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.0045, -0.78, 0.78);
-    orbitPitch = THREE.MathUtils.clamp(orbitPitch + drag.dy * 0.0035, -0.25, 0.38);
+    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.004, -0.42, 0.42);
+    orbitPitch = THREE.MathUtils.clamp(orbitPitch + drag.dy * 0.003, -0.22, 0.26);
 
     const ax = input.axis();
     spark.position.x = THREE.MathUtils.clamp(spark.position.x + ax.x * dt * 5.2, -5.8, 5.8);
-    spark.position.y = THREE.MathUtils.clamp(spark.position.y + ax.y * dt * 5.2, 1.5, 9.6);
-    spark.position.z = 2.6 + Math.sin(elapsed * 1.4) * 0.45;
+    spark.position.y = THREE.MathUtils.clamp(spark.position.y + ax.y * dt * 5.2, -4.4, 4.4);
     spark.children[1].rotation.x = elapsed * 2.0;
     spark.children[1].rotation.y = elapsed * 1.6;
     spark.children[1].scale.setScalar(1.0 + pulseWave * 1.3);
 
     for (const j of jewelNodes) {
-      j.gem.rotation.y = elapsed * (j.lit ? 1.8 : 0.6);
-      j.halo.rotation.z = -elapsed * (j.lit ? 1.4 : 0.3);
-      j.group.scale.setScalar(j.lit ? 1.18 + Math.sin(elapsed * 4.0) * 0.08 : 0.95);
-      if (!j.lit && spark.position.distanceTo(j.group.position) < 1.35) awakenJewel(j);
+      j.gem.rotation.y = elapsed * (j.lit ? 2.0 : 0.7);
+      j.halo.rotation.z = -elapsed * (j.lit ? 1.5 : 0.35);
+      j.group.scale.setScalar(j.lit ? 1.25 + Math.sin(elapsed * 4.0) * 0.08 : 0.95);
+      if (!j.lit && Math.hypot(spark.position.x - j.group.position.x, spark.position.y - j.group.position.y) < 1.2) {
+        awakenJewel(j);
+      }
     }
 
-    const targetRad = 0.42 + (litCount / jewelNodes.length) * 0.8 + pulseWave * 0.25;
-    radianceUniform.value = THREE.MathUtils.lerp(radianceUniform.value, targetRad, Math.min(1, dt * 4));
-    sunburst.scale.setScalar(0.95 + radianceUniform.value * 0.22);
+    radianceUniform.value = THREE.MathUtils.lerp(radianceUniform.value, 0.48 + (litCount / jewelNodes.length) * 0.72 + pulseWave * 0.24, Math.min(1, dt * 4));
+    sunburst.scale.setScalar(0.95 + radianceUniform.value * 0.18);
 
     for (const b of skyBursts) {
       b.rotation.z = elapsed * 0.12 + b.userData.phase;
-      b.scale.setScalar(0.9 + radianceUniform.value * 0.25 + Math.sin(elapsed * 1.2 + b.userData.phase) * 0.08);
+      b.scale.setScalar(0.9 + radianceUniform.value * 0.22 + Math.sin(elapsed * 1.2 + b.userData.phase) * 0.07);
     }
 
     const mp = moteGeo.attributes.position;
     for (let i = 0; i < moteCount; i++) {
-      let y = mp.getY(i) + dt * (0.18 + (i % 4) * 0.05);
-      if (y > 11.2) y = 0.6;
+      let y = mp.getY(i) + dt * (0.16 + (i % 4) * 0.05);
+      if (y > 5.5) y = -5.0;
       mp.setY(i, y);
     }
     mp.needsUpdate = true;
 
     const dist = 15.2;
     const cx = captureMode ? 0 : Math.sin(orbitYaw) * dist;
-    const cy = captureMode ? 5.25 : 5.2 + orbitPitch * 6.0;
+    const cy = captureMode ? 0.0 : Math.sin(orbitPitch) * dist * 0.5;
     const cz = captureMode ? dist : Math.cos(orbitYaw) * dist;
     camera.position.lerp(new THREE.Vector3(cx, cy, cz), captureMode ? 1 : Math.min(1, dt * 6));
-    camera.lookAt(0, 5.1, -1.2);
+    camera.lookAt(0, 0, -1.0);
   }
 
   return {

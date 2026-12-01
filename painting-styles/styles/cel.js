@@ -7,453 +7,587 @@ import {
 } from '../lib/common.js';
 
 /**
- * 1960s Psychedelic Hand-Drawn Cel Animation — "Carnival Boil"
- * 12fps stepped animation, boiling hand-inked contours (inverted-hull jitter),
- * colored-pencil / wax-crayon tooth fills on warm animation paper, giant smiling
- * orange-striped & fuzzy-blue open-mouthed carnival booths, goofy characters,
- * zigzag carousel pole, and polka-dotted flying saucers.
+ * 1960s Psychedelic Hand-Drawn Cel & Colored-Pencil Animation — "Carnival Boil"
+ * Built as a true Three.js 2.5D/3D Multiplane Cel Animation Stand!
+ * Features 2-frame hand-traced boiling ink line art swapping at 8-10fps,
+ * powdery colored-pencil / chalk-pastel paper tooth shading, the giant sweeping
+ * orange-and-white flame-swirl carnival mouth with the lavender ice-cream-hair
+ * masked guy & striped-sweater pagoda-hat drinker, the fuzzy pastel-blue booth
+ * with 4 smiling cone-heads, the chartreuse-lime foreground creature, zigzag
+ * carnival pole, hanging lantern tower, and polka-dotted flying UFOs.
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
   const rand = mulberry32(1968);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#f2f0ea');
+  scene.background = new THREE.Color('#eef2f9');
 
-  const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.2, 120);
-  camera.position.set(0.4, 3.2, 13.5);
+  const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.2, 100);
+  camera.position.set(0, 0, 15.0);
 
   const fbmTex = makeFbmTexture(256, 1968);
   const steppedTime = { value: 0 };
 
-  /* ---- Hand-Colored Crayon/Pencil Cel Material + Boiling Ink Hull Helper ---- */
-  function makeCrayonCelMat({
-    color = '#ff7300',
-    stripeColor = null,
-    stripeFreq = 0.0,
-    stripeAxis = 0, // 0=none, 1=Y horizontal stripes, 2=spiral X+Y, 3=polka dots
-    fuzziness = 0.16,
-  }) {
-    return new THREE.ShaderMaterial({
+  /* ---- Helper: Create 2-Frame Boiling Hand-Inked Pastel Cel Sprite Material ---- */
+  function makeBoilingCelMat(drawFn, w = 512, h = 512) {
+    const frames = [0, 1].map((fIdx) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      const r = mulberry32(1968 + fIdx * 997);
+      // Helper to jitter points subtly between frame 0 & frame 1 for real hand-traced boil!
+      const j = (amp = 2.6) => (r() - 0.5) * amp;
+      drawFn(ctx, w, h, j, r);
+
+      // Apply authentic Prismacolor / chalk-pastel grainy tooth across painted pixels!
+      ctx.globalCompositeOperation = 'source-atop';
+      for (let i = 0; i < Math.floor((w * h) / 48); i++) {
+        const px = r() * w;
+        const py = r() * h;
+        ctx.fillStyle = r() > 0.45 ? 'rgba(246, 248, 252, 0.24)' : 'rgba(40, 32, 48, 0.09)';
+        ctx.fillRect(px, py, 1.8 + r() * 2.4, 1.8 + r() * 2.4);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    });
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: frames[0],
+      transparent: true,
+      depthWrite: false,
       side: THREE.DoubleSide,
-      uniforms: {
-        uColor: { value: new THREE.Color(color) },
-        uStripeColor: { value: new THREE.Color(stripeColor || color) },
-        uStripeFreq: { value: stripeFreq },
-        uStripeAxis: { value: stripeAxis },
-        uFuzz: { value: fuzziness },
-        uStepTime: steppedTime,
-        uFbm: { value: fbmTex },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vLocalPos;
-        varying vec3 vWorldPos;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          vLocalPos = position;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          vNormal = normalize(mat3(modelMatrix) * normal);
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        ${GLSL_NOISE}
-        uniform vec3 uColor;
-        uniform vec3 uStripeColor;
-        uniform float uStripeFreq;
-        uniform int uStripeAxis;
-        uniform float uFuzz;
-        uniform float uStepTime;
-        uniform sampler2D uFbm;
-        varying vec3 vNormal;
-        varying vec3 vLocalPos;
-        varying vec3 vWorldPos;
-        varying vec2 vUv;
-
-        void main() {
-          vec3 N = normalize(vNormal);
-          vec3 L = normalize(vec3(0.3, 0.7, 0.9));
-
-          // Colored-pencil / pastel tooth grain that gently boils at 10fps!
-          vec2 paperUv = gl_FragCoord.xy * 0.012 + vec2(uStepTime * 0.037, uStepTime * 0.023);
-          float tooth = texture2D(uFbm, paperUv * 2.2).r;
-          float fine = texture2D(uFbm, paperUv * 7.0).a;
-
-          vec3 col = uColor;
-          if (uStripeAxis == 1) {
-            float s = sin(vLocalPos.y * uStripeFreq + (tooth - 0.5) * 0.45);
-            col = mix(uColor, uStripeColor, smoothstep(-0.08, 0.08, s));
-          } else if (uStripeAxis == 2) {
-            float s = sin((vLocalPos.x * 0.7 + vLocalPos.y * 0.85) * uStripeFreq + (tooth - 0.5) * 0.6);
-            col = mix(uColor, uStripeColor, smoothstep(-0.1, 0.1, s));
-          } else if (uStripeAxis == 3) {
-            vec2 g = fract(vUv * vec2(uStripeFreq, uStripeFreq * 0.5)) - 0.5;
-            float dotM = smoothstep(0.28, 0.22, length(g));
-            col = mix(uColor, uStripeColor, dotM);
-          }
-
-          // Flat pop-art 2-step cel shade + grainy colored-pencil paper show-through
-          float ndl = dot(N, L) * 0.5 + 0.5;
-          float cel = mix(0.84, 1.04, smoothstep(0.35, 0.42, ndl + (tooth - 0.5) * 0.18));
-          col *= cel;
-
-          // Wax-crayon / colored-pencil tooth lets warm white paper peek through!
-          vec3 paper = vec3(0.95, 0.94, 0.91);
-          float grainSkip = smoothstep(0.55, 0.98, tooth * 0.65 + fine * 0.35) * uFuzz;
-          col = mix(col, paper, grainSkip);
-
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
     });
+    mat.userData.frames = frames;
+    return mat;
   }
 
-  function makeBoilOutlineMat(thickness = 0.055, color = '#1c1614') {
-    return new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      uniforms: {
-        uThickness: { value: thickness },
-        uColor: { value: new THREE.Color(color) },
-        uStepTime: steppedTime,
-      },
-      vertexShader: /* glsl */ `
-        ${GLSL_NOISE}
-        uniform float uThickness;
-        uniform float uStepTime;
-        void main() {
-          // Hand-drawn 10fps line boil!
-          float boil = (vnoise(position.xy * 4.5 + vec2(uStepTime * 11.3, uStepTime * 7.1)) - 0.5) * 0.045;
-          vec3 displaced = position + normal * (uThickness + boil);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        void main() {
-          gl_FragColor = vec4(uColor, 1.0);
-        }
-      `,
-    });
+  const boilingMats = [];
+  function registerCel(mat) {
+    boilingMats.push(mat);
+    return mat;
   }
 
-  function addInkedMesh(parent, geo, mat, outlineThickness = 0.055) {
-    const g = new THREE.Group();
-    const mesh = new THREE.Mesh(geo, mat);
-    g.add(mesh);
-    if (outlineThickness > 0) {
-      const outline = new THREE.Mesh(geo, makeBoilOutlineMat(outlineThickness));
-      g.add(outline);
-    }
-    parent.add(g);
-    return g;
-  }
+  /* ---- Layer 0: Powdery Pastel-Washed Animation Paper Sky & Carnival Horizon ---- */
+  const skyMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      // Pale luminous lavender-white paper sky wash
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#e3e8f6');
+      bg.addColorStop(0.55, '#eef1f8');
+      bg.addColorStop(1, '#e6ecf6');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
 
-  /* ---- Bright Pastel-Washed Animation Paper Sky & Ground ---- */
-  const paperFloor = new THREE.Mesh(
-    new THREE.CircleGeometry(30, 32),
-    makeCrayonCelMat({ color: '#eef1f7', fuzziness: 0.22 })
+      // Soft pastel sky brush streaks
+      for (let i = 0; i < 36; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(182, 198, 245, 0.16)' : 'rgba(255, 255, 255, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse((i * 73) % w, (i * 51) % h, 90, 26, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Background Carnival Buildings & Attractions on Upper Right (Matching Painting 3!)
+      // 1. Orange/Yellow small dome kiosk behind center
+      ctx.fillStyle = '#ffa214';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(w * 0.56, h * 0.34, w * 0.1, h * 0.22, 22);
+      ctx.fill(); ctx.stroke();
+
+      // 2. Red-roofed striped hanging carnival tower & guy-wires (upper-right center!)
+      const tx = w * 0.81;
+      const ty = h * 0.08;
+      ctx.strokeStyle = '#1f2348';
+      ctx.lineWidth = 2.2;
+      for (let k = -3; k <= 3; k++) {
+        ctx.beginPath();
+        ctx.moveTo(tx + k * 14 + j(2), ty + 48);
+        ctx.lineTo(tx + k * 24 + j(2), ty + 148);
+        ctx.stroke();
+      }
+      // Red/teal/orange striped tower cylinder
+      const stripes = ['#ff3b14', '#26a8b8', '#ff7a00', '#2b68d6', '#ff3b14'];
+      for (let s = 0; s < stripes.length; s++) {
+        ctx.fillStyle = stripes[s];
+        ctx.fillRect(tx - 24 + j(1.5), ty + 52 + s * 17, 48, 17);
+      }
+      ctx.strokeStyle = '#181416';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(tx - 24, ty + 52, 48, 85);
+      // Top umbrella canopy & spire
+      ctx.fillStyle = '#ff2a18';
+      ctx.beginPath(); ctx.moveTo(tx - 48, ty + 52); ctx.lineTo(tx, ty + 28); ctx.lineTo(tx + 48, ty + 52); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#181416';
+      ctx.fillRect(tx - 4, ty - 10, 8, 38);
+
+      // 3. Little hanging red & blue carnival gondolas between pole and tower
+      const gondolas = [[w * 0.635, h * 0.19, '#32a8c8'], [w * 0.725, h * 0.17, '#ff2668']];
+      for (const [gx, gy, gc] of gondolas) {
+        ctx.fillStyle = gc;
+        ctx.beginPath(); ctx.roundRect(gx - 22 + j(2), gy + j(2), 44, 38, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffe01b';
+        ctx.fillRect(gx - 12, gy + 10, 24, 14);
+      }
+    }, 1024, 576)
   );
-  paperFloor.rotation.x = -Math.PI / 2;
-  paperFloor.position.y = -0.05;
-  scene.add(paperFloor);
+  const skyPlane = new THREE.Mesh(new THREE.PlaneGeometry(26.0, 15.0), skyMat);
+  skyPlane.position.set(0, 0, -4.5);
+  scene.add(skyPlane);
+
+  /* ---- Layer 1: Black-and-Orange Flame-Zigzag Carnival Pole ---- */
+  const poleMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      ctx.fillStyle = '#181624';
+      ctx.fillRect(w * 0.28, 0, w * 0.44, h);
+      // Vivid orange jagged flame triangles wrapping up the pole!
+      ctx.fillStyle = '#ff5800';
+      for (let y = 10; y < h; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.28, y + j(3));
+        ctx.lineTo(w * 0.72, y + 22 + j(3));
+        ctx.lineTo(w * 0.28, y + 46 + j(3));
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(w * 0.72, y + 32 + j(3));
+        ctx.lineTo(w * 0.28, y + 54 + j(3));
+        ctx.lineTo(w * 0.72, y + 72 + j(3));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#141016';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(w * 0.28, 0, w * 0.44, h);
+    }, 192, 640)
+  );
+  const poleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 10.6), poleMat);
+  poleMesh.position.set(2.35, 0.8, -2.5);
+  scene.add(poleMesh);
+
+  /* ---- Layer 2: Floating Red-and-Purple Polka-Dotted UFO Saucers (Top Right!) ---- */
+  const ufoMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      ctx.strokeStyle = '#24184a';
+      ctx.lineWidth = 5;
+      // Outer purple ring & bright red saucer body with white polka ovals!
+      ctx.fillStyle = '#ff2818';
+      ctx.beginPath(); ctx.ellipse(w * 0.5 + j(2), h * 0.56 + j(2), w * 0.44, h * 0.26, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7350e8';
+      ctx.beginPath(); ctx.ellipse(w * 0.5 + j(2), h * 0.56 + j(2), w * 0.34, h * 0.16, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // White chalk polka-dots around rim
+      ctx.fillStyle = '#f5f6fc';
+      for (const [dx, dy] of [[-0.26, 0.04], [0, 0.12], [0.26, 0.02], [-0.14, -0.08], [0.15, -0.09]]) {
+        ctx.beginPath(); ctx.ellipse(w * (0.5 + dx), h * (0.56 + dy), 18, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }, 320, 192)
+  );
 
   const clickables = [];
-
-  /* ---- 1. Giant Orange-and-White Striped Open-Mouthed Carnival Pod (Hero Left) ---- */
-  const orangePod = new THREE.Group();
-  orangePod.position.set(-2.3, 2.55, 0.5);
-  scene.add(orangePod);
-
-  // Giant C-shaped curved open mouth shell
-  const orangeShellGeo = new THREE.TorusGeometry(3.05, 1.15, 16, 36, Math.PI * 1.48);
-  const orangeStripeMat = makeCrayonCelMat({
-    color: '#ff8008',
-    stripeColor: '#f6f6f4',
-    stripeFreq: 2.0,
-    stripeAxis: 2,
-    fuzziness: 0.22,
-  });
-  const shellMesh = addInkedMesh(orangePod, orangeShellGeo, orangeStripeMat, 0.065);
-  shellMesh.rotation.z = Math.PI * 0.34;
-  shellMesh.scale.set(1.06, 1.0, 0.72);
-  clickables.push({ obj: shellMesh.children[0], group: orangePod, name: 'Orange Spiral Booth', pitch: 392 });
-
-  // Vivid scarlet-red lip trim around the open mouth
-  const redTrimMat = makeCrayonCelMat({ color: '#ff2314', fuzziness: 0.14 });
-  const redLip = addInkedMesh(
-    orangePod,
-    new THREE.TorusGeometry(2.35, 0.22, 10, 30, Math.PI * 1.44),
-    redTrimMat,
-    0.04
-  );
-  redLip.rotation.z = Math.PI * 0.35;
-  redLip.position.z = 0.58;
-
-  // Curved white-and-red counter table inside the giant mouth!
-  const counterMat = makeCrayonCelMat({ color: '#f7f5f2', fuzziness: 0.12 });
-  const counter = addInkedMesh(orangePod, new THREE.CylinderGeometry(2.45, 2.35, 0.26, 20), counterMat, 0.04);
-  counter.scale.set(1.05, 1.0, 0.65);
-  counter.position.set(0.55, -0.78, 0.85);
-  const counterRim = addInkedMesh(orangePod, new THREE.TorusGeometry(2.38, 0.13, 8, 28, Math.PI), redTrimMat, 0.03);
-  counterRim.rotation.x = Math.PI / 2;
-  counterRim.position.set(0.55, -0.82, 0.85);
-
-  // Two goofy black oval eyes perched on top of the orange mouth!
-  const blackInkMat = makeCrayonCelMat({ color: '#1b1614', fuzziness: 0.05 });
-  for (const ex of [-0.5, 1.4]) {
-    const eye = addInkedMesh(orangePod, new THREE.SphereGeometry(0.45, 12, 10), blackInkMat, 0);
-    eye.scale.set(1.2, 0.75, 0.6);
-    eye.position.set(ex, 3.05, 0.45);
-  }
-
-  /* ---- Goofy Pop-Art Characters Sitting Inside the Orange Booth ---- */
-  // Character A: Lavender-pink guy with swirling mint ice-cream hair & red domino mask!
-  const charA = new THREE.Group();
-  charA.position.set(-0.55, -0.62, 0.45);
-  orangePod.add(charA);
-
-  const lavMat = makeCrayonCelMat({ color: '#e8b6f5', fuzziness: 0.16 });
-  const mintMat = makeCrayonCelMat({ color: '#8ef8eb', fuzziness: 0.18 });
-  const maskMat = makeCrayonCelMat({ color: '#ff2b1a', fuzziness: 0.1 });
-  const cuffMat = makeCrayonCelMat({ color: '#2b6b28', fuzziness: 0.16 });
-  const beadMat = makeCrayonCelMat({ color: '#6b428c', fuzziness: 0.12 });
-
-  const bodyA = addInkedMesh(charA, new THREE.CylinderGeometry(0.58, 0.72, 1.15, 12), lavMat, 0.045);
-  bodyA.position.y = 0.55;
-  const headA = addInkedMesh(charA, new THREE.SphereGeometry(0.54, 14, 12), lavMat, 0.045);
-  headA.scale.set(1.05, 1.0, 0.85);
-  headA.position.y = 1.48;
-  // Red domino mask + goofy wide cartoon grimace teeth on lavender character!
-  const maskA = addInkedMesh(charA, new THREE.BoxGeometry(0.92, 0.28, 0.48), maskMat, 0.03);
-  maskA.position.set(0.08, 1.62, 0.28);
-  function makeCartoonFacePlane(drawFn, w, h) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    drawFn(c.getContext('2d'));
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
-    );
-  }
-  const faceA = makeCartoonFacePlane((ctx) => {
-    // Goofy eyes peeking through domino mask
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#181412';
-    ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.ellipse(92, 92, 22, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(166, 92, 22, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#181412';
-    ctx.beginPath(); ctx.arc(98, 92, 7, 0, Math.PI * 2); ctx.arc(172, 92, 7, 0, Math.PI * 2); ctx.fill();
-    // Wide toothy cartoon side-mouth grin!
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(96, 178); ctx.lineTo(222, 164); ctx.lineTo(212, 198); ctx.lineTo(100, 198);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    for (let x = 122; x <= 202; x += 20) {
-      ctx.beginPath(); ctx.moveTo(x, 166); ctx.lineTo(x, 196); ctx.stroke();
-    }
-  }, 0.96, 0.96);
-  faceA.position.set(0.1, 1.54, 0.56);
-  charA.add(faceA);
-  // Swirling mint soft-serve ice cream hairdo!
-  for (let tier = 0; tier < 3; tier++) {
-    const swirl = addInkedMesh(charA, new THREE.SphereGeometry(0.52 - tier * 0.12, 12, 10), mintMat, 0.04);
-    swirl.scale.set(1.15, 0.72, 0.9);
-    swirl.position.set(Math.sin(tier * 1.1) * 0.08, 1.98 + tier * 0.36, 0);
-  }
-  const swirlTip = addInkedMesh(charA, new THREE.ConeGeometry(0.24, 0.58, 10), mintMat, 0.035);
-  swirlTip.position.set(0.05, 3.05, 0);
-  swirlTip.rotation.z = -0.25;
-  // Purple necklace & green cuff holding cup
-  for (let b = 0; b < 7; b++) {
-    const a = -0.7 + b * 0.23;
-    const bead = addInkedMesh(charA, new THREE.SphereGeometry(0.11, 8, 8), beadMat, 0.02);
-    bead.position.set(Math.sin(a) * 0.55, 1.05 - Math.cos(a) * 0.12, 0.46);
-  }
-  const cuff = addInkedMesh(charA, new THREE.CylinderGeometry(0.24, 0.24, 0.38, 10), cuffMat, 0.03);
-  cuff.position.set(0.18, 0.38, 0.58);
-
-  // Character B: Striped yellow-and-blue sweater character with magenta dome + stacked cup hat!
-  const charB = new THREE.Group();
-  charB.position.set(1.25, -0.62, 0.48);
-  orangePod.add(charB);
-
-  const sweaterMat = makeCrayonCelMat({
-    color: '#ffe01b',
-    stripeColor: '#3374f0',
-    stripeFreq: 13.0,
-    stripeAxis: 1,
-    fuzziness: 0.14,
-  });
-  const orangeFaceMat = makeCrayonCelMat({ color: '#ff8a24', fuzziness: 0.16 });
-  const pinkCapMat = makeCrayonCelMat({ color: '#ff2b88', fuzziness: 0.14 });
-  const beigeHatMat = makeCrayonCelMat({ color: '#e6c5a3', fuzziness: 0.16 });
-
-  const bodyB = addInkedMesh(charB, new THREE.CylinderGeometry(0.52, 0.72, 1.25, 12), sweaterMat, 0.045);
-  bodyB.position.y = 0.62;
-  const headB = addInkedMesh(charB, new THREE.SphereGeometry(0.48, 14, 12), orangeFaceMat, 0.045);
-  headB.scale.set(0.95, 1.12, 0.85);
-  headB.position.y = 1.65;
-  const faceB = makeCartoonFacePlane((ctx) => {
-    ctx.fillStyle = '#181412';
-    ctx.beginPath(); ctx.arc(92, 102, 11, 0, Math.PI * 2); ctx.arc(164, 102, 11, 0, Math.PI * 2); ctx.fill();
-    // Goofy wide wavy nose-mustache & cheerful open mouth!
-    ctx.strokeStyle = '#181412';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(68, 142); ctx.quadraticCurveTo(96, 166, 128, 144); ctx.quadraticCurveTo(160, 166, 188, 142);
-    ctx.stroke();
-    ctx.fillStyle = '#ff3222';
-    ctx.beginPath(); ctx.ellipse(128, 190, 22, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }, 0.88, 0.88);
-  faceB.position.set(0.0, 1.66, 0.46);
-  charB.add(faceB);
-  // Magenta beanie + stacked tower cups on top
-  const capB = addInkedMesh(charB, new THREE.SphereGeometry(0.44, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), pinkCapMat, 0.035);
-  capB.position.y = 1.98;
-  for (let c = 0; c < 3; c++) {
-    const cup = addInkedMesh(charB, new THREE.CylinderGeometry(0.22 + c * 0.04, 0.16 + c * 0.03, 0.28, 8), beigeHatMat, 0.03);
-    cup.position.y = 2.48 + c * 0.24;
-  }
-  // Drink glass with straw
-  const drink = addInkedMesh(charB, new THREE.CylinderGeometry(0.16, 0.14, 0.36, 10), redTrimMat, 0.025);
-  drink.position.set(0, 0.22, 0.56);
-
-  /* ---- 2. Fuzzy Periwinkle-Blue Open-Mouthed Booth with 4 Cone-Headed Creatures (Mid Right) ---- */
-  const bluePod = new THREE.Group();
-  bluePod.position.set(4.5, 2.35, -1.6);
-  scene.add(bluePod);
-
-  const fuzzyBlueMat = makeCrayonCelMat({ color: '#6184f5', fuzziness: 0.34 });
-  const blueShell = addInkedMesh(bluePod, new THREE.TorusGeometry(2.05, 0.78, 14, 30, Math.PI * 1.45), fuzzyBlueMat, 0.055);
-  blueShell.rotation.z = Math.PI * 0.3;
-  blueShell.scale.set(1.08, 0.96, 0.72);
-  clickables.push({ obj: blueShell.children[0], group: bluePod, name: 'Blue Cone-Head Booth', pitch: 523.25 });
-
-  const blueLip = addInkedMesh(bluePod, new THREE.TorusGeometry(1.56, 0.14, 8, 24, Math.PI * 1.4), redTrimMat, 0.03);
-  blueLip.rotation.z = Math.PI * 0.3;
-  blueLip.position.z = 0.42;
-
-  for (const bx of [-0.65, 0.65]) {
-    const bEye = addInkedMesh(bluePod, new THREE.SphereGeometry(0.32, 10, 8), makeCrayonCelMat({ color: '#1b268c', fuzziness: 0.1 }), 0);
-    bEye.scale.set(1.3, 0.75, 0.6);
-    bEye.position.set(bx, 2.15, 0.35);
-  }
-
-  // 4 little cone-headed smiling creatures seated inside the blue mouth!
-  const coneShirtColors = ['#ff8524', '#31ad4a', '#1c42e0', '#ff301a'];
-  const coneSkinMat = makeCrayonCelMat({ color: '#e6a86a', fuzziness: 0.18 });
-  const coneCreatures = [];
-  for (let i = 0; i < 4; i++) {
-    const cg = new THREE.Group();
-    const shirt = addInkedMesh(cg, new THREE.CylinderGeometry(0.24, 0.34, 0.42, 8), makeCrayonCelMat({ color: coneShirtColors[i], fuzziness: 0.18 }), 0.03);
-    shirt.position.y = 0.18;
-    const coneHead = addInkedMesh(cg, new THREE.ConeGeometry(0.3, 0.85, 10), coneSkinMat, 0.035);
-    coneHead.position.y = 0.78;
-    const coneFace = makeCartoonFacePlane((ctx) => {
-      ctx.fillStyle = '#181412';
-      ctx.beginPath(); ctx.arc(100, 120, 10, 0, Math.PI * 2); ctx.arc(156, 120, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#181412'; ctx.lineWidth = 8; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(128, 165, 24, 0.15, Math.PI - 0.15); ctx.stroke();
-    }, 0.44, 0.44);
-    coneFace.position.set(0, 0.72, 0.25);
-    cg.add(coneFace);
-    cg.position.set(-1.05 + i * 0.72, -0.58, 0.3);
-    cg.scale.setScalar(i === 0 ? 0.75 : 1.0);
-    bluePod.add(cg);
-    coneCreatures.push(cg);
-  }
-
-  /* ---- 3. Chartreuse-Lime Foreground Creature Pod (Lower Right) ---- */
-  const limePod = new THREE.Group();
-  limePod.position.set(5.55, 0.35, 3.2);
-  scene.add(limePod);
-  const limeMat = makeCrayonCelMat({ color: '#8ee000', fuzziness: 0.22 });
-  const limeBody = addInkedMesh(limePod, new THREE.SphereGeometry(1.95, 16, 14), limeMat, 0.06);
-  limeBody.scale.set(1.1, 0.95, 0.85);
-  clickables.push({ obj: limeBody.children[0], group: limePod, name: 'Lime Carnival Dome', pitch: 330 });
-  const limeEye = addInkedMesh(limePod, new THREE.SphereGeometry(0.42, 10, 8), blackInkMat, 0);
-  limeEye.scale.set(0.65, 1.4, 0.55);
-  limeEye.rotation.z = 0.45;
-  limeEye.position.set(0.45, 0.35, 1.52);
-
-  /* ---- 4. Background Carnival Skyline: Zigzag Pole, Hanging Carousel & Polka-Dot UFOs ---- */
-  const poleMat = makeCrayonCelMat({
-    color: '#1b1626',
-    stripeColor: '#ff5200',
-    stripeFreq: 5.5,
-    stripeAxis: 2,
-    fuzziness: 0.14,
-  });
-  const zigzagPole = addInkedMesh(scene, new THREE.CylinderGeometry(0.46, 0.56, 9.5, 10), poleMat, 0.05);
-  zigzagPole.position.set(1.5, 4.75, -4.6);
-
-  // Hanging Striped Carousel Lantern Tower
-  const carousel = new THREE.Group();
-  carousel.position.set(4.6, 5.2, -5.2);
-  scene.add(carousel);
-  const carStripeMat = makeCrayonCelMat({
-    color: '#ff4212',
-    stripeColor: '#2ea8a8',
-    stripeFreq: 7.5,
-    stripeAxis: 1,
-    fuzziness: 0.18,
-  });
-  addInkedMesh(carousel, new THREE.CylinderGeometry(0.95, 0.72, 1.7, 12), carStripeMat, 0.045);
-  const carRoof = addInkedMesh(carousel, new THREE.ConeGeometry(1.45, 0.55, 12), makeCrayonCelMat({ color: '#4c7ef0', fuzziness: 0.2 }), 0.045);
-  carRoof.position.y = 1.1;
-
-  // Polka-dotted Floating Carnival UFO Saucers!
   const ufos = [];
-  const ufoMat = makeCrayonCelMat({
-    color: '#ff2b1a',
-    stripeColor: '#f0f0f8',
-    stripeFreq: 6.0,
-    stripeAxis: 3,
-    fuzziness: 0.18,
-  });
-  const ufoPositions = [
-    [6.6, 5.7, -4.0, 1.25],
-    [7.2, 6.7, -5.5, 1.0],
-    [-5.8, 6.1, -4.8, 1.05],
-  ];
-  for (let i = 0; i < ufoPositions.length; i++) {
-    const [ux, uy, uz, us] = ufoPositions[i];
-    const ug = new THREE.Group();
-    ug.position.set(ux, uy, uz);
-    const saucer = addInkedMesh(ug, new THREE.SphereGeometry(us, 14, 10), ufoMat, 0.045);
-    saucer.scale.set(1.35, 0.32, 1.0);
-    const dome = addInkedMesh(ug, new THREE.SphereGeometry(us * 0.55, 10, 8), makeCrayonCelMat({ color: '#7848e8', fuzziness: 0.2 }), 0.035);
-    dome.position.y = 0.25;
-    scene.add(ug);
-    ug.userData = { baseY: uy, phase: i * 1.9, spinBoost: 0 };
-    ufos.push(ug);
-    clickables.push({ obj: saucer.children[0], group: ug, name: 'Polka-Dot UFO', pitch: 659.25 + i * 80 });
+  for (const [ux, uy, uz, us, phase] of [[6.8, 3.7, -2.1, 2.5, 0], [6.6, 2.55, -1.8, 2.7, 1.8], [7.2, 1.5, -2.2, 2.0, 3.2]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(us, us * 0.6), ufoMat);
+    m.position.set(ux, uy, uz);
+    m.userData = { baseY: uy, phase, bounce: 0 };
+    scene.add(m);
+    ufos.push(m);
+    clickables.push({ obj: m, group: m, name: 'Polka-Dot UFO', pitch: 659.25 + phase * 60 });
   }
+
+  /* ---- Layer 3: Fuzzy Pastel-Blue Open-Mouthed Booth with 4 Smiling Cone-Heads (Right Midground!) ---- */
+  const blueBoothMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      // Soft fuzzy chalk-pastel blue outer halo!
+      const halo = ctx.createRadialGradient(w * 0.52, h * 0.52, 80, w * 0.52, h * 0.52, w * 0.48);
+      halo.addColorStop(0, 'rgba(98, 134, 245, 0.96)');
+      halo.addColorStop(0.76, 'rgba(116, 148, 248, 0.82)');
+      halo.addColorStop(0.92, 'rgba(140, 168, 250, 0.35)');
+      halo.addColorStop(1, 'rgba(140, 168, 250, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.52, h * 0.52, w * 0.46, h * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Open smiling C-shaped mouth interior (pale chalky lavender-white, OPEN on right side!)
+      ctx.fillStyle = '#e8ecf8';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.95 + j(3), h * 0.34 + j(3));
+      ctx.quadraticCurveTo(w * 0.24, h * 0.28, w * 0.22, h * 0.56);
+      ctx.quadraticCurveTo(w * 0.22, h * 0.78, w * 0.95 + j(3), h * 0.70 + j(3));
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ff2618';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.92 + j(3), h * 0.34 + j(3));
+      ctx.quadraticCurveTo(w * 0.24, h * 0.28, w * 0.22, h * 0.56);
+      ctx.quadraticCurveTo(w * 0.22, h * 0.78, w * 0.92 + j(3), h * 0.70 + j(3));
+      ctx.stroke();
+
+      // Two dark cobalt oval eyes perched on top of the fuzzy blue head
+      ctx.fillStyle = '#1b2888';
+      ctx.beginPath(); ctx.ellipse(w * 0.42 + j(2), h * 0.19 + j(2), 34, 18, -0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w * 0.72 + j(2), h * 0.18 + j(2), 36, 18, 0.1, 0, Math.PI * 2); ctx.fill();
+
+      // 4 Smiling Cone-Headed Creatures Seated Inside the Blue Mouth (Matching Painting 3!)
+      const cones = [
+        { x: 0.33, s: 0.72, shirt: '#ff7a18' },
+        { x: 0.49, s: 0.96, shirt: '#2da848' },
+        { x: 0.65, s: 1.0, shirt: '#1a42e0' },
+        { x: 0.81, s: 0.95, shirt: '#ff2b18' },
+      ];
+      for (const c of cones) {
+        const cx = w * c.x + j(2);
+        const baseY = h * 0.68 + j(2);
+        const hh = 116 * c.s;
+        const ww = 42 * c.s;
+
+        // Shirt collar base
+        ctx.fillStyle = c.shirt;
+        ctx.strokeStyle = '#1a1414';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - ww * 1.15, baseY);
+        ctx.quadraticCurveTo(cx, baseY - 42 * c.s, cx + ww * 1.15, baseY);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Pointy peach-orange cone head!
+        ctx.fillStyle = '#eba46e';
+        ctx.beginPath();
+        ctx.moveTo(cx - ww * 0.95, baseY - 22 * c.s);
+        ctx.quadraticCurveTo(cx - ww * 0.45, baseY - hh * 0.85, cx + j(2), baseY - hh);
+        ctx.quadraticCurveTo(cx + ww * 0.45, baseY - hh * 0.85, cx + ww * 0.95, baseY - 22 * c.s);
+        ctx.quadraticCurveTo(cx, baseY - 8 * c.s, cx - ww * 0.95, baseY - 22 * c.s);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Tiny goofy eyes & cheerful smile!
+        ctx.fillStyle = '#1a1414';
+        ctx.beginPath();
+        ctx.arc(cx - 10 * c.s, baseY - hh * 0.45, 3.8 * c.s, 0, Math.PI * 2);
+        ctx.arc(cx + 10 * c.s, baseY - hh * 0.45, 3.8 * c.s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, baseY - hh * 0.34, 9 * c.s, 0.1, Math.PI - 0.1);
+        ctx.stroke();
+      }
+    }, 640, 512)
+  );
+  const blueBooth = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 5.3), blueBoothMat);
+  blueBooth.position.set(5.1, -0.35, -1.0);
+  blueBooth.userData = { baseY: -0.35, bounce: 0 };
+  scene.add(blueBooth);
+  clickables.push({ obj: blueBooth, group: blueBooth, name: 'Blue Cone-Head Booth', pitch: 523.25 });
+
+  /* ---- Layer 4: Giant Sweeping Orange-and-White Flame-Swirl Open-Mouthed Carnival Pod (Hero Left!) ---- */
+  const orangePodBackMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      // Sweeping giant C-curved bright tangerine-orange spiral body reaching off top-left & bottom-left!
+      ctx.fillStyle = '#ff7200';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.86 + j(3), h * 0.14 + j(3));
+      ctx.bezierCurveTo(w * 0.72, -h * 0.08, w * 0.05, -h * 0.05, -w * 0.05, h * 0.38);
+      ctx.bezierCurveTo(-w * 0.08, h * 0.96, w * 0.42, h * 1.06, w * 0.86, h * 0.98);
+      ctx.lineTo(w * 0.96, h * 0.62);
+      ctx.bezierCurveTo(w * 0.82, h * 0.85, w * 0.28, h * 0.84, w * 0.26, h * 0.48);
+      ctx.bezierCurveTo(w * 0.25, h * 0.18, w * 0.68, h * 0.15, w * 0.86 + j(3), h * 0.14 + j(3));
+      ctx.closePath();
+      ctx.fill();
+
+      // Smooth flowing powdery-white spiral flame stripe curling smoothly along the orange shell!
+      ctx.fillStyle = '#eef4fc';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.56, h * 0.06);
+      ctx.bezierCurveTo(w * 0.14, h * 0.1, w * 0.06, h * 0.42, w * 0.14, h * 0.68);
+      ctx.bezierCurveTo(w * 0.22, h * 0.92, w * 0.58, h * 0.95, w * 0.76, h * 0.78);
+      ctx.bezierCurveTo(w * 0.54, h * 0.84, w * 0.26, h * 0.72, w * 0.22, h * 0.46);
+      ctx.bezierCurveTo(w * 0.2, h * 0.26, w * 0.36, h * 0.14, w * 0.56, h * 0.06);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp pale chalky interior backdrop of the giant mouth
+      ctx.fillStyle = '#edf1f7';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.88, h * 0.18);
+      ctx.bezierCurveTo(w * 0.28, h * 0.12, w * 0.24, h * 0.56, w * 0.34, h * 0.72);
+      ctx.lineTo(w * 0.9, h * 0.66);
+      ctx.closePath();
+      ctx.fill();
+
+      // Vivid scarlet-red inner lip outline framing the open mouth!
+      ctx.strokeStyle = '#ff2214';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.88 + j(3), h * 0.16 + j(3));
+      ctx.bezierCurveTo(w * 0.26, h * 0.12, w * 0.22, h * 0.58, w * 0.36, h * 0.74);
+      ctx.stroke();
+
+      // Two bold black oval eyes perched right on the top orange rim!
+      ctx.fillStyle = '#181414';
+      ctx.beginPath(); ctx.ellipse(w * 0.48 + j(2), h * 0.07 + j(2), 48, 22, -0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w * 0.74 + j(2), h * 0.075 + j(2), 46, 20, 0.14, 0, Math.PI * 2); ctx.fill();
+    }, 896, 768)
+  );
+  const orangePodGroup = new THREE.Group();
+  orangePodGroup.position.set(-2.9, -0.05, 0.2);
+  scene.add(orangePodGroup);
+
+  const orangePodBack = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 10.0), orangePodBackMat);
+  orangePodGroup.add(orangePodBack);
+  clickables.push({ obj: orangePodBack, group: orangePodGroup, name: 'Orange Spiral Booth', pitch: 392 });
+
+  /* ---- Layer 5: Hand-Inked 1960s Underground-Comic Characters Sitting at the Counter! ---- */
+  const charactersMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      const ink = '#1b1516';
+      ctx.strokeStyle = ink;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // === CHARACTER A (Left): Lavender Masked Soft-Serve Ice-Cream-Hair Guy! ===
+      // Muscular lavender torso & arms
+      ctx.fillStyle = '#e8c0f5';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(118 + j(2), 455);
+      ctx.quadraticCurveTo(104, 330, 148, 275);
+      ctx.lineTo(265, 275);
+      ctx.quadraticCurveTo(308, 330, 316, 455);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // Head profile with expressive grumpy jutting jaw & pointed chin!
+      ctx.fillStyle = '#e8c0f5';
+      ctx.beginPath();
+      ctx.moveTo(156, 290);
+      ctx.bezierCurveTo(148, 220, 174, 180, 232, 186);
+      ctx.bezierCurveTo(286, 192, 294, 240, 296, 260); // jutting mouth
+      ctx.lineTo(276, 286);
+      ctx.quadraticCurveTo(234, 318, 178, 308);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // Little blue hair tuft under the mint ice-cream hair
+      ctx.fillStyle = '#2442c8';
+      ctx.beginPath(); ctx.roundRect(156, 212, 34, 38, 6); ctx.fill(); ctx.stroke();
+
+      // Tall swirling mint-aqua soft-serve ice cream hairdo!
+      ctx.fillStyle = '#92fff2';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(154 + j(2), 218);
+      ctx.bezierCurveTo(132, 188, 152, 148, 178, 142);
+      ctx.bezierCurveTo(162, 108, 198, 72, 218, 56 + j(2));
+      ctx.bezierCurveTo(230, 28, 214, 14, 224, 14);
+      ctx.bezierCurveTo(256, 36, 258, 86, 282, 106);
+      ctx.bezierCurveTo(306, 128, 296, 174, 276, 196);
+      ctx.quadraticCurveTo(222, 224, 154, 218);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Subtle mint swirl crease lines
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(176, 146); ctx.quadraticCurveTo(226, 156, 272, 134);
+      ctx.moveTo(188, 96); ctx.quadraticCurveTo(228, 104, 256, 86);
+      ctx.stroke();
+
+      // Pointed Scarlet Superhero Domino Mask & Squinting Eyes!
+      ctx.fillStyle = '#ff2818';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(184, 198);
+      ctx.lineTo(234, 206);
+      ctx.lineTo(288, 194);
+      ctx.lineTo(278, 228);
+      ctx.lineTo(234, 224);
+      ctx.lineTo(192, 232);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Small eye slits
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(222, 214, 12, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(262, 212, 12, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.arc(224, 214, 3.5, 0, Math.PI * 2); ctx.arc(264, 212, 3.5, 0, Math.PI * 2); ctx.fill();
+
+      // Expressive grumpy underbite teeth grin!
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(236, 260); ctx.lineTo(298, 254); ctx.lineTo(290, 272); ctx.lineTo(236, 270);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      for (let x = 250; x <= 284; x += 11) {
+        ctx.beginPath(); ctx.moveTo(x, 256); ctx.lineTo(x, 270); ctx.stroke();
+      }
+
+      // Purple beaded necklace
+      ctx.fillStyle = '#70448c';
+      for (let b = 0; b < 8; b++) {
+        const bx = 178 + b * 14;
+        const by = 304 + Math.sin((b / 7) * Math.PI) * 28;
+        ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Dark green wristband & white cup held on counter!
+      ctx.fillStyle = '#296b2c';
+      ctx.beginPath(); ctx.roundRect(194, 384, 54, 48, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f2f5fa';
+      ctx.beginPath(); ctx.roundRect(262, 376, 48, 62, 8); ctx.fill(); ctx.stroke();
+      // Lavender fingers wrapping around cup
+      ctx.fillStyle = '#e8c0f5';
+      for (let f = 0; f < 3; f++) {
+        ctx.beginPath(); ctx.roundRect(244, 392 + f * 14, 38, 12, 5); ctx.fill(); ctx.stroke();
+      }
+
+      // === CHARACTER B (Right): Striped-Sweater Smiling Drinker with Pagoda Cup Hat! ===
+      // Yellow & Cobalt Horizontal Striped Sweater
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(350 + j(2), 455);
+      ctx.quadraticCurveTo(334, 355, 362, 294);
+      ctx.lineTo(488, 294);
+      ctx.quadraticCurveTo(518, 355, 504, 455);
+      ctx.closePath();
+      ctx.fillStyle = '#ffe01b';
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = '#2e74f0';
+      for (let sy = 315; sy < 455; sy += 42) {
+        ctx.fillRect(320, sy, 220, 20);
+      }
+      ctx.restore();
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(350, 455); ctx.quadraticCurveTo(334, 355, 362, 294);
+      ctx.lineTo(488, 294); ctx.quadraticCurveTo(518, 355, 504, 455); ctx.closePath();
+      ctx.stroke();
+
+      // Yellow wide collar & pink sleeves holding red soda glass with straw!
+      ctx.fillStyle = '#ffe01b';
+      ctx.beginPath(); ctx.ellipse(425, 298, 72, 28, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#ff68a8';
+      ctx.beginPath(); ctx.moveTo(354, 450); ctx.lineTo(408, 366); ctx.lineTo(426, 380); ctx.lineTo(382, 452); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(494, 450); ctx.lineTo(448, 390); ctx.lineTo(432, 404); ctx.lineTo(466, 452); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Red drink glass & black straw
+      ctx.fillStyle = '#b8281c';
+      ctx.beginPath(); ctx.roundRect(402, 396, 42, 56, 6); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(426, 404); ctx.lineTo(418, 342); ctx.stroke();
+
+      // Black bob hair + warm tangerine-orange round face!
+      ctx.fillStyle = '#181416';
+      ctx.beginPath(); ctx.ellipse(424, 214, 58, 66, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff8a24';
+      ctx.beginPath(); ctx.ellipse(424 + j(2), 236 + j(2), 48, 56, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Cute eyes, broad wavy cartoon nose-line & tiny cheerful open mouth
+      ctx.fillStyle = ink;
+      ctx.beginPath(); ctx.arc(406, 214, 5.5, 0, Math.PI * 2); ctx.arc(442, 214, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(394, 244); ctx.quadraticCurveTo(408, 258, 424, 246); ctx.quadraticCurveTo(440, 258, 454, 244);
+      ctx.stroke();
+      ctx.fillStyle = '#241414';
+      ctx.beginPath(); ctx.ellipse(424, 270, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Magenta dome beanie + 3-tiered geometric beige pagoda cup hat!
+      ctx.fillStyle = '#ff2880';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(424, 190, 44, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e8cab0';
+      for (let t = 0; t < 3; t++) {
+        const bw = 34 + t * 14;
+        const by = 128 - t * 34;
+        ctx.beginPath();
+        ctx.moveTo(424 - bw * 0.45, by + 34);
+        ctx.lineTo(424 - bw * 0.56, by);
+        ctx.lineTo(424 + bw * 0.56, by);
+        ctx.lineTo(424 + bw * 0.45, by + 34);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+    }, 640, 512)
+  );
+  const charsMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.45), charactersMat);
+  charsMesh.position.set(1.3, 0.55, 0.55);
+  orangePodGroup.add(charsMesh);
+
+  /* ---- Layer 6: Curved White-and-Scarlet Counter Table in Front of the Characters! ---- */
+  const counterMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      ctx.fillStyle = '#f5f7fc';
+      ctx.strokeStyle = '#ff2214';
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5 + j(2), h * 0.46 + j(2), w * 0.44, h * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }, 640, 192)
+  );
+  const counterMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 2.05), counterMat);
+  counterMesh.position.set(1.5, -1.75, 0.85);
+  orangePodGroup.add(counterMesh);
+
+  /* ---- Layer 7: Chartreuse-Lime Foreground Creature Dome (Bottom-Right Corner!) ---- */
+  const limeMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      // Bright chartreuse-lime body
+      ctx.fillStyle = '#8ee200';
+      ctx.strokeStyle = '#204208';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(w * 0.55, h * 0.68, w * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tilted black oval eye & cobalt/red lip rim at bottom-right!
+      ctx.fillStyle = '#181414';
+      ctx.beginPath(); ctx.ellipse(w * 0.66 + j(2), h * 0.48 + j(2), 28, 62, -0.58, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1b3be8';
+      ctx.strokeStyle = '#ff2214';
+      ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.arc(w * 0.78, h * 0.86, w * 0.28, Math.PI * 0.9, Math.PI * 1.9); ctx.fill(); ctx.stroke();
+    }, 512, 448)
+  );
+  const limePod = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 5.9), limeMat);
+  limePod.position.set(6.2, -3.55, 1.85);
+  limePod.userData = { baseY: -3.55, bounce: 0 };
+  scene.add(limePod);
+  clickables.push({ obj: limePod, group: limePod, name: 'Lime Carnival Creature', pitch: 330 });
 
   /* ---- Playable Bouncing Cone-Headed Carnival Hopper ---- */
-  const player = new THREE.Group();
-  const pShirt = addInkedMesh(player, new THREE.CylinderGeometry(0.32, 0.44, 0.65, 10), makeCrayonCelMat({
-    color: '#ffe01b',
-    stripeColor: '#ff2a78',
-    stripeFreq: 14.0,
-    stripeAxis: 1,
-    fuzziness: 0.14,
-  }), 0.04);
-  pShirt.position.y = 0.35;
-  const pHead = addInkedMesh(player, new THREE.ConeGeometry(0.4, 1.05, 12), makeCrayonCelMat({ color: '#ff962e', fuzziness: 0.16 }), 0.04);
-  pHead.position.y = 1.12;
-  const pEyeL = addInkedMesh(player, new THREE.SphereGeometry(0.08, 8, 6), blackInkMat, 0);
-  pEyeL.position.set(-0.12, 1.02, 0.26);
-  const pEyeR = addInkedMesh(player, new THREE.SphereGeometry(0.08, 8, 6), blackInkMat, 0);
-  pEyeR.position.set(0.12, 1.02, 0.26);
-  player.position.set(1.2, 0, 4.6);
+  const hopperMat = registerCel(
+    makeBoilingCelMat((ctx, w, h, j) => {
+      ctx.strokeStyle = '#181414';
+      ctx.lineWidth = 6;
+      // Striped sweater body
+      ctx.fillStyle = '#ffe01b';
+      ctx.beginPath(); ctx.roundRect(w * 0.26, h * 0.54, w * 0.48, h * 0.38, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff2a78';
+      ctx.fillRect(w * 0.28, h * 0.64, w * 0.44, 18);
+      ctx.fillRect(w * 0.28, h * 0.78, w * 0.44, 18);
+      // Pointy orange cone head with grinning face!
+      ctx.fillStyle = '#ff942e';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.24, h * 0.56); ctx.lineTo(w * 0.5 + j(3), h * 0.08 + j(3)); ctx.lineTo(w * 0.76, h * 0.56);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#181414';
+      ctx.beginPath(); ctx.arc(w * 0.43, h * 0.38, 8, 0, Math.PI * 2); ctx.arc(w * 0.57, h * 0.38, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(w * 0.5, h * 0.44, 16, 0.1, Math.PI - 0.1); ctx.stroke();
+    }, 256, 256)
+  );
+  const player = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), hopperMat);
+  player.position.set(1.4, -2.5, 2.4);
   scene.add(player);
   if (captureMode) player.visible = false;
 
@@ -465,14 +599,12 @@ export function createDemo(api) {
   function triggerBoing(pitch = 440, label = '') {
     carnivalScore++;
     audio.chord([pitch, pitch * 1.25, pitch * 1.5], 0.35, 'square', 0.032);
-    if (label) {
-      setStatus(`Rang ${label}! Carnival chimes: ${carnivalScore}`);
-    }
+    if (label) setStatus(`Rang ${label}! Carnival chimes: ${carnivalScore}`);
   }
 
   input.onAction = () => {
     if (py <= 0.05) {
-      pvy = 8.4;
+      pvy = 10.2;
       audio.chime(440, 0.22, 'triangle', 0.06);
     }
   };
@@ -492,42 +624,31 @@ export function createDemo(api) {
     }
   };
 
-  setStatus('Hop around (WASD + Space) & Click any carnival pod or UFO to ring 12fps chimes!');
+  setStatus('Hop around (WASD + Space) & Click any carnival pod or UFO to ring 10fps chimes!');
 
-  /* ---- Full-Screen Vintage Projector Film & Paper-Tooth Cel Post-Processing ---- */
+  /* ---- Full-Screen 16mm Vintage Animation Projector & Paper-Grain Post-Processing ---- */
   const postFrag = /* glsl */ `
     ${GLSL_NOISE}
     uniform sampler2D uColorTex;
     uniform sampler2D uFbm;
-    uniform vec2 uResolution;
     uniform float uStepTime;
     varying vec2 vUv;
 
     void main() {
-      // Subtle 12fps film-gate micro-jitter!
-      vec2 jitter = vec2(hash21(vec2(uStepTime, 1.0)) - 0.5, hash21(vec2(uStepTime, 2.0)) - 0.5) * 0.0014;
+      // Subtle 10fps 16mm film-gate micro-jitter!
+      vec2 jitter = vec2(hash21(vec2(uStepTime, 1.0)) - 0.5, hash21(vec2(uStepTime, 2.0)) - 0.5) * 0.0016;
       vec2 uv = vUv + jitter;
       vec3 c = texture2D(uColorTex, uv).rgb;
 
-      // Crisp screen-space ink edge reinforcement via color Sobel
-      vec2 px = 1.6 / uResolution;
-      vec3 cL = texture2D(uColorTex, uv - vec2(px.x, 0.0)).rgb;
-      vec3 cR = texture2D(uColorTex, uv + vec2(px.x, 0.0)).rgb;
-      vec3 cD = texture2D(uColorTex, uv - vec2(0.0, px.y)).rgb;
-      vec3 cU = texture2D(uColorTex, uv + vec2(0.0, px.y)).rgb;
-      float edge = length(cR - cL) + length(cU - cD);
-      float ink = smoothstep(0.45, 0.85, edge);
-      c = mix(c, vec3(0.11, 0.08, 0.08), ink * 0.52);
-
-      // Toothy animation paper grain + subtle 1960s 16mm projector vignette & warm glow
-      vec4 paper = texture2D(uFbm, uv * vec2(8.5, 6.0) + vec2(uStepTime * 0.05, 0.0));
-      c *= (0.95 + paper.r * 0.09);
-      // High-pop pastel saturation boost
+      // Toothy warm animation paper texture & slight vibrant Technicolor saturation
+      vec4 paper = texture2D(uFbm, uv * vec2(10.0, 6.5) + vec2(uStepTime * 0.04, 0.0));
+      c *= (0.96 + paper.r * 0.08);
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.15);
+      c = mix(vec3(l), c, 1.12);
 
-      float vig = smoothstep(1.22, 0.42, length((vUv - 0.5) * vec2(1.08, 1.05)));
-      c *= mix(0.84, 1.0, vig);
+      // Soft warm projector falloff at corners
+      float vig = smoothstep(1.26, 0.45, length((vUv - 0.5) * vec2(1.06, 1.04)));
+      c *= mix(0.88, 1.0, vig);
 
       gl_FragColor = vec4(c, 1.0);
     }
@@ -539,63 +660,49 @@ export function createDemo(api) {
   });
 
   function update(dt, elapsed) {
-    // 10-12fps stepped animation clock for authentic cel animation cadence!
+    // 8-10fps stepped hand-traced animation boil!
+    const frameIdx = Math.floor(elapsed * 8.0) % 2;
     const tStep = Math.floor(elapsed * 10.0) / 10.0;
     steppedTime.value = tStep;
 
+    for (const m of boilingMats) {
+      if (m.map !== m.userData.frames[frameIdx]) {
+        m.map = m.userData.frames[frameIdx];
+      }
+    }
+
     const drag = input.consumeDrag();
-    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.004, -0.55, 0.55);
+    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.0038, -0.35, 0.35);
 
-    // Move bouncy hopper
     const ax = input.axis();
-    player.position.x = THREE.MathUtils.clamp(player.position.x + ax.x * dt * 5.6, -6.5, 6.5);
-    player.position.z = THREE.MathUtils.clamp(player.position.z - ax.y * dt * 5.6, -2.5, 7.2);
-    if (Math.hypot(ax.x, ax.y) > 0.05) {
-      player.rotation.y = Math.atan2(ax.x, -ax.y);
-      if (py <= 0.02) pvy = 3.2; // joyful little auto-hop while walking!
-    }
-    pvy -= 21.0 * dt;
+    player.position.x = THREE.MathUtils.clamp(player.position.x + ax.x * dt * 6.5, -6.5, 6.5);
+    if (Math.abs(ax.x) > 0.05 && py <= 0.02) pvy = 4.2;
+    pvy -= 24.0 * dt;
     py += pvy * dt;
-    if (py < 0) {
-      py = 0;
-      pvy = 0;
-    }
-    // Quantize displayed bounce slightly for stepped cel charm
-    player.position.y = Math.round(py * 12) / 12;
-    const squash = py > 0.1 ? 1.12 : 1.0;
-    player.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    if (py < 0) { py = 0; pvy = 0; }
+    player.position.y = -2.5 + Math.round(py * 10) / 10;
 
-    // Stepped 10fps playful animation of carnival characters, booths, carousel & UFOs!
-    charA.rotation.z = Math.sin(tStep * 3.2) * 0.07;
-    charB.rotation.z = Math.sin(tStep * 3.8 + 1.0) * 0.08;
-    charB.position.y = -0.62 + Math.abs(Math.sin(tStep * 4.5)) * 0.08;
-
-    coneCreatures.forEach((cg, idx) => {
-      cg.position.y = -0.58 + Math.abs(Math.sin(tStep * 4.2 + idx * 0.8)) * 0.16;
-      cg.rotation.z = Math.sin(tStep * 3.5 + idx) * 0.1;
-    });
-
-    carousel.rotation.y = tStep * 0.85;
+    // Gentle stepped 10fps playful bobbing on characters & UFOs!
+    charsMesh.position.y = 0.55 + Math.sin(tStep * 3.5) * 0.07;
     for (const u of ufos) {
-      u.rotation.y = tStep * 1.4;
-      u.position.y = u.userData.baseY + Math.sin(tStep * 2.2 + u.userData.phase) * 0.28;
+      u.position.y = u.userData.baseY + Math.sin(tStep * 2.4 + u.userData.phase) * 0.18;
+      u.rotation.z = Math.sin(tStep * 2.0 + u.userData.phase) * 0.06;
     }
 
-    // Squash-and-stretch bounce feedback on clicked pods
     for (const c of clickables) {
       if (c.group.userData.bounce > 0) {
         c.group.userData.bounce = Math.max(0, c.group.userData.bounce - dt * 2.8);
-        const b = Math.sin(c.group.userData.bounce * Math.PI * 2) * 0.12 * c.group.userData.bounce;
-        c.group.scale.set(1 + b, 1 - b, 1 + b);
+        const b = Math.sin(c.group.userData.bounce * Math.PI * 2) * 0.1 * c.group.userData.bounce;
+        c.group.scale.set(1 + b, 1 - b, 1);
       } else {
         c.group.scale.set(1, 1, 1);
       }
     }
 
-    const tx = captureMode ? 0.85 : 0.85 + Math.sin(orbitYaw) * 6.5 + player.position.x * 0.2;
-    const tz = captureMode ? 12.6 : 12.8 + (Math.cos(orbitYaw) - 1) * 3.0;
-    camera.position.lerp(new THREE.Vector3(tx, 3.05, tz), captureMode ? 1 : Math.min(1, dt * 6));
-    camera.lookAt(0.75, 2.75, -0.5);
+    const tx = captureMode ? 0 : Math.sin(orbitYaw) * 8.5 + player.position.x * 0.14;
+    const tz = captureMode ? 15.0 : 15.0 + (Math.cos(orbitYaw) - 1) * 3.0;
+    camera.position.lerp(new THREE.Vector3(tx, 0, tz), captureMode ? 1 : Math.min(1, dt * 6));
+    camera.lookAt(0, 0, 0);
   }
 
   return {

@@ -1,18 +1,23 @@
 import * as THREE from 'three';
 import {
-  GLSL_NOISE,
   PainterlyPipeline,
   makeCraquelureTexture,
   makeFbmTexture,
+  mulberry32,
 } from '../lib/common.js';
 
 /**
  * 1930s Salvador Dalí Surrealist Glazed Oil — "The Long Shadow"
- * Hyper-lucid cobalt-to-canary sunset sky, sunlit ochre-olive desert plain with
- * crisp razor-sharp elongated shadows, monumental smooth terracotta cylinder
- * bisecting day from an obsidian tenebrism void, distant baroque scrolled pedestal
- * & classical columns, and a floating closed-eyed alabaster visage surrounded by
- * graceful alpha-feathered undulating seafoam silk waves & verdigris sculptural torso.
+ * Rebuilt to closely match Painting 6:
+ * - Split world: hyper-lucid sapphire-to-canary Mediterranean sunset over a bright
+ *   ochre-olive desert plain on the left, bisected by a monumental smooth terracotta
+ *   cylinder into an abyssal cracked-oil obsidian tenebrism void on the right
+ * - Sculpted baroque S-scroll pedestal with seated pensive figure & classical bust,
+ *   distant fluted columns, and 3 tiny sunlit figures casting razor-sharp long shadows
+ * - Classical chiaroscuro closed-eyed Dalí 3/4-profile visage with subtle taupe closed
+ *   eyelids, slender aquiline nose, ant-swarming mouth, continuous ivory shoulder &
+ *   luminous verdigris-emerald bust cradled in a rippling dark-and-ivory shell collar
+ * - Voluminous, sculptural chiaroscuro liquid-membrane waves streaming rightward
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
@@ -23,18 +28,17 @@ export function createDemo(api) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#090807');
 
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.2, 220);
-  camera.position.set(-1.5, 3.6, 15.2);
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.2, 220);
+  camera.position.set(-1.35, 3.6, 15.2);
 
   const fbmTex = makeFbmTexture(256, 1931);
-  const crackTex = makeCraquelureTexture(512, 32, 31);
+  const crackTex = makeCraquelureTexture(512, 34, 31);
   const sharedTime = { value: 0 };
-  const sunDirUniform = { value: new THREE.Vector3(-0.88, 0.26, -0.38).normalize() };
   const dreamPulse = { value: 0.0 };
 
   /* ---- Warm Low Mediterranean Sunset Lighting Casting Crisp Long Shadows ---- */
-  const sunLight = new THREE.DirectionalLight('#fff2c9', 3.6);
-  sunLight.position.set(-28, 9.5, -10);
+  const sunLight = new THREE.DirectionalLight('#fff2c4', 4.2);
+  sunLight.position.set(-28, 7.8, -10);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 2;
@@ -46,14 +50,14 @@ export function createDemo(api) {
   sunLight.shadow.bias = -0.0005;
   scene.add(sunLight);
 
-  const skyFill = new THREE.HemisphereLight('#5c9fe0', '#694e1c', 1.15);
+  const skyFill = new THREE.HemisphereLight('#63a4e6', '#8a6b22', 1.45);
   scene.add(skyFill);
 
-  const leftPlainGlow = new THREE.DirectionalLight('#ffe49e', 0.9);
-  leftPlainGlow.position.set(-16, 12, 8);
-  scene.add(leftPlainGlow);
+  const warmBounce = new THREE.DirectionalLight('#ffe499', 1.1);
+  warmBounce.position.set(-18, 12, 12);
+  scene.add(warmBounce);
 
-  /* ---- Split Sky Backdrop: Cobalt-to-Canary Horizon Left -> Pitch-Black Tenebrism Void Right ---- */
+  /* ---- Split Sky Backdrop: Sapphire-to-Canary Horizon Left -> Cracked Obsidian Void Right ---- */
   const skyDome = new THREE.Mesh(
     new THREE.PlaneGeometry(120, 68),
     new THREE.ShaderMaterial({
@@ -67,23 +71,24 @@ export function createDemo(api) {
         uniform float uSunAngle;
         varying vec2 vUv;
         void main() {
-          vec3 cobalt = vec3(0.05, 0.31, 0.62);
-          vec3 cerulean = vec3(0.2, 0.57, 0.85);
-          vec3 canary = vec3(0.99, 0.91, 0.54);
-          vec3 horizonWarm = vec3(0.86, 0.7, 0.32);
+          vec3 sapphire = vec3(0.04, 0.30, 0.62);
+          vec3 cerulean = vec3(0.18, 0.57, 0.86);
+          vec3 canary = vec3(0.99, 0.92, 0.56);
+          vec3 horizonGold = vec3(0.84, 0.68, 0.28);
 
-          vec3 daySky = mix(canary, cerulean, smoothstep(0.35, 0.6, vUv.y));
-          daySky = mix(daySky, cobalt, smoothstep(0.57, 0.96, vUv.y));
-          float sunGlow = exp(-length((vUv - vec2(0.16 + uSunAngle * 0.08, 0.39)) * vec2(3.5, 6.0)));
-          daySky += vec3(0.42, 0.34, 0.14) * sunGlow;
-          daySky = mix(horizonWarm * 0.72, daySky, smoothstep(0.31, 0.36, vUv.y));
+          vec3 daySky = mix(canary, cerulean, smoothstep(0.35, 0.58, vUv.y));
+          daySky = mix(daySky, sapphire, smoothstep(0.56, 0.96, vUv.y));
+          float sunGlow = exp(-length((vUv - vec2(0.16 + uSunAngle * 0.07, 0.39)) * vec2(3.5, 6.0)));
+          daySky += vec3(0.45, 0.36, 0.14) * sunGlow;
+          daySky = mix(horizonGold * 0.78, daySky, smoothstep(0.31, 0.36, vUv.y));
 
-          float voidMask = smoothstep(0.28, 0.44, vUv.x);
+          // Clean transition behind the monumental terracotta cylinder into pitch-black tenebrism void!
+          float voidMask = smoothstep(0.28, 0.42, vUv.x);
           vec3 obsidian = vec3(0.028, 0.025, 0.024);
           vec3 col = mix(daySky, obsidian, voidMask);
 
-          float crack = texture2D(uCrack, vUv * vec2(4.2, 3.0)).r;
-          col += vec3(0.11, 0.1, 0.085) * crack * voidMask * 0.34;
+          float crack = texture2D(uCrack, vUv * vec2(4.4, 3.0)).r;
+          col += vec3(0.11, 0.10, 0.09) * crack * voidMask * 0.36;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -95,230 +100,357 @@ export function createDemo(api) {
   /* ---- Sunlit Infinite Ochre-Olive Desert Plain (Crisp Long Shadows!) ---- */
   const plain = new THREE.Mesh(
     new THREE.PlaneGeometry(140, 120),
-    new THREE.MeshStandardMaterial({ color: '#9c7c28', roughness: 0.72, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({ color: '#a8842a', roughness: 0.74, metalness: 0.03 })
   );
   plain.rotation.x = -Math.PI / 2;
   plain.receiveShadow = true;
   scene.add(plain);
 
-  /* ---- Monumental Smooth Terracotta Cylinder Bisecting Sky & Void ---- */
+  /* ---- Monumental Smooth Matte-Satin Terracotta Cylinder Bisecting Sky & Void ---- */
   const giantCylinder = new THREE.Mesh(
     new THREE.CylinderGeometry(5.6, 5.6, 26, 48),
-    new THREE.MeshStandardMaterial({ color: '#c4361d', roughness: 0.4, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ color: '#c4341c', roughness: 0.44, metalness: 0.04 })
   );
-  giantCylinder.position.set(-1.5, 13.0, -14.5);
+  giantCylinder.position.set(-1.7, 13.0, -14.5);
   giantCylinder.castShadow = true;
   giantCylinder.receiveShadow = true;
   scene.add(giantCylinder);
 
-  const voidWall = new THREE.Mesh(new THREE.PlaneGeometry(38, 28), new THREE.MeshBasicMaterial({ color: '#080706' }));
-  voidWall.position.set(11.5, 12.0, -13.0);
+  // Dark curving obsidian backdrop extending smoothly to the RIGHT of the monumental terracotta cylinder!
+  const voidWall = new THREE.Mesh(new THREE.PlaneGeometry(46, 30), new THREE.MeshBasicMaterial({ color: '#080706' }));
+  voidWall.position.set(21.0, 12.0, -15.2);
   scene.add(voidWall);
 
-  /* ---- Sunlit Left Vignette: Baroque Scrolled Pedestal, Classical Columns & Tiny Terracotta Figures ---- */
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#d4c198', roughness: 0.5 });
-  const darkSuitMat = new THREE.MeshStandardMaterial({ color: '#5c544e', roughness: 0.62 });
-  const terraFigureMat = new THREE.MeshStandardMaterial({ color: '#d97a5e', roughness: 0.45 });
+  /* ---- Distant Left Sunlit Vignette: Sculpted Baroque S-Scroll Pedestal, Columns & 3 Tiny Figures ---- */
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#d4be8e', roughness: 0.52 });
+  const darkSuitMat = new THREE.MeshStandardMaterial({ color: '#5c534c', roughness: 0.65 });
+  const terraFigureMat = new THREE.MeshStandardMaterial({ color: '#d46c50', roughness: 0.46 });
 
+  // Baroque S-scroll volute pedestal built from a real extruded S-curve!
   const pedestalGroup = new THREE.Group();
-  pedestalGroup.position.set(-8.8, 0, -4.6);
+  pedestalGroup.position.set(-8.9, 0, -4.4);
   scene.add(pedestalGroup);
 
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 2.2), stoneMat);
-  plinth.position.y = 0.22;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.36, 2.2), stoneMat);
+  plinth.position.y = 0.18;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   pedestalGroup.add(plinth);
 
-  const scrollBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.95, 2.3, 14), stoneMat);
-  scrollBody.position.set(0, 1.55, 0);
-  scrollBody.castShadow = true;
-  pedestalGroup.add(scrollBody);
+  const scrollShape = new THREE.Shape();
+  scrollShape.moveTo(-0.95, 0.35);
+  scrollShape.bezierCurveTo(-0.9, 1.2, 0.55, 1.35, 0.5, 2.25);
+  scrollShape.bezierCurveTo(0.45, 2.9, -0.45, 2.95, -0.5, 2.35);
+  scrollShape.bezierCurveTo(-0.55, 1.95, -0.1, 1.85, -0.05, 2.2);
+  scrollShape.bezierCurveTo(0.0, 2.45, 0.25, 2.4, 0.22, 2.15);
+  scrollShape.bezierCurveTo(0.18, 1.65, -0.75, 1.45, -0.35, 0.35);
+  scrollShape.closePath();
+  const scrollMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(scrollShape, { depth: 0.85, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05 }),
+    stoneMat
+  );
+  scrollMesh.position.set(0.1, 0, -0.42);
+  scrollMesh.castShadow = true;
+  pedestalGroup.add(scrollMesh);
 
-  const volute = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.22, 10, 18), stoneMat);
-  volute.position.set(0.15, 2.7, 0);
-  volute.castShadow = true;
-  pedestalGroup.add(volute);
-
-  const pensiveBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.72, 6, 10), darkSuitMat);
-  pensiveBody.position.set(-0.22, 3.45, 0.15);
-  pensiveBody.rotation.z = 0.18;
+  // Seated pensive grey-suited figure with head in hand + classical bust balanced above
+  const pensiveBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.72, 6, 10), darkSuitMat);
+  pensiveBody.position.set(-0.22, 3.2, 0.08);
+  pensiveBody.rotation.z = 0.2;
   pensiveBody.castShadow = true;
   pedestalGroup.add(pensiveBody);
-
-  const pensiveHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), terraFigureMat);
-  pensiveHead.position.set(-0.34, 4.15, 0.18);
+  const pensiveHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), terraFigureMat);
+  pensiveHead.position.set(-0.32, 3.85, 0.12);
   pensiveHead.castShadow = true;
   pedestalGroup.add(pensiveHead);
-
-  const topBust = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.68, 10), stoneMat);
-  topBust.position.set(-0.08, 4.78, 0.05);
+  const topBust = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.62, 10), stoneMat);
+  topBust.position.set(-0.08, 4.42, 0.02);
   topBust.castShadow = true;
   pedestalGroup.add(topBust);
 
-  for (const [cx, cz, ch] of [[-11.8, -14.5, 4.4], [-8.6, -15.2, 3.6], [-14.5, -10.5, 5.2]]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, ch, 12), stoneMat);
+  // Distant slender classical columns casting crisp endless shadows
+  for (const [cx, cz, ch] of [[-11.8, -14.5, 4.2], [-8.4, -15.4, 3.4], [-14.2, -10.5, 4.8]]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, ch, 12), stoneMat);
     col.position.set(cx, ch * 0.5, cz);
-    col.castShadow = true;
-    col.receiveShadow = true;
+    col.castShadow = true; col.receiveShadow = true;
     scene.add(col);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.68), stoneMat);
-    cap.position.set(cx, ch + 0.1, cz);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.58), stoneMat);
+    cap.position.set(cx, ch + 0.09, cz);
     cap.castShadow = true;
     scene.add(cap);
   }
 
+  // Three tiny sunlit terracotta figures casting razor-sharp parallel long shadows!
   for (let i = 0; i < 3; i++) {
     const fg = new THREE.Group();
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.72, 6, 8), terraFigureMat);
-    torso.position.y = 0.88;
-    torso.rotation.z = i === 0 ? -0.22 : i === 1 ? 0.18 : 0.05;
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.68, 6, 8), terraFigureMat);
+    torso.position.y = 0.84;
+    torso.rotation.z = i === 0 ? -0.22 : i === 1 ? 0.18 : 0.06;
     torso.castShadow = true;
-    const fHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), terraFigureMat);
-    fHead.position.y = 1.48;
+    const fHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), terraFigureMat);
+    fHead.position.y = 1.4;
     fHead.castShadow = true;
     fg.add(torso, fHead);
-    fg.position.set(-7.4 + i * 0.78, 0, -9.8 + (i === 2 ? -0.6 : 0));
+    fg.position.set(-7.3 + i * 0.72, 0, -9.8 + (i === 2 ? -0.5 : 0));
     scene.add(fg);
   }
 
-  /* ---- Monumental Floating Dalí Closed-Eyed Visage, Verdigris Torso & Flowing Silk-Seafoam Waves ---- */
-  const visageGroup = new THREE.Group();
-  visageGroup.position.set(1.75, 3.65, 1.8);
-  scene.add(visageGroup);
-
-  // High-resolution academic chiaroscuro painted visage & translucent verdigris sculptural torso!
-  function makeDaliPortraitTex() {
+  /* ---- Masterpiece Academic Chiaroscuro Oil Visage, Continuous Bust & Sculptural Liquid-Membrane Collar! ---- */
+  function makeDaliMasterTableauTex() {
+    const r = mulberry32(1933);
     const c = document.createElement('canvas');
-    c.width = 768;
-    c.height = 768;
+    c.width = 1280;
+    c.height = 1152;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 768, 768);
+    ctx.clearRect(0, 0, 1280, 1152);
 
-    // 1. Soft obsidian aura behind visage blending seamlessly into dark void
-    const aura = ctx.createRadialGradient(384, 384, 60, 384, 384, 370);
-    aura.addColorStop(0, 'rgba(10,10,9,0.92)');
-    aura.addColorStop(0.7, 'rgba(10,10,9,0.72)');
-    aura.addColorStop(1, 'rgba(10,10,9,0)');
-    ctx.fillStyle = aura;
-    ctx.fillRect(0, 0, 768, 768);
+    // ---- 1. Voluminous Sculptural Chiaroscuro Liquid-Hair & Seafoam Collar Folds (Normal-Offset Ribbons!) ----
+    const drawBillowingWave = (pts, maxThick, midCol, hiCol) => {
+      const n = pts.length;
+      const upper = [];
+      const lower = [];
+      for (let i = 0; i < n; i++) {
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(n - 1, i + 1)];
+        let dx = pNext[0] - pPrev[0];
+        let dy = pNext[1] - pPrev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        // Perpendicular normal to the curve!
+        const nx = -dy / len;
+        const ny = dx / len;
+        const t = i / (n - 1);
+        const swell = Math.sin(t * Math.PI) * (0.62 + 0.38 * Math.sin(t * Math.PI * 3.0));
+        const halfW = maxThick * Math.max(0.08, swell);
+        upper.push([pts[i][0] + nx * halfW, pts[i][1] + ny * halfW]);
+        lower.push([pts[i][0] - nx * halfW, pts[i][1] - ny * halfW]);
+      }
+      const traceRibbon = (arrU, arrL) => {
+        ctx.beginPath();
+        ctx.moveTo(arrU[0][0], arrU[0][1]);
+        for (let i = 1; i < arrU.length; i++) {
+          const prev = arrU[i - 1], cur = arrU[i];
+          ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
+        }
+        ctx.lineTo(arrU[arrU.length - 1][0], arrU[arrU.length - 1][1]);
+        for (let i = arrL.length - 1; i >= 1; i--) {
+          const prev = arrL[i], cur = arrL[i - 1];
+          ctx.quadraticCurveTo(prev[0], prev[1], (prev[0] + cur[0]) * 0.5, (prev[1] + cur[1]) * 0.5);
+        }
+        ctx.closePath();
+      };
 
-    // 2. Luminous ivory left shoulder & eerie translucent emerald-verdigris sculptural bust!
-    const shGrad = ctx.createRadialGradient(212, 540, 18, 232, 575, 155);
-    shGrad.addColorStop(0, '#f8ecc2');
-    shGrad.addColorStop(0.5, '#b59d65');
-    shGrad.addColorStop(0.85, '#3b331d');
-    shGrad.addColorStop(1, 'rgba(10,10,9,0)');
-    ctx.fillStyle = shGrad;
-    ctx.beginPath();
-    ctx.ellipse(235, 595, 92, 148, -0.08, 0, Math.PI * 2);
-    ctx.fill();
+      const allY = [...upper, ...lower].map((p) => p[1]);
+      const minY = Math.min(...allY);
+      const maxY = Math.max(...allY);
+      const g = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 10, maxY));
+      g.addColorStop(0.0, hiCol);
+      g.addColorStop(0.42, midCol);
+      g.addColorStop(0.85, '#193134');
+      g.addColorStop(1.0, '#0a1212');
 
-    // Eerie verdigris-emerald glowing sculptural chest with soft chiaroscuro folds
-    const chestGrad = ctx.createRadialGradient(420, 565, 25, 455, 595, 215);
-    chestGrad.addColorStop(0, '#a3d194');
-    chestGrad.addColorStop(0.35, '#599c7c');
-    chestGrad.addColorStop(0.7, '#224a3e');
-    chestGrad.addColorStop(1, 'rgba(10,14,12,0)');
-    ctx.fillStyle = chestGrad;
-    ctx.beginPath();
-    ctx.moveTo(302, 480);
-    ctx.quadraticCurveTo(448, 468, 598, 438);
-    ctx.bezierCurveTo(645, 520, 628, 665, 580, 735);
-    ctx.lineTo(298, 735);
-    ctx.bezierCurveTo(276, 635, 286, 540, 302, 480);
-    ctx.closePath();
-    ctx.fill();
+      ctx.save();
+      traceRibbon(upper, lower);
+      ctx.fillStyle = g;
+      ctx.fill();
 
-    // Organic feathered undulating ridge along top of emerald bust
-    const ridgeGrad = ctx.createRadialGradient(410, 482, 12, 415, 495, 110);
-    ridgeGrad.addColorStop(0, 'rgba(222, 232, 134, 0.58)');
-    ridgeGrad.addColorStop(1, 'rgba(90, 156, 124, 0)');
-    ctx.fillStyle = ridgeGrad;
-    ctx.beginPath();
-    ctx.ellipse(420, 488, 120, 26, -0.06, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3. Classical Dalí Closed-Eyed Alabaster Visage (Turned 3/4 Left with Tenebrism Shadow Right!)
-    ctx.save();
-    ctx.translate(318, 268);
-    const faceGrad = ctx.createRadialGradient(-34, -28, 12, 8, 8, 152);
-    faceGrad.addColorStop(0, '#faf0ca');
-    faceGrad.addColorStop(0.55, '#c9ba8e');
-    faceGrad.addColorStop(0.82, '#3d382c');
-    faceGrad.addColorStop(1, 'rgba(10,10,9,0)');
-    ctx.fillStyle = faceGrad;
-    ctx.beginPath();
-    ctx.moveTo(-45, -138);
-    ctx.bezierCurveTo(65, -148, 108, -62, 92, 48);
-    ctx.bezierCurveTo(75, 132, 8, 168, -42, 146);
-    ctx.bezierCurveTo(-82, 126, -104, 62, -98, -18);
-    ctx.bezierCurveTo(-96, -86, -82, -132, -45, -138);
-    ctx.closePath();
-    ctx.fill();
-
-    // Soft classical chiaroscuro eye-sockets & smooth alabaster closed eyelids!
-    const drawClosedEye = (ex, ey, rx, ry) => {
-      const sock = ctx.createRadialGradient(ex, ey, 4, ex, ey, rx * 1.45);
-      sock.addColorStop(0, 'rgba(48,40,30,0.52)');
-      sock.addColorStop(1, 'rgba(48,40,30,0)');
-      ctx.fillStyle = sock;
-      ctx.beginPath(); ctx.ellipse(ex, ey, rx * 1.35, ry * 1.4, 0, 0, Math.PI * 2); ctx.fill();
-
-      const lid = ctx.createRadialGradient(ex - 6, ey - 8, 2, ex, ey, rx);
-      lid.addColorStop(0, '#f5e8c0');
-      lid.addColorStop(0.65, '#b8a87e');
-      lid.addColorStop(1, 'rgba(58,50,38,0.65)');
-      ctx.fillStyle = lid;
-      ctx.beginPath(); ctx.ellipse(ex, ey, rx * 0.85, ry * 0.92, -0.08, 0, Math.PI * 2); ctx.fill();
-
-      // Subtle closed-eyelash crease line
-      ctx.strokeStyle = 'rgba(40,32,24,0.55)';
-      ctx.lineWidth = 2.5;
+      // Sculptural glossy ivory highlight crest along the illuminated edge
+      ctx.strokeStyle = 'rgba(246, 248, 236, 0.78)';
+      ctx.lineWidth = Math.max(2.0, maxThick * 0.16);
       ctx.beginPath();
-      ctx.arc(ex, ey + ry * 0.25, rx * 0.72, 0.2, Math.PI - 0.2);
+      ctx.moveTo(upper[0][0], upper[0][1]);
+      for (let i = 1; i < upper.length; i++) {
+        ctx.quadraticCurveTo(upper[i - 1][0], upper[i - 1][1], (upper[i - 1][0] + upper[i][0]) * 0.5, (upper[i - 1][1] + upper[i][1]) * 0.5);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // Deep pitch-black velvet shadow halo anchoring the visage & collar seamlessly against the void
+    const halo = ctx.createRadialGradient(560, 560, 120, 560, 560, 520);
+    halo.addColorStop(0, 'rgba(9, 8, 7, 0.98)');
+    halo.addColorStop(0.68, 'rgba(9, 8, 7, 0.92)');
+    halo.addColorStop(0.88, 'rgba(9, 8, 7, 0.45)');
+    halo.addColorStop(1, 'rgba(9, 8, 7, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.ellipse(580, 560, 560, 480, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Sweeping thick chiaroscuro seafoam-and-ivory hair locks streaming above & rightward into the void!
+    drawBillowingWave([[150, 210], [275, 165], [440, 212], [635, 190], [855, 152], [1075, 185], [1265, 148]], 58, '#386368', '#d4e4dc');
+    drawBillowingWave([[195, 265], [355, 224], [545, 250], [775, 225], [995, 252], [1245, 212]], 44, '#294c52', '#b8d4cc');
+    drawBillowingWave([[595, 308], [790, 265], [950, 322], [1120, 278], [1268, 302]], 54, '#3e6b6b', '#eef4ec');
+    drawBillowingWave([[645, 392], [830, 350], [990, 415], [1165, 368], [1270, 388]], 50, '#2e5757', '#f5f9f0');
+    drawBillowingWave([[700, 472], [885, 446], [1035, 492], [1215, 442]], 38, '#234242', '#cadfd6');
+
+    // Lush undulating ivory-rimmed ruffled shell collar curving down the left cheek, shoulder & beneath the bust!
+    drawBillowingWave([[155, 218], [218, 342], [285, 468], [202, 590], [148, 725], [208, 868], [255, 1005]], 52, '#324d46', '#e0e8da');
+    drawBillowingWave([[235, 585], [182, 715], [235, 855], [295, 985], [515, 1045], [765, 1005], [995, 1015], [1215, 945]], 48, '#29423c', '#e6eee0');
+
+    // ---- 2. Continuous Classical Shoulder, Neck & Luminous Verdigris-Emerald Sculptural Bust ----
+    // Soft pale-ivory classical neck flowing continuously down from under the chin
+    const neckG = ctx.createLinearGradient(445, 580, 560, 725);
+    neckG.addColorStop(0, '#e8dbb2');
+    neckG.addColorStop(0.55, '#8c8a6e');
+    neckG.addColorStop(1, '#121714');
+    ctx.fillStyle = neckG;
+    ctx.beginPath();
+    ctx.moveTo(455, 565);
+    ctx.bezierCurveTo(448, 635, 455, 685, 475, 720);
+    ctx.lineTo(615, 710);
+    ctx.bezierCurveTo(595, 650, 575, 600, 565, 560);
+    ctx.closePath();
+    ctx.fill();
+
+    // Left sunlit ivory-alabaster shoulder & upper arm (warm chiaroscuro modeling!)
+    const armG = ctx.createRadialGradient(345, 785, 22, 375, 845, 185);
+    armG.addColorStop(0, '#faf0c8');
+    armG.addColorStop(0.42, '#d4bf84');
+    armG.addColorStop(0.75, '#594e32');
+    armG.addColorStop(1, '#0e0e0b');
+    ctx.fillStyle = armG;
+    ctx.beginPath();
+    ctx.moveTo(355, 720);
+    ctx.bezierCurveTo(445, 695, 485, 775, 475, 925);
+    ctx.bezierCurveTo(455, 1025, 365, 1045, 295, 985);
+    ctx.bezierCurveTo(255, 915, 275, 755, 355, 720);
+    ctx.closePath();
+    ctx.fill();
+
+    // Luminous Translucent Verdigris-Emerald & Chartreuse Sculptural Torso Chest (Exact Palette of Painting 6!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(452, 725);
+    ctx.bezierCurveTo(545, 735, 695, 722, 865, 675);
+    ctx.bezierCurveTo(965, 745, 960, 915, 915, 1015);
+    ctx.bezierCurveTo(755, 1045, 565, 1045, 455, 1015);
+    ctx.bezierCurveTo(425, 915, 428, 795, 452, 725);
+    ctx.closePath();
+
+    const chestG = ctx.createRadialGradient(645, 795, 35, 680, 845, 295);
+    chestG.addColorStop(0.0, '#96c992');
+    chestG.addColorStop(0.32, '#5a9c7d');
+    chestG.addColorStop(0.66, '#28574c');
+    chestG.addColorStop(0.92, '#102420');
+    chestG.addColorStop(1.0, '#0a0f0e');
+    ctx.fillStyle = chestG;
+    ctx.fill();
+    ctx.clip();
+
+    // Soft glowing chartreuse-yellow top rim & anatomical clavicle/rib chiaroscuro highlights
+    const topRim = ctx.createRadialGradient(600, 728, 12, 620, 740, 165);
+    topRim.addColorStop(0, 'rgba(222, 232, 118, 0.72)');
+    topRim.addColorStop(0.55, 'rgba(135, 185, 108, 0.35)');
+    topRim.addColorStop(1, 'rgba(40, 85, 72, 0)');
+    ctx.fillStyle = topRim;
+    ctx.beginPath(); ctx.ellipse(615, 735, 210, 48, -0.05, 0, Math.PI * 2); ctx.fill();
+
+    // Soft sculpted bosom/sternum volumetric shadow trough in center of verdigris torso
+    const sternum = ctx.createRadialGradient(675, 935, 15, 675, 935, 130);
+    sternum.addColorStop(0, 'rgba(14, 34, 32, 0.65)');
+    sternum.addColorStop(1, 'rgba(14, 34, 32, 0)');
+    ctx.fillStyle = sternum;
+    ctx.beginPath(); ctx.ellipse(675, 945, 62, 120, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // ---- 3. Classical Greco-Roman / Gala-Dalí 3/4-Profile Closed-Eyed Visage! ----
+    ctx.save();
+    ctx.translate(475, 445);
+
+    // Classic elongated serene head silhouette turning 3/4 left with graceful jaw & chin
+    ctx.beginPath();
+    ctx.moveTo(-48, -162);
+    ctx.bezierCurveTo(68, -168, 136, -88, 124, 32);
+    ctx.bezierCurveTo(112, 130, 38, 194, -36, 178);
+    ctx.bezierCurveTo(-78, 168, -96, 128, -92, 96); // chin
+    ctx.bezierCurveTo(-98, 66, -108, 38, -118, 18); // upper lip / nose tip indent
+    ctx.bezierCurveTo(-116, -24, -108, -72, -102, -118); // brow & forehead
+    ctx.bezierCurveTo(-96, -148, -78, -160, -48, -162);
+    ctx.closePath();
+
+    // Masterful academic tenebrism shading (luminous warm alabaster left -> soft taupe -> velvety black right!)
+    const fGrad = ctx.createRadialGradient(-44, -46, 18, 12, 16, 195);
+    fGrad.addColorStop(0.0, '#faf0cb');
+    fGrad.addColorStop(0.42, '#dfd0a2');
+    fGrad.addColorStop(0.68, '#7a7054');
+    fGrad.addColorStop(0.86, '#26231b');
+    fGrad.addColorStop(1.0, '#0c0b09');
+    ctx.fillStyle = fGrad;
+    ctx.fill();
+    ctx.clip();
+
+    // Soft sculpted cheekbone highlight & hollow cheek shadow (gives authentic classical relief!)
+    const cheekSh = ctx.createRadialGradient(22, 68, 10, 24, 68, 86);
+    cheekSh.addColorStop(0, 'rgba(16, 14, 11, 0.72)');
+    cheekSh.addColorStop(1, 'rgba(16, 14, 11, 0)');
+    ctx.fillStyle = cheekSh;
+    ctx.beginPath(); ctx.ellipse(26, 72, 65, 92, 0.25, 0, Math.PI * 2); ctx.fill();
+
+    // Soft, serene closed alabaster eyelids (subtle classical sepia shading — ZERO dark raccoon circles!)
+    const drawClassicalClosedEye = (ex, ey, rx, ry, tilt) => {
+      // Gentle upper orbital hollow shadow
+      const orb = ctx.createRadialGradient(ex + 6, ey - 12, 4, ex + 4, ey - 6, rx * 1.45);
+      orb.addColorStop(0, 'rgba(42, 34, 24, 0.55)');
+      orb.addColorStop(1, 'rgba(42, 34, 24, 0)');
+      ctx.fillStyle = orb;
+      ctx.beginPath(); ctx.ellipse(ex + 4, ey - 8, rx * 1.35, ry * 1.25, tilt, 0, Math.PI * 2); ctx.fill();
+
+      // Smooth alabaster domed closed eyelid
+      const lidG = ctx.createRadialGradient(ex - 7, ey - 4, 2, ex, ey, rx * 1.05);
+      lidG.addColorStop(0, '#f7ecc6');
+      lidG.addColorStop(0.62, '#bfa97c');
+      lidG.addColorStop(1, 'rgba(54, 45, 32, 0.6)');
+      ctx.fillStyle = lidG;
+      ctx.beginPath(); ctx.ellipse(ex, ey, rx * 0.88, ry * 0.96, tilt, 0, Math.PI * 2); ctx.fill();
+
+      // Delicate thin closed lash-line arc
+      ctx.strokeStyle = 'rgba(34, 26, 18, 0.65)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(ex, ey + ry * 0.12, rx * 0.78, 0.22, Math.PI - 0.22);
       ctx.stroke();
     };
-    drawClosedEye(-56, -16, 26, 36);
-    drawClosedEye(18, -14, 30, 38);
+    drawClassicalClosedEye(-72, -16, 22, 32, -0.06);
+    drawClassicalClosedEye(8, -14, 29, 36, 0.04);
 
-    // Sharp illuminated aquiline nose bridge & cast nose shadow!
-    ctx.fillStyle = '#171410';
+    // Classical slender aquiline nose (crisp warm ivory bridge left, soft sharp shadow right!)
+    const noseSh = ctx.createLinearGradient(-44, -22, -10, 48);
+    noseSh.addColorStop(0, 'rgba(22, 18, 14, 0.72)');
+    noseSh.addColorStop(1, 'rgba(22, 18, 14, 0.15)');
+    ctx.fillStyle = noseSh;
     ctx.beginPath();
-    ctx.moveTo(-26, -24);
-    ctx.lineTo(-10, 44);
-    ctx.lineTo(-42, 48);
+    ctx.moveTo(-42, -26);
+    ctx.lineTo(-18, 42);
+    ctx.lineTo(-56, 54);
     ctx.closePath();
     ctx.fill();
 
-    const noseGrad = ctx.createLinearGradient(-46, -24, -18, 42);
-    noseGrad.addColorStop(0, '#faf0cc');
-    noseGrad.addColorStop(1, '#d6c698');
-    ctx.fillStyle = noseGrad;
+    const noseBridge = ctx.createLinearGradient(-64, -32, -38, 38);
+    noseBridge.addColorStop(0, '#fcf3d2');
+    noseBridge.addColorStop(1, '#d9ca9e');
+    ctx.fillStyle = noseBridge;
     ctx.beginPath();
-    ctx.moveTo(-36, -30);
-    ctx.lineTo(-56, 36);
-    ctx.quadraticCurveTo(-40, 48, -22, 38);
-    ctx.lineTo(-24, -28);
+    ctx.moveTo(-48, -36);
+    ctx.lineTo(-76, 36);
+    ctx.quadraticCurveTo(-56, 48, -36, 38);
+    ctx.lineTo(-34, -32);
     ctx.closePath();
     ctx.fill();
 
-    // Sculpted cheek highlight & shadowed jaw
-    const chinGrad = ctx.createRadialGradient(-44, 118, 4, -38, 120, 42);
-    chinGrad.addColorStop(0, '#f5e8c2');
-    chinGrad.addColorStop(1, 'rgba(180,165,120,0)');
-    ctx.fillStyle = chinGrad;
-    ctx.beginPath(); ctx.arc(-42, 118, 38, 0, Math.PI * 2); ctx.fill();
+    // Sculpted pale-ivory cheek & chin highlights
+    const chinHi = ctx.createRadialGradient(-56, 134, 5, -52, 138, 42);
+    chinHi.addColorStop(0, 'rgba(250, 240, 202, 0.9)');
+    chinHi.addColorStop(1, 'rgba(250, 240, 202, 0)');
+    ctx.fillStyle = chinHi;
+    ctx.beginPath(); ctx.arc(-54, 136, 42, 0, Math.PI * 2); ctx.fill();
 
-    // Iconic Dalí swarming tiny dark ants clustered around the mouth!
-    for (let i = 0; i < 140; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.pow(Math.random(), 0.7) * 32;
-      const ax = -36 + Math.cos(a) * d * 0.85;
-      const ay = 78 + Math.sin(a) * d * 0.9;
-      ctx.fillStyle = `rgba(18,14,10,${0.45 + Math.random() * 0.5})`;
+    // Iconic Dalí tiny crisp swarming ants clustered right over the lips/mouth!
+    for (let i = 0; i < 165; i++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.pow(r(), 0.72) * 34;
+      const ax = -52 + Math.cos(a) * d * 0.9;
+      const ay = 86 + Math.sin(a) * d * 0.85;
+      ctx.fillStyle = `rgba(18, 14, 10, ${0.42 + r() * 0.55})`;
       ctx.beginPath();
-      ctx.ellipse(ax, ay, 1.4 + Math.random() * 1.8, 0.9 + Math.random() * 1.1, Math.random() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(ax, ay, 1.3 + r() * 1.9, 0.8 + r() * 1.1, r() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -329,120 +461,59 @@ export function createDemo(api) {
     return tex;
   }
 
-  const visagePlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.6, 9.6),
-    new THREE.MeshBasicMaterial({ map: makeDaliPortraitTex(), transparent: true, depthWrite: false })
-  );
-  visagePlane.position.set(-0.2, 0.1, 0.45);
-  visageGroup.add(visagePlane);
-
-  /* ---- Graceful Alpha-Feathered Undulating Seafoam Silk Membrane Waves (NO hard rectangles!) ---- */
-  function makeSilkWaveTex(seed = 1) {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 1024, 512);
-
-    // Draw flowing sinuous ivory, pearlescent seafoam & smoky teal hair/membrane strands!
-    const strandCount = 26;
-    for (let s = 0; s < strandCount; s++) {
-      const t = s / (strandCount - 1);
-      const yBase = 110 + t * 290;
-      const amp = 22 + Math.sin(t * 7 + seed) * 28;
-      const freq = 0.008 + (s % 4) * 0.002;
-      const bright = Math.pow(Math.sin(t * Math.PI), 0.7);
-
-      const grad = ctx.createLinearGradient(0, yBase, 1024, yBase);
-      grad.addColorStop(0.0, 'rgba(40,68,66,0)');
-      grad.addColorStop(0.18, `rgba(${Math.round(145 + bright * 95)}, ${Math.round(178 + bright * 68)}, ${Math.round(168 + bright * 65)}, ${0.45 + bright * 0.45})`);
-      grad.addColorStop(0.62, `rgba(${Math.round(180 + bright * 68)}, ${Math.round(205 + bright * 42)}, ${Math.round(192 + bright * 42)}, ${0.55 + bright * 0.35})`);
-      grad.addColorStop(0.88, 'rgba(65,108,104,0.32)');
-      grad.addColorStop(1.0, 'rgba(10,12,12,0)');
-
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 4 + (s % 5) * 4.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let x = 20; x <= 1004; x += 24) {
-        const y = yBase + Math.sin(x * freq + s * 0.65 + seed) * amp + Math.cos(x * 0.017 - s * 0.3) * 14;
-        if (x === 20) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+  // Gently undulating 3D vertex-displaced surreal oil tableau plane (breathes subtly in surreal currents!)
+  const tableauTex = makeDaliMasterTableauTex();
+  const visageMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTex: { value: tableauTex },
+      uTime: sharedTime,
+      uPulse: dreamPulse,
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uPulse;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        // Subtle organic surreal drift on the outer streaming hair/membrane waves while keeping the classical face serene!
+        float outerMask = smoothstep(0.24, 0.62, length(uv - vec2(0.38, 0.54)));
+        float wave = sin(p.x * 0.9 - uTime * 1.05 + p.y * 0.55) * (0.22 + uPulse * 0.25) * outerMask;
+        p.z += wave;
+        p.y += cos(p.x * 0.65 - uTime * 0.75) * 0.1 * outerMask;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
-      ctx.stroke();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tex;
-  }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uTex;
+      uniform float uPulse;
+      varying vec2 vUv;
+      void main() {
+        vec4 s = texture2D(uTex, vUv);
+        if (s.a < 0.02) discard;
+        vec3 col = s.rgb * (1.0 + uPulse * 0.18);
+        gl_FragColor = vec4(col, s.a);
+      }
+    `,
+  });
 
-  function makeSilkWaveMesh(w, h, seed) {
-    const tex = makeSilkWaveTex(seed);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: { uTex: { value: tex }, uTime: sharedTime, uPulse: dreamPulse, uSeed: { value: seed } },
-      vertexShader: /* glsl */ `
-        uniform float uTime;
-        uniform float uPulse;
-        uniform float uSeed;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          vec3 p = position;
-          float wave = sin(p.x * 1.1 - uTime * 1.15 + uSeed) * (0.28 + uPulse * 0.22);
-          p.z += wave;
-          p.y += cos(p.x * 0.75 - uTime * 0.8 + uSeed) * 0.22;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uTex;
-        uniform float uPulse;
-        varying vec2 vUv;
-        void main() {
-          vec4 s = texture2D(uTex, vUv);
-          float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.82, vUv.x) *
-                           smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
-          float a = s.a * edgeFade;
-          if (a < 0.02) discard;
-          gl_FragColor = vec4(s.rgb * (1.0 + uPulse * 0.32), a);
-        }
-      `,
-    });
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h, 32, 8), mat);
-  }
+  const visageGroup = new THREE.Group();
+  visageGroup.position.set(1.65, 3.8, 1.85);
+  scene.add(visageGroup);
 
-  // Flowing undulating seafoam waves crowning the visage & streaming rightward into the dark void!
-  const waveTop = makeSilkWaveMesh(12.2, 4.6, 1.2);
-  waveTop.position.set(1.4, 2.75, 0.1);
-  waveTop.rotation.z = 0.04;
-  visageGroup.add(waveTop);
-
-  const waveMid = makeSilkWaveMesh(10.8, 3.8, 3.7);
-  waveMid.position.set(2.8, 1.45, 0.25);
-  waveMid.rotation.z = -0.05;
-  visageGroup.add(waveMid);
-
-  const waveLeftCurl = makeSilkWaveMesh(7.6, 3.8, 5.4);
-  waveLeftCurl.position.set(-2.95, 0.45, 0.15);
-  waveLeftCurl.rotation.z = 1.42;
-  visageGroup.add(waveLeftCurl);
-
-  const waveBottom = makeSilkWaveMesh(10.5, 3.4, 7.1);
-  waveBottom.position.set(1.5, -3.55, 0.2);
-  waveBottom.rotation.z = 0.08;
-  visageGroup.add(waveBottom);
+  const visagePlane = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 10.45, 36, 32), visageMat);
+  visageGroup.add(visagePlane);
 
   /* ---- Playable Surrealist Wanderer & Dream Artifacts ---- */
   const walker = new THREE.Group();
-  const wBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.85, 6, 10), terraFigureMat);
-  wBody.position.y = 0.72;
+  const wBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.78, 6, 10), terraFigureMat);
+  wBody.position.y = 0.68;
   wBody.castShadow = true;
-  const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), stoneMat);
-  wHead.position.y = 1.42;
+  const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), stoneMat);
+  wHead.position.y = 1.32;
   wHead.castShadow = true;
   walker.add(wBody, wHead);
   walker.position.set(-5.8, 0, 1.2);
@@ -457,7 +528,7 @@ export function createDemo(api) {
     const g = new THREE.Group();
     g.position.copy(a.pos);
     const pearl = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.32, 2),
+      new THREE.OctahedronGeometry(0.3, 2),
       new THREE.MeshStandardMaterial({ color: '#f5e4b0', emissive: '#3d2c0d', emissiveIntensity: 0.4, roughness: 0.2 })
     );
     pearl.castShadow = true;
@@ -503,23 +574,24 @@ export function createDemo(api) {
 
     void main() {
       vec3 c = texture2D(uColorTex, vUv).rgb;
-      float crack = texture2D(uCrack, vUv * vec2(3.6, 2.6)).r;
+      float crack = texture2D(uCrack, vUv * vec2(3.8, 2.8)).r;
       vec4 grain = texture2D(uFbm, vUv * vec2(9.0, 7.0));
 
       float lum = dot(c, vec3(0.299, 0.587, 0.114));
-      float darkArea = smoothstep(0.26, 0.04, lum);
-      c += vec3(0.08, 0.075, 0.068) * crack * darkArea * 0.5;
-      c = mix(c, c * 0.86, crack * (1.0 - darkArea) * 0.18);
+      float darkArea = smoothstep(0.24, 0.04, lum);
+      c += vec3(0.085, 0.08, 0.072) * crack * darkArea * 0.52;
+      c = mix(c, c * 0.88, crack * (1.0 - darkArea) * 0.16);
 
       c = pow(max(c, 0.0), vec3(0.96, 0.98, 1.02));
-      c += (grain.a - 0.5) * 0.016;
+      c += (grain.a - 0.5) * 0.015;
 
+      // Dark antique walnut museum picture-frame vignette around edges (matching Painting 6!)
       vec2 edge = min(vUv, 1.0 - vUv);
       float frame = smoothstep(0.022, 0.01, min(edge.x, edge.y));
-      c = mix(c, vec3(0.07, 0.055, 0.045), frame * 0.9);
+      c = mix(c, vec3(0.075, 0.058, 0.046), frame * 0.92);
 
-      float vig = smoothstep(1.25, 0.36, length((vUv - 0.5) * vec2(1.12, 1.06)));
-      c *= mix(0.76, 1.0, vig);
+      float vig = smoothstep(1.26, 0.38, length((vUv - 0.5) * vec2(1.1, 1.06)));
+      c *= mix(0.78, 1.0, vig);
 
       gl_FragColor = vec4(c, 1.0);
     }
@@ -536,16 +608,15 @@ export function createDemo(api) {
     dreamPulse.value = pulseVal;
 
     const drag = input.consumeDrag();
-    yaw = THREE.MathUtils.clamp(yaw - drag.dx * 0.004, -0.65, 0.65);
-    pitch = THREE.MathUtils.clamp(pitch + drag.dy * 0.003, -0.15, 0.35);
+    yaw = THREE.MathUtils.clamp(yaw - drag.dx * 0.004, -0.58, 0.58);
+    pitch = THREE.MathUtils.clamp(pitch + drag.dy * 0.003, -0.14, 0.32);
 
     if (input.keys.has('KeyQ')) sunAzimuth -= dt * 0.85;
     if (input.keys.has('KeyE')) sunAzimuth += dt * 0.85;
     sunAzimuth = THREE.MathUtils.clamp(sunAzimuth, -1.1, 1.1);
 
-    const sunAng = -2.65 + sunAzimuth;
-    sunLight.position.set(Math.cos(sunAng) * 32, 8.2 + Math.sin(elapsed * 0.2) * 0.4, Math.sin(sunAng) * 32);
-    sunDirUniform.value.copy(sunLight.position).normalize();
+    const sunAng = -2.62 + sunAzimuth;
+    sunLight.position.set(Math.cos(sunAng) * 32, 7.6 + Math.sin(elapsed * 0.2) * 0.35, Math.sin(sunAng) * 32);
     skyDome.material.uniforms.uSunAngle.value = sunAzimuth;
 
     const ax = input.axis();
@@ -557,13 +628,12 @@ export function createDemo(api) {
       walker.position.y *= 0.85;
     }
 
-    visageGroup.position.y = 3.7 + Math.sin(elapsed * 0.55) * 0.14;
-    visageGroup.rotation.y = Math.sin(elapsed * 0.25) * 0.035;
+    visageGroup.position.y = 3.85 + Math.sin(elapsed * 0.55) * 0.12;
 
     for (let i = 0; i < artifacts.length; i++) {
       const a = artifacts[i];
       a.pearl.rotation.y = elapsed * (a.awake ? 2.2 : 0.7);
-      a.group.position.y = a.pos.y + Math.sin(elapsed * 1.5 + i * 2.1) * 0.18;
+      a.group.position.y = a.pos.y + Math.sin(elapsed * 1.5 + i * 2.1) * 0.16;
       if (!a.awake && !captureMode && walker.position.distanceTo(a.pos) < 1.5) {
         a.awake = true;
         awakened++;
@@ -575,11 +645,11 @@ export function createDemo(api) {
       }
     }
 
-    const cx = captureMode ? -1.45 : -1.45 + Math.sin(yaw) * 6.5 + (walker.position.x + 5.8) * 0.25;
-    const cy = captureMode ? 3.55 : 3.55 + pitch * 4.0;
-    const cz = captureMode ? 14.8 : 14.8 + (Math.cos(yaw) - 1) * 3.0 + (walker.position.z - 1.2) * 0.25;
+    const cx = captureMode ? -1.35 : -1.35 + Math.sin(yaw) * 6.0 + (walker.position.x + 5.8) * 0.24;
+    const cy = captureMode ? 3.6 : 3.6 + pitch * 3.8;
+    const cz = captureMode ? 14.8 : 14.8 + (Math.cos(yaw) - 1) * 2.8 + (walker.position.z - 1.2) * 0.24;
     camera.position.lerp(new THREE.Vector3(cx, cy, cz), captureMode ? 1 : Math.min(1, dt * 5));
-    camera.lookAt(-0.4, 3.6, -2.5);
+    camera.lookAt(-0.4, 3.65, -2.5);
   }
 
   return {

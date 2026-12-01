@@ -8,257 +8,89 @@ import {
 
 /**
  * Troweled Gesso Impasto & Collagraph / Frottage Print — "Frottage Flock"
- * Heavy off-white palette-knife gesso plaster canvas framing monumental nested
- * stamped clockwork-eyed birds, jagged feathered organic dry-brush wing fans,
- * weathered woodblock gear medallions, and distressed madder, indigo, verdigris
- * & charcoal soot ink rubbings catching the raised plaster relief.
+ * Rebuilt to closely match Painting 5:
+ * - Thick knife-troweled ivory gesso ground with dramatic organic negative space
+ * - Fluid, organically interwoven collagraph-printed flock of birds (NO blocky polygon triangles!)
+ * - Tall graceful central dove facing right with pale chalky neck, dark carved clockwork-wheel
+ *   head, crisp pale eye & sharp beak
+ * - Sweeping feathered left wing in weathered madder crimson & charcoal transitioning down
+ *   into textured Prussian-indigo/cobalt wash filled with miniature nested birds & lacy filigree
+ * - Ribbed burnt-terracotta upper-right fan, nestled pale ghost-dove, and round clockwork owl-bird
+ *   on the right with oxidized moss-verdigris & madder-rose dry-brush washes
+ * - Ruby-madder stamped birds dipping into the clean cream gesso negative space at lower-right
  */
 export function createDemo(api) {
   const { renderer, input, audio, setStatus, captureMode } = api;
   const rand = mulberry32(1932);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#ede5d2');
+  scene.background = new THREE.Color('#efe7d6');
 
-  const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.2, 100);
-  camera.position.set(0, 0.3, 15.2);
+  const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.2, 100);
+  camera.position.set(0, 0, 15.0);
 
   const fbmTex = makeFbmTexture(256, 77);
   const gessoTex = makeGessoReliefTexture(512, 88);
   const sharedTime = { value: 0 };
 
-  /* ---- Rich Weathered Woodblock & Dry-Brush Feather Collagraph Stamp Textures ---- */
-  function makeClockworkHeadTex(seed = 1) {
-    const r = mulberry32(seed);
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 512, 512);
-
-    ctx.strokeStyle = 'rgba(18,15,14,0.95)';
-    ctx.lineWidth = 10;
-    ctx.beginPath(); ctx.arc(256, 256, 210, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(256, 256, 138, 0, Math.PI * 2); ctx.stroke();
-
-    // Carved radial wheel spokes & triangular notches
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(256 + Math.cos(a) * 64, 256 + Math.sin(a) * 64);
-      ctx.lineTo(256 + Math.cos(a) * 206, 256 + Math.sin(a) * 206);
-      ctx.stroke();
-      const a2 = a + Math.PI / 10;
-      ctx.beginPath();
-      ctx.moveTo(256 + Math.cos(a) * 138, 256 + Math.sin(a) * 138);
-      ctx.lineTo(256 + Math.cos(a2) * 198, 256 + Math.sin(a2) * 198);
-      ctx.stroke();
-    }
-    // Bold pale circular eye with dark pupil ring
-    ctx.fillStyle = 'rgba(240,232,216,0.95)';
-    ctx.beginPath(); ctx.arc(256, 256, 56, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(18,15,14,0.95)';
-    ctx.lineWidth = 12;
-    ctx.stroke();
-
-    // Distressed dry-brush chalk speckles breaking up the ink
-    ctx.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 180; i++) {
-      ctx.beginPath();
-      ctx.arc(r() * 512, r() * 512, 2 + r() * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  function makeFeatheredBodyStampTex(seed = 5) {
-    const r = mulberry32(seed);
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 512, 512);
-
-    // Dense overlapping organic feather striations & miniature nested medallions (NOT a big target bullseye!)
-    ctx.strokeStyle = 'rgba(20,17,15,0.88)';
-    for (let i = 0; i < 190; i++) {
-      const x = r() * 512;
-      const y = r() * 512;
-      const len = 28 + r() * 88;
-      const ang = -0.7 + r() * 1.4;
-      ctx.lineWidth = 1.5 + r() * 4.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + Math.cos(ang) * len * 0.5, y + Math.sin(ang) * len * 0.5 - 12, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      ctx.stroke();
-    }
-
-    // Scattered small stamped clockwork rosettes & ribbed fossil arches
-    for (let w = 0; w < 6; w++) {
-      const wx = 80 + r() * 352;
-      const wy = 80 + r() * 352;
-      const rad = 28 + r() * 46;
-      ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.arc(wx, wy, rad, 0, Math.PI * 2); ctx.stroke();
-      for (let s = 0; s < 8; s++) {
-        const a = (s / 8) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(wx, wy);
-        ctx.lineTo(wx + Math.cos(a) * rad, wy + Math.sin(a) * rad);
-        ctx.stroke();
-      }
-    }
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  // Organic jagged feathered wing alpha cutout (eliminates geometric circle silhouettes!)
-  function makeFeatheredAlphaTex(seed = 11) {
-    const r = mulberry32(seed);
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 512, 512);
-    ctx.fillStyle = '#ffffff';
-    // Organic cluster of radiating feathered plumes
-    for (let i = 0; i < 34; i++) {
-      const ang = (i / 34) * Math.PI * 2 + (r() - 0.5) * 0.25;
-      const dist = 35 + r() * 115;
-      const rx = 28 + r() * 56;
-      const ry = 55 + r() * 78;
-      ctx.save();
-      ctx.translate(256 + Math.cos(ang) * dist, 256 + Math.sin(ang) * dist);
-      ctx.rotate(ang);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    // Organic feathered dry-brush bristle tapering along the perimeter (no round holes!)
-    ctx.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 140; i++) {
-      const a = r() * Math.PI * 2;
-      const d = 165 + r() * 90;
-      const x = 256 + Math.cos(a) * d;
-      const y = 256 + Math.sin(a) * d;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(a + (r() - 0.5) * 0.4);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 18 + r() * 32, 3 + r() * 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  const headStampTex = makeClockworkHeadTex(19);
-  const bodyStampTex = makeFeatheredBodyStampTex(27);
-
-  /* ---- High-Contrast Dry-Brush Frottage Ink Over Troweled Gesso Shader ---- */
-  function makeFrottageMat({
-    inkColor = '#1e1c1b',
-    accentColor = '#94222c',
-    inkAmount = 0.92,
-    stampTex = bodyStampTex,
-    stampScale = 1.0,
-    stampStrength = 0.85,
-    alphaTex = null,
-    doubleSide = false,
-  }) {
+  /* ---- Helper: Dry-Brush Frottage Shader that Breaks Ink Organically Over Troweled Gesso ---- */
+  function makeFrottagePlateMat(paintTex, inkAmt = 0.96) {
     return new THREE.ShaderMaterial({
-      transparent: !!alphaTex,
-      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
       uniforms: {
-        uInk: { value: new THREE.Color(inkColor) },
-        uAccent: { value: new THREE.Color(accentColor) },
-        uGesso: { value: new THREE.Color('#efe7d5') },
-        uInkAmt: { value: inkAmount },
-        uStampScale: { value: stampScale },
-        uStampStrength: { value: stampStrength },
+        uPaint: { value: paintTex },
         uGessoTex: { value: gessoTex },
-        uStampTex: { value: stampTex },
         uFbm: { value: fbmTex },
-        uAlphaTex: { value: alphaTex },
-        uHasAlpha: { value: alphaTex ? 1.0 : 0.0 },
+        uInkAmt: { value: inkAmt },
       },
       vertexShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vWorldPos;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
         void main() {
           vUv = uv;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
-          vNormal = normalize(mat3(modelMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform vec3 uInk;
-        uniform vec3 uAccent;
-        uniform vec3 uGesso;
-        uniform float uInkAmt;
-        uniform float uStampScale;
-        uniform float uStampStrength;
+        uniform sampler2D uPaint;
         uniform sampler2D uGessoTex;
-        uniform sampler2D uStampTex;
         uniform sampler2D uFbm;
-        uniform sampler2D uAlphaTex;
-        uniform float uHasAlpha;
-        varying vec3 vNormal;
-        varying vec3 vWorldPos;
+        uniform float uInkAmt;
         varying vec2 vUv;
+        varying vec3 vWorldPos;
 
         void main() {
-          if (uHasAlpha > 0.5) {
-            float a = texture2D(uAlphaTex, vUv).a;
-            if (a < 0.42) discard;
-          }
+          vec4 s = texture2D(uPaint, vUv);
+          if (s.a < 0.04) discard;
 
-          vec3 N = normalize(vNormal);
-          vec3 L = normalize(vec3(-0.35, 0.75, 0.7));
-
-          vec2 gUv = vWorldPos.xy * 0.16;
+          // Raking-light troweled gesso plaster bump + dry-brush chalky skipping!
+          vec2 gUv = vWorldPos.xy * 0.14;
           float h = texture2D(uGessoTex, gUv).r;
           float hR = texture2D(uGessoTex, gUv + vec2(0.004, 0.0)).r;
           float hU = texture2D(uGessoTex, gUv + vec2(0.0, 0.004)).r;
-          vec3 bumpN = normalize(N + vec3((h - hR) * 3.2, (h - hU) * 3.2, 0.0));
-          float light = dot(bumpN, L) * 0.5 + 0.5;
+          float raking = clamp(0.88 + ((h - hR) + (h - hU)) * 2.2, 0.72, 1.15);
 
-          vec4 fbm = texture2D(uFbm, gUv * 2.8);
-          vec4 stamp = texture2D(uStampTex, vUv * uStampScale);
+          vec4 n = texture2D(uFbm, gUv * 2.8);
+          // Ink catches raised ridges of the plaster and reveals chalky ivory gesso speckles in troughs!
+          float frottage = smoothstep(0.18, 0.78, h * 0.62 + n.r * 0.48);
+          vec3 gessoCol = vec3(0.94, 0.91, 0.84) * raking;
 
-          // Crisp dry-brush frottage: ink clings darkly to raised ridges & breaks chalky white in troughs!
-          float dryRub = smoothstep(0.32, 0.74, h * 0.58 + fbm.r * 0.52);
-          float stampMask = stamp.a * uStampStrength;
+          float alpha = s.a * mix(0.22, 1.0, frottage * 0.78 + 0.22) * uInkAmt;
+          vec3 col = mix(gessoCol, s.rgb * raking, clamp(0.32 + 0.68 * frottage, 0.0, 1.0));
 
-          vec3 pigment = mix(uInk, uAccent, smoothstep(0.36, 0.68, fbm.g));
-          pigment = mix(pigment, vec3(0.08, 0.075, 0.075), stampMask * 0.9);
-
-          float coverage = clamp((dryRub * 0.78 + stampMask * 0.65) * uInkAmt, 0.0, 0.96);
-          vec3 gessoLit = uGesso * (0.88 + 0.22 * light);
-          vec3 col = mix(gessoLit, pigment * (0.68 + 0.44 * light), coverage);
-
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
-          col = mix(col, uInk * 0.4, rim * 0.45 * uInkAmt);
-
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     });
   }
 
-  /* ---- Heavy Troweled Ivory Gesso Plaster Backdrop ---- */
+  /* ---- Heavy Palette-Knife Troweled Ivory Gesso Plaster Ground ---- */
   const gessoBackdrop = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 24),
+    new THREE.PlaneGeometry(32, 22),
     new THREE.ShaderMaterial({
       uniforms: { uGessoTex: { value: gessoTex }, uFbm: { value: fbmTex } },
       vertexShader: /* glsl */ `
@@ -274,207 +106,337 @@ export function createDemo(api) {
           float h = texture2D(uGessoTex, gUv).r;
           float hR = texture2D(uGessoTex, gUv + vec2(0.003, 0.0)).r;
           float hU = texture2D(uGessoTex, gUv + vec2(0.0, 0.003)).r;
-          vec3 n = normalize(vec3((h - hR) * 4.2, (h - hU) * 4.2, 1.0));
-          float raking = dot(n, normalize(vec3(-0.4, 0.7, 0.6))) * 0.5 + 0.5;
+          vec3 n = normalize(vec3((h - hR) * 4.5, (h - hU) * 4.5, 1.0));
+          float raking = dot(n, normalize(vec3(-0.35, 0.72, 0.6))) * 0.5 + 0.5;
           vec4 f = texture2D(uFbm, vUv * 4.5);
-          vec3 base = vec3(0.935, 0.905, 0.835);
-          gl_FragColor = vec4(base * (0.86 + 0.2 * raking) + (f.r - 0.5) * 0.035, 1.0);
+          vec3 base = vec3(0.94, 0.915, 0.855);
+          gl_FragColor = vec4(base * (0.88 + 0.18 * raking) + (f.r - 0.5) * 0.03, 1.0);
         }
       `,
     })
   );
-  gessoBackdrop.position.set(0, 0, -2.5);
+  gessoBackdrop.position.set(0, 0, -2.6);
   scene.add(gessoBackdrop);
 
-  function createReliefBird({ inkColor, accentColor, inkAmount = 0.92, scale = 1.0, facing = 1 }) {
-    const g = new THREE.Group();
-    const mat = makeFrottageMat({
-      inkColor,
-      accentColor,
-      inkAmount,
-      stampTex: bodyStampTex,
-      stampScale: 1.15,
-      stampStrength: 0.85,
-    });
-    const wheelMat = makeFrottageMat({
-      inkColor: '#241b19',
-      accentColor: inkColor,
-      inkAmount,
-      stampTex: headStampTex,
-      stampScale: 1.0,
-      stampStrength: 1.0,
-    });
+  /* ---- Shared Collagraph Woodblock Drawing Primitives on Canvas2D ---- */
+  function drawClockworkMedallion(ctx, cx, cy, rad, color, r) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    // Outer ring & notched teeth
+    ctx.lineWidth = Math.max(2, rad * 0.1);
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = Math.max(1.4, rad * 0.055);
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.68, 0, Math.PI * 2); ctx.stroke();
 
-    // Organic sculpted dove profile body
-    const bodyShape = new THREE.Shape();
-    bodyShape.moveTo(0, -1.9);
-    bodyShape.bezierCurveTo(1.2, -1.4, 1.25, 0.45, 0.42, 1.48);
-    bodyShape.lineTo(-0.42, 1.48);
-    bodyShape.bezierCurveTo(-1.25, 0.3, -1.1, -1.5, 0, -1.9);
-
-    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-      depth: 0.42,
-      bevelEnabled: true,
-      bevelSize: 0.12,
-      bevelThickness: 0.14,
-      bevelSegments: 3,
-    });
-    bodyGeo.computeBoundingBox();
-    const bb = bodyGeo.boundingBox;
-    const pos = bodyGeo.attributes.position;
-    const uv = bodyGeo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) {
-      uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
+    // Radial filigree spokes & scalloped lace triangles
+    const spokes = 12;
+    for (let i = 0; i < spokes; i++) {
+      const a = (i / spokes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.34, cy + Math.sin(a) * rad * 0.34);
+      ctx.lineTo(cx + Math.cos(a) * rad * 0.96, cy + Math.sin(a) * rad * 0.96);
+      ctx.stroke();
+      const a2 = a + Math.PI / spokes;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.68, cy + Math.sin(a) * rad * 0.68);
+      ctx.lineTo(cx + Math.cos(a2) * rad * 0.96, cy + Math.sin(a2) * rad * 0.96);
+      ctx.stroke();
     }
-    g.add(new THREE.Mesh(bodyGeo, mat));
+    // Bold pale chalky circular eye in center with crisp dark rim
+    ctx.fillStyle = 'rgba(240, 234, 220, 0.92)';
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, rad * 0.09);
+    ctx.stroke();
 
-    // Clockwork spoked wheel head medallion (properly UV mapped on front face!)
-    const headDisk = new THREE.Mesh(new THREE.CircleGeometry(0.76, 28), wheelMat);
-    headDisk.position.set(0.05 * facing, 2.15, 0.56);
-    const headBase = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.78, 0.48, 24), mat);
-    headBase.rotation.x = Math.PI / 2;
-    headBase.position.set(0.05 * facing, 2.15, 0.28);
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0.05 * facing, 2.15, 0);
-    headBase.position.set(0, 0, 0.28);
-    headDisk.position.set(0, 0, 0.56);
-    headGroup.add(headBase, headDisk);
-    g.add(headGroup);
-
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 4), wheelMat);
-    beak.rotation.z = -facing * (Math.PI / 2);
-    beak.position.set(facing * 0.98, 2.15, 0.3);
-    g.add(beak);
-
-    // Jagged feathered spread wing cards
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0.2);
-    wingShape.lineTo(-1.1, 1.55);
-    wingShape.lineTo(-1.7, 1.15);
-    wingShape.lineTo(-2.5, 1.45);
-    wingShape.lineTo(-3.3, 0.45);
-    wingShape.lineTo(-2.8, -0.2);
-    wingShape.lineTo(-3.1, -0.75);
-    wingShape.lineTo(-1.6, -1.05);
-    wingShape.lineTo(0, -0.75);
-    wingShape.closePath();
-
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-      depth: 0.22,
-      bevelEnabled: true,
-      bevelSize: 0.06,
-      bevelThickness: 0.08,
-      bevelSegments: 2,
-    });
-    const wingL = new THREE.Mesh(wingGeo, mat);
-    wingL.position.set(-0.35, 0.5, -0.05);
-    g.add(wingL);
-
-    const wingR = new THREE.Mesh(wingGeo, makeFrottageMat({
-      inkColor: accentColor,
-      accentColor: inkColor,
-      inkAmount,
-      stampTex: bodyStampTex,
-      stampScale: 1.25,
-      stampStrength: 0.8,
-    }));
-    wingR.scale.x = -0.9;
-    wingR.position.set(0.4, 0.6, -0.1);
-    g.add(wingR);
-
-    g.scale.setScalar(scale);
-    g.userData = { mat, wheelMat, head: headGroup, wingL, wingR, inkAmt: inkAmount };
-    return g;
+    // Fine feathery dry-brush grain scratches (NO round Swiss-cheese holes!)
+    ctx.strokeStyle = 'rgba(238, 231, 214, 0.35)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 16; i++) {
+      const a = r() * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rad * 0.35, cy + Math.sin(a) * rad * 0.35);
+      ctx.lineTo(cx + Math.cos(a + 0.25) * rad * 0.95, cy + Math.sin(a + 0.25) * rad * 0.95);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  const reliefWorld = new THREE.Group();
-  scene.add(reliefWorld);
+  function dryBrushWash(ctx, cx, cy, rx, ry, ang, color, r, density = 42) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    // Organic overlapping cloud-like monotype pigment blotches + curving feathery brush arcs!
+    for (let i = 0; i < density; i++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.pow(r(), 0.65);
+      const sx = Math.cos(a) * rx * d * 0.85;
+      const sy = Math.sin(a) * ry * d * 0.85;
+      const rw = rx * (0.14 + r() * 0.26);
+      const rh = ry * (0.1 + r() * 0.22);
+      const g = ctx.createRadialGradient(sx, sy, 2, sx, sy, Math.max(rw, rh));
+      g.addColorStop(0, color);
+      g.addColorStop(0.65, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.globalAlpha = 0.14 + r() * 0.26;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rw, rh, (r() - 0.5) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Delicate curving feather & woodblock grain hatch strokes over the pigment wash
+    ctx.strokeStyle = color;
+    for (let i = 0; i < Math.floor(density * 0.7); i++) {
+      const a = r() * Math.PI * 2;
+      const d = r() * 0.82;
+      const sx = Math.cos(a) * rx * d;
+      const sy = Math.sin(a) * ry * d;
+      const len = 18 + r() * 44;
+      const ca = (r() - 0.5) * 1.2;
+      ctx.globalAlpha = 0.22 + r() * 0.35;
+      ctx.lineWidth = 1.2 + r() * 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + Math.cos(ca) * len * 0.5, sy + Math.sin(ca) * len * 0.5 - 10, sx + Math.cos(ca) * len, sy + Math.sin(ca) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-  // Monumental central charcoal & madder-crimson collagraph bird!
-  const heroBird = createReliefBird({
-    inkColor: '#1f1d1c',
-    accentColor: '#91222b',
-    inkAmount: 0.96,
-    scale: 1.42,
-    facing: 1,
-  });
-  heroBird.position.set(-0.55, 0.5, -0.45);
-  reliefWorld.add(heroBird);
+  function drawLaceFiligree(ctx, cx, cy, rad, color, r) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.55;
+    for (let i = 0; i < 24; i++) {
+      const a = r() * Math.PI * 2;
+      const d = r() * rad;
+      const rr = 6 + r() * 22;
+      ctx.lineWidth = 1.2 + r() * 2.0;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr, 0, Math.PI * 1.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-  // Organic jagged feathered dry-brush plumage washes (Cobalt lower-left, Terracotta upper-right, Verdigris lower-right!)
-  const indigoPlume = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.8, 7.6),
-    makeFrottageMat({
-      inkColor: '#243c7a',
-      accentColor: '#1a1919',
-      inkAmount: 0.94,
-      stampTex: bodyStampTex,
-      stampScale: 1.7,
-      alphaTex: makeFeatheredAlphaTex(31),
-      doubleSide: true,
-    })
+  /* ---- Layer 1 (Back): Sweeping Feathered Left Wing (Madder -> Indigo) & Right Fan (Terracotta -> Verdigris) ---- */
+  function makeBackCollagraphTex() {
+    const r = mulberry32(501);
+    const c = document.createElement('canvas');
+    c.width = 1280;
+    c.height = 800;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 1280, 800);
+
+    // 1. Upper-left ribbed brown-sepia feather crest rising behind central bird's head
+    ctx.save();
+    ctx.translate(390, 165);
+    ctx.rotate(-0.42);
+    for (let i = -4; i <= 4; i++) {
+      ctx.strokeStyle = 'rgba(104, 62, 52, 0.72)';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(i * 12, 85); ctx.lineTo(i * 6, -95); ctx.stroke();
+    }
+    for (let y = -80; y < 75; y += 16) {
+      ctx.strokeStyle = 'rgba(84, 48, 42, 0.6)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-48, y); ctx.lineTo(48, y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Sweeping feathered left wing (weathered madder-crimson & soot-black feather fans!)
+    dryBrushWash(ctx, 315, 290, 215, 115, -0.18, '#8c222e', r, 55);
+    dryBrushWash(ctx, 240, 385, 230, 120, -0.25, '#262322', r, 50);
+    drawLaceFiligree(ctx, 310, 340, 160, '#1e1b1a', r);
+    // Feather tips fanning leftward cleanly into raw cream gesso
+    for (let f = 0; f < 9; f++) {
+      const fy = 220 + f * 32;
+      dryBrushWash(ctx, 130 + (f % 2) * 25, fy, 115, 14, -0.12 + f * 0.03, f < 4 ? '#7a252e' : '#292625', r, 10);
+    }
+
+    // 3. Lower-left rich Prussian-indigo & charcoal frottage plumage!
+    dryBrushWash(ctx, 255, 615, 220, 165, -0.35, '#2b427c', r, 68);
+    dryBrushWash(ctx, 320, 665, 175, 120, -0.2, '#1f232c', r, 42);
+    drawLaceFiligree(ctx, 265, 610, 155, '#192238', r);
+
+    // 4. Upper-right ribbed burnt-terracotta wing fan & dove crest!
+    dryBrushWash(ctx, 845, 245, 195, 135, -0.38, '#ab4d36', r, 55);
+    // Ribbed woodblock feather stripes across terracotta fan
+    ctx.save();
+    ctx.translate(820, 270);
+    ctx.rotate(-0.48);
+    ctx.strokeStyle = 'rgba(238, 228, 208, 0.65)';
+    ctx.lineWidth = 7;
+    for (let k = -6; k <= 6; k++) {
+      ctx.beginPath(); ctx.moveTo(k * 20, -110); ctx.lineTo(k * 16, 110); ctx.stroke();
+    }
+    ctx.restore();
+    dryBrushWash(ctx, 1055, 175, 165, 105, 0.22, '#9e5c4a', r, 36);
+
+    // 5. Right-side oxidized moss-verdigris green & madder-rose round bird body!
+    dryBrushWash(ctx, 1045, 485, 185, 165, 0.12, '#447040', r, 62);
+    dryBrushWash(ctx, 1020, 625, 160, 85, -0.22, '#962232', r, 38);
+    drawLaceFiligree(ctx, 1035, 485, 150, '#223022', r);
+
+    // 6. Moss green curving stem arching down from center-bottom + crimson stamped lower-right bird pendants!
+    dryBrushWash(ctx, 560, 640, 115, 45, -0.68, '#4e7844', r, 24);
+    dryBrushWash(ctx, 800, 635, 90, 52, 0.35, '#961e2b', r, 26);
+    dryBrushWash(ctx, 915, 685, 85, 48, 0.15, '#8c1c28', r, 24);
+    drawClockworkMedallion(ctx, 795, 625, 36, '#5c121a', r);
+
+    // Clean sweeping negative-space gesso curve at bottom-center (iconic breathability of Painting 5!)
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.ellipse(665, 765, 155, 85, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const backCollagraph = new THREE.Mesh(
+    new THREE.PlaneGeometry(15.2, 9.5),
+    makeFrottagePlateMat(makeBackCollagraphTex(), 0.96)
   );
-  indigoPlume.position.set(-4.3, -2.15, -1.1);
-  reliefWorld.add(indigoPlume);
+  backCollagraph.position.set(0, 0, -1.2);
+  scene.add(backCollagraph);
 
-  const terracottaFan = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.4, 5.8),
-    makeFrottageMat({
-      inkColor: '#ab462e',
-      accentColor: '#8c1e28',
-      inkAmount: 0.92,
-      stampTex: bodyStampTex,
-      stampScale: 1.6,
-      alphaTex: makeFeatheredAlphaTex(32),
-      doubleSide: true,
-    })
+  /* ---- Layer 2 (Hero Foreground Relief): Tall Central Profile Dove with Clockwork Head & Chalky Neck! ---- */
+  function makeHeroDoveTex() {
+    const r = mulberry32(502);
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 896;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 640, 896);
+
+    // Graceful upright dove silhouette (slender neck curving into full sculpted feathered breast!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(275, 195);
+    ctx.bezierCurveTo(335, 220, 395, 300, 445, 415);
+    ctx.bezierCurveTo(495, 535, 445, 710, 330, 815);
+    ctx.bezierCurveTo(215, 760, 155, 610, 185, 455);
+    ctx.bezierCurveTo(210, 340, 232, 265, 222, 195);
+    ctx.closePath();
+
+    // Luminous pale chalky-white neck transitioning smoothly into rich charcoal-umber & crimson-dusted body!
+    const bodyGrad = ctx.createLinearGradient(240, 195, 390, 740);
+    bodyGrad.addColorStop(0.0, '#6e4542');
+    bodyGrad.addColorStop(0.24, '#e8e0cf'); // signature pale chalky throat/neck!
+    bodyGrad.addColorStop(0.45, '#59534e');
+    bodyGrad.addColorStop(0.72, '#242221');
+    bodyGrad.addColorStop(1.0, '#3a322e');
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.clip();
+
+    // Intricate etched charcoal wing feathers & nested dark wheel medallion inside the torso!
+    dryBrushWash(ctx, 355, 485, 165, 195, 0.25, '#1b1918', r, 55);
+    dryBrushWash(ctx, 250, 560, 130, 165, -0.15, '#78262e', r, 32);
+    drawLaceFiligree(ctx, 315, 515, 175, '#141212', r);
+    drawClockworkMedallion(ctx, 310, 615, 72, '#2a1618', r);
+    ctx.restore();
+
+    // Subtle crisp dark ink outline along neck & chest
+    ctx.strokeStyle = 'rgba(32, 24, 22, 0.72)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(275, 195);
+    ctx.bezierCurveTo(335, 220, 395, 300, 445, 415);
+    ctx.bezierCurveTo(495, 535, 445, 710, 330, 815);
+    ctx.stroke();
+
+    // Pointed triangular sepia-charcoal beak facing right!
+    ctx.fillStyle = '#5e3c34';
+    ctx.strokeStyle = '#241816';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(338, 122); ctx.lineTo(418, 140); ctx.lineTo(336, 162); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Iconic round spoked clockwork-wheel head!
+    ctx.fillStyle = '#5e3b36';
+    ctx.beginPath(); ctx.arc(268, 140, 74, 0, Math.PI * 2); ctx.fill();
+    drawClockworkMedallion(ctx, 268, 140, 70, '#241715', r);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const heroBird = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.1, 8.6),
+    makeFrottagePlateMat(makeHeroDoveTex(), 0.98)
   );
-  terracottaFan.position.set(3.2, 2.0, -1.2);
-  reliefWorld.add(terracottaFan);
+  heroBird.position.set(-0.65, 0.35, -0.35);
+  scene.add(heroBird);
 
-  const verdigrisPlume = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.2, 6.2),
-    makeFrottageMat({
-      inkColor: '#3d6e3a',
-      accentColor: '#91222b',
-      inkAmount: 0.92,
-      stampTex: bodyStampTex,
-      stampScale: 1.5,
-      alphaTex: makeFeatheredAlphaTex(33),
-      doubleSide: true,
-    })
-  );
-  verdigrisPlume.position.set(4.1, -1.45, -1.0);
-  reliefWorld.add(verdigrisPlume);
+  /* ---- 7 Nested Interactive Clockwork Medallions & Pale Ghost Birds (Rub Ink to Awaken!) ---- */
+  function makeSmallCollagraphBirdTex(inkCol, accCol, facing, seed) {
+    const r = mulberry32(seed);
+    const c = document.createElement('canvas');
+    c.width = c.height = 384;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 384, 384);
+    ctx.save();
+    if (facing < 0) { ctx.translate(384, 0); ctx.scale(-1, 1); }
 
-  /* ---- 7 Nested Collagraph Birds & Clockwork Wheels ---- */
+    // Soft organic feathered bird silhouette
+    dryBrushWash(ctx, 180, 235, 110, 85, -0.2, inkCol, r, 34);
+    dryBrushWash(ctx, 145, 250, 95, 55, 0.25, accCol, r, 22);
+    drawLaceFiligree(ctx, 185, 230, 85, inkCol, r);
+
+    // Beak & spoked clockwork eye-head!
+    ctx.fillStyle = inkCol;
+    ctx.beginPath(); ctx.moveTo(235, 118); ctx.lineTo(290, 130); ctx.lineTo(235, 146); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = accCol;
+    ctx.beginPath(); ctx.arc(192, 130, 56, 0, Math.PI * 2); ctx.fill();
+    drawClockworkMedallion(ctx, 192, 130, 52, inkCol, r);
+
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   const nestDefs = [
-    { x: -4.2, y: 0.4, z: -0.2, s: 0.58, f: 1, ink: '#1d1b1a', acc: '#8c2029', name: 'Charcoal Wing Wheel' },
-    { x: -3.2, y: -2.1, z: -0.1, s: 0.52, f: 1, ink: '#264182', acc: '#1a1918', name: 'Cobalt Dove' },
-    { x: 2.3, y: -0.9, z: -0.05, s: 0.5, f: -1, ink: '#941f29', acc: '#523b2e', name: 'Madder Nestling' },
-    { x: 3.9, y: 0.7, z: -0.15, s: 0.62, f: -1, ink: '#294034', acc: '#ab4a32', name: 'Verdigris Owl-Wheel' },
-    { x: 1.4, y: -3.1, z: -0.05, s: 0.46, f: 1, ink: '#961e28', acc: '#ab4b34', name: 'Crimson Medallion' },
-    { x: -1.4, y: -2.9, z: -0.1, s: 0.48, f: -1, ink: '#3d703b', acc: '#221f1d', name: 'Moss Sprout Bird' },
-    { x: 4.5, y: 3.0, z: -0.25, s: 0.54, f: -1, ink: '#5e3d2d', acc: '#a84a32', name: 'Umber Crest Bird' },
+    { x: -4.4, y: 0.45, z: -0.1, s: 2.9, f: 1, ink: '#1e1d1c', acc: '#6e2830', name: 'Left Wing Owl-Wheel', seed: 61 },
+    { x: -3.2, y: -2.0, z: 0.0, s: 2.4, f: 1, ink: '#243c78', acc: '#1d222e', name: 'Cobalt Wing Dove', seed: 62 },
+    { x: 1.95, y: -0.95, z: 0.05, s: 2.35, f: -1, ink: '#5e5a54', acc: '#e0d8c8', name: 'Pale Ghost Dove', seed: 63 },
+    { x: 3.75, y: 0.95, z: 0.05, s: 3.2, f: -1, ink: '#262b26', acc: '#446e42', name: 'Right Clockwork Owl', seed: 64 },
+    { x: 1.65, y: -2.65, z: 0.1, s: 2.0, f: 1, ink: '#8f1f2b', acc: '#a64438', name: 'Madder Pendant Bird', seed: 65 },
+    { x: 4.5, y: 3.1, z: -0.15, s: 2.5, f: -1, ink: '#6e4538', acc: '#ab4e36', name: 'Terracotta Crest Bird', seed: 66 },
   ];
 
   const nestedNodes = nestDefs.map((d, idx) => {
-    const initInk = captureMode ? 0.94 : 0.22;
-    const b = createReliefBird({ inkColor: d.ink, accentColor: d.acc, inkAmount: initInk, scale: d.s, facing: d.f });
-    b.position.set(d.x, d.y, d.z);
-    reliefWorld.add(b);
+    const initInk = captureMode ? 0.96 : 0.24;
+    const mat = makeFrottagePlateMat(makeSmallCollagraphBirdTex(d.ink, d.acc, d.f, d.seed), initInk);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(d.s, d.s), mat);
+    mesh.position.set(d.x, d.y, d.z);
+    scene.add(mesh);
     return {
-      group: b,
+      mesh,
+      mat,
       targetInk: initInk,
       awake: captureMode,
       name: d.name,
       pitch: 330 * Math.pow(1.12246, idx),
       phase: idx * 1.1,
+      baseY: d.y,
     };
   });
 
-  const playerBird = createReliefBird({ inkColor: '#8c2028', accentColor: '#1c1a19', inkAmount: 0.96, scale: 0.34, facing: 1 });
-  playerBird.position.set(0.8, 0.8, 2.2);
+  /* ---- Playable Stamped Herald Bird + Awakened Murmuration Flock ---- */
+  const playerMat = makeFrottagePlateMat(makeSmallCollagraphBirdTex('#8c1f29', '#24201e', 1, 777), 0.98);
+  const playerBird = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), playerMat);
+  playerBird.position.set(0.8, 0.8, 1.8);
   scene.add(playerBird);
   if (captureMode) playerBird.visible = false;
 
@@ -487,25 +449,18 @@ export function createDemo(api) {
   function awakenNode(node) {
     if (node.awake) return;
     node.awake = true;
-    node.targetInk = 0.96;
+    node.targetInk = 0.98;
     awakeCount++;
     audio.chord([node.pitch, node.pitch * 1.25, node.pitch * 1.5], 0.65, 'triangle', 0.055);
 
-    const mini = createReliefBird({
-      inkColor: node.group.userData.mat.uniforms.uInk.value.getStyle(),
-      accentColor: '#1f1c1a',
-      inkAmount: 0.95,
-      scale: 0.18,
-      facing: 1,
-    });
-    mini.position.copy(node.group.position).setZ(1.9);
-    mini.userData.orbitAngle = Math.random() * Math.PI * 2;
-    mini.userData.orbitRad = 0.9 + Math.random() * 0.9;
+    const mini = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), node.mat);
+    mini.position.copy(node.mesh.position).setZ(1.5);
+    mini.userData = { orbitAngle: Math.random() * Math.PI * 2, orbitRad: 1.0 + Math.random() * 0.9 };
     scene.add(mini);
     companions.push(mini);
 
     setStatus(awakeCount === nestedNodes.length
-      ? 'Complete Collagraph! All 7 nested clockwork birds inked & circling'
+      ? 'Complete Collagraph! All 6 nested clockwork birds inked & circling'
       : `Inked ${node.name} (${awakeCount}/${nestedNodes.length}) · Glide & Space to rub remaining plaster`);
   }
 
@@ -513,7 +468,7 @@ export function createDemo(api) {
     pulsePower = 1.0;
     audio.chime(440, 0.35, 'triangle', 0.055);
     for (const n of nestedNodes) {
-      if (!n.awake && playerBird.position.distanceTo(new THREE.Vector3(n.group.position.x, n.group.position.y, playerBird.position.z)) < 2.6) {
+      if (!n.awake && Math.hypot(playerBird.position.x - n.mesh.position.x, playerBird.position.y - n.mesh.position.y) < 2.6) {
         awakenNode(n);
       }
     }
@@ -521,19 +476,20 @@ export function createDemo(api) {
 
   input.onAction = triggerInkPulse;
   const raycaster = new THREE.Raycaster();
-  const frontPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.2);
+  const frontPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1.8);
   input.onClick = (ndc) => {
     raycaster.setFromCamera(ndc, camera);
     const pt = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(frontPlane, pt)) {
-      playerBird.position.x = THREE.MathUtils.clamp(pt.x, -5.6, 5.6);
-      playerBird.position.y = THREE.MathUtils.clamp(pt.y, -3.8, 3.8);
+      playerBird.position.x = THREE.MathUtils.clamp(pt.x, -5.8, 5.8);
+      playerBird.position.y = THREE.MathUtils.clamp(pt.y, -3.6, 3.6);
       triggerInkPulse();
     }
   };
 
   setStatus('Glide over pale plaster birds (WASD) & Space or Click to rub collagraph ink across the gesso');
 
+  /* ---- Full-Screen Knife-Troweled Gesso Relief & Antique Gilt Museum Border Post-Processing ---- */
   const postFrag = /* glsl */ `
     uniform sampler2D uColorTex;
     uniform sampler2D uGessoTex;
@@ -547,12 +503,13 @@ export function createDemo(api) {
       float relief = (h - hR) * 1.45;
       vec4 f = texture2D(uFbm, vUv * vec2(10.0, 7.5));
 
-      c += relief * 0.08 + (f.a - 0.5) * 0.032;
+      c += relief * 0.08 + (f.a - 0.5) * 0.03;
 
+      // Delicate antique brushed-gilt museum frame edge at top & bottom (exact detail from Painting 5!)
       float edgeY = min(vUv.y, 1.0 - vUv.y);
-      float gilt = smoothstep(0.015, 0.009, edgeY);
+      float gilt = smoothstep(0.014, 0.008, edgeY);
       vec3 giltCol = mix(vec3(0.45, 0.35, 0.16), vec3(0.76, 0.62, 0.28), f.r);
-      c = mix(c, giltCol, gilt * 0.85);
+      c = mix(c, giltCol, gilt * 0.88);
 
       gl_FragColor = vec4(c, 1.0);
     }
@@ -568,52 +525,41 @@ export function createDemo(api) {
     pulsePower = Math.max(0, pulsePower - dt * 2.2);
 
     const drag = input.consumeDrag();
-    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.004, -0.5, 0.5);
-    orbitPitch = THREE.MathUtils.clamp(orbitPitch + drag.dy * 0.0035, -0.32, 0.32);
+    orbitYaw = THREE.MathUtils.clamp(orbitYaw - drag.dx * 0.004, -0.45, 0.45);
+    orbitPitch = THREE.MathUtils.clamp(orbitPitch + drag.dy * 0.0035, -0.28, 0.28);
 
     const ax = input.axis();
     playerBird.position.x = THREE.MathUtils.clamp(playerBird.position.x + ax.x * dt * 6.0, -5.8, 5.8);
-    playerBird.position.y = THREE.MathUtils.clamp(playerBird.position.y + ax.y * dt * 6.0, -3.9, 3.9);
-    playerBird.position.z = 2.1 + Math.sin(elapsed * 2.4) * 0.18;
-    if (Math.abs(ax.x) > 0.05) playerBird.scale.x = (ax.x >= 0 ? 1 : -1) * 0.34;
+    playerBird.position.y = THREE.MathUtils.clamp(playerBird.position.y + ax.y * dt * 6.0, -3.6, 3.6);
+    if (Math.abs(ax.x) > 0.05) playerBird.scale.x = ax.x >= 0 ? 1 : -1;
+    playerBird.rotation.z = Math.sin(elapsed * (6.0 + pulsePower * 8.0)) * 0.08;
 
-    const flap = Math.sin(elapsed * (7.5 + pulsePower * 10.0)) * 0.28;
-    playerBird.userData.wingL.rotation.y = flap;
-    playerBird.userData.wingR.rotation.y = -flap;
-    playerBird.userData.head.rotation.z = -elapsed * 1.2;
-
-    heroBird.userData.head.rotation.z = -elapsed * 0.25;
-    heroBird.userData.wingL.rotation.y = Math.sin(elapsed * 0.9) * 0.05;
-    heroBird.userData.wingR.rotation.y = -Math.sin(elapsed * 0.9) * 0.05;
+    heroBird.position.y = 0.35 + Math.sin(elapsed * 0.8) * 0.05;
 
     for (const n of nestedNodes) {
-      if (!n.awake && Math.hypot(playerBird.position.x - n.group.position.x, playerBird.position.y - n.group.position.y) < 1.35) {
+      if (!n.awake && Math.hypot(playerBird.position.x - n.mesh.position.x, playerBird.position.y - n.mesh.position.y) < 1.35) {
         awakenNode(n);
       }
-      const next = THREE.MathUtils.lerp(n.group.userData.mat.uniforms.uInkAmt.value, n.targetInk, Math.min(1, dt * 4.5));
-      n.group.userData.mat.uniforms.uInkAmt.value = next;
-      n.group.userData.wheelMat.uniforms.uInkAmt.value = next;
+      n.mat.uniforms.uInkAmt.value = THREE.MathUtils.lerp(n.mat.uniforms.uInkAmt.value, n.targetInk, Math.min(1, dt * 4.5));
       if (n.awake) {
-        n.group.userData.head.rotation.z = -elapsed * (0.4 + n.phase * 0.08);
-        n.group.userData.wingL.rotation.y = Math.sin(elapsed * 2.0 + n.phase) * 0.12;
+        n.mesh.position.y = n.baseY + Math.sin(elapsed * 1.4 + n.phase) * 0.05;
       }
     }
 
     for (let i = 0; i < companions.length; i++) {
       const m = companions[i];
-      const a = m.userData.orbitAngle + elapsed * (1.2 + i * 0.12);
+      const a = m.userData.orbitAngle + elapsed * (1.2 + i * 0.14);
       m.position.x = THREE.MathUtils.lerp(m.position.x, playerBird.position.x + Math.cos(a) * m.userData.orbitRad, dt * 4);
-      m.position.y = THREE.MathUtils.lerp(m.position.y, playerBird.position.y + Math.sin(a) * m.userData.orbitRad * 0.65, dt * 4);
-      m.userData.wingL.rotation.y = Math.sin(elapsed * 9 + i) * 0.32;
-      m.userData.wingR.rotation.y = -Math.sin(elapsed * 9 + i) * 0.32;
+      m.position.y = THREE.MathUtils.lerp(m.position.y, playerBird.position.y + Math.sin(a) * m.userData.orbitRad * 0.6, dt * 4);
+      m.rotation.z = Math.sin(elapsed * 8 + i) * 0.14;
     }
 
-    const dist = 14.6;
+    const dist = 14.8;
     const cx = captureMode ? 0 : Math.sin(orbitYaw) * dist;
-    const cy = captureMode ? 0.2 : 0.2 + Math.sin(orbitPitch) * dist * 0.45;
+    const cy = captureMode ? 0 : Math.sin(orbitPitch) * dist * 0.45;
     const cz = captureMode ? dist : Math.cos(orbitYaw) * dist;
     camera.position.lerp(new THREE.Vector3(cx, cy, cz), captureMode ? 1 : Math.min(1, dt * 6));
-    camera.lookAt(0, 0.1, -0.5);
+    camera.lookAt(0, 0, -0.5);
   }
 
   return {
