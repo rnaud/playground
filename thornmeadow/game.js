@@ -26,10 +26,11 @@ scene.background = new THREE.Color(0x2d4a26);
 const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 200);
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 } },
+  uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
+    uSat: { value: 0.9 }, uGain: { value: new THREE.Vector3(1.08, 1.04, 1.06) }, uLift: { value: new THREE.Vector3(0.012, 0.01, 0.008) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat; uniform vec3 uGain, uLift; varying vec2 vUv;
     void main(){
       vec2 px = 1.0 / uRes;
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -43,17 +44,18 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
         s += texture2D(tDiffuse, vUv + vec2(px.x, -px.y)).rgb + texture2D(tDiffuse, vUv + vec2(-px.x, px.y)).rgb;
         c = mix(c, s / 9.0, b);
       }
-      // grade: a touch more saturation, warm highlights, cool-green shadows
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.12);
-      c = mix(c * vec3(0.92, 1.0, 1.04), c * vec3(1.04, 1.01, 0.93), smoothstep(0.05, 0.35, l));
-      // vignette, heavier at the top like a lens looking down
-      vec2 q = vUv - 0.5; q.y *= 1.15; q.y += 0.04;
-      c *= clamp(1.0 - dot(q, q) * 1.25, 0.0, 1.0);
-      c = mix(c, vec3(0.55, 0.03, 0.02), uHurt * 0.35);
+      // grade in display space, matched to the reference: softer saturation, warmer, a little lifted
+      c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, uSat) * uGain + uLift;
+      // vignette: darker at the sides and corners (most at the top-left), the top centre stays bright
+      vec2 q = vUv - 0.5;
+      float v = 1.0 - q.x * q.x * 1.05 - q.y * q.y * 0.35 - max(0.0, -q.y) * 0.18;
+      v *= mix(0.72, 1.0, smoothstep(0.08, 0.75, length((vUv - vec2(0.0, 1.0)) * vec2(1.0, 1.4))));
+      c *= clamp(v, 0.0, 1.0);
+      c = mix(c, vec3(0.75, 0.15, 0.1), uHurt * 0.35);
       c = mix(c, vec3(1.0), uFlash);
       gl_FragColor = vec4(c * uFade, 1.0);
-      #include <colorspace_fragment>
     }`,
   depthTest: false, depthWrite: false,
 }));
@@ -932,4 +934,4 @@ requestAnimationFrame(frame);
 const Q = new URLSearchParams(location.search);
 if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = cam.x = x; hero.z = cam.z = z; dog.x = x + 1.5; dog.z = z + 1; }
 if (Q.has('start')) start();
-if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE };
+if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi };

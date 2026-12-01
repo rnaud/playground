@@ -74,9 +74,10 @@ float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); retu
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 float cloudShade(vec2 p){
-  p = p*0.021 + vec2(uTime*0.017, uTime*0.006);
-  float n = vn(p)*0.55 + vn(p*2.1+3.7)*0.3 + vn(p*4.3-1.3)*0.15;
-  return mix(0.58, 1.0, smoothstep(0.40, 0.60, n));
+  // patches about a quarter of the view across, drifting slowly; soft edges, gentle depth
+  p = p*0.055 + vec2(uTime*0.035, uTime*0.012);
+  float n = vn(p)*0.6 + vn(p*2.03+3.7)*0.28 + vn(p*4.1-1.3)*0.12;
+  return mix(0.6, 1.0, smoothstep(0.32, 0.62, n));
 }`;
 export function patch(mat, sway = false) {
   mat.onBeforeCompile = (sh) => {
@@ -169,7 +170,7 @@ export function buildGround(scene) {
   // Coarse mottle field (1 sample per unit), bilinear in the loop.
   const MN = HALF * 2 + 2, mf = new Float32Array(MN * MN);
   for (let j = 0; j < MN; j++) for (let i = 0; i < MN; i++) mf[j * MN + i] = mottle(i - HALF, j - HALF);
-  const dark = [48, 92, 44], mid = [58, 112, 54], light = [74, 126, 60];
+  const dark = [54, 90, 50], mid = [66, 106, 60], light = [82, 120, 66];
   const dirt = [120, 104, 70], dirtL = [150, 130, 88], sand = [168, 152, 106], mud = [70, 74, 52], stone = [116, 112, 100], mortar = [74, 72, 64];
   const mix = (a, b, t, o) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; };
   const col = [0, 0, 0], tmp = [0, 0, 0];
@@ -295,7 +296,7 @@ export function grassBlocked(x, z) {
 const CH = 22;
 export function buildGrass(scene) {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
-  const tips = [C(52, 90, 42), C(98, 136, 60), C(150, 178, 90)];
+  const tips = [C(54, 94, 40), C(98, 140, 54), C(146, 180, 70)];
   const geo = tuftGeometry(3, 26, 0.2, 0.44, tips, C(30, 60, 28), 0.56);
   const reedGeo = tuftGeometry(11, 10, 0.7, 1.25, [C(60, 96, 46), C(96, 132, 60), C(124, 154, 74)], C(34, 60, 30), 0.35);
   const R = rng(42);
