@@ -79,8 +79,12 @@ const northForest = (x, z) => z < CLIFF.z0 - 1 && dist(x, z, ARENA) > ARENA.r + 
 export function edgeDist(x, z) { return HALF - Math.max(Math.abs(x), Math.abs(z)); }
 
 // ---------- shared shader patch: world position, cloud shadows, wind ----------
-export const U = { uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() } };
+export const U = {
+  uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRain: { value: 0 },
+  uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
+};
 export const CLOUD_GLSL = /* glsl */`
+uniform float uRain;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -88,13 +92,23 @@ float cloudShade(vec2 p){
   // patches about a quarter of the view across, drifting slowly; soft edges, gentle depth
   p = p*0.055 + vec2(uTime*0.035, uTime*0.012);
   float n = vn(p)*0.6 + vn(p*2.03+3.7)*0.28 + vn(p*4.1-1.3)*0.12;
-  return mix(0.6, 1.0, smoothstep(0.32, 0.62, n));
+  float c = mix(0.6, 1.0, smoothstep(0.32, 0.62, n));
+  return mix(c, 0.55 + 0.1 * c, uRain * 0.85);   // overcast when it rains
 }`;
 export function patch(mat, sway = false) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain;
+    sh.uniforms.uDevil = U.uDevil; sh.uniforms.uWind = U.uWind;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'attribute float aSway;' : ''}`)
+      .replace('#include <common>', `#include <common>
+uniform float uTime, uRain; uniform vec3 uPlayer; uniform vec4 uDevil; uniform vec2 uWind; varying vec3 vWorld;
+${sway ? `attribute float aSway; varying float vSheen;
+// Gusts with a sprung recoil: the sin(phase/2)^8 gust is split into four harmonics, each filtered
+// through a damped spring, so stalks overshoot and swing back after the gust passes.
+// Adapted from gokayfem/glsl-studies common/wind.glsl (MIT).
+float springH(float ph, float n){ float ratio = n / 3.35; float re = 1.0 - ratio * ratio; float loss = 0.48 * ratio;
+  return (re * cos(n * ph) + loss * sin(n * ph)) / (re * re + loss * loss); }
+float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * springH(ph, 2.0) - 8.0 * springH(ph, 3.0) + springH(ph, 4.0)) / 128.0; }` : ''}`)
       .replace('#include <project_vertex>', `
         vec4 mvPosition = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
@@ -102,22 +116,34 @@ export function patch(mat, sway = false) {
         #endif
         vec4 wp = modelMatrix * mvPosition;
         ${sway ? `
-        float ph = wp.x*0.33 + wp.z*0.21;
-        float gust = smoothstep(0.2, 0.95, sin(uTime*0.45 + wp.x*0.045 - wp.z*0.03)*0.5+0.5);
-        float wave = sin(uTime*1.6 + ph)*0.65 + sin(uTime*3.1 + ph*2.4)*0.25;
-        wp.x += aSway * (0.05 + 0.16*gust) * wave;
-        wp.z += aSway * 0.05 * wave;
+        // gust fronts travel downwind across the meadow
+        float along = dot(wp.xz, uWind);
+        float ph1 = 6.28318 * fract((uTime - along / 7.0) / 6.5);
+        float ph2 = 6.28318 * fract((uTime * 1.3 - along / 5.0 + wp.x * 0.02 - wp.z * 0.035) / 9.0 + 0.37);
+        float bend = gustBend(ph1) + 0.6 * gustBend(ph2);
+        float flutter = sin(uTime * 3.1 + wp.x * 0.9 + wp.z * 0.6) * 0.03;
+        float amp = (0.07 + 0.12 * uRain);
+        wp.xz += uWind * aSway * (bend * (0.22 + 0.1 * uRain) - 0.05 + flutter) + vec2(-uWind.y, uWind.x) * aSway * flutter * 0.6;
+        wp.xz += uWind * aSway * amp * sin(uTime * 1.7 + along * 0.4) * 0.35;
+        vSheen = clamp(bend - 0.3, 0.0, 1.0) * clamp(aSway, 0.0, 1.0);
+        // grass bends away from the hero
         vec2 dp = wp.xz - uPlayer.xz; float dl = length(dp);
         float push = (1.0 - smoothstep(0.25, 1.15, dl)) * aSway;
         wp.xz += (dp / max(dl, 0.001)) * push * 0.38;
-        wp.y -= push * 0.18;` : ''}
+        wp.y -= push * 0.18;
+        // and swirls around a passing dust devil
+        vec2 dd = wp.xz - uDevil.xy; float ddl = length(dd);
+        float sw = uDevil.z * (1.0 - smoothstep(0.0, uDevil.w, ddl)) * aSway;
+        wp.xz += (vec2(-dd.y, dd.x) * 0.55 - dd * 0.2) / max(ddl, 0.01) * sw;` : ''}
         vWorld = wp.xyz;
         mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWorld;\n${CLOUD_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
       .replace('#include <aomap_fragment>', `reflectedLight.directDiffuse *= cloudShade(vWorld.xz);\n#include <aomap_fragment>`);
-    if (sway) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    if (sway) sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + vSheen * 0.35;');
   };
   mat.customProgramCacheKey = () => (sway ? 'tm-sway' : 'tm-world');
   return mat;
@@ -635,7 +661,7 @@ export function buildProps(scene, cols) {
 
   // pond
   const water = new THREE.Mesh(new THREE.CircleGeometry(POND.r + 0.2, 48), new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
+    uniforms: { uTime: U.uTime, uRain: U.uRain, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
     vertexShader: `varying vec3 vWorld; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vWorld=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
@@ -656,6 +682,13 @@ export function buildProps(scene, cols) {
         float seg = floor(xx / 7.0), on = step(0.86, h21(vec2(seg, row))) * step(fract(xx / 7.0), 0.45);
         on *= step(0.3, sin(uTime * 1.7 + seg * 2.3 + row));
         col = mix(col, lin(vec3(150, 184, 164)), on * (band < 0.9 ? 0.75 : 0.0));
+        // rain rings: each cell gets its own drop on its own clock (after glsl-studies' rain rings on a pond)
+        vec2 rc = floor(p * 0.55), rf = fract(p * 0.55) - 0.5;
+        float rh = h21(rc), rph = fract(uTime * 0.8 + rh * 7.0);
+        vec2 ro = vec2(h21(rc + 3.1), h21(rc + 7.7)) - 0.5;
+        float rr = length(rf - ro * 0.4);
+        float ring = step(abs(rr - rph * 0.45), 0.045) * step(h21(rc + 11.0 + floor(uTime * 0.8 + rh * 7.0)), uRain * 0.7);
+        col = mix(col, lin(vec3(160, 190, 178)), ring * (1.0 - rph) * 0.9);
         // foam pixels lapping at the edge
         if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 2.0 + d * 30.0)) col = lin(vec3(176, 196, 168));
         col *= mix(0.62, 1.0, cloudShade(p));

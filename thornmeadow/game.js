@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import {
   HALF, START, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-  LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, leafGeometry, leafMaterial,
+  LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
 } from './world.js';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
 } from './actors.js';
+import {
+  initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
+  makeMist, makeRain, makeDustDevil, makeShaft,
+} from './vfx.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -29,10 +33,10 @@ const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 200);
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
-    uSat: { value: 0.9 }, uGain: { value: new THREE.Vector3(1.08, 1.04, 1.06) }, uLift: { value: new THREE.Vector3(0.012, 0.01, 0.008) } },
+    uRain: U.uRain, uSat: { value: 0.9 }, uGain: { value: new THREE.Vector3(1.08, 1.04, 1.06) }, uLift: { value: new THREE.Vector3(0.012, 0.01, 0.008) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat; uniform vec3 uGain, uLift; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uRain; uniform vec3 uGain, uLift; varying vec2 vUv;
     void main(){
       vec2 px = 1.0 / uRes;
       vec3 c = texture2D(tDiffuse, vUv).rgb;
@@ -50,6 +54,8 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, uSat) * uGain + uLift;
+      // rain: cooler, greyer, a little darker
+      c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.9, 0.97, 1.05), uRain * 0.35) * (1.0 - 0.12 * uRain);
       // vignette: darker at the sides and corners (most at the top-left), the top centre stays bright
       vec2 q = vUv - 0.5;
       float v = 1.0 - q.x * q.x * 1.05 - q.y * q.y * 0.35 - max(0.0, -q.y) * 0.18;
@@ -83,6 +89,8 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 120 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
+
+initVfx(scene, camera);
 
 // ---------- world ----------
 const cols = new Colliders();
@@ -194,22 +202,23 @@ function updateParticles(dt) {
 const marks = [];
 const markGeo = { circle: new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), rect: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5) };
 function mark(kind, x, z, o = {}) {
-  const m = new THREE.Mesh(markGeo[kind], new THREE.MeshBasicMaterial({ color: o.color ?? 0xff3a2a, transparent: true, opacity: 0.4, depthWrite: false }));
+  const m = new THREE.Mesh(markGeo[kind], markMaterial(kind));
   m.renderOrder = 2; scene.add(m);
-  const mk = { m, kind, life: o.life ?? 1, t: 0, r: o.r ?? 1, w: o.w ?? 0.5, len: o.len ?? 2 };
+  const life = o.life ?? 1;
+  const mk = { m, kind, life, t: 0, r: o.r ?? 1, w: o.w ?? 0.5, len: o.len ?? 2, fillT: o.fill ?? Math.max(0.1, life - 0.25) };
   setMark(mk, x, z, o.angle ?? 0); marks.push(mk); return mk;
 }
 function setMark(mk, x, z, angle = 0, len) {
   if (len !== undefined) mk.len = len;
   mk.m.position.set(x, 0.07, z); mk.m.rotation.y = angle;
-  if (mk.kind === 'circle') mk.m.scale.setScalar(mk.r); else mk.m.scale.set(mk.w, 1, mk.len);
+  if (mk.kind === 'circle') mk.m.scale.setScalar(mk.r); else { mk.m.scale.set(mk.w, 1, mk.len); mk.m.material.uniforms.uLen.value = mk.len; }
 }
 function updateMarks(dt) {
   for (let i = marks.length - 1; i >= 0; i--) {
     const mk = marks[i]; mk.t += dt; mk.life -= dt;
     if (mk.life <= 0) { scene.remove(mk.m); mk.m.material.dispose(); marks.splice(i, 1); continue; }
-    mk.m.material.opacity = 0.22 + 0.28 * (0.5 + 0.5 * Math.sin(mk.t * 22)) * Math.min(1, mk.t * 4);
-    if (mk.kind === 'circle') mk.m.scale.setScalar(mk.r * (0.6 + 0.4 * Math.min(1, mk.t / 0.35)));
+    const u = mk.m.material.uniforms;
+    u.uT.value = mk.t; u.uFill.value = Math.min(1, mk.t / mk.fillT); u.uFade.value = Math.min(1, mk.t * 5);
   }
 }
 function killMark(mk) { if (mk) mk.life = 0; }
@@ -330,7 +339,7 @@ const hero = {
   ...makeHero(), x: START.x, z: START.z, r: 0.38, face: Math.PI, vx: 0, vz: 0, kx: 0, kz: 0,
   hp: 6, maxHp: 6, inv: 0, atk: 0, atkCd: 0, hits: new Set(), shield: false, walk: 0, gems: 0, key: false, cutDone: false,
   atkKind: 0, atkT: 0.22, combo: 0, sinceSwing: 9, queued: false, hold: 0, charged: false, roll: 0, rollCd: 0, rdx: 0, rdz: 1,
-  shieldT: 9, draw: 0, hasBow: false, arrows: 0, maxArrows: 30, iron: false, spinA: 0,
+  shieldT: 9, draw: 0, hasBow: false, arrows: 0, maxArrows: 30, iron: false, spinA: 0, swingId: 0,
 };
 hero.bowMesh = makeBow(); hero.bowMesh.position.set(0, -0.46, 0.08); hero.bowMesh.rotation.x = Math.PI / 2; hero.bowMesh.visible = false; hero.armL.add(hero.bowMesh);
 hero.root.position.set(hero.x, 0, hero.z); hero.root.scale.setScalar(1.2); scene.add(hero.root);
@@ -573,15 +582,15 @@ function hurtHeroInner(dmg, sx, sz, o) {
   if (!o.unblockable && hero.shield && Math.abs(wrap(a - hero.face)) < arc) {
     const fx = hero.x + Math.sin(hero.face) * 0.6, fz = hero.z + Math.cos(hero.face) * 0.6;
     if (hero.shieldT < win) {
-      sfx.parry(); G.hitstop = 0.14; G.flash = 0.22;
+      sfx.parry(); G.hitstop = 0.14; G.flash = 0.22; parryHex(hero);
       emit(fx, 1, fz, 16, [0xffe080, 0xffffff, 0xffc030], { size: 0.1, life: 0.45, sp: 4 });
       return 'parry';
     }
-    sfx.clang(); emit(fx, 1, fz, 8, SPARK, { size: 0.08, life: 0.3 });
+    sfx.clang(); emit(fx, 1, fz, 8, SPARK, { size: 0.08, life: 0.3 }); hitStar(fx, 1.0, fz, 0.8, 0x9fd8ff);
     hero.kx -= Math.sin(a) * 6; hero.kz -= Math.cos(a) * 6; return 'blocked';
   }
   hero.hp = Math.max(0, hero.hp - dmg); hero.inv = 1.1; G.hurtFx = 1; G.shake = Math.max(G.shake, 0.25); G.hitstop = 0.06;
-  hero.kx -= Math.sin(a) * 11; hero.kz -= Math.cos(a) * 11; sfx.hurt();
+  hero.kx -= Math.sin(a) * 11; hero.kz -= Math.cos(a) * 11; sfx.hurt(); hitStar(hero.x, 1.1, hero.z, 1.0, 0xff5a4a);
   hero.atk = 0; hero.charged = false; hero.hold = 0; hero.draw = 0;
   if (hero.hp <= 0) { G.dying = 2.2; sfx.die(); }
   return 'hit';
@@ -600,6 +609,7 @@ function hurtEnemy(e, dmg, sx, sz, knock = 9) {
   if (e.type === 'spear' && e.state === 'windup' && e.kind !== 'chief') { killMark(e.mk); e.state = 'approach'; e.t = 0.7; }
   if (e.camp) aggro(e);
   emit(e.x, (e.y || 0) + 0.6, e.z, 6, SPARK, { size: 0.09, life: 0.3, up: 3 });
+  hitStar(e.x, (e.y || 0) + (e.h || 1.6) * 0.55, e.z, heavy ? 1.6 : 1.15);
   if (e.hp <= 0) killEnemy(e);
 }
 const DEATH_COLORS = {
@@ -609,6 +619,7 @@ const DEATH_COLORS = {
 function killEnemy(e) {
   if (e.type === 'boss' || e.type === 'queen') { e.state = 'dying'; e.t = 2.2; sfx.roar(); return; }
   e.dead = true; scene.remove(e.root); killMark(e.mk); if (e.col) e.col.off = true;
+  shockwave(e.x, e.z, e.type === 'wasp' ? 0.8 : 1.4, 0xffffff, 0.3, 0.22);
   emit(e.x, (e.y || 0) + 0.4, e.z, e.type === 'wasp' ? 8 : 18, DEATH_COLORS[e.type] || SPARK, { size: e.type === 'wasp' ? 0.1 : 0.16, sp: 4 });
   emit(e.x, 0.3, e.z, 10, [0xe8e8e0, 0xc8c8c0], { size: 0.25, g: -1, up: 1, life: 0.9, sp: 1.2 });
   sfx.splat();
@@ -636,13 +647,19 @@ const ROLL_T = 0.38;
 function startSwing(i, ix, iz, il) {
   const sw = SWINGS[i];
   hero.combo = i; hero.atkKind = i; hero.atk = hero.atkT = sw.t; hero.hits.clear(); hero.cutDone = false; hero.queued = false;
+  const id = ++hero.swingId;
   if (il > 0.2) hero.face = Math.atan2(ix, iz);
   if (sw.lunge) { hero.kx += Math.sin(hero.face) * sw.lunge; hero.kz += Math.cos(hero.face) * sw.lunge; tone(170, 0.14, 'square', 0.04, 110); }
   sfx.swing();
+  slash(hero, i, () => (hero.swingId === id && hero.atk > 0 ? 1 - hero.atk / hero.atkT : 1));
 }
 function startSpin() {
   hero.atkKind = 'spin'; hero.atk = hero.atkT = SPIN.t; hero.hits.clear(); hero.cutDone = false; hero.charged = false; hero.hold = 0; hero.spinA = 0;
   sfx.spin(); G.shake = Math.max(G.shake, 0.1);
+  const id = ++hero.swingId;
+  slash(hero, 'spin', () => (hero.swingId === id && hero.atk > 0 ? 1 - hero.atk / hero.atkT : 1));
+  shockwave(hero.x, hero.z, 3.0, 0xbfefff, 0.42, 0.14);
+  emit(hero.x, 0.1, hero.z, 18, [0x9cbf68, 0xd8c8a0, 0xffffff], { size: 0.08, sp: 6, spMin: 4, up: 1.5, life: 0.5 });
 }
 function swordTip() { const v = new THREE.Vector3(0, -1.05, 0); hero.sword.localToWorld(v); return v; }
 function aimAssist() {
@@ -659,7 +676,7 @@ function aimAssist() {
 function swordStrike(e, sw) {
   const fx = Math.sin(hero.face), fz = Math.cos(hero.face);
   if (e.type === 'boss' && e.state !== 'stun') {
-    sfx.clang(); emit(e.x - fx * e.r, 1.4, e.z - fz * e.r, 10, SPARK, { size: 0.09, life: 0.3 });
+    sfx.clang(); emit(e.x - fx * e.r, 1.4, e.z - fz * e.r, 10, SPARK, { size: 0.09, life: 0.3 }); hitStar(e.x - fx * e.r, 1.4, e.z - fz * e.r, 1.0, 0x9fd8ff);
     hero.kx -= fx * 7; hero.kz -= fz * 7; G.hitstop = 0.04;
     if (!G.toldTough) { G.toldTough = true; showBanner('Its hide turns your blade!', 'Make it charge into stone.'); }
     return;
@@ -671,7 +688,7 @@ function swordStrike(e, sw) {
       emit(e.x, 1, e.z, 12, [0xc8a060, 0x7a5a32, 0xffffff], { size: 0.1, sp: 4 });
       hurtEnemy(e, 1, hero.x, hero.z, 6);
     } else {
-      sfx.clang(); emit(e.x - fx * 0.4, 1, e.z - fz * 0.4, 8, SPARK, { size: 0.08, life: 0.3 });
+      sfx.clang(); emit(e.x - fx * 0.4, 1, e.z - fz * 0.4, 8, SPARK, { size: 0.08, life: 0.3 }); hitStar(e.x - fx * 0.4, 1.0, e.z - fz * 0.4, 0.9, 0x9fd8ff);
       hero.kx -= fx * 6; hero.kz -= fz * 6; e.kx += fx * 2; e.kz += fz * 2; G.hitstop = 0.03;
       if (!G.toldGuard) { G.toldGuard = true; showBanner('Blocked by its shield!', 'Strike from the side, or finish a combo.'); }
     }
@@ -768,6 +785,12 @@ function updateHero(dt) {
     }
     if (!hero.cutDone && hero.atk < hero.atkT * 0.5) {
       hero.cutDone = true;
+      if (sw.heavy && !spin) {
+        // the overhead chop lands: a ring of dust and a crack in the ground
+        const lx = hero.x + fx * 1.9, lz = hero.z + fz * 1.9;
+        shockwave(lx, lz, 1.5, 0xe8d8b0, 0.3, 0.2); cracks(lx, lz, 1.0, 1.6);
+        emit(lx, 0.1, lz, 10, DIRT, { size: 0.1, sp: 3, up: 3 }); G.shake = Math.max(G.shake, 0.12);
+      }
       const cut = spin ? grass.cut(hero.x, hero.z, 2.3) : grass.cut(hero.x + fx * 1.0, hero.z + fz * 1.0, sw.heavy ? 1.3 : 1.05);
       for (const t of cut) {
         emit(t.x, 0.3, t.z, 3, CLIP, { size: 0.08, sp: 2, up: 3, life: 0.6 });
@@ -783,7 +806,9 @@ function updateHero(dt) {
   }
   animateHero(dt, il);
 }
+const nova = makeNova();
 function animateHero(dt) {
+  nova.set(hero.x, hero.z, clamp((hero.hold - 0.15) / 0.35, 0, 1), hero.charged, G.time);
   const R = hero.root; R.position.set(hero.x, 0, hero.z);
   const sp = Math.hypot(hero.vx, hero.vz);
   hero.walk += dt * sp * 2.3;
@@ -989,7 +1014,7 @@ function updateBoar(e, dt, dx, dz, dh) {
     case 'alert':
       faceTo(Math.atan2(dx, dz), 10);
       // the charge lane, drawn while it paws the ground
-      if (!e.mk || e.mk.life <= 0) e.mk = mark('rect', e.x, e.z, { angle: e.face, w: e.r * 1.7, len: isBoss ? 13 : 8, life: 9 });
+      if (!e.mk || e.mk.life <= 0) e.mk = mark('rect', e.x, e.z, { angle: e.face, w: e.r * 1.7, len: isBoss ? 13 : 8, life: 9, fill: Math.max(0.2, e.t) });
       setMark(e.mk, e.x, e.z, e.face);
       e.head.rotation.x = Math.sin(G.time * 24) * 0.12; legSpeed = 0;
       e.legs[0].rotation.x = Math.sin(G.time * 20) * 0.6;
@@ -1038,6 +1063,7 @@ function updateBoar(e, dt, dx, dz, dh) {
       e.root.position.y = -Math.max(0, 0.6 - e.t) * 1.5;
       if (e.t <= 0) {
         e.dead = true; scene.remove(e.root); G.flash = 1; sfx.slam();
+        shockwave(e.x, e.z, 6, 0xfff2c0, 0.7, 0.1); cracks(e.x, e.z, 3.5, 8);
         emit(e.x, 1, e.z, 60, [0xffffff, 0xffe08a, 0x7fe8ff], { size: 0.2, sp: 7, up: 8, life: 1.2 });
         G.flags.bossDead = true; drop('container', ARENA.x, ARENA.z + 2, false).y = 1.2;
         for (let k = 0; k < 3; k++) drop('gem20', e.x, e.z);
@@ -1058,6 +1084,8 @@ function updateBoar(e, dt, dx, dz, dh) {
   if (e.state === 'charge' && wall) {
     e.state = 'stun'; e.t = isBoss ? 2.8 : 2.0; G.shake = isBoss ? 0.6 : 0.3; sfx.slam(); G.hitstop = 0.05;
     e.kx = -e.dirx * 4; e.kz = -e.dirz * 4;
+    cracks(e.x + e.dirx * e.r, e.z + e.dirz * e.r, isBoss ? 2.8 : 1.4, isBoss ? 5 : 3);
+    shockwave(e.x + e.dirx * e.r, e.z + e.dirz * e.r, isBoss ? 3.2 : 1.8, 0xe8d8b0, 0.35, 0.18);
     emit(e.x + e.dirx * e.r, 0.8 * S, e.z + e.dirz * e.r, isBoss ? 26 : 12, [0x8a857a, 0x6b675f, 0xc8c2b4, 0x4a8a34], { size: 0.14 * S, sp: 4, up: 5 });
   }
   // contact damage when not charging (boss only, it's huge)
@@ -1222,6 +1250,7 @@ function updateMole(e, dt, dx, dz, dh) {
       if (e.t <= 0) {
         e.state = 'pop'; e.t = 0.2; e.under = false; sfx.pop(); G.shake = Math.max(G.shake, 0.15);
         emit(e.x, 0.2, e.z, 18, DIRT, { size: 0.12, sp: 3, up: 5 });
+        cracks(e.x, e.z, 1.3, 4, 0x3a2a1a); shockwave(e.x, e.z, 1.7, 0xd8c098, 0.3, 0.2);
         if (Math.hypot(hero.x - e.x, hero.z - e.z) < 1.35) hurtHero(2, e.x, e.z, { unblockable: true });
       }
       break;
@@ -1321,6 +1350,7 @@ function updateQueen(e, dt, dx, dz, dh) {
       e.x = e.sx + (e.tx - e.sx) * p; e.z = e.sz + (e.tz - e.sz) * p; e.y = ty = e.sy + (0.55 - e.sy) * p * p;
       if (e.t <= 0) {
         killMark(e.mk); G.shake = 0.45; sfx.slam(); emit(e.x, 0.2, e.z, 26, DIRT, { size: 0.14, sp: 5, up: 5 });
+        cracks(e.x, e.z, 2.4, 5); shockwave(e.x, e.z, 2.8, 0xf0dca0, 0.4, 0.16);
         if (Math.hypot(hero.x - e.x, hero.z - e.z) < 1.8) hurtHero(2, e.x, e.z, { unblockable: true });
         e.state = 'stuck'; e.t = phase2 ? 1.5 : 2.1;
         if (!G.toldStuck) { G.toldStuck = true; showBanner('Her stinger is stuck!', 'Strike now. Arrows knock her out of the air.', 2.6); }
@@ -1336,6 +1366,7 @@ function updateQueen(e, dt, dx, dz, dh) {
       if (Math.random() < dt * 14) emit(e.x + rand(-1, 1), rand(0.5, 2), e.z + rand(-1, 1), 6, [0xffffff, 0xffe08a, 0xe8b830], { size: 0.16, sp: 4, up: 5 });
       if (e.t <= 0) {
         e.dead = true; scene.remove(e.root); G.flash = 1; sfx.slam();
+        shockwave(e.x, e.z, 6, 0xfff2c0, 0.7, 0.1); cracks(e.x, e.z, 3.5, 8);
         emit(e.x, 1, e.z, 60, [0xffffff, 0xffe08a, 0xe8b830], { size: 0.2, sp: 7, up: 8, life: 1.2 });
         G.flags.queenDead = true; const c = drop('container', HOLLOW.x, HOLLOW.z, false); c.y = 1.2; c.final = true;
         for (let k = 0; k < 3; k++) drop('gem20', e.x, e.z);
@@ -1682,6 +1713,78 @@ function updateCamera(dt) {
   U.uPlayer.value.set(hero.x, 0, hero.z);
 }
 
+// ---------- mood: weather, mist, dust devils, firelight, sun shafts, blowing leaves ----------
+const QM = new URLSearchParams(location.search);
+const WX = { rain: QM.has('rain') ? 1 : 0, target: QM.has('rain') ? 1 : 0, next: QM.has('rain') ? 1e9 : rand(140, 200), audio: null };
+const mist = makeMist(), rainFx = makeRain(), devilFx = makeDustDevil();
+const devil = { active: false, t: 0, life: 0, x: 0, z: 0, vx: 0, vz: 0, next: QM.has('devil') ? 2 : rand(40, 70) };
+const glows = [glowPool(CAMP.x + 1.6, CAMP.z, 3.6), ...camps.map((c) => glowPool(c.fire.root.position.x, c.fire.root.position.z, 3.0))];
+const shafts = [[-14, 84], [18, 80], [-86, 30], [86, -8], [-84, -42], [-6, -96], [HOLLOW.x - 4, HOLLOW.z - 3], [40, -60], [-40, 72]]
+  .map(([x, z]) => makeShaft(x, z, SUN_DIR));
+function rainAudio(amount) {
+  if (!ac) return;
+  if (!WX.audio) {
+    if (!noiseBuf) hiss(0.01, 0.0001);
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 1800; g.gain.value = 0;
+    s.connect(f).connect(g).connect(ac.destination); s.start(); WX.audio = g;
+  }
+  WX.audio.gain.setTargetAtTime(amount * 0.05, ac.currentTime, 0.4);
+}
+function updateMood(dt) {
+  // weather: long clear spells, short showers
+  WX.next -= dt;
+  if (WX.next <= 0) { WX.target = WX.target ? 0 : 1; WX.next = WX.target ? rand(45, 70) : rand(150, 240); }
+  WX.rain += (WX.target - WX.rain) * Math.min(1, dt * 0.25);
+  U.uRain.value = WX.rain;
+  sun.intensity = 2.6 * (1 - 0.5 * WX.rain); hemi.intensity = 1.6 * (1 - 0.15 * WX.rain);
+  rainFx.update(dt, cam.x, cam.z, WX.rain, [U.uWind.value.x, U.uWind.value.y], (x, z) => emit(x, 0.05, z, 1, [0xc8d8e0, 0xa8b8c0], { size: 0.05, sp: 0.6, up: 1.2, life: 0.22 }));
+  rainAudio(WX.rain);
+  // wind turns slowly
+  const wa = 0.52 + Math.sin(G.time * 0.013) * 0.5;
+  U.uWind.value.set(Math.cos(wa), Math.sin(wa));
+  // mist breathes, thicker in the rain
+  mist.update(cam.x, cam.z, clamp(0.35 + 0.3 * Math.sin(G.time / 70) + 0.4 * WX.rain, 0, 1));
+  // fires flicker their light pools
+  glows.forEach((g, i) => g.set(0.75 + Math.sin(G.time * 13 + i) * 0.1 + Math.sin(G.time * 31 + i * 2) * 0.06));
+  // sun shafts in clear weather, gently breathing
+  shafts.forEach((s, i) => s.update((1 - WX.rain) * (0.55 + 0.45 * Math.sin(G.time * 0.21 + i * 1.7)) * (Math.hypot(s.base.x - cam.x, s.base.z - cam.z) < 40 ? 1 : 0)));
+  // leaves on the wind, more in gusts
+  if (Math.random() < dt * (1.5 + 2.5 * WX.rain)) {
+    const wx = U.uWind.value.x, wz = U.uWind.value.y;
+    parts.push({ x: cam.x - wx * 14 + rand(-12, 12), y: rand(1.5, 4), z: cam.z - wz * 14 + rand(-10, 10), vx: wx * rand(3, 5), vz: wz * rand(3, 5), vy: 0,
+      life: 5, max: 5, size: 0.09, g: 0.25, color: [0x8fb850, 0xc8a040, 0x6ea040][Math.floor(rand(3))], drag: 0 });
+  }
+  // the occasional dust devil, wandering across the meadow in fair weather
+  const fair = !activeBoss() && WX.rain < 0.2;
+  if (!devil.active) {
+    devil.next -= dt;
+    if (devil.next <= 0 && fair) {
+      const a = rand(TAU), d = QM.has('devil') ? 5 : rand(14, 20);
+      devil.x = hero.x + Math.cos(a) * d; devil.z = hero.z + Math.sin(a) * d;
+      const b = Math.atan2(hero.x - devil.x, hero.z - devil.z) + rand(-0.6, 0.6);
+      devil.vx = Math.sin(b) * 2.2; devil.vz = Math.cos(b) * 2.2; devil.t = 0; devil.life = rand(20, 28); devil.active = true;
+    }
+    U.uDevil.value.z = 0; devilFx.set(0, 0, 0, G.time);
+  } else {
+    devil.t += dt;
+    devil.vx += Math.sin(G.time * 0.7) * dt * 0.8; devil.vz += Math.cos(G.time * 0.53) * dt * 0.8;
+    devil.x += devil.vx * dt; devil.z += devil.vz * dt;
+    const a = Math.min(1, devil.t / 2, (devil.life - devil.t) / 3) * (fair ? 1 : 0.3);
+    if (devil.t > devil.life || Math.hypot(devil.x - POND.x, devil.z - POND.z) < POND.r + 1) devil.t = Math.max(devil.t, devil.life - 3) + dt * 4;
+    if (devil.t > devil.life) { devil.active = false; devil.next = rand(60, 110); }
+    U.uDevil.value.set(devil.x, devil.z, a * 0.9, 3.4);
+    devilFx.set(devil.x, devil.z, a, G.time);
+    if (Math.random() < dt * 30 * a) {
+      const ang = rand(TAU), r = rand(0.3, 1.2);
+      parts.push({ x: devil.x + Math.cos(ang) * r, y: rand(0.1, 0.6), z: devil.z + Math.sin(ang) * r, vx: -Math.sin(ang) * 4 + devil.vx, vz: Math.cos(ang) * 4 + devil.vz, vy: rand(2, 4),
+        life: rand(0.8, 1.6), max: 1.6, size: rand(0.05, 0.1), g: -0.5, color: [0xb8a880, 0x9cbf68, 0xc8b890][Math.floor(rand(3))], drag: 1.5 });
+    }
+    const dh = Math.hypot(hero.x - devil.x, hero.z - devil.z);
+    if (dh < 2 && a > 0.3) { hero.kx += (-(hero.z - devil.z) / dh) * dt * 12; hero.kz += ((hero.x - devil.x) / dh) * dt * 12; }
+  }
+}
+
 // ---------- main loop ----------
 let last = performance.now();
 const DT_CAP = +(new URLSearchParams(location.search).get('dtcap') || 0.05);
@@ -1703,9 +1806,9 @@ function frame(now) {
       G.fade = Math.min(1, G.fade + dt * 1.5);
       updateHero(dt); updateDog(dt); updateEnemies(dt); updateProjectiles(dt);
     }
-    updateWorld(dt);
+    updateWorld(dt); updateMood(dt);
   }
-  updateParticles(dt); updateMarks(dt);
+  updateParticles(dt); updateMarks(dt); updateVfx(dt);
   G.shake = Math.max(0, G.shake - dt * 1.5); G.hurtFx = Math.max(0, G.hurtFx - dt * 3); G.flash = Math.max(0, G.flash - dt * 2);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner.classList.remove('on'); }
   goal.textContent = G.started ? goalText() : '';
@@ -1735,4 +1838,4 @@ requestAnimationFrame(frame);
 const Q = new URLSearchParams(location.search);
 if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = cam.x = x; hero.z = cam.z = z; dog.x = x + 1.5; dog.z = z + 1; }
 if (Q.has('start')) start();
-if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
+if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, WX, devil, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
