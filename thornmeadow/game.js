@@ -934,4 +934,4 @@ requestAnimationFrame(frame);
 const Q = new URLSearchParams(location.search);
 if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = cam.x = x; hero.z = cam.z = z; dog.x = x + 1.5; dog.z = z + 1; }
 if (Q.has('start')) start();
-if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi };
+if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes };

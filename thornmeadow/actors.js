@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert } from './world.js';
+import { lambert, stoneMaterial } from './world.js';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -175,7 +175,7 @@ export function makeTent() {
 
 export function makeRunestone() {
   const root = new THREE.Group();
-  const stone = lambert(0x8a857a, { flatShading: true });
+  const stone = stoneMaterial(0x958f84);
   const s = new THREE.Mesh(boxG, stone); s.scale.set(0.9, 2.2, 0.55); s.position.y = 1.1; s.castShadow = s.receiveShadow = true; root.add(s);
   const cap = new THREE.Mesh(boxG, stone); cap.scale.set(0.7, 0.3, 0.5); cap.position.y = 2.35; cap.rotation.z = 0.15; cap.castShadow = true; root.add(cap);
   const runeMat = new THREE.MeshBasicMaterial({ color: 0x2a3a40 });
@@ -188,7 +188,7 @@ export function makeRunestone() {
 
 export function makeStandingStone(h) {
   const root = new THREE.Group();
-  const s = new THREE.Mesh(boxG, lambert(0x7d796f, { flatShading: true })); s.scale.set(0.7, h, 0.5); s.position.y = h / 2; s.rotation.z = (Math.random() - 0.5) * 0.15;
+  const s = new THREE.Mesh(boxG, stoneMaterial(0x8a8579)); s.scale.set(0.7, h, 0.5); s.position.y = h / 2; s.rotation.z = (Math.random() - 0.5) * 0.15;
   s.castShadow = s.receiveShadow = true; root.add(s);
   return { root };
 }

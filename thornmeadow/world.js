@@ -386,6 +386,121 @@ export function buildFlowers(scene) {
   }
 }
 
+
+// ---------- foliage and stone in the reference's language ----------
+const SUN = new THREE.Vector3(1, 1.25, -0.35).normalize();
+// A canopy made of small camera-facing leaf flecks, shaded dark to light towards the sun and top,
+// darker inside, over a dark core so gaps read as shade: the same speckle as the grass tufts.
+export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06) {
+  const R = rng(seed), pos = [], col = [], sw = [], nor = [];
+  const pal = [C(24, 44, 26), C(38, 68, 34), C(58, 94, 42), C(92, 128, 54), C(138, 168, 74)];
+  const d = new THREE.Vector3();
+  for (const [cx, cy, cz, r] of blobs) {
+    // dark core
+    const core = new THREE.IcosahedronGeometry(r * 0.78, 1), cp = core.attributes.position, cn = core.attributes.normal;
+    for (let i = 0; i < cp.count; i++) {
+      pos.push(cp.getX(i) + cx, cp.getY(i) + cy, cp.getZ(i) + cz); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i));
+      col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(swayAmt * 0.3 * cy);
+    }
+    const n = Math.round(density * r * r);
+    for (let i = 0; i < n; i++) {
+      d.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1); if (d.lengthSq() > 1 || d.lengthSq() < 0.01) { i--; continue; }
+      d.normalize();
+      const depth = 0.8 + 0.26 * Math.cbrt(R());
+      const x = cx + d.x * r * depth, y = cy + d.y * r * depth * 0.9, z = cz + d.z * r * depth;
+      let L = 0.5 + d.dot(SUN) * 0.36 + d.y * 0.18 + (R() - 0.5) * 0.42;
+      L *= 0.7 + 0.3 * (depth - 0.8) / 0.26;
+      const c = pal[Math.max(0, Math.min(4, Math.floor(L * 5)))];
+      const sz = size * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
+      const P = [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); col.push(c.r, c.g, c.b); sw.push(swayAmt * y); nor.push(0, 1, 0); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aSway', new THREE.Float32BufferAttribute(sw, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+export function leafMaterial() {
+  const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+  m.shadowSide = THREE.DoubleSide;
+  return m;
+}
+
+// A lumpy boulder: displaced icosahedron, flattened underneath, each facet coloured by its facing,
+// with moss on the upward faces.
+function rockGeometry(seed) {
+  const R = rng(seed), g = new THREE.IcosahedronGeometry(0.7, 1), p = g.attributes.position;
+  const ox = R() * 50, oz = R() * 50;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + (vnoise(x * 2.2 + ox, z * 2.2 + y * 1.7 + oz) - 0.5) * 0.5;
+    p.setXYZ(i, x * k, Math.max(-0.18, y * k * 0.85), z * k);
+  }
+  g.computeVertexNormals();
+  const col = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
+  const stone = [C(70, 70, 64), C(100, 98, 88), C(128, 124, 110), C(160, 154, 134)], moss = [C(62, 92, 44), C(88, 120, 56)];
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    nrm.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+    const L = 0.45 + nrm.dot(SUN) * 0.35 + nrm.y * 0.15 + (R() - 0.5) * 0.3;
+    let cc = stone[Math.max(0, Math.min(3, Math.floor(L * 4)))];
+    if (nrm.y > 0.5 && R() < 0.55) cc = moss[R() < 0.6 ? 0 : 1];
+    for (let k = 0; k < 3; k++) col.push(cc.r, cc.g, cc.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+// A small dithered stone texture for cliffs, standing stones and pillars.
+let stoneTexCache = null;
+export function stoneTexture() {
+  if (stoneTexCache) return stoneTexCache;
+  const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const n = vnoise(x * 0.3, y * 0.3) * 0.6 + hash2(x, y) * 0.4;
+    const lv = [0.72, 0.86, 1.0, 1.12][Math.min(3, Math.floor(n * 4))];
+    const crack = (Math.abs(((x + y * 0.4) % 11) - 5.5) < 0.5 && hash2(x >> 2, y >> 2) > 0.6) ? 0.68 : 1;
+    const mossy = vnoise(x * 0.2 + 9, y * 0.2) > 0.7 && hash2(x, y + 99) > 0.35;
+    const k = (i) => img.data[(y * N + x) * 4 + i];
+    void k;
+    const o = (y * N + x) * 4;
+    if (mossy) { img.data[o] = 150 * lv; img.data[o + 1] = 190 * lv; img.data[o + 2] = 120 * lv; }
+    else { const g = 210 * lv * crack; img.data[o] = g; img.data[o + 1] = g * 0.98; img.data[o + 2] = g * 0.92; }
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return (stoneTexCache = t);
+}
+let turfTexCache = null;
+export function turfTexture() {
+  if (turfTexCache) return turfTexCache;
+  const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
+  const pal = [[44, 80, 40], [62, 104, 54], [86, 124, 60], [132, 166, 74]];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const n = vnoise(x * 0.4, y * 0.4) * 0.55 + hash2(x + 7, y) * 0.45, c = pal[Math.min(3, Math.floor(n * 4.2))];
+    const o = (y * N + x) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return (turfTexCache = t);
+}
+export function stoneMaterial(color, repeat = 1) {
+  let map = stoneTexture();
+  if (repeat !== 1) { map = map.clone(); map.repeat.set(repeat, repeat); map.needsUpdate = true; }
+  return lambert(color, { map, flatShading: true });
+}
+
 // ---------- trees, rocks, cliffs, water ----------
 export function buildProps(scene, cols) {
   const R = rng(1234);
@@ -399,23 +514,40 @@ export function buildProps(scene, cols) {
     const grove = fbm(px * 0.06 + 9, pz * 0.06 - 4, 3) > 0.7 && ed > 8 && pathDist(px, pz) > 6;
     if (ed < 12 + vnoise(px * 0.2, pz * 0.2) * 5 || northForest(px, pz) || (grove && R() < 0.55)) trees.push({ x: px, z: pz, s: 0.75 + R() * 0.45, rot: R() * 6.28, t: R() });
   }
-  const trunkGeo = new THREE.BoxGeometry(0.42, 1.5, 0.42); trunkGeo.translate(0, 0.75, 0);
-  const blobs = [[0, 2.45, 0, 1.45], [0.65, 3.25, 0.2, 1.0], [-0.55, 3.0, -0.35, 0.95], [0.1, 3.75, -0.1, 0.7]].map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(r, 0); g.translate(x, y, z); return g;
+  const trunkGeo = new THREE.BoxGeometry(0.4, 1.6, 0.4); trunkGeo.translate(0, 0.8, 0);
+  const root = new THREE.BoxGeometry(0.62, 0.22, 0.62); root.translate(0, 0.11, 0);
+  const trunkAll = mergeGeometries([trunkGeo, root]);
+  const variants = [
+    [[0, 2.45, 0, 1.4], [0.7, 3.2, 0.15, 0.95], [-0.6, 3.0, -0.3, 0.95], [0.05, 3.75, -0.1, 0.72]],
+    [[0, 2.5, 0, 1.3], [-0.55, 3.3, 0.2, 1.0], [0.6, 2.9, -0.25, 0.85], [-0.1, 3.9, 0, 0.6]],
+    [[0, 2.35, 0, 1.45], [0.5, 3.1, -0.3, 1.05], [-0.7, 2.8, 0.25, 0.8], [0.2, 3.7, 0.2, 0.75]],
+  ].map((b, k) => leafGeometry(300 + k, b, 70, 0.13));
+  const leafM = leafMaterial();
+  const trunks = new THREE.InstancedMesh(trunkAll, lambert(0x4e3f30), trees.length);
+  // canopies are grouped by variant and by map chunk so off-screen forest is culled
+  const groupMap = new Map();
+  trees.forEach((t) => {
+    const k = Math.floor(t.t * variants.length) % variants.length, key = k * 10000 + Math.floor((t.x + HALF) / 28) * 100 + Math.floor((t.z + HALF) / 28);
+    if (!groupMap.has(key)) groupMap.set(key, { k, list: [] });
+    groupMap.get(key).list.push(t);
   });
-  const canopyGeo = mergeGeometries(blobs);
-  const trunks = new THREE.InstancedMesh(trunkGeo, lambert(0x5b4130), trees.length);
-  const canopy = new THREE.InstancedMesh(canopyGeo, lambert(0xffffff, { flatShading: true }), trees.length);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  const greens = [C(46, 92, 40), C(56, 104, 44), C(40, 80, 38), C(66, 112, 46)];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
+  const q0 = new THREE.Quaternion();
   trees.forEach((t, i) => {
     e.set(0, t.rot, 0); q.setFromEuler(e);
-    m4.compose(v.set(t.x, 0, t.z), q, sc.set(t.s, t.s, t.s));
-    trunks.setMatrixAt(i, m4); canopy.setMatrixAt(i, m4);
-    canopy.setColorAt(i, greens[Math.floor(t.t * greens.length)]);
+    trunks.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q, sc.set(t.s, t.s, t.s)));
     cols.add({ x: t.x, z: t.z, r: 0.5 * t.s });
   });
-  for (const m of [trunks, canopy]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
+  trunks.castShadow = trunks.receiveShadow = true; trunks.computeBoundingSphere(); scene.add(trunks);
+  for (const { k, list } of groupMap.values()) {
+    // canopies keep facing the camera (no yaw); mirroring and scale give the variety
+    const mesh = new THREE.InstancedMesh(variants[k], leafM, list.length);
+    list.forEach((t, i) => {
+      mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * (t.rot > 3.14 ? -1 : 1), t.s, t.s)));
+      const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
+    });
+    mesh.castShadow = true; mesh.receiveShadow = false; mesh.computeBoundingSphere(); scene.add(mesh);
+  }
 
   // rocks
   const rocks = [];
@@ -425,18 +557,22 @@ export function buildProps(scene, cols) {
     rocks.push({ x, z, s: 0.5 + R() * 0.9, sy: 0.55 + R() * 0.4, rot: R() * 6.28 });
   }
   for (let n = 0; n < 14; n++) { const a = R() * 6.28, r = POND.r + 0.5 + R() * 1.5; rocks.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: 0.4 + R() * 0.5, sy: 0.6, rot: R() * 6 }); }
-  const rockGeo = new THREE.DodecahedronGeometry(0.7, 0);
-  const rockMesh = new THREE.InstancedMesh(rockGeo, lambert(0xffffff, { flatShading: true }), rocks.length);
-  rocks.forEach((r, i) => {
-    e.set(R() * 0.4, r.rot, R() * 0.4); q.setFromEuler(e);
-    rockMesh.setMatrixAt(i, m4.compose(v.set(r.x, 0.15 * r.s, r.z), q, sc.set(r.s, r.s * r.sy, r.s * 1.1)));
-    const g = 0.5 + R() * 0.12; rockMesh.setColorAt(i, C(150 * g * 1.6, 146 * g * 1.6, 134 * g * 1.6));
-    cols.add({ x: r.x, z: r.z, r: 0.6 * r.s });
+  const rockGeos = [0, 1, 2, 3].map((k) => rockGeometry(700 + k));
+  const rockMat = lambert(0xffffff, { vertexColors: true, flatShading: true });
+  rockGeos.forEach((geo, k) => {
+    const list = rocks.filter((r, i) => i % 4 === k);
+    const mesh = new THREE.InstancedMesh(geo, rockMat, list.length);
+    list.forEach((r, i) => {
+      e.set(R() * 0.25, r.rot, R() * 0.25); q.setFromEuler(e);
+      mesh.setMatrixAt(i, m4.compose(v.set(r.x, 0.12 * r.s, r.z), q, sc.set(r.s, r.s * (r.sy + 0.15), r.s * 1.1)));
+      const b = 0.9 + R() * 0.2; mesh.setColorAt(i, cc.setRGB(b, b, b));
+      cols.add({ x: r.x, z: r.z, r: 0.6 * r.s });
+    });
+    mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
   });
-  rockMesh.castShadow = rockMesh.receiveShadow = true; scene.add(rockMesh);
 
   // cliff wall across the north with a gap for the shrine gate
-  const rockM = lambert(0x7b766a, { flatShading: true }), rockDark = lambert(0x645f55, { flatShading: true }), topM = lambert(0x4b7f3a);
+  const rockM = stoneMaterial(0x8a8478), rockDark = stoneMaterial(0x726c62), topM = lambert(0xffffff, { map: turfTexture() });
   const boxG = new THREE.BoxGeometry(1, 1, 1);
   for (let x = -HALF; x < HALF; x += 3) {
     const cx = x + 1.5;
@@ -452,7 +588,7 @@ export function buildProps(scene, cols) {
   cols.add({ x0: 2.05, x1: HALF, z0: CLIFF.z0 - 0.3, z1: CLIFF.z1 + 0.5 });
 
   // arena pillars
-  const pillarM = lambert(0x8d877b, { flatShading: true });
+  const pillarM = stoneMaterial(0x958f83);
   for (let k = 0; k < 4; k++) {
     const a = Math.PI / 4 + k * Math.PI / 2, px = ARENA.x + Math.cos(a) * 8, pz = ARENA.z + Math.sin(a) * 8;
     const h = 2.4 + R() * 1.4;
@@ -498,8 +634,8 @@ export function buildProps(scene, cols) {
 // Bushes you can cut. Returns their state list.
 export function buildBushes(scene) {
   const R = rng(77), list = [];
-  const geo = new THREE.IcosahedronGeometry(0.55, 0);
-  const m1 = lambert(0x2f6a2c, { flatShading: true }), m2 = lambert(0x3a7a30, { flatShading: true });
+  const geos = [0, 1, 2].map((k) => leafGeometry(500 + k, [[0, 0.5, 0, 0.6], [0.35, 0.45, 0.1, 0.42], [-0.32, 0.42, -0.08, 0.44], [0.05, 0.85, 0, 0.36]], 230, 0.1, 0.04));
+  const mat = leafMaterial();
   // along paths
   for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
     const [ax, az] = pl[i], [bx, bz] = pl[i + 1], len = Math.hypot(bx - ax, bz - az);
@@ -519,13 +655,9 @@ export function buildBushes(scene) {
   }
   for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + 0.4; list.push({ x: CIRCLE.x + Math.cos(a) * 9.5, z: CIRCLE.z + Math.sin(a) * 9.5 }); }
   for (const b of list) {
-    const g = new THREE.Group();
-    const s = 0.8 + R() * 0.35;
-    for (let k = 0; k < 3; k++) {
-      const m = new THREE.Mesh(geo, k === 2 ? m2 : m1);
-      m.position.set((R() - 0.5) * 0.5, 0.35 + k * 0.12, (R() - 0.5) * 0.5); m.scale.setScalar(s * (k === 2 ? 0.75 : 1)); m.rotation.y = R() * 6;
-      m.castShadow = m.receiveShadow = true; g.add(m);
-    }
+    const s = 0.85 + R() * 0.3;
+    const g = new THREE.Mesh(geos[Math.floor(R() * geos.length)], mat);
+    g.scale.set(s * (R() < 0.5 ? -1 : 1), s, s); g.castShadow = true;
     g.position.set(b.x, 0, b.z); scene.add(g);
     b.mesh = g; b.r = 0.6; b.alive = true;
   }
