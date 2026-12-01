@@ -1,5 +1,6 @@
 import { CHIMES, noteName, pitchClasses } from './data.js';
 import { ChimeSynth } from './synth.js';
+import { ChimePhysics, DIM, windAt } from './physics.js';
 
 const $ = (s) => document.querySelector(s);
 const cvs = $('#stage');
@@ -22,8 +23,6 @@ resize();
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
-function hash(i) { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
-function noise(x) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(hash(i), hash(i + 1), u); }
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 function hslRgb(h, s, l) {
@@ -56,153 +55,117 @@ let breeze = 0.45;
 let volume = 0.75;
 
 const N = 8;
-const rods = Array.from({ length: N }, (_, i) => ({ angle: (i / N) * TAU, energy: 0, swing: 0, swingV: 0, last: -1, label: 0 }));
-const clapper = { x: 0, y: 0, vx: 0, vy: 0 };
-const sail = { x: 0, y: 0, vx: 0, vy: 0 };
-let rot = 0.35;
-let sway = 0, swayV = 0;
-const userWind = { x: 0, y: 0 };
-let time = 19; // starts inside a gusty stretch of the wind noise
+// Real rods differ in length less than pitch alone would suggest (wall
+// thickness does part of the tuning), so lengths follow f^-1/3, 10–16 cm.
+const rodLengths = (c) => { const f0 = Math.min(...c.rods); return c.rods.map((f) => 0.16 * Math.pow(f0 / f, 0.33)); };
+const phys = new ChimePhysics(rodLengths(chime));
+const rods = Array.from({ length: N }, () => ({ energy: 0, last: -1, label: 0 }));
+const userWind = { x: 0, y: 0, z: 0 };
+const wind = { x: 0, y: 0, z: 0 };
+let windTime = 19; // starts inside a gusty stretch of the wind noise
+let time = 0;
 
 const motes = [];
 const ripples = [];
 const dust = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7, p: Math.random() * TAU }));
 let glow = 0;
 
-// ---------- geometry ----------
-// Chime frame: ring radius 1, x/y horizontal, h downward in screen px.
-function layout() {
-  const s = Math.min(W, H * 1.05);
-  const rx = s * 0.15;
-  const ry = rx * 0.46;
-  const capY = H * 0.17;
-  const Lmax = H * 0.4;
-  const fmin = Math.min(...chime.rods);
-  const lengths = chime.rods.map((f) => Lmax * Math.pow(fmin / f, 0.33));
-  const hC = Math.min(...lengths) * 0.6;
-  const cx = W / 2 + sway * rx * 0.25;
-  return { rx, ry, capY, lengths, hC, cx, floorY: H * 0.8, rodW: Math.max(4, rx * 0.085) };
+// ---------- camera ----------
+// A fixed camera a little above the chime, orbiting slowly so it reads as 3D.
+const cam = { yaw: 0.4, pitch: 0.36, dist: 1.1 };
+let S = 1, F = 1;
+const SINP = () => Math.sin(cam.pitch);
+function frameCamera() {
+  S = Math.min(H * 2.05, W * 3.6); // px per metre at the chime
+  F = S * cam.dist;
 }
-function project(L, x, y, h) {
-  const c = Math.cos(rot), s = Math.sin(rot);
-  const X = x * c - y * s;
-  const Z = x * s + y * c;
-  return { x: L.cx + X * L.rx, y: L.capY + Z * L.ry + h, z: Z };
+const anchorY = () => H * 0.2;
+const FLOOR_Y = -DIM.Lh - 0.33;
+
+function project(x, y, z) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const X = x, Y = y + DIM.Lh, Z = z;
+  const x1 = X * cy - Z * sy;
+  const z1 = X * sy + Z * cy;
+  const up = Y * cp - z1 * sp;
+  const depth = cam.dist - Y * sp - z1 * cp;
+  const s = F / depth;
+  return { x: W / 2 + x1 * s, y: anchorY() - up * s, d: depth, s };
 }
-function rodGeom(L, i) {
-  const r = rods[i];
-  const ca = Math.cos(r.angle), sa = Math.sin(r.angle);
-  const top = project(L, ca, sa, 0);
-  const sw = r.swing;
-  const bot = project(L, ca * (1 + sw), sa * (1 + sw), L.lengths[i]);
-  return { top, bot, z: top.z };
+const P = (v) => project(v.x, v.y, v.z);
+// Camera right and toward-camera directions on the ground plane.
+const camRight = () => ({ x: Math.cos(cam.yaw), z: -Math.sin(cam.yaw) });
+const camToward = () => ({ x: Math.sin(cam.yaw), z: Math.cos(cam.yaw) });
+
+function rodEnds(i) {
+  const a = phys.attach(i);
+  const r = phys.rods[i];
+  const k = r.len / r.rp;
+  return { a, e: { x: a.x + (r.x.x - a.x) * k, y: a.y + (r.x.y - a.y) * k, z: a.z + (r.x.z - a.z) * k } };
 }
 
 // ---------- striking ----------
 let strikeCount = 0;
-function strike(i, vel) {
+function strike(i, vel, at) {
   const r = rods[i];
   if (time - r.last < 0.045) return;
   r.last = time;
   strikeCount++;
   vel = clamp(vel, 0.03, 1);
   r.energy = Math.min(1.3, r.energy + vel * 0.8);
-  r.swingV += vel * 0.9;
   r.label = 1;
   glow = Math.min(1.4, glow + vel * 0.35);
 
-  const L = layout();
-  const hit = project(L, Math.cos(r.angle), Math.sin(r.angle), L.hC);
+  const p = at ? project(at.x, at.y, at.z) : P(phys.rodAt(i, phys.clapper.x.y));
   const col = pal.rods[i];
-  const count = Math.round(4 + vel * 14);
+  const count = Math.round(1 + vel * 16);
   for (let k = 0; k < count; k++) {
     const a = Math.random() * TAU;
     const sp = 20 + Math.random() * 90 * vel;
-    motes.push({ x: hit.x, y: hit.y + (Math.random() - 0.5) * L.lengths[i] * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5 - 20, life: 0, max: 2.5 + Math.random() * 3.5, col, size: 1 + Math.random() * 2.2 });
+    motes.push({ x: p.x, y: p.y + (Math.random() - 0.5) * 40, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5 - 20, life: 0, max: 2.5 + Math.random() * 3.5, col, size: 1 + Math.random() * 2.2 });
   }
   if (motes.length > 900) motes.splice(0, motes.length - 900);
-  ripples.push({ x: hit.x, r: L.rx * 0.15, life: 0, max: 3.5 + vel * 2, col, a: 0.25 + vel * 0.5 });
+  const fx = at ? at.x : phys.rods[i].x.x, fz = at ? at.z : phys.rods[i].x.z;
+  if (vel > 0.12) ripples.push({ x: fx, z: fz, life: 0, max: 3 + vel * 2.5, col, a: 0.1 + vel * 0.55 });
   if (ripples.length > 60) ripples.shift();
 
-  if (synth) synth.strike(chime, i, vel, (hit.x - L.cx) / (L.rx * 1.6));
+  if (synth) synth.strike(chime, i, vel, clamp((p.x - W / 2) / (DIM.R * S * 2.5), -1, 1));
 }
+// Impact speeds run from a few mm/s (a graze) to ~15 cm/s (a gust slam).
+phys.onStrike = (i, speed, at) => strike(i, Math.pow(speed / 0.1, 0.7), at);
 
-// ---------- physics ----------
-const CONTACT = 0.74;
-function windAt(t) {
-  const gust = (0.08 + Math.max(0, noise(t * 0.18) * 1.35 - 0.35)) * (0.55 + 0.45 * noise(t * 1.1 + 40));
-  const dir = (noise(t * 0.04 + 9) - 0.5) * 2.6;
-  return { x: Math.cos(dir) * gust * breeze, y: Math.sin(dir) * gust * breeze * 0.6, gust: gust * breeze };
-}
-
-function step(dt) {
+// ---------- simulation ----------
+const H_STEP = 1 / 480;
+let acc = 0;
+function simulate(dt) {
   time += dt;
-  const w = windAt(time);
-  const wx = w.x + userWind.x, wy = w.y + userWind.y;
-  userWind.x *= Math.exp(-dt * 1.6);
-  userWind.y *= Math.exp(-dt * 1.6);
-  const strength = Math.hypot(wx, wy);
-
-  // Whole chime sways a little and turns slowly.
-  swayV += (-sway * 4 + wx * 2.5 - swayV * 1.2) * dt;
-  sway += swayV * dt;
-  rot += dt * (0.05 + wx * 0.05);
-
-  // Wind in the chime's rotating frame.
-  const c = Math.cos(-rot), s = Math.sin(-rot);
-  const fx = wx * c - wy * s, fy = wx * s + wy * c;
-
-  // Sail catches the wind and drags the clapper through its thread. The steady
-  // push only leans it against the rods; the turbulence is what makes it ring.
-  const tx = ((noise(time * 1.7 + 3) - 0.5) * 1.4 + (noise(time * 4.1 + 70) - 0.5)) * strength * 80;
-  const ty = ((noise(time * 1.5 + 33) - 0.5) * 1.4 + (noise(time * 3.7 + 90) - 0.5)) * strength * 80;
-  sail.vx += (fx * 8 + tx - (sail.x - clapper.x * 1.6) * 6 - sail.vx * 1.4) * dt;
-  sail.vy += (fy * 8 + ty - (sail.y - clapper.y * 1.6) * 6 - sail.vy * 1.4) * dt;
-  sail.x += sail.vx * dt;
-  sail.y += sail.vy * dt;
-
-  const ax = -clapper.x * 8 - clapper.vx * 0.6 + (sail.x - clapper.x * 1.6) * 6;
-  const ay = -clapper.y * 8 - clapper.vy * 0.6 + (sail.y - clapper.y * 1.6) * 6;
-  clapper.vx += ax * dt;
-  clapper.vy += ay * dt;
-  clapper.x += clapper.vx * dt;
-  clapper.y += clapper.vy * dt;
-
-  const d = Math.hypot(clapper.x, clapper.y);
-  if (d > CONTACT) {
-    const nx = clapper.x / d, ny = clapper.y / d;
-    const vn = clapper.vx * nx + clapper.vy * ny;
-    if (vn > 0) {
-      const a = Math.atan2(ny, nx);
-      const seg = TAU / N;
-      const k = ((Math.round(a / seg) % N) + N) % N;
-      let off = a - k * seg;
-      off = Math.atan2(Math.sin(off), Math.cos(off));
-      const centred = 1 - Math.abs(off) / (seg / 2);
-      if (vn > 0.15) strike(k, (vn / 1.8) * (0.55 + 0.45 * centred));
-      clapper.vx -= 1.6 * vn * nx;
-      clapper.vy -= 1.6 * vn * ny;
-      // A glancing blow nudges the clapper sideways along the ring.
-      const tx = -ny, ty = nx;
-      const kick = -off * vn * 0.6;
-      clapper.vx += tx * kick;
-      clapper.vy += ty * kick;
-    }
-    clapper.x = nx * CONTACT;
-    clapper.y = ny * CONTACT;
+  windTime += dt;
+  acc += dt;
+  while (acc >= H_STEP) {
+    acc -= H_STEP;
+    windAt(windTime, breeze, wind);
+    wind.x += userWind.x;
+    wind.z += userWind.z;
+    phys.step(H_STEP, wind);
   }
+  const ud = Math.exp(-dt * 1.4);
+  userWind.x *= ud;
+  userWind.z *= ud;
+  cam.yaw += dt * 0.035;
 
   for (const r of rods) {
-    r.swingV += (-r.swing * 60 - r.swingV * 3) * dt;
-    r.swing += r.swingV * dt * 0.06;
     r.energy *= Math.exp(-dt * 0.9);
     r.label *= Math.exp(-dt * 0.7);
   }
   glow *= Math.exp(-dt * 0.5);
 
+  // Screen-space wind for particles.
+  const rt = camRight();
+  const wsx = wind.x * rt.x + wind.z * rt.z;
   for (const m of motes) {
     m.life += dt;
-    m.vx += (wx * 40 - m.vx * 0.8) * dt;
+    m.vx += (wsx * 12 - m.vx * 0.8) * dt;
     m.vy += (-14 - m.vy * 0.6) * dt;
     m.x += m.vx * dt;
     m.y += m.vy * dt;
@@ -210,9 +173,8 @@ function step(dt) {
   for (let i = motes.length - 1; i >= 0; i--) if (motes[i].life > motes[i].max) motes.splice(i, 1);
   for (const r of ripples) r.life += dt;
   for (let i = ripples.length - 1; i >= 0; i--) if (ripples[i].life > ripples[i].max) ripples.splice(i, 1);
-
   for (const p of dust) {
-    p.x += (wx * 0.08 + 0.004) * dt * p.z;
+    p.x += (wsx * 0.025 + 0.003) * dt * p.z;
     p.y += (Math.sin(time * 0.3 + p.p) * 0.004 - 0.003) * dt * p.z;
     if (p.x > 1.05) p.x -= 1.1;
     if (p.x < -0.05) p.x += 1.1;
@@ -221,57 +183,62 @@ function step(dt) {
 }
 
 // ---------- drawing ----------
-function drawBackground(L) {
+function haloCentre() {
+  const c = phys.cap.x;
+  return project(c.x, c.y - DIM.capT / 2 - DIM.Lc, c.z);
+}
+
+function drawBackground(hc) {
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, rgb(pal.top));
   bg.addColorStop(1, rgb(pal.bottom));
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  const cy = L.capY + L.hC;
   const R = Math.max(W, H) * 0.6;
-  const rg = g.createRadialGradient(L.cx, cy, 0, L.cx, cy, R);
+  const rg = g.createRadialGradient(hc.x, hc.y, 0, hc.x, hc.y, R);
   rg.addColorStop(0, rgb(pal.accent, 0.1 + glow * 0.16));
   rg.addColorStop(0.35, rgb(pal.accent, 0.035 + glow * 0.05));
   rg.addColorStop(1, rgb(pal.accent, 0));
   g.fillStyle = rg;
   g.fillRect(0, 0, W, H);
 
-  // Floor plane
-  const fl = g.createLinearGradient(0, L.floorY - 40, 0, H);
+  const fy = project(0, FLOOR_Y, 0).y;
+  const fl = g.createLinearGradient(0, fy - 40, 0, H);
   fl.addColorStop(0, rgb(pal.bottom, 0));
   fl.addColorStop(1, rgb([0, 0, 0], 0.35));
   g.fillStyle = fl;
-  g.fillRect(0, L.floorY - 40, W, H);
+  g.fillRect(0, fy - 40, W, H);
 
   g.save();
   g.globalCompositeOperation = 'lighter';
   for (const p of dust) {
-    const x = p.x * W, y = p.y * H;
     const a = 0.06 + 0.1 * p.z * (0.6 + 0.4 * Math.sin(time * 0.8 + p.p));
     g.fillStyle = rgb(pal.accent, a);
     g.beginPath();
-    g.arc(x, y, 0.6 + p.z * 1.3, 0, TAU);
+    g.arc(p.x * W, p.y * H, 0.6 + p.z * 1.3, 0, TAU);
     g.fill();
   }
   g.restore();
 }
 
-function drawRipples(L) {
+function drawRipples() {
   g.save();
   g.globalCompositeOperation = 'lighter';
+  const sp = SINP();
   for (const r of ripples) {
     const t = r.life / r.max;
-    const rad = r.r + t * L.rx * 3.2;
+    const c = project(r.x, FLOOR_Y, r.z);
+    const rad = (0.01 + t * 0.2) * c.s;
     const a = r.a * (1 - t) * (1 - t);
     g.strokeStyle = rgb(r.col, a);
     g.lineWidth = 1.5;
     g.beginPath();
-    g.ellipse(r.x, L.floorY, rad, rad * 0.16, 0, 0, TAU);
+    g.ellipse(c.x, c.y, rad, rad * sp, 0, 0, TAU);
     g.stroke();
     g.strokeStyle = rgb(r.col, a * 0.4);
     g.beginPath();
-    g.ellipse(r.x, L.floorY, rad * 0.7, rad * 0.7 * 0.16, 0, 0, TAU);
+    g.ellipse(c.x, c.y, rad * 0.7, rad * 0.7 * sp, 0, 0, TAU);
     g.stroke();
   }
   g.restore();
@@ -281,12 +248,10 @@ function drawRipples(L) {
 // otherwise a picture of the same partials built from rod energy.
 const HALO_BARS = 144;
 const haloVals = new Float32Array(HALO_BARS);
-function drawHalo(L) {
-  const cx = L.cx, cy = L.capY + L.hC;
-  const R0 = L.rx * 2.3;
+function drawHalo(hc) {
+  const R0 = Math.min(W, H) * 0.3;
   const fLo = 250, fHi = 8000;
-  let spec = null;
-  if (synth) spec = synth.readSpectrum();
+  const spec = synth ? synth.readSpectrum() : null;
   for (let b = 0; b < HALO_BARS; b++) {
     const f = fLo * Math.pow(fHi / fLo, b / (HALO_BARS - 1));
     let v = 0;
@@ -312,34 +277,38 @@ function drawHalo(L) {
   for (let b = 0; b < HALO_BARS; b++) {
     const v = haloVals[b];
     const a = -Math.PI / 2 + (b / HALO_BARS) * TAU;
-    const len = 3 + v * L.rx * 1.3;
+    const len = 3 + v * R0 * 0.55;
     const ca = Math.cos(a), sa = Math.sin(a);
     const col = pal.rods[Math.min(7, Math.floor((b / HALO_BARS) * 8))];
     g.strokeStyle = rgb(col, 0.12 + v * 0.6);
     g.lineWidth = 1.6;
     g.beginPath();
-    g.moveTo(cx + ca * R0, cy + sa * R0);
-    g.lineTo(cx + ca * (R0 + len), cy + sa * (R0 + len));
+    g.moveTo(hc.x + ca * R0, hc.y + sa * R0);
+    g.lineTo(hc.x + ca * (R0 + len), hc.y + sa * (R0 + len));
     g.stroke();
   }
   g.strokeStyle = rgb(pal.accent, 0.08);
   g.lineWidth = 1;
   g.beginPath();
-  g.arc(cx, cy, R0 - 6, 0, TAU);
+  g.arc(hc.x, hc.y, R0 - 6, 0, TAU);
   g.stroke();
   g.restore();
 }
 
-function drawRod(L, i, geo) {
+function drawRod(i, A, E) {
   const r = rods[i];
-  const depth = (geo.z + 1) / 2; // 0 back, 1 front
-  const w = L.rodW * (0.85 + depth * 0.25);
+  const depthT = clamp((cam.dist + DIM.R - (A.d + E.d) / 2) / (2 * DIM.R), 0, 1); // 0 back, 1 front
+  const w = Math.max(3, DIM.rr * 2 * (A.s + E.s) / 2);
   const shimmer = Math.sin(time * 70 + i * 3) * r.energy * 0.7;
-  const x0 = geo.top.x, y0 = geo.top.y, x1 = geo.bot.x + shimmer, y1 = geo.bot.y;
+  const x0 = A.x, y0 = A.y, x1 = E.x + shimmer, y1 = E.y;
   const col = pal.rods[i];
-  const shade = 0.45 + depth * 0.55;
+  const shade = 0.5 + depthT * 0.5;
 
-  const grad = g.createLinearGradient(x0 - w / 2, 0, x0 + w / 2, 0);
+  // Metallic shading across the tube, perpendicular to its screen direction.
+  const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const grad = g.createLinearGradient(mx - nx * w / 2, my - ny * w / 2, mx + nx * w / 2, my + ny * w / 2);
   const base = col.map((c) => c * 0.35 + 55);
   grad.addColorStop(0, rgb(base.map((c) => c * 0.5 * shade)));
   grad.addColorStop(0.32, rgb(base.map((c) => Math.min(255, c * 2.4 * shade + 30))));
@@ -382,99 +351,129 @@ function drawRod(L, i, geo) {
   }
 }
 
-function drawCap(L) {
-  // Drawn after the rods behind it, so it hides their tops.
-  const cy = L.capY - 6;
-  const rx = L.rx * 1.18, ry = L.ry * 1.18;
-  {
-    g.strokeStyle = rgb(pal.accent, 0.35);
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(L.cx, 0);
-    g.lineTo(L.cx, cy - ry - 6);
-    g.stroke();
-    const top = g.createLinearGradient(L.cx - rx, 0, L.cx + rx, 0);
-    const wood = pal.bottom.map((c, k) => c * 0.6 + pal.accent[k] * 0.12 + 18);
-    top.addColorStop(0, rgb(wood.map((c) => c * 0.8)));
-    top.addColorStop(0.45, rgb(wood.map((c) => c * 2)));
-    top.addColorStop(1, rgb(wood.map((c) => c * 0.7)));
-    g.fillStyle = top;
-    g.beginPath();
-    g.ellipse(L.cx, cy - 10, rx, ry, 0, 0, TAU);
-    g.fill();
-    g.fillStyle = rgb(wood.map((c) => c * 0.55));
-    g.fillRect(L.cx - rx, cy - 10, rx * 2, 10);
-    g.beginPath();
-    g.ellipse(L.cx, cy, rx, ry, 0, 0, Math.PI);
-    g.fill();
-    g.strokeStyle = rgb(pal.accent, 0.35 + glow * 0.3);
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.ellipse(L.cx, cy - 10, rx, ry, 0, Math.PI, TAU);
-    g.stroke();
-    g.fillStyle = rgb(pal.accent, 0.6);
-    g.beginPath();
-    g.arc(L.cx, cy - ry - 6, 2.5, 0, TAU);
-    g.fill();
-  }
+function drawCap() {
+  const c = phys.cap.x;
+  const T = project(c.x, c.y + DIM.capT / 2, c.z);
+  const B = project(c.x, c.y - DIM.capT / 2, c.z);
+  const sp = SINP();
+  const rxT = DIM.capR * T.s, rxB = DIM.capR * B.s;
+  const wood = pal.bottom.map((v, k) => v * 0.6 + pal.accent[k] * 0.12 + 18);
+
+  g.fillStyle = rgb(wood.map((v) => v * 0.55));
+  g.beginPath();
+  g.ellipse(B.x, B.y, rxB, rxB * sp, 0, 0, Math.PI);
+  g.lineTo(T.x - rxT, T.y);
+  g.ellipse(T.x, T.y, rxT, rxT * sp, 0, Math.PI, 0, true);
+  g.closePath();
+  g.fill();
+
+  const top = g.createLinearGradient(T.x - rxT, 0, T.x + rxT, 0);
+  top.addColorStop(0, rgb(wood.map((v) => v * 1.6 + 10)));
+  top.addColorStop(0.45, rgb(wood.map((v) => v * 3.2 + 25)));
+  top.addColorStop(1, rgb(wood.map((v) => v * 1.3 + 8)));
+  g.fillStyle = top;
+  g.beginPath();
+  g.ellipse(T.x, T.y, rxT, rxT * sp, 0, 0, TAU);
+  g.fill();
+  g.strokeStyle = rgb(pal.accent, 0.35 + glow * 0.3);
+  g.lineWidth = 1.2;
+  g.beginPath();
+  g.ellipse(T.x, T.y, rxT, rxT * sp, 0, 0, TAU);
+  g.stroke();
 }
 
-function drawClapperAndSail(L) {
-  const p = project(L, clapper.x, clapper.y, L.hC);
-  const sm = Math.hypot(sail.x, sail.y);
-  const sk = sm > 1e-6 ? (1.3 * Math.tanh(sm / 1.3)) / sm : 1;
-  const sp = project(L, sail.x * sk, sail.y * sk, Math.max(...L.lengths) + H * 0.03);
-  const capC = project(L, 0, 0, -6);
-
-  g.strokeStyle = rgb(pal.accent, 0.4);
+function drawCord() {
+  const c = phys.cap.x;
+  const T = project(c.x, c.y + DIM.capT / 2, c.z);
+  const hook = project(0, 0, 0);
+  // Extend the cord past the hook so it leaves the top of the screen.
+  const dx = hook.x - T.x, dy = hook.y - T.y;
+  const k = dy < 0 ? (T.y + 10) / -dy : 1;
+  g.strokeStyle = rgb(pal.accent, 0.35);
   g.lineWidth = 1;
   g.beginPath();
-  g.moveTo(capC.x, capC.y);
-  g.lineTo(p.x, p.y);
-  g.lineTo(sp.x, sp.y);
+  g.moveTo(T.x, T.y);
+  g.lineTo(T.x + dx * k, T.y + dy * k);
+  g.stroke();
+}
+
+function drawClapper() {
+  const c = phys.cap.x;
+  const hang = project(c.x, c.y - DIM.capT / 2, c.z);
+  const cl = phys.clapper.x;
+  const top = project(cl.x, cl.y + DIM.clapT / 2, cl.z);
+  const bot = project(cl.x, cl.y - DIM.clapT / 2, cl.z);
+  const sp = SINP();
+
+  g.strokeStyle = rgb(pal.accent, 0.45);
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(hang.x, hang.y);
+  g.lineTo(top.x, top.y);
   g.stroke();
 
-  // Clapper: a faceted crystal disc.
-  const cr = L.rx * 0.24;
-  const grd = g.createLinearGradient(p.x - cr, p.y - cr, p.x + cr, p.y + cr);
-  grd.addColorStop(0, rgb(pal.accent.map((c) => Math.min(255, c * 0.6 + 120)), 0.95));
-  grd.addColorStop(0.5, rgb(pal.accent.map((c) => c * 0.5), 0.9));
-  grd.addColorStop(1, rgb(pal.accent.map((c) => Math.min(255, c * 0.8 + 60)), 0.95));
+  // A faceted crystal disc.
+  const r = DIM.rc * top.s;
+  const ac = pal.accent;
+  g.fillStyle = rgb(ac.map((v) => v * 0.45), 0.95);
+  g.beginPath();
+  g.ellipse(bot.x, bot.y, r, r * sp, 0, 0, Math.PI);
+  g.lineTo(top.x - r, top.y);
+  g.ellipse(top.x, top.y, r, r * sp, 0, Math.PI, 0, true);
+  g.closePath();
+  g.fill();
+  const grd = g.createLinearGradient(top.x - r, top.y - r * sp, top.x + r, top.y + r * sp);
+  grd.addColorStop(0, rgb(ac.map((v) => Math.min(255, v * 0.6 + 120)), 0.95));
+  grd.addColorStop(0.5, rgb(ac.map((v) => v * 0.55), 0.9));
+  grd.addColorStop(1, rgb(ac.map((v) => Math.min(255, v * 0.8 + 60)), 0.95));
   g.fillStyle = grd;
   g.beginPath();
-  g.ellipse(p.x, p.y, cr, cr * 0.42, 0, 0, TAU);
+  g.ellipse(top.x, top.y, r, r * sp, 0, 0, TAU);
   g.fill();
   g.fillStyle = rgb([255, 255, 255], 0.22);
   g.beginPath();
-  g.ellipse(p.x - cr * 0.2, p.y - cr * 0.12, cr * 0.55, cr * 0.16, -0.15, 0, TAU);
+  g.ellipse(top.x - r * 0.2, top.y - r * sp * 0.25, r * 0.55, r * sp * 0.35, -0.15, 0, TAU);
   g.fill();
+}
 
-  // Sail: a leaf that turns in the wind.
-  const flutter = Math.sin(time * 3.1) * 0.25 + (noise(time * 1.7) - 0.5) * 0.8;
-  const ang = Math.atan2(sp.x - p.x, sp.y - p.y);
-  const sw = L.rx * 0.38 * (0.55 + 0.45 * Math.abs(Math.cos(time * 1.3 + flutter)));
-  const sh = H * 0.11;
+function drawSail() {
+  const cl = P(phys.clapper.x);
+  const s = phys.sail.x;
+  const top = P(s);
+  g.strokeStyle = rgb(pal.accent, 0.45);
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(cl.x, cl.y);
+  g.lineTo(top.x, top.y);
+  g.stroke();
+
+  // The leaf hangs on in the line of its thread and turns about it.
+  const ang = Math.atan2(top.x - cl.x, top.y - cl.y);
+  const facing = Math.cos(phys.sailYaw - cam.yaw);
+  const sw = DIM.sailW * 0.5 * top.s * (0.2 + 0.8 * Math.abs(facing));
+  const sh = DIM.sailH * top.s;
   g.save();
-  g.translate(sp.x, sp.y);
-  g.rotate(-ang * 0.6 + flutter * 0.15);
+  g.translate(top.x, top.y);
+  g.rotate(-ang);
+  const ac = pal.accent;
+  const lit = facing > 0 ? 0.8 : 0.5;
   const sg = g.createLinearGradient(-sw, 0, sw, 0);
-  sg.addColorStop(0, rgb(pal.accent.map((c) => c * 0.35)));
-  sg.addColorStop(0.5, rgb(pal.accent.map((c) => c * 0.75)));
-  sg.addColorStop(1, rgb(pal.accent.map((c) => c * 0.3)));
+  sg.addColorStop(0, rgb(ac.map((v) => v * 0.35 * lit)));
+  sg.addColorStop(0.5, rgb(ac.map((v) => v * 0.95 * lit)));
+  sg.addColorStop(1, rgb(ac.map((v) => v * 0.3 * lit)));
   g.fillStyle = sg;
   g.beginPath();
   g.moveTo(0, 0);
   g.bezierCurveTo(sw, sh * 0.25, sw * 0.8, sh * 0.8, 0, sh);
   g.bezierCurveTo(-sw * 0.8, sh * 0.8, -sw, sh * 0.25, 0, 0);
   g.fill();
-  g.strokeStyle = rgb(pal.accent, 0.35);
+  g.strokeStyle = rgb(ac, 0.35);
   g.lineWidth = 1;
   g.beginPath();
   g.moveTo(0, 2);
-  g.lineTo(0, sh - 4);
+  g.lineTo(0, sh - 3);
   g.stroke();
   g.restore();
-  return p.z;
 }
 
 function drawMotes() {
@@ -491,29 +490,30 @@ function drawMotes() {
   g.restore();
 }
 
+let rodScreen = [];
 function draw() {
-  const L = layout();
-  drawBackground(L);
-  drawRipples(L);
-  drawHalo(L);
+  frameCamera();
+  const hc = haloCentre();
+  drawBackground(hc);
+  drawRipples();
+  drawHalo(hc);
+  drawCord();
 
-  const geos = rods.map((_, i) => rodGeom(L, i));
-  const clapZ = project(L, clapper.x, clapper.y, 0).z;
-  const order = [...rods.keys()].sort((a, b) => geos[a].z - geos[b].z);
-  let clapDrawn = false;
-  let capDrawn = false;
-  for (const i of order) {
-    if (!capDrawn && geos[i].z >= -0.2) {
-      drawCap(L);
-      capDrawn = true;
-    }
-    if (!clapDrawn && geos[i].z > clapZ * CONTACT + 0.02 && geos[i].z > -0.05) {
-      drawClapperAndSail(L);
-      clapDrawn = true;
-    }
-    drawRod(L, i, geos[i]);
+  // Everything under the cap, far to near; the cap goes on top since all of
+  // it hangs beneath it.
+  const items = [];
+  rodScreen = [];
+  for (let i = 0; i < N; i++) {
+    const { a, e } = rodEnds(i);
+    const A = P(a), E = P(e);
+    rodScreen[i] = { A, E };
+    items.push({ d: (A.d + E.d) / 2, draw: () => drawRod(i, A, E) });
   }
-  if (!clapDrawn) drawClapperAndSail(L);
+  items.push({ d: P(phys.clapper.x).d, draw: drawClapper });
+  items.push({ d: P(phys.sail.x).d - 1, draw: drawSail }); // below everything: always on top
+  items.sort((a, b) => b.d - a.d);
+  for (const it of items) it.draw();
+  drawCap();
   drawMotes();
 }
 
@@ -526,12 +526,10 @@ function frame(now) {
     palT = Math.min(1, palT + dt / 1.2);
     pal = mixPalette(palFrom, palTo, palT * palT * (3 - 2 * palT));
   }
-  const sub = 4;
-  for (let k = 0; k < sub; k++) step(dt / sub);
+  simulate(dt);
   draw();
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // ---------- UI ----------
 const chipsEl = $('#chips');
@@ -555,8 +553,10 @@ function renderChips() {
   }
 }
 function selectChime(i) {
+  const changed = i !== chimeIndex;
   chimeIndex = (i + CHIMES.length) % CHIMES.length;
   chime = CHIMES[chimeIndex];
+  if (changed) phys.setLengths(rodLengths(chime));
   palFrom = pal;
   palTo = paletteOf(chime);
   palT = 0;
@@ -587,26 +587,33 @@ function startAudio() {
   $('#intro').classList.add('gone');
 }
 $('#intro').addEventListener('click', startAudio);
+
+// Let the chime settle on its strings before anything is shown.
+for (let k = 0; k < 480; k++) phys.step(H_STEP, { x: 0, y: 0, z: 0 });
 if (params.has('shot')) {
   // Headless capture: no intro, and a few seconds of breeze already played.
   $('#intro').style.display = 'none';
-  breeze = 0.85;
-  for (let k = 0; k < 2400; k++) step(1 / 240);
+  breeze = 0.6;
+  frameCamera();
+  for (let k = 0; k < 600; k++) simulate(1 / 60);
   document.body.dataset.strikes = strikeCount;
   breeze = 0.45;
 }
+requestAnimationFrame(frame);
 
-// Pointer: tap a rod to strike it, drag to blow, sweep across rods to brush them.
-let drag = null;
+// ---------- pointer ----------
+// Tap a rod to strike it, drag to blow, sweep across rods to brush them.
 function rodAt(x, y, x2 = x, y2 = y) {
-  const L = layout();
-  let best = -1, bestZ = -9;
+  let best = -1, bestD = Infinity;
   for (let i = 0; i < N; i++) {
-    const geo = rodGeom(L, i);
+    const rs = rodScreen[i];
+    if (!rs) continue;
+    const w = Math.max(10, DIM.rr * 2 * rs.A.s * 1.8);
     const hit = x === x2 && y === y2
-      ? distToSeg(x, y, geo.top.x, geo.top.y, geo.bot.x, geo.bot.y) < L.rodW * 1.6
-      : segCross(x, y, x2, y2, geo.top.x, geo.top.y, geo.bot.x, geo.bot.y);
-    if (hit && geo.z > bestZ) { best = i; bestZ = geo.z; }
+      ? distToSeg(x, y, rs.A.x, rs.A.y, rs.E.x, rs.E.y) < w
+      : segCross(x, y, x2, y2, rs.A.x, rs.A.y, rs.E.x, rs.E.y);
+    const d = (rs.A.d + rs.E.d) / 2;
+    if (hit && d < bestD) { best = i; bestD = d; }
   }
   return best;
 }
@@ -622,11 +629,19 @@ function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
   const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 }
+// Push a rod outward from the ring, as a finger flicking it would.
+function flickRod(i, speed) {
+  const a = phys.attach(i), c = phys.cap.x;
+  const dx = a.x - c.x, dz = a.z - c.z, d = Math.hypot(dx, dz) || 1;
+  phys.impulseRod(i, (dx / d) * speed, (dz / d) * speed);
+}
+
+let drag = null;
 cvs.addEventListener('pointerdown', (e) => {
   startAudio();
   cvs.setPointerCapture(e.pointerId);
   const i = rodAt(e.clientX, e.clientY);
-  if (i >= 0) strike(i, 0.75);
+  if (i >= 0) { strike(i, 0.75); flickRod(i, 0.12); }
   drag = { x: e.clientX, y: e.clientY, t: performance.now() };
 });
 cvs.addEventListener('pointermove', (e) => {
@@ -634,12 +649,21 @@ cvs.addEventListener('pointermove', (e) => {
   const now = performance.now();
   const dt = Math.max(8, now - drag.t) / 1000;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  const speed = Math.hypot(dx, dy) / dt;
+  const vx = dx / dt, vy = dy / dt;
+  const speed = Math.hypot(vx, vy);
+  const rt = camRight(), tw = camToward();
+  // Screen motion -> world direction: right is camera-right, down is toward the camera.
+  const wx = rt.x * vx + tw.x * vy, wz = rt.z * vx + tw.z * vy;
   const i = rodAt(drag.x, drag.y, e.clientX, e.clientY);
-  if (i >= 0) strike(i, clamp(speed / 1800, 0.15, 1));
-  const k = 1 / Math.max(W, 600);
-  userWind.x = clamp(userWind.x + (dx / dt) * k * 0.08, -3, 3);
-  userWind.y = clamp(userWind.y + (dy / dt) * k * 0.05, -3, 3);
+  if (i >= 0) {
+    strike(i, clamp(speed / 1800, 0.15, 1));
+    const k = Math.min(0.25, speed / 6000) / (speed || 1);
+    phys.impulseRod(i, wx * k, wz * k);
+  }
+  // A brisk drag is a gust of a few m/s.
+  const gk = 0.0035;
+  userWind.x = clamp(userWind.x + wx * gk * dt * 8, -7, 7);
+  userWind.z = clamp(userWind.z + wz * gk * dt * 8, -7, 7);
   drag = { x: e.clientX, y: e.clientY, t: now };
 });
 const endDrag = () => { drag = null; };
@@ -649,7 +673,7 @@ cvs.addEventListener('pointercancel', endDrag);
 let savedBreeze = breeze || 0.45;
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.key !== ' ') return;
-  if (e.key >= '1' && e.key <= '8') { startAudio(); strike(+e.key - 1, 0.8); }
+  if (e.key >= '1' && e.key <= '8') { startAudio(); strike(+e.key - 1, 0.8); flickRod(+e.key - 1, 0.12); }
   else if (e.key === 'ArrowRight') selectChime(chimeIndex + 1);
   else if (e.key === 'ArrowLeft') selectChime(chimeIndex - 1);
   else if (e.key === ' ') {
