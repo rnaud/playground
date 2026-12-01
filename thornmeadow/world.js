@@ -35,16 +35,15 @@ export const LOOKS = {
   },
   // spring: analogous greens from blue-green shade to yellow-green light, terracotta paths, cool shadows, warm light
   jewel: {
-    ground: [[40, 100, 76], [72, 132, 62], [116, 160, 66]], tips: [[52, 116, 66], [118, 170, 58], [190, 214, 86]], tuftBase: [22, 66, 56],
-    reeds: [[48, 110, 74], [104, 152, 64], [158, 188, 86]], reedBase: [22, 62, 54],
-    leaves: [[16, 46, 48], [28, 82, 62], [50, 120, 60], [104, 162, 56], [172, 206, 82]], moss: [[60, 116, 62], [104, 150, 64]],
-    path: [[150, 98, 60], [184, 128, 76], [214, 164, 104]], sand: [[176, 150, 102], [204, 180, 126], [228, 208, 152]],
-    specks: ['rgba(232,200,120,0.8)', 'rgba(196,140,90,0.65)', 'rgba(16,58,50,0.6)'],
-    bg: 0x24503e, hemiSky: 0xcfe2ff, hemiGround: 0x3a6a5c, hemi: 1.6, sun: 0xffe8bc, sunI: 2.75,
-    grade: { sat: 1.04, vib: 0.35, gain: [1.06, 1.04, 1.02], lift: [0.004, 0.012, 0.02], shadow: [-0.025, 0.0, 0.035], high: [0.03, 0.016, -0.02] },
-    mute: 0.8, gems: [0xff4fd0, 0x7ff6ff, 0xffd23a], gemOutline: true,
+    ground: [[34, 96, 80], [78, 142, 60], [142, 182, 64]], tips: [[46, 116, 72], [128, 182, 58], [214, 230, 98]], tuftBase: [18, 62, 60],
+    reeds: [[44, 110, 78], [110, 162, 62], [176, 204, 90]], reedBase: [18, 58, 58],
+    leaves: [[12, 40, 50], [24, 80, 68], [46, 124, 64], [112, 172, 56], [190, 220, 88]], moss: [[60, 122, 66], [112, 160, 62]],
+    path: [[166, 92, 54], [204, 124, 72], [234, 166, 104]], sand: [[182, 150, 100], [212, 182, 124], [236, 212, 156]],
+    specks: ['rgba(244,214,120,0.85)', 'rgba(214,138,84,0.7)', 'rgba(12,56,56,0.6)'],
+    bg: 0x1f4c40, hemiSky: 0xcfdcff, hemiGround: 0x34606a, hemi: 1.55, sun: 0xffe2a8, sunI: 2.95,
+    grade: { sat: 1.05, vib: 0.4, gain: [1.07, 1.04, 1.0], lift: [0.006, 0.01, 0.03], shadow: [-0.02, -0.012, 0.055], high: [0.04, 0.022, -0.025] },
+    mute: 0.85, gems: [0xff4fd0, 0x7ff6ff, 0xffd23a], gemOutline: true,
   },
-  // late afternoon: olive-gold light against teal-violet shade, apricot paths
   golden: {
     ground: [[50, 92, 80], [104, 130, 58], [158, 160, 70]], tips: [[68, 108, 64], [150, 166, 60], [218, 204, 98]], tuftBase: [30, 60, 60],
     reeds: [[64, 104, 70], [134, 152, 64], [190, 190, 96]], reedBase: [30, 58, 58],
@@ -196,7 +195,7 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
     let extra = '';
     // a quieter backdrop when asked (Survivors): less saturation, a little darker, so creatures stand out
     if (mute) extra += `{ float lm = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-      vec3 calm = mix(vec3(lm), diffuseColor.rgb, ${LOOK.mute.toFixed(2)}) * vec3(0.93, 0.98, 0.98) * 0.9;
+      vec3 calm = mix(vec3(lm), diffuseColor.rgb, ${LOOK.mute.toFixed(2)}) * vec3(0.94, 0.99, 0.99) * 0.95;
       diffuseColor.rgb = mix(diffuseColor.rgb, calm, uMute); }\n`;
     if (sway) extra += `diffuseColor.rgb *= 1.0 + vSheen * 0.35 * (1.0 - 0.6 * uMute);
 // canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself

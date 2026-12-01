@@ -4,9 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261201g';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201g';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201g';
+} from '../world.js?v=20261201h';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201h';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201h';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -55,7 +55,7 @@ const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMater
         c = mix(vec3(l2), c, 1.0 + uVib * (1.0 - clamp((mx - mn) * 2.5, 0.0, 1.0)));
         // split-tone: cool shade, warm light (temperature contrast instead of grey)
         c += uShadow * (1.0 - smoothstep(0.05, 0.5, l2)) + uHigh * smoothstep(0.35, 0.9, l2); }
-      c *= mix(vec3(1.0), vec3(0.82, 0.9, 1.1), uNight);          // moonlight
+      c *= mix(vec3(1.0), vec3(0.76, 0.86, 1.16), uNight);          // moonlight
       vec2 q = vUv - 0.5;
       float v = 1.0 - q.x * q.x * (1.05 + 0.6 * uNight) - q.y * q.y * (0.35 + 0.5 * uNight) - max(0.0, -q.y) * 0.18;
       v *= mix(0.72, 1.0, smoothstep(0.08, 0.75, length((vUv - vec2(0.0, 1.0)) * vec2(1.0, 1.4))));
@@ -1030,8 +1030,8 @@ const C = (h) => new THREE.Color(h);
 const SKY = [
   [0, C(LOOK.sun), LOOK.sunI, C(LOOK.hemiSky), LOOK.hemi, 0],
   [240, C(0xffb070), 2.1, C(0xe0c0b0), 1.4, 0.12],
-  [420, C(0x98a8e8), 2.0, C(0x8898c8), 1.55, 0.4],
-  [840, C(0x90a0e0), 1.9, C(0x8090c8), 1.5, 0.45],
+  [420, C(0x9aa4f0), 2.0, C(0x7c8ad8), 1.55, 0.4],
+  [840, C(0x929cec), 1.9, C(0x7684d4), 1.5, 0.45],
   [900, C(0xffc8a0), 2.2, C(0xd8d0e0), 1.4, 0.1],
 ];
 function updateSky() {
