@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  HALF, START, LOOK, POND, U, Colliders, resolve, patch,
+  HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261201h';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201h';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201h';
+} from '../world.js?v=20261201i';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201i';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201i';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -87,7 +87,7 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
-const lantern = new THREE.PointLight(0xffc070, 0, 11, 1.4); scene.add(lantern);
+const lantern = new THREE.PointLight(LOOK.lanternColor, 0, 13, 1.4); scene.add(lantern);
 initVfx(scene, camera);
 
 // ---------- world: the same meadow, without the story, with a calmer backdrop so creatures read clearly ----------
@@ -1043,7 +1043,7 @@ function updateSky() {
   const night = a[5] + (b[5] - a[5]) * t;
   post.material.uniforms.uNight.value = night;
   glowU.value = 0.16 + night * 0.4;
-  lantern.intensity = night * 16; lantern.position.set(hero.x, 2.4, hero.z);
+  lantern.intensity = Math.max(night * 16, LOOK.lantern); lantern.position.set(hero.x, 2.4, hero.z);
   // fireflies come out at night
   if (night > 0.4 && Math.random() < 0.05 * night) emit(cam.x + rand(-16, 16), rand(0.5, 2), cam.z + rand(-10, 10), 1, [0xd8ff80, 0xfff0a0], { size: 0.07, g: -0.1, up: 0.3, upMin: -0.2, sp: 0.4, life: 3, drag: 0.1 });
   mist.update(cam.x, cam.z, 0.3 * (1 - night));
@@ -1189,3 +1189,10 @@ requestAnimationFrame(frame);
 if (Q.has('t')) { G.run = +Q.get('t'); for (const ev of EVENTS) if (ev.at < G.run - 1) ev.done = true; }
 if (Q.has('start')) startRun(Q.get('start') || 'sword');
 if (Q.has('debug')) window.TS = { G, hero, enemies, gems, dropGem, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };
+
+// [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
+addEventListener('keydown', (e) => {
+  if (e.code !== 'BracketRight' && e.code !== 'BracketLeft') return;
+  const q = new URLSearchParams(location.search), i = LOOK_NAMES.indexOf(q.get('look') || LOOK_NAMES.find((n) => LOOKS_DEFAULT === n));
+  q.set('look', LOOK_NAMES[(i + (e.code === 'BracketRight' ? 1 : LOOK_NAMES.length - 1)) % LOOK_NAMES.length]); location.search = q.toString();
+});

@@ -1,19 +1,19 @@
 // Thornmeadow — a small action-RPG vertical slice in a low-resolution 3D pixel style.
 import * as THREE from 'three';
 import {
-  HALF, START, LOOK, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
+  HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261201h';
+} from './world.js?v=20261201i';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261201h';
+} from './actors.js?v=20261201i';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261201h';
+} from './vfx.js?v=20261201i';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
@@ -95,6 +95,8 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
+// the hero carries a lantern in the darker looks (see LOOK in world.js)
+const lantern = new THREE.PointLight(LOOK.lanternColor, LOOK.lantern, 13, 1.4); scene.add(lantern);
 
 initVfx(scene, camera);
 
@@ -1716,6 +1718,7 @@ function updateCamera(dt) {
   camera.lookAt(cam.x + ox, 0, cam.z + oz);
   sun.target.position.set(cam.x, 0, cam.z);
   sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 60);
+  lantern.position.set(hero.x, 2.4, hero.z);
   U.uPlayer.value.set(hero.x, 0, hero.z);
 }
 
@@ -1845,3 +1848,10 @@ const Q = new URLSearchParams(location.search);
 if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = cam.x = x; hero.z = cam.z = z; dog.x = x + 1.5; dog.z = z + 1; }
 if (Q.has('start')) start();
 if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, WX, devil, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
+
+// [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
+addEventListener('keydown', (e) => {
+  if (e.code !== 'BracketRight' && e.code !== 'BracketLeft') return;
+  const q = new URLSearchParams(location.search), i = LOOK_NAMES.indexOf(q.get('look') || LOOK_NAMES.find((n) => LOOKS_DEFAULT === n));
+  q.set('look', LOOK_NAMES[(i + (e.code === 'BracketRight' ? 1 : LOOK_NAMES.length - 1)) % LOOK_NAMES.length]); location.search = q.toString();
+});

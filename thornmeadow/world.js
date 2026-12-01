@@ -19,22 +19,31 @@ export const HOLLOW = { x: 64, z: 50, r: 12 };
 export const PEDDLER = { x: -13, z: 57 };
 
 // ---------- palette ----------
-// One place for the colours of the meadow, so both games share them. ?look=<name> picks another
-// preset (used for side-by-side explorations). Ramps run dark to light.
+// One place for the colours of the world, so both games share them. ?look=<name> picks a preset; each of the
+// bold ones matches a reference in thornmeadow/references/. Ramps run dark to light, colours are sRGB 0-255.
+// canopies / bushes: [shade, mid, light] per hue; trees pick a hue by grove so colours come in patches.
+const BASE = {
+  ground: [[54, 90, 50], [66, 106, 60], [82, 120, 66]], tips: [[54, 94, 40], [98, 140, 54], [146, 180, 70]], tuftBase: [30, 60, 28],
+  reeds: [[60, 96, 46], [96, 132, 60], [124, 154, 74]], reedBase: [34, 60, 30],
+  leaves: [[24, 44, 26], [38, 68, 34], [58, 94, 42], [92, 128, 54], [138, 168, 74]], moss: [[62, 92, 44], [88, 120, 56]],
+  path: [[98, 84, 58], [122, 104, 70], [146, 126, 86]], sand: [[132, 120, 84], [156, 142, 102], [178, 164, 122]],
+  specks: ['rgba(196,178,122,0.75)', 'rgba(160,150,100,0.6)', 'rgba(26,52,24,0.6)'],
+  turf: [[44, 80, 40], [62, 104, 54], [86, 124, 60], [132, 166, 74]],
+  trunk: 0x4e3f30, stone: [0x8a8478, 0x726c62, 0x958f83], pads: 0x4f8a3a,
+  water: [[30, 64, 70], [40, 84, 86], [58, 108, 100], [86, 128, 108], [150, 184, 164], [176, 196, 168]], waterGlow: 1,
+  flowersWarm: [[246, 200, 52], [250, 214, 72], [244, 238, 210], [240, 186, 44]], flowersCool: [[232, 130, 166], [126, 132, 226], [146, 122, 218], [238, 158, 188]],
+  flowerDensity: 1, flowerGlow: 0, grassDensity: 1,
+  bg: 0x2d4a26, hemiSky: 0xd0e6ff, hemiGround: 0x52703a, hemi: 1.6, sun: 0xfff0d2, sunI: 2.6, lantern: 0, lanternColor: 0xffb060,
+  grade: { sat: 0.9, vib: 0, gain: [1.08, 1.04, 1.06], lift: [0.012, 0.01, 0.008], shadow: [0, 0, 0], high: [0, 0, 0] },
+  mute: 0.5, gems: [0x5ae070, 0x4aa8ff, 0xff4a6a], gemOutline: false,
+};
+const G0 = { sat: 1.08, vib: 0.25, gain: [1.04, 1.03, 1.02], lift: [0, 0.004, 0.012], shadow: [-0.015, 0, 0.04], high: [0.035, 0.016, -0.01] };
+const look = (o) => ({ ...BASE, mute: 0.95, gemOutline: true, ...o, grade: { ...G0, ...(o.grade || {}) } });
 export const LOOKS = {
   // the original grade: one narrow band of olive green
-  classic: {
-    ground: [[54, 90, 50], [66, 106, 60], [82, 120, 66]], tips: [[54, 94, 40], [98, 140, 54], [146, 180, 70]], tuftBase: [30, 60, 28],
-    reeds: [[60, 96, 46], [96, 132, 60], [124, 154, 74]], reedBase: [34, 60, 30],
-    leaves: [[24, 44, 26], [38, 68, 34], [58, 94, 42], [92, 128, 54], [138, 168, 74]], moss: [[62, 92, 44], [88, 120, 56]],
-    path: [[98, 84, 58], [122, 104, 70], [146, 126, 86]], sand: [[132, 120, 84], [156, 142, 102], [178, 164, 122]],
-    specks: ['rgba(196,178,122,0.75)', 'rgba(160,150,100,0.6)', 'rgba(26,52,24,0.6)'],
-    bg: 0x2d4a26, hemiSky: 0xd0e6ff, hemiGround: 0x52703a, hemi: 1.6, sun: 0xfff0d2, sunI: 2.6,
-    grade: { sat: 0.9, vib: 0, gain: [1.08, 1.04, 1.06], lift: [0.012, 0.01, 0.008], shadow: [0, 0, 0], high: [0, 0, 0] },
-    mute: 0.5, gems: [0x5ae070, 0x4aa8ff, 0xff4a6a], gemOutline: false,
-  },
-  // spring: analogous greens from blue-green shade to yellow-green light, terracotta paths, cool shadows, warm light
-  jewel: {
+  classic: BASE,
+  // spring jewel greens (Dec 2026 first pass)
+  jewel: look({
     ground: [[34, 96, 80], [78, 142, 60], [142, 182, 64]], tips: [[46, 116, 72], [128, 182, 58], [214, 230, 98]], tuftBase: [18, 62, 60],
     reeds: [[44, 110, 78], [110, 162, 62], [176, 204, 90]], reedBase: [18, 58, 58],
     leaves: [[12, 40, 50], [24, 80, 68], [46, 124, 64], [112, 172, 56], [190, 220, 88]], moss: [[60, 122, 66], [112, 160, 62]],
@@ -42,31 +51,144 @@ export const LOOKS = {
     specks: ['rgba(244,214,120,0.85)', 'rgba(214,138,84,0.7)', 'rgba(12,56,56,0.6)'],
     bg: 0x1f4c40, hemiSky: 0xcfdcff, hemiGround: 0x34606a, hemi: 1.55, sun: 0xffe2a8, sunI: 2.95,
     grade: { sat: 1.05, vib: 0.4, gain: [1.07, 1.04, 1.0], lift: [0.006, 0.01, 0.03], shadow: [-0.02, -0.012, 0.055], high: [0.04, 0.022, -0.025] },
-    mute: 0.85, gems: [0xff4fd0, 0x7ff6ff, 0xffd23a], gemOutline: true,
-  },
-  golden: {
-    ground: [[50, 92, 80], [104, 130, 58], [158, 160, 70]], tips: [[68, 108, 64], [150, 166, 60], [218, 204, 98]], tuftBase: [30, 60, 60],
-    reeds: [[64, 104, 70], [134, 152, 64], [190, 190, 96]], reedBase: [30, 58, 58],
-    leaves: [[26, 40, 56], [42, 76, 68], [80, 112, 60], [150, 158, 58], [218, 200, 98]], moss: [[92, 116, 56], [140, 150, 64]],
-    path: [[164, 100, 62], [198, 130, 78], [228, 170, 110]], sand: [[186, 152, 104], [212, 180, 128], [234, 208, 156]],
-    specks: ['rgba(240,206,130,0.8)', 'rgba(206,140,90,0.65)', 'rgba(30,50,70,0.6)'],
-    bg: 0x2e4a4a, hemiSky: 0xc8ccff, hemiGround: 0x4a5a6c, hemi: 1.55, sun: 0xffcc94, sunI: 2.9,
-    grade: { sat: 1.02, vib: 0.3, gain: [1.08, 1.03, 0.98], lift: [0.01, 0.006, 0.03], shadow: [-0.01, -0.02, 0.05], high: [0.05, 0.025, -0.03] },
-    mute: 0.8, gems: [0x5ff4ff, 0xff52d8, 0xfff6c0], gemOutline: true,
-  },
-  // storybook: cool emerald field, coral-sand paths, warm jewel accents
-  emerald: {
-    ground: [[26, 92, 80], [44, 128, 84], [92, 170, 88]], tips: [[38, 116, 86], [90, 176, 82], [170, 224, 102]], tuftBase: [14, 60, 62],
-    reeds: [[34, 108, 86], [80, 158, 84], [140, 204, 100]], reedBase: [14, 56, 60],
-    leaves: [[12, 40, 52], [22, 76, 72], [40, 122, 82], [86, 172, 86], [162, 224, 112]], moss: [[40, 120, 84], [86, 164, 88]],
-    path: [[176, 116, 76], [208, 150, 96], [234, 192, 132]], sand: [[190, 160, 112], [216, 190, 136], [238, 216, 164]],
-    specks: ['rgba(240,214,150,0.8)', 'rgba(214,150,110,0.65)', 'rgba(8,48,50,0.6)'],
-    bg: 0x1a4a44, hemiSky: 0xd8eaff, hemiGround: 0x2a5a60, hemi: 1.6, sun: 0xfff0d8, sunI: 2.7,
-    grade: { sat: 1.08, vib: 0.4, gain: [1.05, 1.04, 1.04], lift: [0.0, 0.012, 0.022], shadow: [-0.02, 0.0, 0.03], high: [0.035, 0.02, -0.015] },
-    mute: 0.8, gems: [0xffe14a, 0xff5ac8, 0xff7a3a], gemOutline: true,
-  },
+    gems: [0xff4fd0, 0x7ff6ff, 0xffd23a],
+  }),
+  // 1: hot-pink blossom over deep teal moss, beige stepping stones
+  sakura: look({
+    ground: [[12, 74, 70], [20, 116, 96], [54, 156, 104]], tips: [[18, 92, 80], [40, 138, 96], [104, 184, 96]], tuftBase: [8, 52, 52],
+    reeds: [[20, 96, 80], [50, 140, 96], [110, 180, 100]], reedBase: [8, 50, 50],
+    canopies: [[[110, 14, 44], [214, 44, 88], [255, 128, 156]], [[110, 14, 44], [214, 44, 88], [255, 128, 156]], [[120, 24, 60], [236, 76, 120], [255, 170, 190]], [[10, 56, 50], [30, 108, 80], [96, 160, 92]]],
+    bushes: [[[10, 62, 52], [40, 126, 72], [116, 182, 84]], [[110, 14, 44], [214, 44, 88], [255, 128, 156]]],
+    moss: [[30, 120, 80], [80, 160, 90]],
+    path: [[150, 140, 112], [190, 178, 142], [218, 208, 172]], sand: [[160, 150, 120], [196, 186, 150], [224, 214, 180]],
+    specks: ['rgba(255,110,150,0.9)', 'rgba(226,64,104,0.8)', 'rgba(6,46,42,0.6)'],
+    turf: [[14, 70, 62], [22, 110, 90], [40, 140, 100], [90, 176, 104]],
+    trunk: 0x4a2620, stone: [0x8c8676, 0x6c675a, 0x9a9282], pads: 0x2a8a60,
+    water: [[8, 50, 56], [12, 78, 80], [20, 108, 100], [34, 140, 118], [110, 200, 170], [190, 232, 204]],
+    flowersWarm: [[255, 104, 140], [236, 70, 106], [255, 160, 186], [214, 50, 84]], flowersCool: [[255, 120, 150], [240, 90, 124], [255, 190, 206], [200, 40, 76]], flowerDensity: 2.2,
+    bg: 0x0c3a34, hemiSky: 0xdce6ff, hemiGround: 0x245a50, hemi: 1.6, sun: 0xfff0e0, sunI: 2.6,
+    grade: { sat: 1.12, vib: 0.3 }, gems: [0xffd84a, 0x8cf8ff, 0xff7a2a],
+  }),
+  // 2: blue-white snow, dark snow-dusted pines, crimson shrubs, icy turquoise water, warm low sun
+  winter: look({
+    ground: [[150, 176, 216], [204, 220, 240], [240, 246, 255]], tips: [[150, 178, 216], [206, 222, 244], [250, 252, 255]], tuftBase: [104, 134, 180],
+    reeds: [[110, 40, 60], [160, 50, 70], [200, 90, 100]], reedBase: [60, 30, 44], grassDensity: 0.35,
+    canopies: [[[10, 34, 48], [26, 70, 86], [206, 224, 240]], [[12, 40, 54], [32, 80, 94], [220, 234, 248]], [[14, 30, 44], [36, 64, 84], [190, 210, 232]]],
+    bushes: [[[60, 10, 28], [132, 26, 54], [196, 70, 92]], [[74, 16, 34], [150, 36, 62], [210, 90, 110]]],
+    moss: [[200, 216, 240], [240, 246, 255]],
+    path: [[118, 144, 188], [152, 176, 214], [186, 204, 232]], sand: [[170, 190, 220], [204, 218, 240], [232, 240, 252]],
+    specks: ['rgba(140,166,214,0.7)', 'rgba(116,144,198,0.6)', 'rgba(150,40,70,0.7)'],
+    turf: [[176, 196, 226], [204, 218, 240], [226, 236, 250], [246, 250, 255]],
+    trunk: 0x3a2c28, stone: [0x8a7f76, 0x6c625a, 0x9a9088], pads: 0xd8e6f6,
+    water: [[30, 100, 116], [54, 136, 144], [96, 176, 172], [150, 208, 204], [210, 240, 244], [244, 250, 255]],
+    flowersWarm: [[200, 30, 60], [160, 20, 50], [230, 70, 90], [180, 40, 70]], flowersCool: [[190, 30, 64], [150, 24, 54], [220, 60, 84], [170, 36, 66]], flowerDensity: 0.7,
+    bg: 0x8ea8d0, hemiSky: 0xb4ccff, hemiGround: 0x7894c0, hemi: 1.8, sun: 0xffe0c0, sunI: 2.1,
+    grade: { sat: 1.06, vib: 0.2, shadow: [-0.03, -0.005, 0.05], high: [0.02, 0.012, 0] }, gems: [0xff3fc0, 0x10c0ff, 0xffa000],
+  }),
+  // 3: saffron grass, limestone paving, vivid turquoise water, dark olive trees, crimson bougainvillea
+  mediterranean: look({
+    ground: [[166, 100, 38], [204, 138, 56], [232, 176, 86]], tips: [[176, 106, 38], [222, 150, 62], [248, 198, 112]], tuftBase: [116, 68, 28],
+    reeds: [[60, 110, 90], [90, 150, 120], [140, 190, 160]], reedBase: [40, 70, 60],
+    canopies: [[[16, 46, 36], [38, 88, 58], [92, 132, 70]], [[20, 52, 40], [46, 96, 60], [110, 146, 76]], [[90, 8, 18], [180, 28, 38], [232, 72, 62]]],
+    bushes: [[[20, 54, 40], [52, 104, 64], [120, 152, 80]], [[90, 8, 18], [180, 28, 38], [232, 72, 62]], [[30, 90, 90], [60, 150, 140], [120, 200, 180]]],
+    moss: [[200, 140, 60], [230, 176, 90]],
+    path: [[190, 180, 158], [220, 212, 192], [244, 238, 222]], sand: [[204, 192, 166], [228, 218, 196], [246, 240, 224]],
+    specks: ['rgba(250,222,150,0.85)', 'rgba(150,84,30,0.7)', 'rgba(110,60,24,0.6)'],
+    turf: [[150, 92, 34], [196, 132, 54], [224, 168, 80], [244, 200, 112]],
+    trunk: 0x5a3424, stone: [0xc8bca6, 0xa89c86, 0xdccfb8], pads: 0x2a9a80,
+    water: [[6, 104, 140], [12, 150, 168], [30, 192, 190], [80, 222, 210], [180, 250, 240], [236, 252, 244]],
+    flowersWarm: [[230, 50, 44], [244, 204, 80], [252, 242, 222], [200, 36, 40]], flowersCool: [[60, 160, 170], [90, 190, 190], [40, 130, 150], [120, 200, 200]], flowerDensity: 0.8,
+    bg: 0xa87036, hemiSky: 0xb8ccff, hemiGround: 0x8a6440, hemi: 1.5, sun: 0xfff4e0, sunI: 3.1,
+    grade: { sat: 1.1, vib: 0.3, shadow: [-0.015, 0, 0.055], high: [0.03, 0.016, -0.01] }, gems: [0x5ff4ff, 0xff3fc0, 0x3a50ff],
+  }),
+  // 4: autumn dusk: red-orange canopies, golden straw grass over teal shade, glowing turquoise water, firelight
+  ember: look({
+    ground: [[30, 70, 74], [52, 98, 94], [92, 124, 104]], tips: [[150, 130, 76], [222, 190, 110], [255, 232, 160]], tuftBase: [40, 60, 56], grassDensity: 1.9,
+    reeds: [[120, 110, 70], [200, 176, 104], [246, 220, 150]], reedBase: [36, 50, 48],
+    canopies: [[[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[110, 12, 22], [214, 56, 34], [255, 140, 60]], [[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[8, 38, 46], [28, 80, 86], [72, 132, 122]]],
+    bushes: [[[10, 42, 50], [30, 86, 90], [80, 140, 130]], [[8, 36, 46], [24, 72, 84], [64, 120, 120]]],
+    moss: [[40, 80, 80], [80, 110, 96]],
+    path: [[110, 94, 92], [154, 136, 126], [196, 178, 160]], sand: [[90, 90, 90], [120, 116, 110], [150, 144, 134]],
+    specks: ['rgba(230,200,130,0.75)', 'rgba(150,130,120,0.6)', 'rgba(6,26,34,0.6)'],
+    turf: [[16, 44, 52], [30, 66, 70], [60, 90, 84], [120, 120, 90]],
+    trunk: 0x4a2a20, stone: [0x4c4c54, 0x36363e, 0x5c5c64], pads: 0x1a8a80,
+    water: [[8, 104, 116], [16, 160, 164], [50, 214, 196], [110, 240, 220], [200, 255, 240], [220, 255, 246]], waterGlow: 1.25,
+    flowersWarm: [[236, 70, 206], [204, 44, 176], [252, 130, 232], [180, 30, 150]], flowersCool: [[230, 60, 200], [200, 40, 170], [250, 120, 230], [170, 30, 150]], flowerDensity: 0.6, flowerGlow: 0.6,
+    bg: 0x10262c, hemiSky: 0x7088c8, hemiGround: 0x203040, hemi: 1.35, sun: 0xff9a50, sunI: 1.9, lantern: 9,
+    grade: { sat: 1.12, vib: 0.3, shadow: [-0.02, 0, 0.05], high: [0.05, 0.02, -0.02] }, gems: [0xff4fd0, 0x7ff6ff, 0xfff27a],
+  }),
+  // 5: glow forest at night: crimson, violet and teal shrubs, glowing pool, lantern light
+  glow: look({
+    ground: [[30, 64, 62], [46, 88, 80], [72, 112, 94]], tips: [[28, 54, 54], [58, 94, 80], [108, 140, 110]], tuftBase: [14, 28, 32],
+    reeds: [[100, 30, 70], [170, 50, 110], [220, 100, 160]], reedBase: [40, 16, 34],
+    canopies: [[[56, 8, 30], [150, 20, 60], [222, 62, 104]], [[30, 14, 50], [82, 42, 124], [146, 96, 190]], [[6, 40, 52], [20, 104, 124], [72, 176, 188]], [[6, 22, 26], [18, 48, 52], [40, 80, 80]]],
+    bushes: [[[56, 8, 30], [150, 20, 60], [222, 62, 104]], [[60, 16, 60], [140, 40, 120], [210, 100, 180]], [[6, 40, 52], [20, 104, 124], [72, 176, 188]]],
+    moss: [[40, 70, 60], [70, 100, 80]],
+    path: [[58, 60, 60], [84, 84, 80], [112, 110, 102]], sand: [[60, 66, 66], [80, 86, 84], [104, 108, 102]],
+    specks: ['rgba(120,130,120,0.6)', 'rgba(220,80,160,0.6)', 'rgba(6,16,20,0.6)'],
+    turf: [[18, 32, 36], [30, 50, 50], [44, 66, 62], [70, 90, 80]],
+    trunk: 0x2e2420, stone: [0x5a6068, 0x44484e, 0x6a7078], pads: 0x20a090,
+    water: [[6, 40, 50], [10, 80, 84], [30, 150, 140], [90, 220, 190], [180, 255, 230], [120, 240, 210]], waterGlow: 1.35,
+    flowersWarm: [[255, 120, 60], [240, 90, 50], [255, 160, 80], [220, 80, 40]], flowersCool: [[230, 60, 170], [200, 40, 150], [250, 110, 200], [160, 40, 130]], flowerDensity: 0.7, flowerGlow: 0.8,
+    bg: 0x0a1a1e, hemiSky: 0x70a0c0, hemiGround: 0x285048, hemi: 1.8, sun: 0x90a8ff, sunI: 0.8, lantern: 30,
+    grade: { sat: 1.1, vib: 0.3, shadow: [-0.01, 0, 0.04], high: [0.05, 0.03, 0] }, gems: [0xffd23a, 0x7ff6ff, 0xff4fd0],
+  }),
+  // 6: risograph: cream ground, crimson / pink / mustard trees, dark teal pines
+  riso: look({
+    ground: [[208, 198, 174], [230, 222, 202], [246, 240, 224]], tips: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], tuftBase: [16, 64, 74], grassDensity: 0.45,
+    reeds: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], reedBase: [16, 64, 74],
+    canopies: [[[120, 10, 40], [222, 30, 72], [255, 92, 112]], [[170, 60, 92], [240, 122, 152], [255, 184, 204]], [[140, 108, 20], [222, 180, 40], [246, 222, 92]], [[8, 40, 50], [18, 70, 80], [40, 100, 104]], [[8, 40, 50], [18, 70, 80], [40, 100, 104]]],
+    bushes: [[[8, 40, 50], [24, 80, 88], [50, 112, 112]], [[120, 10, 40], [222, 30, 72], [255, 92, 112]]],
+    moss: [[30, 100, 104], [60, 130, 124]],
+    path: [[214, 196, 176], [232, 216, 198], [248, 238, 222]], sand: [[220, 206, 184], [236, 224, 206], [250, 244, 230]],
+    specks: ['rgba(230,40,90,0.85)', 'rgba(24,96,104,0.8)', 'rgba(40,40,70,0.6)'],
+    turf: [[200, 190, 166], [222, 214, 194], [238, 232, 214], [250, 246, 234]],
+    trunk: 0x5a3020, stone: [0xe2dacb, 0xc4bcad, 0xeee6d6], pads: 0x208890,
+    water: [[18, 76, 88], [26, 104, 112], [44, 134, 136], [84, 166, 156], [210, 240, 230], [246, 240, 224]],
+    flowersWarm: [[230, 30, 80], [255, 100, 140], [240, 200, 40], [200, 20, 60]], flowersCool: [[24, 110, 120], [40, 140, 140], [230, 40, 90], [20, 80, 100]], flowerDensity: 1.2,
+    bg: 0x2a6a70, hemiSky: 0xd8e4ff, hemiGround: 0xa8a494, hemi: 1.7, sun: 0xfff6e8, sunI: 2.5,
+    grade: { sat: 1.15, vib: 0.2, shadow: [-0.03, 0, 0.04], high: [0.02, 0.01, 0] }, gems: [0xff2a7a, 0x10b0d0, 0xffa800],
+  }),
+  // 7: high-key pastel: frosted lavender ground, coral / lilac / apricot trees, cream path
+  pastel: look({
+    ground: [[186, 182, 220], [218, 216, 240], [244, 242, 252]], tips: [[156, 146, 208], [198, 188, 236], [236, 232, 252]], tuftBase: [126, 120, 178],
+    reeds: [[100, 120, 70], [140, 160, 90], [180, 190, 120]], reedBase: [70, 80, 50],
+    canopies: [[[150, 48, 40], [232, 110, 90], [255, 172, 144]], [[108, 88, 170], [170, 150, 222], [222, 208, 252]], [[170, 108, 48], [242, 170, 90], [255, 216, 152]], [[150, 78, 120], [222, 150, 192], [252, 212, 232]], [[60, 80, 70], [110, 140, 120], [170, 200, 170]]],
+    bushes: [[[60, 80, 40], [110, 130, 60], [160, 172, 90]], [[150, 48, 40], [232, 110, 90], [255, 172, 144]], [[108, 88, 170], [170, 150, 222], [222, 208, 252]]],
+    moss: [[180, 170, 220], [220, 214, 244]],
+    path: [[222, 198, 138], [238, 220, 166], [250, 238, 198]], sand: [[224, 210, 180], [238, 228, 204], [250, 244, 230]],
+    specks: ['rgba(140,130,200,0.6)', 'rgba(230,110,100,0.7)', 'rgba(110,100,160,0.5)'],
+    turf: [[180, 174, 220], [206, 202, 238], [228, 226, 248], [246, 244, 254]],
+    trunk: 0x4a3030, stone: [0x8a7a84, 0x6c5e68, 0x9e9098], pads: 0x9ab080,
+    water: [[86, 104, 180], [116, 136, 210], [156, 176, 236], [198, 212, 250], [236, 240, 255], [250, 250, 255]],
+    flowersWarm: [[230, 50, 60], [240, 96, 88], [250, 150, 130], [204, 44, 60]], flowersCool: [[150, 120, 220], [180, 150, 236], [120, 100, 200], [210, 180, 246]], flowerDensity: 1.1,
+    bg: 0x8a80b0, hemiSky: 0xe4dcff, hemiGround: 0xa098c8, hemi: 1.8, sun: 0xfff0ec, sunI: 2.5,
+    grade: { sat: 1.06, vib: 0.2, shadow: [0, -0.02, 0.045], high: [0.03, 0.015, 0] }, gems: [0xff1a4a, 0xffa000, 0x1a90ff],
+  }),
+  // 8: volcanic: dark slate and cobble, crimson grass, teal ferns, lava for water, crystal flowers
+  volcanic: look({
+    ground: [[40, 46, 54], [62, 68, 76], [92, 98, 104]], tips: [[90, 10, 30], [182, 24, 50], [238, 62, 82]], tuftBase: [40, 10, 20], grassDensity: 0.55,
+    reeds: [[90, 20, 20], [180, 40, 30], [240, 90, 50]], reedBase: [40, 12, 12],
+    canopies: [[[6, 38, 42], [18, 98, 94], [60, 162, 140]], [[6, 30, 34], [14, 74, 74], [44, 130, 116]], [[70, 8, 20], [170, 22, 44], [230, 60, 76]]],
+    bushes: [[[6, 38, 42], [18, 98, 94], [60, 162, 140]], [[70, 8, 20], [170, 22, 44], [230, 60, 76]]],
+    moss: [[60, 64, 70], [90, 94, 98]],
+    path: [[88, 90, 94], [118, 120, 122], [150, 150, 150]], sand: [[40, 30, 30], [60, 40, 36], [90, 50, 40]],
+    specks: ['rgba(140,140,144,0.6)', 'rgba(255,90,40,0.8)', 'rgba(14,14,18,0.7)'],
+    turf: [[30, 32, 38], [46, 50, 56], [64, 68, 74], [110, 20, 40]],
+    trunk: 0x2a2422, stone: [0x4a4c52, 0x34363c, 0x5a5c62], pads: 0x2a2a2a,
+    water: [[60, 10, 8], [150, 30, 12], [240, 90, 24], [255, 170, 70], [255, 230, 150], [255, 140, 50]], waterGlow: 1.7,
+    flowersWarm: [[80, 240, 220], [60, 200, 200], [140, 255, 240], [40, 180, 180]], flowersCool: [[80, 240, 220], [60, 200, 200], [140, 255, 240], [40, 180, 180]], flowerDensity: 0.5, flowerGlow: 0.9,
+    bg: 0x141618, hemiSky: 0x6878a8, hemiGround: 0x2c2c38, hemi: 1.5, sun: 0xffb080, sunI: 1.6, lantern: 10, lanternColor: 0xff8040,
+    grade: { sat: 1.1, vib: 0.2, shadow: [-0.01, 0, 0.04], high: [0.05, 0.01, -0.02] }, gems: [0x7ff6ff, 0xffd23a, 0xff4fd0],
+  }),
 };
-export const LOOK = LOOKS[new URLSearchParams(location.search).get('look')] || LOOKS.jewel;
+export const LOOK_NAMES = Object.keys(LOOKS);
+export const LOOK_DEFAULT = 'ember';
+export const LOOK = LOOKS[new URLSearchParams(location.search).get('look')] || LOOKS[LOOK_DEFAULT];
+// canopy ramps: five steps per hue, the shade end pulled a little darker
+const ramp5 = ([a, b, c]) => [a.map((v) => v * 0.7), a.map((v, i) => (v + b[i]) / 2), b, b.map((v, i) => (v + c[i]) / 2), c];
+export const CANOPIES = LOOK.canopies ? LOOK.canopies.map(ramp5) : [LOOK.leaves];
+export const BUSHES = LOOK.bushes ? LOOK.bushes.map(ramp5) : CANOPIES;
 // places kept clear of trees, rocks and bushes
 export function reserved(x, z) {
   return dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
@@ -441,7 +563,7 @@ export function buildGrass(scene) {
     let p = 0.19 + (1 - m) * 0.45 + (clump - 0.5) * 1.2;
     if (dist(px, pz, ARENA) < ARENA.r) p *= 0.35;
     if (pathDist(px, pz) < 2.4) p *= 0.5;
-    if (R() < p) add(px, pz, 0.8 + R() * 0.45, 0);
+    if (R() < p * LOOK.grassDensity) add(px, pz, 0.8 + R() * 0.45, 0);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   const list = [];
@@ -480,8 +602,13 @@ export function buildGrass(scene) {
 
 export function buildFlowers(scene) {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, true);
-  const warm = [C(246, 200, 52), C(250, 214, 72), C(244, 238, 210), C(240, 186, 44)];
-  const cool = [C(232, 130, 166), C(126, 132, 226), C(146, 122, 218), C(238, 158, 188)];
+  const warm = LOOK.flowersWarm.map((c) => C(...c)), cool = LOOK.flowersCool.map((c) => C(...c));
+  if (LOOK.flowerGlow) {
+    // glowing flowers (night looks): light themselves by their own colour
+    const base = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => { base(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${LOOK.flowerGlow.toFixed(2)};`); };
+    const key = mat.customProgramCacheKey; mat.customProgramCacheKey = () => key() + '-glow';
+  }
   const kinds = [];
   for (let k = 0; k < 4; k++) kinds.push({ geo: flowerGeometry(5 + k, warm), pts: [] }, { geo: flowerGeometry(50 + k, cool), pts: [] });
   const R = rng(99);
@@ -489,7 +616,7 @@ export function buildFlowers(scene) {
     const px = x + (R() - 0.5) * 0.8, pz = z + (R() - 0.5) * 0.8;
     if (grassBlocked(px, pz) || dist(px, pz, ARENA) < ARENA.r) continue;
     const f = flowerPatch(px, pz);
-    const p = f > 0.6 ? 0.5 : f > 0.55 ? 0.12 : 0.007;
+    const p = (f > 0.6 ? 0.5 : f > 0.55 ? 0.12 : 0.007) * LOOK.flowerDensity;
     if (R() >= p) continue;
     // each patch has a dominant palette, with the odd cluster of the other
     const warmPatch = vnoise(px * 0.05 - 7, pz * 0.05 + 3) > 0.36;
@@ -516,9 +643,9 @@ export function buildFlowers(scene) {
 const SUN = new THREE.Vector3(1, 1.25, -0.35).normalize();
 // A canopy made of small camera-facing leaf flecks, shaded dark to light towards the sun and top,
 // darker inside, over a dark core so gaps read as shade: the same speckle as the grass tufts.
-export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06) {
+export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06, ramp = CANOPIES[0]) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [];
-  const pal = LOOK.leaves.map((c) => C(...c));
+  const pal = ramp.map((c) => C(...c));
   const d = new THREE.Vector3();
   for (const [cx, cy, cz, r] of blobs) {
     // dark core
@@ -609,7 +736,7 @@ export function turfTexture() {
   if (turfTexCache) return turfTexCache;
   const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N);
-  const pal = [[44, 80, 40], [62, 104, 54], [86, 124, 60], [132, 166, 74]];
+  const pal = LOOK.turf;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const n = vnoise(x * 0.4, y * 0.4) * 0.55 + hash2(x + 7, y) * 0.45, c = pal[Math.min(3, Math.floor(n * 4.2))];
     const o = (y * N + x) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
@@ -646,14 +773,16 @@ export function buildProps(scene, cols) {
     [[0, 2.45, 0, 1.4], [0.7, 3.2, 0.15, 0.95], [-0.6, 3.0, -0.3, 0.95], [0.05, 3.75, -0.1, 0.72]],
     [[0, 2.5, 0, 1.3], [-0.55, 3.3, 0.2, 1.0], [0.6, 2.9, -0.25, 0.85], [-0.1, 3.9, 0, 0.6]],
     [[0, 2.35, 0, 1.45], [0.5, 3.1, -0.3, 1.05], [-0.7, 2.8, 0.25, 0.8], [0.2, 3.7, 0.2, 0.75]],
-  ].map((b, k) => leafGeometry(300 + k, b, 70, 0.13));
+  ].map((b, k) => CANOPIES.map((rp, h) => leafGeometry(300 + k + h * 17, b, 70, 0.13, 0.06, rp)));
+  // groves share a hue, with the odd tree of another
+  const hueAt = (t) => { const n = CANOPIES.length, u = vnoise(t.x * 0.16 + 3, t.z * 0.16 - 5) * 0.55 + t.t * 0.45; return Math.max(0, Math.min(n - 1, Math.floor(u * n))); };
   const leafM = leafMaterial();
-  const trunks = new THREE.InstancedMesh(trunkAll, envLambert(0x4e3f30), trees.length);
+  const trunks = new THREE.InstancedMesh(trunkAll, envLambert(LOOK.trunk), trees.length);
   // canopies are grouped by variant and by map chunk so off-screen forest is culled
   const groupMap = new Map();
   trees.forEach((t) => {
-    const k = Math.floor(t.t * variants.length) % variants.length, key = k * 10000 + Math.floor((t.x + HALF) / 28) * 100 + Math.floor((t.z + HALF) / 28);
-    if (!groupMap.has(key)) groupMap.set(key, { k, list: [] });
+    const k = Math.floor(t.t * variants.length) % variants.length, h = hueAt(t), key = (h * 10 + k) * 10000 + Math.floor((t.x + HALF) / 28) * 100 + Math.floor((t.z + HALF) / 28);
+    if (!groupMap.has(key)) groupMap.set(key, { k, h, list: [] });
     groupMap.get(key).list.push(t);
   });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
@@ -664,9 +793,9 @@ export function buildProps(scene, cols) {
     cols.add({ x: t.x, z: t.z, r: 0.5 * t.s });
   });
   trunks.castShadow = trunks.receiveShadow = true; trunks.computeBoundingSphere(); scene.add(trunks);
-  for (const { k, list } of groupMap.values()) {
+  for (const { k, h, list } of groupMap.values()) {
     // canopies keep facing the camera (no yaw); mirroring and scale give the variety
-    const mesh = new THREE.InstancedMesh(variants[k], leafM, list.length);
+    const mesh = new THREE.InstancedMesh(variants[k][h], leafM, list.length);
     list.forEach((t, i) => {
       mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * (t.rot > 3.14 ? -1 : 1), t.s, t.s)));
       const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
@@ -697,7 +826,7 @@ export function buildProps(scene, cols) {
   });
 
   // cliff wall across the north with a gap for the shrine gate
-  const rockM = stoneMaterial(0x8a8478), rockDark = stoneMaterial(0x726c62), topM = envLambert(0xffffff, { map: turfTexture() });
+  const rockM = stoneMaterial(LOOK.stone[0]), rockDark = stoneMaterial(LOOK.stone[1]), topM = envLambert(0xffffff, { map: turfTexture() });
   const boxG = new THREE.BoxGeometry(1, 1, 1);
   for (let x = -HALF; x < HALF; x += 3) {
     const cx = x + 1.5;
@@ -713,7 +842,7 @@ export function buildProps(scene, cols) {
   cols.add({ x0: 2.05, x1: HALF, z0: CLIFF.z0 - 0.3, z1: CLIFF.z1 + 0.5 });
 
   // arena pillars
-  const pillarM = stoneMaterial(0x958f83);
+  const pillarM = stoneMaterial(LOOK.stone[2]);
   for (let k = 0; k < 4; k++) {
     const a = Math.PI / 4 + k * Math.PI / 2, px = ARENA.x + Math.cos(a) * 8, pz = ARENA.z + Math.sin(a) * 8;
     const h = 2.4 + R() * 1.4;
@@ -736,32 +865,32 @@ export function buildProps(scene, cols) {
         if (d > 1.0) discard;
         // stepped depth bands, gently wobbling
         float band = d + (vn(p * 0.9 + vec2(uTime * 0.12, uTime * 0.05)) - 0.5) * 0.12;
-        vec3 col = band < 0.5 ? lin(vec3(30, 64, 70)) : band < 0.74 ? lin(vec3(40, 84, 86)) : band < 0.9 ? lin(vec3(58, 108, 100)) : lin(vec3(86, 128, 108));
+        vec3 col = band < 0.5 ? lin(vec3(${LOOK.water[0].join(', ')})) : band < 0.74 ? lin(vec3(${LOOK.water[1].join(', ')})) : band < 0.9 ? lin(vec3(${LOOK.water[2].join(', ')})) : lin(vec3(${LOOK.water[3].join(', ')}));
         // a dithered seam between bands
         float hv = h21(floor(vWorld.xz * ${PPU}.0));
-        if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(30, 64, 70));
+        if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(${LOOK.water[0].join(', ')}));
         // drifting ripple dashes, a few texels long, on alternate rows
         float row = floor(vWorld.z * ${PPU}.0), sp = 1.2 + h21(vec2(row, 3.0)) * 1.6;
         float xx = vWorld.x * ${PPU}.0 + uTime * sp * (mod(row, 2.0) < 1.0 ? 1.0 : -1.0);
         float seg = floor(xx / 7.0), on = step(0.86, h21(vec2(seg, row))) * step(fract(xx / 7.0), 0.45);
         on *= step(0.3, sin(uTime * 1.7 + seg * 2.3 + row));
-        col = mix(col, lin(vec3(150, 184, 164)), on * (band < 0.9 ? 0.75 : 0.0));
+        col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), on * (band < 0.9 ? 0.75 : 0.0));
         // rain rings: each cell gets its own drop on its own clock (after glsl-studies' rain rings on a pond)
         vec2 rc = floor(p * 0.55), rf = fract(p * 0.55) - 0.5;
         float rh = h21(rc), rph = fract(uTime * 0.8 + rh * 7.0);
         vec2 ro = vec2(h21(rc + 3.1), h21(rc + 7.7)) - 0.5;
         float rr = length(rf - ro * 0.4);
         float ring = step(abs(rr - rph * 0.45), 0.045) * step(h21(rc + 11.0 + floor(uTime * 0.8 + rh * 7.0)), uRain * 0.7);
-        col = mix(col, lin(vec3(160, 190, 178)), ring * (1.0 - rph) * 0.9);
+        col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), ring * (1.0 - rph) * 0.9);
         // foam pixels lapping at the edge
-        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 2.0 + d * 30.0)) col = lin(vec3(176, 196, 168));
-        col *= mix(0.62, 1.0, cloudShade(p));
+        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 2.0 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));
+        col *= mix(0.62, 1.0, cloudShade(p)) * ${LOOK.waterGlow.toFixed(2)};
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
   water.rotation.x = -Math.PI / 2; water.position.set(POND.x, 0.04, POND.z); scene.add(water);
   cols.add({ x: POND.x, z: POND.z, r: POND.r - 0.5, water: true });
-  const padM = lambert(0x4f8a3a);
+  const padM = lambert(LOOK.pads);
   for (let n = 0; n < 9; n++) {
     const a = R() * 6.28, r = POND.r * (0.35 + R() * 0.5);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.35 + R() * 0.2, 0.35, 0.04, 7), padM);
@@ -774,7 +903,7 @@ export function buildProps(scene, cols) {
 // Bushes you can cut. Returns their state list.
 export function buildBushes(scene) {
   const R = rng(77), list = [];
-  const geos = [0, 1, 2].map((k) => leafGeometry(500 + k, [[0, 0.5, 0, 0.6], [0.35, 0.45, 0.1, 0.42], [-0.32, 0.42, -0.08, 0.44], [0.05, 0.85, 0, 0.36]], 230, 0.1, 0.04));
+  const geos = BUSHES.map((rp, h) => [0, 1, 2].map((k) => leafGeometry(500 + k + h * 13, [[0, 0.5, 0, 0.6], [0.35, 0.45, 0.1, 0.42], [-0.32, 0.42, -0.08, 0.44], [0.05, 0.85, 0, 0.36]], 230, 0.1, 0.04, rp)));
   const mat = leafMaterial();
   // along paths
   for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
@@ -796,7 +925,8 @@ export function buildBushes(scene) {
   for (let k = 0; k < 6; k++) { const a = k / 6 * 6.28 + 0.4; list.push({ x: CIRCLE.x + Math.cos(a) * 9.5, z: CIRCLE.z + Math.sin(a) * 9.5 }); }
   for (const b of list) {
     const s = 0.85 + R() * 0.3;
-    const g = new THREE.Mesh(geos[Math.floor(R() * geos.length)], mat);
+    const hue = Math.min(BUSHES.length - 1, Math.floor((vnoise(b.x * 0.09 - 2, b.z * 0.09 + 6) * 0.7 + R() * 0.3) * BUSHES.length));
+    const g = new THREE.Mesh(geos[hue][Math.floor(R() * 3)], mat);
     g.scale.set(s * (R() < 0.5 ? -1 : 1), s, s); g.castShadow = true;
     g.position.set(b.x, 0, b.z); scene.add(g);
     b.mesh = g; b.r = 0.6; b.alive = true;
