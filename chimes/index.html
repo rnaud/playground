@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wind Chimes · Playground</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --accent: #f2a65a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0806; color: #ece7de; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  .top { position: fixed; top: 18px; left: 20px; right: 20px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .back { color: #d6d0c4; text-decoration: none; font-size: 13px; border: 1px solid rgba(255,255,255,.18); padding: 5px 12px; border-radius: 99px; background: rgba(0,0,0,.25); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .back:hover { color: var(--accent); border-color: var(--accent); }
+  .title { text-align: right; }
+  .title h1 { margin: 0; font-weight: 300; font-size: 30px; letter-spacing: .06em; transition: color .6s; }
+  .title p { margin: 2px 0 0; font-size: 13px; letter-spacing: .14em; color: var(--accent); opacity: .85; }
+
+  .panel { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(860px, calc(100% - 24px)); }
+  #chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; }
+  .family { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .fam { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.45); margin-right: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; color: #e7e1d6; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.14); border-radius: 99px; padding: 5px 12px 5px 9px; cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: border-color .2s, background .2s; }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .chip:hover { border-color: var(--c); }
+  .chip.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, rgba(0,0,0,.35)); }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 22px; font-size: 12px; color: rgba(255,255,255,.6); }
+  .controls label { display: inline-flex; align-items: center; gap: 8px; }
+  input[type=range] { width: 130px; accent-color: var(--accent); }
+  .hint { opacity: .75; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 0 4px; }
+
+  #intro { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(0,0,0,.25), rgba(0,0,0,.7)); cursor: pointer; transition: opacity .8s; z-index: 5; }
+  #intro.gone { opacity: 0; pointer-events: none; }
+  #intro .card { text-align: center; max-width: 440px; padding: 0 24px; }
+  #intro h2 { margin: 0 0 10px; font-weight: 300; font-size: 34px; letter-spacing: .08em; }
+  #intro p { margin: 0 0 8px; color: rgba(255,255,255,.72); }
+  #intro .go { display: inline-block; margin-top: 16px; padding: 9px 22px; border: 1px solid var(--accent); color: var(--accent); border-radius: 99px; letter-spacing: .12em; text-transform: uppercase; font-size: 12px; }
+  #intro .src { font-size: 12px; color: rgba(255,255,255,.45); margin-top: 18px; }
+  #intro a { color: inherit; }
+
+  @media (max-width: 640px) {
+    .title h1 { font-size: 22px; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="top">
+  <a class="back" href="../">← Playground</a>
+  <div class="title">
+    <h1 id="name">Terra</h1>
+    <p id="notes"></p>
+  </div>
+</div>
+
+<div class="panel">
+  <div id="chips"></div>
+  <div class="controls">
+    <label>Breeze <input id="breeze" type="range" min="0" max="100"></label>
+    <label>Volume <input id="volume" type="range" min="0" max="100"></label>
+    <span class="hint">drag to blow · sweep across rods · <kbd>1</kbd>–<kbd>8</kbd> strike · <kbd>space</kbd> still air · <kbd>←</kbd><kbd>→</kbd> tuning</span>
+  </div>
+</div>
+
+<div id="intro">
+  <div class="card">
+    <h2>Wind Chimes</h2>
+    <p>Eight tuned chimes, rebuilt from scratch. Every rod is synthesised from the partials measured in recordings of the real instruments.</p>
+    <p>Let the breeze play, or drag across the chime to brush it yourself.</p>
+    <span class="go">Tap to listen</span>
+    <p class="src">Tunings measured from <a href="https://koshi.fr/en/koshi-chimes/" target="_blank" rel="noopener">Koshi chime</a> recordings. Headphones recommended.</p>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
