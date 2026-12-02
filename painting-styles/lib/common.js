@@ -485,3 +485,87 @@ export class GentleAudio {
     });
   }
 }
+
+/* ==========================================================================
+   True-3D Hand-Inked Outline & Curve Helpers
+   ========================================================================== */
+
+/**
+ * Inverted-hull BackSide 3D ink outline shader with subtle hand-drawn width wobble
+ * and optional stepped-FPS animation boil.
+ */
+export function makeInkOutlineMat({
+  color = '#241a15',
+  thickness = 0.045,
+  wobble = 0.16,
+  boilFps = 0,
+  timeUniform = { value: 0 },
+} = {}) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uThick: { value: thickness },
+      uWobble: { value: wobble },
+      uBoilFps: { value: boilFps },
+      uTime: timeUniform,
+    },
+    vertexShader: /* glsl */ `
+      uniform float uThick;
+      uniform float uWobble;
+      uniform float uBoilFps;
+      uniform float uTime;
+      void main() {
+        float t = uBoilFps > 0.5 ? floor(uTime * uBoilFps) / uBoilFps : 0.0;
+        float n = sin(position.x * 13.7 + position.y * 19.3 + position.z * 11.1 + t * 9.3);
+        float w = uThick * (1.0 + n * uWobble);
+        vec3 pos = position + normalize(normal) * w;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      void main() {
+        gl_FragColor = vec4(uColor, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * Adds a 3D mesh along with its paired BackSide inverted-hull 3D ink outline.
+ */
+export function addOutlinedMesh(parent, geometry, material, outlineMat) {
+  const group = new THREE.Group();
+  const main = new THREE.Mesh(geometry, material);
+  group.add(main);
+  if (outlineMat) {
+    const hull = new THREE.Mesh(geometry, outlineMat);
+    group.add(hull);
+  }
+  parent.add(group);
+  return group;
+}
+
+/**
+ * Builds a true 3D ink line mesh using CatmullRomCurve3 + TubeGeometry.
+ */
+export function makeTubeLine3D(points, radius = 0.025, color = '#241a15', tubularSegs = 28) {
+  const vecs = points.map((p) => (p instanceof THREE.Vector3 ? p : new THREE.Vector3(p[0], p[1], p[2] ?? 0)));
+  const curve = new THREE.CatmullRomCurve3(vecs);
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, 7, false);
+  const mat = new THREE.MeshBasicMaterial({ color });
+  return new THREE.Mesh(geo, mat);
+}
+
+/**
+ * Exact perspective camera distance to frame a 3D diorama of (sceneWidth x sceneHeight)
+ * cleanly inside any viewport aspect without distortion.
+ */
+export function fitHeroCamZ(sceneHeight, sceneAspect, viewportAspect, fovDeg = 38, padding = 1.0) {
+  const sceneWidth = sceneHeight * sceneAspect;
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5));
+  const zH = (sceneHeight * 0.5 * padding) / tanHalf;
+  const zW = (sceneWidth * 0.5 * padding) / (tanHalf * Math.max(0.25, viewportAspect));
+  return Math.max(zH, zW);
+}
