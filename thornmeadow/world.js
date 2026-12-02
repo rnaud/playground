@@ -205,7 +205,24 @@ export const LOOKS = {
 };
 export const LOOK_NAMES = Object.keys(LOOKS);
 export const LOOK_DEFAULT = 'ember';
-export const LOOK = LOOKS[new URLSearchParams(location.search).get('look')] || LOOKS[LOOK_DEFAULT];
+const LOOK_NAME = LOOKS[new URLSearchParams(location.search).get('look')] ? new URLSearchParams(location.search).get('look') : LOOK_DEFAULT;
+export const LOOK = LOOKS[LOOK_NAME];
+// Colour fit to the references, measured (darkest / lightest fifth of the frame, saturation, mid brightness):
+// shadow / high are display-space offsets for the darks and lights, sat and gain scale, hemiK scales the sky light.
+// Fitted by a script against thornmeadow/references/; edit by hand only to taste.
+// TUNE-BEGIN
+const TUNE = {
+  sakura: {"shadow": [0.0167, -0.1329, -0.1], "high": [0.05, 0.0196, -0.05], "sat": 1.0, "gain": [1.0272, 1.0173, 1.0073], "hemiK": 0.75},
+  winter: {"shadow": [-0.052, -0.0196, 0.0007], "high": [0.05, 0.05, 0.05], "sat": 1.2, "gain": [0.95, 0.9405, 0.931], "hemiK": 0.75},
+  mediterranean: {"shadow": [-0.023, -0.0172, 0.0703], "high": [0.05, 0.05, 0.05], "sat": 0.9, "gain": [1.03, 1.0197, 1.0094], "hemiK": 0.75},
+  ember: {"shadow": [0.0149, -0.019, 0.0292], "high": [-0.05, 0.0447, 0.05], "sat": 1.0, "gain": [1.08, 1.0692, 1.0584], "hemiK": 0.75},
+  glow: {"shadow": [0.0129, -0.0465, -0.0531], "high": [0.05, 0.03, 0.0], "sat": 1.097, "gain": [1.1, 1.089, 1.078], "hemiK": 0.75},
+  riso: {"shadow": [0.0447, -0.1409, -0.1398], "high": [0.05, 0.05, 0.05], "sat": 1.2, "gain": [1.0, 0.99, 0.98], "hemiK": 0.75},
+  pastel: {"shadow": [-0.0029, -0.1206, -0.1948], "high": [0.05, 0.05, 0.05], "sat": 1.02, "gain": [0.97, 0.9603, 0.9506], "hemiK": 0.75},
+  volcanic: {"shadow": [-0.0689, 0.0255, 0.0676], "high": [0.05, 0.01, -0.02], "sat": 0.95, "gain": [1.15, 1.1385, 1.127], "hemiK": 0.75},
+};
+// TUNE-END
+{ const T = TUNE[LOOK_NAME]; if (T) { LOOK.grade = { ...LOOK.grade, lift: [0, 0, 0], shadow: T.shadow, high: T.high, sat: T.sat, gain: T.gain }; LOOK.hemi *= T.hemiK; } }
 // canopy ramps: five steps per hue, the shade end pulled a little darker
 const ramp5 = ([a, b, c]) => [a.map((v) => v * 0.7), a.map((v, i) => (v + b[i]) / 2), b, b.map((v, i) => (v + c[i]) / 2), c];
 export const CANOPIES = LOOK.canopies ? LOOK.canopies.map(ramp5) : [LOOK.leaves];

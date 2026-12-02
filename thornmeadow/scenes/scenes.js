@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   LOOK, U, leafGeometry, leafMaterial, pineGeometry, trunkGeometry, rockGeometry, tuftGeometry, patch, halo, hash2, vnoise, fbm, rng,
-} from '../world.js?v=20261202g';
-import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202g';
-import { SCENES, ORDER } from './defs.js?v=20261202g';
+} from '../world.js?v=20261202h';
+import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202h';
+import { SCENES, ORDER } from './defs.js?v=20261202h';
 
 export const IW = 1456, IH = 816;
 const Q = new URLSearchParams(location.search);
