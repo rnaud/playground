@@ -16,11 +16,13 @@ const props = [
 ];
 const lights = [
   { x: 360, y: 120, color: '#ff9a50', radius: 50, intensity: 0.4, z: 20, halo: 0.3, shadow: false },
+  { x: 248, y: 120, color: '#ffb070', radius: 200, intensity: 0.35, z: 40, halo: 0.1, shadow: false },
+  { x: 62, y: 90, color: '#62d5c0', radius: 70, intensity: 0.4, z: 30, halo: 0.2, shadow: false },
 ];
 const emitters = [
   { preset: 'dust', x: 240, y: 110, w: 420, h: 60, rate: 1.4, over: { gravity: 1, vy: [-3, 3], vx: [-3, 3], life: [3, 6], color: ['#8a7a60', '#5a6a58'] } },
   { preset: 'ember', x: 228, y: 140, w: 30, h: 4, rate: 0.5 },
 ];
 // soot-dark: low ambient, no parallax city (enclosed attic)
-export default { ...base, props, lights, emitters, layers: [], fg: [],
-  env: { ...(base.env || {}), ambient: { sky: '#1a3a32', ground: '#2a4a3a', strength: 0.45 }, sky: { stops: ['#020806', '#04100c', '#061812'], steps: 20 } } };
+export default { ...base, props, lights, emitters, layers: [], fg: [], tileStyle: { kind: 'C_brick', seed: 61, windows: 0, facade: false },
+  env: { ...(base.env || {}), ambient: { sky: '#1a3a32', ground: '#3a5a48', strength: 0.85 }, sky: { stops: ['#020806', '#04100c', '#061812'], steps: 20 } } };

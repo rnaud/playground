@@ -115,62 +115,160 @@ void main(){
   o = vec4(c, 1.0);
 }`;
 
-// Layered fog sheet: band (gaussian) or ground (rises below y), noise-animated, dithered alpha.
-const FOG_FS = HEAD + `
-uniform vec2 uRes; uniform float uY, uH, uDensity, uScroll, uScale, uSpeed, uTime, uMode, uSteps, uSeed, uScrollY;
-uniform vec3 uColor; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform int uView;
+// ------------------------------------------------------------------ atmosphere (fog sheets, smog banks, steam, smoke)
+// Pixel-art clouds: a density field built from domain-warped unions of circles ("lobes") at three scales, posterised
+// into a few flat bands (outer = fog colour, core = brightest), with a clustered (2x2-cell) ordered dither only within
+// ~1 px of each band boundary. All patterns are anchored to the layer (lp = buffer px - layer origin, integers), and
+// drift offsets arrive pre-quantised to whole pixels, so nothing crawls or shimmers when the camera or time moves.
+export const ATMOS_GLSL = `
+float cdith(vec2 lp){ return bayer4(floor(lp * 0.5)); }
+// Union of circles, one per cell (random offset + radius): > 0 inside a lobe, 1 at its centre. Cusps between
+// circles give the scalloped cloud silhouette.
+float lobes(vec2 p, float s){
+  vec2 i = floor(p), f = fract(p); float v = -1.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), h = hash22(i + g + s);
+    float r = 0.55 + 0.4 * fract(h.x * 7.31 + h.y * 3.17);
+    v = max(v, 1.0 - length(g + 0.15 + 0.7 * h - f) / r);
+  }
+  return v;
+}
+// Billow: big rounded masses + medium bumps + small curls, domain-warped by a slower field w (separate drift).
+float billow(vec2 p, vec2 w, float s){
+  vec2 d = vec2(vnoise(w * 0.45 + s), vnoise(w * 0.45 + s + 9.7)) - 0.5;
+  p += d * 1.2;
+  return lobes(p, s) * 0.56 + lobes(p * 2.07 + 5.3, s + 3.0) * 0.30 + lobes(p * 4.31 + 1.7, s + 7.0) * 0.14;
+}
+// Front-most sphere-shaded lobe: returns (height (> 0 inside a lobe), lambert toward Ld). Overlapping spheres meet in
+// crescent-shaped seams, which is how pixel artists stack cloud puffs.
+vec2 puff(vec2 p, float s, vec3 Ld){
+  vec2 i = floor(p), f = fract(p); float best = -1.0; vec2 bn = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), h = hash22(i + g + s);
+    float r = 0.55 + 0.4 * fract(h.x * 7.31 + h.y * 3.17);
+    vec2 dv = (f - g - 0.15 - 0.7 * h) / r;
+    float q = 1.0 - dot(dv, dv);
+    float z = (q > 0.0 ? sqrt(q) : q) * r + fract(h.y * 5.7) * 0.25;
+    if (z > best) { best = z; bn = dv; }
+  }
+  vec3 n = vec3(bn, sqrt(max(0.0, 1.0 - dot(bn, bn))));
+  return vec2(best, dot(n, Ld));
+}
+// Two octaves of puffs (medium lobes riding on big ones), domain-warped. Returns (coverage, lambert of the front lobe).
+vec2 cloud(vec2 p, vec2 w, float s, vec3 Ld){
+  vec2 d = vec2(vnoise(w * 0.45 + s), vnoise(w * 0.45 + s + 9.7)) - 0.5;
+  p += d * 0.6;
+  vec2 A = puff(p, s, Ld), B = puff(p * 2.1 + 5.3, s + 3.0, Ld);
+  float hb = A.x * 0.92 + B.x * 0.24 - 0.1;
+  return vec2(max(A.x, hb), hb > A.x ? B.y : A.y);
+}
+// Band index of f (= value * bands): flat bands, ordered dither only within +-w px of a boundary (clustered cells).
+float bandi(float f, float w, vec2 lp){
+  float b = floor(f + 0.5), e = max(fwidth(f), 1e-4) * w;
+  float s = (f - b) / e;
+  if (abs(s) >= 1.0) return floor(f);
+  return cdith(lp) < 0.5 + 0.5 * s ? b : b - 1.0;
+}
+// Rounded crest along x for bank tops: two scales of hashed half-circle bumps, 0..1.
+float crest(float x, float L, float s){
+  float a = x / L, fa = fract(a) * 2.0 - 1.0, b = x / (L * 0.46) + 0.37, fb = fract(b) * 2.0 - 1.0;
+  float ha = 0.35 + 0.65 * hash12(vec2(floor(a), s)), hb = 0.25 + 0.55 * hash12(vec2(floor(b), s + 3.0));
+  return max(sqrt(max(0.0, 1.0 - fa * fa)) * ha, sqrt(max(0.0, 1.0 - fb * fb)) * hb);
+}
+`;
+
+// Fog sheet / smog bank. Modes: 0 band (gaussian around uY), 1 ground (rises below a crest at uY), 2 top (hangs above
+// uY), 3 bank (ground + stronger lobes, deep floor). Density -> uBands alpha bands; band colour ramps uColor (thin
+// outer band) -> uCore (dense) with uHi on the densest band; glow brightens toward a point (banded too).
+const FOG_FS = HEAD + ATMOS_GLSL + `
+uniform vec2 uRes, uOrigin, uOff0, uOff1; uniform float uY, uH, uDensity, uScale, uMode, uBands, uSeed, uEdge, uLobe, uMaxA, uFloor, uHiK, uX0, uX1;
+uniform vec3 uColor, uCore, uHi; uniform vec4 uGlow; uniform vec3 uGlowColor;
 out vec4 o;
 void main(){
-  vec2 fc = gl_FragCoord.xy; vec2 P = vec2(fc.x, uRes.y - fc.y);
-  float d;
-  if (uMode < 0.5) { float k = (P.y - uY) / uH; d = exp(-k * k * 2.0); }
-  else if (uMode < 1.5) d = clamp((P.y - uY) / uH, 0.0, 1.0);
-  else d = clamp((uY - P.y) / uH, 0.0, 1.0);
-  vec2 q = vec2(P.x + uScroll, P.y + uScrollY) * uScale;
-  float n = fbm(q * vec2(0.6, 1.4) + vec2(uTime * uSpeed, uSeed));
-  float n2 = fbm(q * 2.1 + vec2(-uTime * uSpeed * 1.7, uSeed * 2.0));
-  float a = d * uDensity * clamp(0.25 + 1.2 * n * (0.6 + 0.6 * n2), 0.0, 1.5);
-  vec3 c = uColor;
-  if (uGlow.w > 0.0) { float gd = length(P - uGlow.xy) / uGlow.z; float g = uGlow.w * pow(max(0.0, 1.0 - gd), 1.6); c += uGlowColor * g; a += g * d * 0.5; }
-  a = clamp(a, 0.0, 1.0);
-  a = qband(a, uSteps, 0.3, fc);
-  if (a <= 0.0) discard;
-  o = vec4(c, a);
+  vec2 fc = gl_FragCoord.xy; vec2 P = vec2(floor(fc.x), uRes.y - 1.0 - floor(fc.y)) + 0.5;
+  vec2 lp = P - uOrigin;
+  float cr = uEdge > 0.0 ? crest(lp.x + uOff0.x * 0.5, uLobe, uSeed) : 0.0;
+  float d, k;
+  if (uMode < 0.5) { k = (P.y - uY + uEdge * (cr - 0.5)) / uH; d = exp(-k * k * 2.0); }
+  else if (uMode < 1.5 || uMode > 2.5) { k = (P.y - (uY - uEdge * cr)) / uH; d = clamp(k, 0.0, 1.0) + uFloor * smoothstep(1.0, 2.5, k); }
+  else { k = (uY + uEdge * cr - P.y) / uH; d = clamp(k, 0.0, 1.0); }
+  vec2 q = (lp + uOff0) * uScale * vec2(0.55, 1.1), w = (lp + uOff1) * uScale * vec2(0.55, 1.1);
+  float n = billow(q, w, uSeed);
+  float t = d * uDensity * clamp(0.55 + 1.1 * n, 0.0, 1.6);
+  float g = 0.0;
+  if (uGlow.w > 0.0) { float gd = length((P - uGlow.xy) * vec2(1.0, 1.25)) / uGlow.z; g = uGlow.w * pow(max(0.0, 1.0 - gd), 1.5); t += g * d * 0.5; }
+  t = clamp(t, 0.0, 1.0) * uBands;
+  float i = min(bandi(t, 1.0, lp), uBands);
+  float gi = uGlow.w > 0.0 ? max(0.0, bandi(g * 4.0 + n * 0.6, 1.0, lp + 3.0)) / 4.0 : 0.0;
+  if (i <= 0.0 || P.x < uX0 || P.x > uX1) discard;
+  float u = uBands > 1.0 ? (i - 1.0) / (uBands - 1.0) : 1.0;
+  vec3 c = mix(uColor, uCore, u);
+  if (i >= uBands) c = mix(c, uHi, uHiK);
+  c += uGlowColor * gi;
+  o = vec4(c, (i / uBands) * uMaxA);
 }`;
 
-// Steam / cloud volume: billowy worley+fbm density, self-shadowed toward light, banded ramp.
-const STEAM_FS = HEAD + `
+// Steam / smoke volume (mode 0 steam: backlit mint billows, brightest at the core nearest uSrc; mode 1 smoke: dark mass,
+// only the light-facing lobes catch a rim). Coverage edge + 5 tone bands -> ramp uR0..uR4, per-band alpha uBandA.
+const STEAM_FS = HEAD + ATMOS_GLSL + `
 uniform vec2 uRes; uniform vec4 uRect; // x,y,w,h buffer px (y-down)
-uniform vec3 uR0, uR1, uR2, uR3, uR4; uniform vec2 uLight; uniform float uTime, uSpeed, uScale, uDensity, uSeed, uBright, uSoft;
-uniform vec2 uSrc; uniform float uSrcR; uniform vec2 uDrift; uniform float uAlpha; uniform vec2 uOrigin;
+uniform vec3 uR0, uR1, uR2, uR3, uR4; uniform vec4 uBandA; uniform vec2 uLight; uniform float uScale, uDensity, uSeed, uBright, uSoft, uMode, uGlowK;
+uniform vec2 uSrc, uOrigin, uOff0, uOff1; uniform float uSrcR, uAlpha;
 out vec4 o;
-float dens(vec2 p){
-  vec2 lc = (p - uRect.xy) / uRect.zw;           // 0..1
-  vec2 cc = (lc - 0.5) * 2.0;
-  float m = 1.0 - dot(cc * vec2(1.0, 1.0), cc);
-  m = mix(m, 1.0 - length(p - uSrc) / uSrcR, 0.5);
-  vec2 q = (p - uOrigin) / uScale + uDrift * uTime * uSpeed + uSeed;
-  float w = 1.0 - worley(q);
-  float w2 = 1.0 - worley(q * 2.1 + vec2(3.1, 1.7) - uDrift * uTime * uSpeed * 0.6);
-  float f = fbm(q * 1.7 - uDrift * uTime * uSpeed * 0.3);
-  return m * uDensity + (w - 0.5) * 0.8 + (w2 - 0.5) * 0.25 + (f - 0.5) * 0.3;
+vec2 dens(vec2 P, vec2 lp, vec3 Ld){
+  vec2 cc = ((P - uRect.xy) / uRect.zw - 0.5) * 2.0;
+  float r2 = dot(cc, cc);
+  float m = mix(1.0 - r2, 1.0 - length(P - uSrc) / uSrcR, 0.5) - 1.1 * smoothstep(0.4, 1.0, r2);  // 0 well inside the clip rect
+  vec2 c = cloud((lp + uOff0) / uScale, (lp + uOff1) / uScale, uSeed, Ld);
+  return vec2(m * uDensity * 0.8 + (c.x - 0.45) * 0.9 - 0.5, c.y);
 }
 void main(){
   vec2 fc = gl_FragCoord.xy; vec2 P = vec2(floor(fc.x), uRes.y - 1.0 - floor(fc.y)) + 0.5;
-  if (P.x < uRect.x || P.y < uRect.y || P.x > uRect.x + uRect.z || P.y > uRect.y + uRect.w) discard;
-  float d = dens(P);
-  float thr = 0.5;
-  if (d < thr) discard;
-  float bay = bayer4(fc);
-  if (d < thr + uSoft && (d - thr) / uSoft < bay) discard;
-  float dl = dens(P + uLight * 7.0);
-  float b = 0.45 + (d - dl) * 1.1 + (d - thr) * 0.6;
-  b += 0.6 * max(0.0, 1.0 - length(P - uSrc) / uSrcR) - 0.15;
-  b = clamp(b, 0.0, 0.999) * 4.0;
-  float i = floor(b + (bay - 0.5) * 0.6);
+  vec2 lp = P - uOrigin;
+  vec3 Ld = normalize(vec3(uLight, 0.55));
+  vec2 dd = dens(P, lp, Ld); float d = dd.x;
+  float glow = pow(max(0.0, 1.0 - length(P - uSrc) / uSrcR), 1.3);
+  float t = uMode < 0.5 ? 0.17 + max(dd.y, -0.3) * 0.2 + clamp(d, 0.0, 0.4) * 0.9 + glow * uGlowK
+                        : -0.1 + max(0.0, dd.y) * 0.55 * (1.0 - clamp(d * 3.0, 0.0, 0.7)) + glow * uGlowK * 0.3;
+  float i = clamp(bandi(clamp(t, 0.0, 0.999) * 5.0, 0.6, lp), 0.0, 4.0);
+  // coverage: flat inside, ordered dither only within uSoft*8 (>= 1) px of the silhouette
+  float e = max(fwidth(d), 1e-4) * max(1.0, uSoft * 8.0);
+  if (d < -e || (d < e && cdith(lp + 1.0) >= 0.5 + 0.5 * d / e)) discard;
   vec3 c = i < 0.5 ? uR0 : i < 1.5 ? uR1 : i < 2.5 ? uR2 : i < 3.5 ? uR3 : uR4;
-  if (uAlpha < 0.99 && uAlpha < bayer4(fc + 2.0)) discard;
-  o = vec4(c * uBright, 1.0);
+  float a = i < 0.5 ? uBandA.x : i < 1.5 ? uBandA.y : i < 2.5 ? uBandA.z : i < 3.5 ? uBandA.w : 1.0;
+  o = vec4(c * uBright, a * uAlpha);
+}`;
+
+// Rising smoke / smog plume from a stack at uSrc (widening, drifting column). Alpha in uBands flat levels, tone in 4
+// bands (dark, mid, light, hi) lit from uLdir (self-shadowed lobes).
+const PLUME_FS = HEAD + ATMOS_GLSL + `
+uniform vec2 uRes, uSrc, uDrift, uLdir, uOrigin, uOff0, uOff1; uniform float uH, uW0, uW1, uSeed, uScale, uDensity, uBands, uHard, uMaxA, uFade, uWob;
+uniform vec3 uDark, uLight, uHi;
+out vec4 o;
+float dens(vec2 P, vec2 lp, out float dx){
+  float v = (uSrc.y - P.y) / uH, vv = max(v, 0.0);
+  float wob = floor((vnoise(vec2(vv * 2.5 + uWob, uSeed)) - 0.5) * uW1 * 0.9 * vv + 0.5);
+  float cx = uSrc.x + uDrift.x * uH * pow(vv, 1.5) + wob;
+  float w = mix(uW0, uW1, pow(vv, 0.75));
+  dx = (P.x - cx) / w;
+  float b = billow((lp + uOff0) / uScale, (lp + uOff1) / uScale, uSeed);
+  float a = ((1.0 - dx * dx) * 0.85 + (b - 0.2) * 1.25) * uDensity;
+  return a * smoothstep(-0.06, 0.1, v) * (1.0 - smoothstep(uFade, 1.0, v)) - 0.12 * vv;
+}
+void main(){
+  vec2 fc = gl_FragCoord.xy; vec2 P = vec2(floor(fc.x), uRes.y - 1.0 - floor(fc.y)) + 0.5;
+  float v = (uSrc.y - P.y) / uH;
+  if (v < -0.08 || v > 1.0) discard;
+  vec2 lp = P - uOrigin; float dx, dx2;
+  float a = dens(P, lp, dx);
+  float al = dens(P + uLdir * 5.0, lp + uLdir * 5.0, dx2);
+  a = mix(a, smoothstep(0.15, 0.4, a), uHard);
+  float ai = min(bandi(clamp(a, 0.0, 1.0) * uBands + 0.35, 1.0, lp), uBands);
+  float lit = 0.38 + dx * uLdir.x * 0.25 + (a - al) * 1.6 - max(v, 0.0) * 0.2 * uLdir.y;
+  float li = clamp(bandi(clamp(lit, 0.0, 0.999) * 4.0, 1.0, lp + 2.0), 0.0, 3.0);
+  if (ai <= 0.0 || abs(dx) > 1.7) discard;
+  vec3 c = li < 0.5 ? uDark : li < 1.5 ? mix(uDark, uLight, 0.5) : li < 2.5 ? uLight : uHi;
+  o = vec4(c, ai / uBands * uMaxA);
 }`;
 
 const JFA_SEED_FS = HEAD + `
@@ -422,7 +520,7 @@ export class Renderer {
     const P = (fs, n, vs = FS_VS) => new Program(gl, vs, fs, n);
     this.p = {
       mrt: P(MRT_FS, 'mrt', QUAD_VS), fwd: P(FWD_FS, 'forward', QUAD_VS), fwdLit: P(FWD_LIT_FS, 'forwardLit', QUAD_VS), sky: P(SKY_FS, 'sky'), fog: P(FOG_FS, 'fog'),
-      steam: P(STEAM_FS, 'steam'), seed: P(JFA_SEED_FS, 'jfaSeed'), step: P(JFA_STEP_FS, 'jfaStep'), dist: P(JFA_DIST_FS, 'jfaDist'),
+      steam: P(STEAM_FS, 'steam'), plume: P(PLUME_FS, 'plume'), seed: P(JFA_SEED_FS, 'jfaSeed'), step: P(JFA_STEP_FS, 'jfaStep'), dist: P(JFA_DIST_FS, 'jfaDist'),
       light: P(LIGHT_FS, 'light'), comp: P(COMPOSITE_FS, 'composite'), water: P(WATER_FS, 'water'),
       godMask: P(GOD_MASK_FS, 'godMask'), godBlur: P(GOD_BLUR_FS, 'godBlur'), bright: P(BRIGHT_FS, 'bright'), blur: P(BLUR_FS, 'blur'),
       post: P(POST_FS, 'post'), up: P(UPSCALE_FS, 'upscale'), copy: P(COPY_FS, 'copy'), entfog: P(ENTFOG_FS, 'entfog'),
@@ -687,35 +785,111 @@ export class Renderer {
           it.emissive ?? L.emissive ?? 1, it.fog ?? L.fog ?? 0, it.flipX ? FLIP_X : 0, 0);
       }
       this.batch.end();
-    } else if (L.kind === 'fog') {
-      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const par = L.parallax ?? 0.5;
-      const [, by] = this.toBuf(0, L.y, par, L.parallaxY ?? par);
-      const gw = L.glow ? [...this.toBuf(L.glow.x, L.glow.y, par), L.glow.r, L.glow.strength ?? 0.5] : [0, 0, 1, 0];
-      this.p.fog.use().set({ uRes: [this.W, this.H], uY: by, uH: L.h || 30, uDensity: L.density ?? 0.5, uScroll: this.cam.x * par,
-        uScrollY: this.cam.y * par, uScale: L.scale ?? 0.02, uSpeed: L.speed ?? 0.05, uTime: this.time, uMode: L.mode === 'ground' ? 1 : L.mode === 'top' ? 2 : 0,
-        uSteps: L.steps ?? 5, uSeed: L.seed ?? 1, uColor: this._c(L.color || this.env.fogColor.bottom), uGlow: gw, uGlowColor: this._c(L.glow?.color || '#000000') });
-      drawFullscreen(gl);
-      gl.disable(gl.BLEND);
+    } else if (L.kind === 'fog' || L.kind === 'bank') {
+      this._fogLayer(L);
     } else if (L.kind === 'steam') {
-      gl.disable(gl.BLEND);
-      const par = L.parallax ?? 1;
-      const [bx, by] = this.toBuf(L.x, L.y, par);
-      const [sx, sy] = this.toBuf(L.src ? L.src[0] : L.x + L.w, L.src ? L.src[1] : L.y + L.h, par);
-      const [ox, oy] = this.toBuf(0, 0, par);
-      const r = (L.ramp || ['#1e3c3e', '#3e7470', '#78bcae', '#b8ecdc', '#effff8']).map(rgbf);
-      const lt = L.light || [0.7, -0.7], ll = Math.hypot(lt[0], lt[1]);
-      this.p.steam.use().set({ uRes: [this.W, this.H], uRect: [bx, by, L.w, L.h], uR0: r[0], uR1: r[1], uR2: r[2], uR3: r[3], uR4: r[4],
-        uLight: [lt[0] / ll, lt[1] / ll], uTime: this.time, uSpeed: L.speed ?? 0.15, uScale: L.scale ?? 22, uDensity: L.density ?? 1.0,
-        uSeed: L.seed ?? 0, uBright: L.bright ?? 1, uSoft: L.soft ?? 0.1, uSrc: [sx, sy], uSrcR: L.srcR ?? Math.max(L.w, L.h),
-        uDrift: L.drift || [0.6, 0.25], uAlpha: L.alpha ?? 1, uOrigin: [ox, oy] });
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(Math.max(0, bx), Math.max(0, this.H - by - L.h), Math.max(0, L.w), Math.max(0, L.h));
-      drawFullscreen(gl);
-      gl.disable(gl.SCISSOR_TEST);
+      this._steamLayer(L);
+    } else if (L.kind === 'plume') {
+      this._plumeLayer(L);
     } else if (L.kind === 'custom' && L.draw) {
       L.draw(this);
     }
+  }
+
+  // Layer-space origin (integer buffer px) + drift offsets quantised to whole pixels (no sub-pixel crawl).
+  _atmosU(par, parY, sx, sy, k1 = -0.55) {
+    const [ox, oy] = this.toBuf(0, 0, par, parY), t = this.time;
+    return { uOrigin: [ox, oy], uOff0: [Math.round(sx * t), Math.round(sy * t)], uOff1: [Math.round(sx * t * k1), Math.round(sy * t * k1)] };
+  }
+  _lighten(c, k) { return [Math.min(1, c[0] * (1 + k) + 0.03 * k), Math.min(1, c[1] * (1 + k) + 0.03 * k), Math.min(1, c[2] * (1 + k) + 0.03 * k)]; }
+  _scissorDraw(x0, y0, x1, y1) {
+    const gl = this.gl;
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(this.W, Math.ceil(x1)); y1 = Math.min(this.H, Math.ceil(y1));
+    if (x1 <= x0 || y1 <= y0) return false;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, this.H - y1, x1 - x0, y1 - y0);
+    drawFullscreen(gl);
+    gl.disable(gl.SCISSOR_TEST);
+    return true;
+  }
+  _atmosBegin() { if (this._atq) this._atq.begin(); }
+  _atmosEnd() { if (this._atq) this._atq.end(); }
+
+  // kind 'fog' {y, h, mode:'band'|'ground'|'top'|'bank', density, color, core, hi, hiK, bands (steps), scale, speed, seed,
+  //   edge, lobe, floor, maxA, glow, x0, x1}; kind 'bank' takes the C/smog.js smogBank options {top, bot, hi, edge, puff,
+  //   levels, floor, maxA, ...} (alias of mode 'bank').
+  _fogLayer(L) {
+    const gl = this.gl, bank = L.kind === 'bank' || L.mode === 'bank';
+    const par = L.parallax ?? (bank ? 0.8 : 0.5), parY = L.parallaxY ?? par;
+    const U = L._u || (L._u = {});
+    const [, by] = this.toBuf(0, L.y, par, parY);
+    const h = L.h || (bank ? 60 : 30), mode = bank ? 3 : L.mode === 'ground' ? 1 : L.mode === 'top' ? 2 : 0;
+    const edge = L.edge ?? (bank ? 10 : mode === 1 ? Math.min(14, h * 0.2) : mode === 0 ? Math.min(10, h * 0.25) : Math.min(10, h * 0.2));
+    // vertical extent (skip the pass when the sheet is off-screen)
+    let y0 = 0, y1 = this.H;
+    if (mode === 0) { y0 = by - h * 1.4 - edge; y1 = by + h * 1.4 + edge; }
+    else if (mode === 2) y1 = by + edge + 1;
+    else y0 = by - edge - 1;
+    let x0 = 0, x1 = this.W, X0 = -1e5, X1 = 1e5;
+    if (L.x0 !== undefined) { X0 = this.toBuf(L.x0, 0, par)[0]; X1 = this.toBuf(L.x1 ?? 1e7, 0, par)[0]; x0 = X0; x1 = X1; }
+    if (y0 >= this.H || y1 <= 0 || x0 >= this.W || x1 <= 0) return;
+    const scale = L.scale ?? (bank ? 0.025 : 0.02), speed = L.speed ?? 0.05;
+    if (!U.c) {
+      const base = this._c(bank ? (L.top || '#14574a') : (L.color || this.env.fogColor.bottom));
+      U.c = base; U.core = L.core || (bank && L.bot) ? this._c(L.core || L.bot) : this._lighten(base, 0.3);
+      U.hi = L.hi ? this._c(L.hi) : this._lighten(U.core, 0.15);
+      U.gc = this._c(L.glow?.color || '#000000');
+    }
+    const at = this._atmosU(par, parY, speed / scale, 0);
+    const bands = Math.max(1, Math.min(L.bands ?? (bank ? 5 : L.steps ?? 5), 6));
+    const gw = L.glow ? [...this.toBuf(L.glow.x, L.glow.y, par, parY), L.glow.r, L.glow.strength ?? 0.5] : [0, 0, 1, 0];
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.p.fog.use().set({ uRes: [this.W, this.H], ...at, uY: by, uH: h, uDensity: L.density ?? (bank ? 0.8 : 0.5), uScale: scale,
+      uMode: mode, uBands: bands, uSeed: L.seed ?? 1, uEdge: edge, uLobe: L.lobe ?? L.puff ?? (bank ? 46 : 40), uMaxA: L.maxA ?? (bank ? 0.85 : 1),
+      uFloor: L.floor ?? (bank ? 0.2 : 0), uHiK: L.hiK ?? (bank || L.hi ? 0.6 : 0.35), uX0: X0, uX1: X1,
+      uColor: U.c, uCore: U.core, uHi: U.hi, uGlow: gw, uGlowColor: U.gc });
+    this._atmosBegin(); this._scissorDraw(x0, y0, x1, y1); this._atmosEnd();
+    gl.disable(gl.BLEND);
+  }
+
+  // kind 'steam' {x, y, w, h, parallax, src, srcR, scale, density, speed, drift, light, seed, bright, alpha, soft,
+  //   ramp (5 colours dark->light), mode:'steam'|'smoke', bandAlpha:[4], glow}
+  _steamLayer(L) {
+    const gl = this.gl, par = L.parallax ?? 1, smoke = L.mode === 'smoke';
+    const [bx, by] = this.toBuf(L.x, L.y, par);
+    if (bx >= this.W || by >= this.H || bx + L.w <= 0 || by + L.h <= 0) return;
+    const [sx, sy] = this.toBuf(L.src ? L.src[0] : L.x + L.w, L.src ? L.src[1] : L.y + L.h, par);
+    if (!L._r) L._r = (L.ramp || (smoke ? ['#141218', '#221d26', '#38303a', '#6a5058', '#b07a70'] : ['#1e3c3e', '#3e7470', '#78bcae', '#b8ecdc', '#effff8'])).map(rgbf);
+    const r = L._r, lt = L.light || [0.7, -0.7], ll = Math.hypot(lt[0], lt[1]);
+    const scale = L.scale ?? 22, sp = (L.speed ?? 0.15) * scale, dr = L.drift || [0.6, 0.25];
+    const at = this._atmosU(par, par, dr[0] * sp, dr[1] * sp, 0.4);
+    const ba = L.bandAlpha || (smoke ? [0.6, 0.9, 1, 1] : [0.6, 0.9, 1, 1]);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.p.steam.use().set({ uRes: [this.W, this.H], uRect: [bx, by, L.w, L.h], uR0: r[0], uR1: r[1], uR2: r[2], uR3: r[3], uR4: r[4], uBandA: ba,
+      uLight: [lt[0] / ll, lt[1] / ll], uScale: scale, uDensity: L.density ?? 1.0, uSeed: L.seed ?? 0, uBright: L.bright ?? 1,
+      uSoft: L.soft ?? 0.1, uMode: smoke ? 1 : 0, uGlowK: L.glow ?? 0.6, uSrc: [sx, sy], uSrcR: L.srcR ?? Math.max(L.w, L.h),
+      uAlpha: L.alpha ?? 1, ...at });
+    this._atmosBegin(); this._scissorDraw(bx, by, bx + L.w, by + L.h); this._atmosEnd();
+    gl.disable(gl.BLEND);
+  }
+
+  // kind 'plume' (C/smog.js plume options): {x, y (source), h, w0, w1, parallax, drift:[dx], scale, speed, seed, density,
+  //   hard, levels, maxA, fade, dark, light, hi, ldir}
+  _plumeLayer(L) {
+    const gl = this.gl, par = L.parallax ?? 0.5, H = L.h ?? 110, W1 = L.w1 ?? H * 0.45, W0 = L.w0 ?? Math.max(3, W1 * 0.12);
+    const [sx, sy] = this.toBuf(L.x, L.y, par), dr = L.drift || [0.5, 0];
+    const dxTop = dr[0] * H, wr = W1 * 2.1;
+    const x0 = sx + Math.min(0, dxTop) - wr, x1 = sx + Math.max(0, dxTop) + wr;
+    if (x1 < 0 || x0 > this.W || sy + 12 < 0 || sy - H > this.H) return;
+    if (!L._c3) L._c3 = [this._c(L.dark || '#0f463b'), this._c(L.light || '#3f927d'), this._c(L.hi || L.light || '#5cb8a2')];
+    const scale = L.scale ?? 14, sp = (L.speed ?? 0.25) * scale;
+    const at = this._atmosU(par, par, 0, -1.6 * sp, 0.45);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.p.plume.use().set({ uRes: [this.W, this.H], uSrc: [sx, sy], uDrift: dr, uLdir: L.ldir || [-0.6, 0.6], ...at, uH: H, uW0: W0, uW1: W1,
+      uSeed: L.seed ?? 1, uScale: scale, uDensity: L.density ?? 1, uBands: Math.max(2, Math.min(4, Math.round((L.levels ?? 8) / 2.5))),
+      uHard: L.hard ?? 0, uMaxA: L.maxA ?? 0.9, uFade: L.fade ?? 0.45, uWob: -Math.floor(this.time * (L.speed ?? 0.25) * 0.7 * 8) / 8,
+      uDark: L._c3[0], uLight: L._c3[1], uHi: L._c3[2] });
+    this._atmosBegin(); this._scissorDraw(x0, sy - H - 1, x1, sy + H * 0.08 + 1); this._atmosEnd();
+    gl.disable(gl.BLEND);
   }
 
   _drawItems(list, prog, uniforms, tw = this.W, th = this.H) {

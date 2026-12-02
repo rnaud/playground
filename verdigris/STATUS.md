@@ -42,10 +42,7 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
 - [systems] Engine change: TileMap.get() now extends the edge column for out-of-bounds x (was SOLID) so bodies can walk
   through door openings; rooms must keep solid edge columns where there is no door.
 
-- [systems] (district-C/D) Parallax `sprites` layers are unlit, so district bg props bake their own light; a cheap
-  per-layer `light`/`rim` tint uniform would let D's sunset rim react to time of day. Faked meanwhile with baked
-  rim + emissive (`rimify()` in game/districts/D/props.js). Also: `?bench` timings read 0.00 ms under
-  `--virtual-time-budget` (performance.now is virtual) — need a real-time bench path for headless perf numbers.
+- [systems] (district-C/D) RESOLVED: C/D now use the per-layer `lit`/`rim` uniforms (C mid district `lit:0.6`, D machines `lit:0.4, rim:D_RIM`). Still open: `?bench` timings read 0.00 ms under `--virtual-time-budget`; reviews/harness/cdp.mjs is the real-time path.
 - [rooms] (district-C/D) C_showcase / D_showcase are composition rooms (no doors, open side edges above the floor);
   don't link them into the world graph as-is. District kits: use `smokeLayer()` (C.js) / `blackSmoke()` (D.js) for
   animated chimney smoke, `roomSize()` for layer sizing; generic `layers(room)`/`fg(room)` scale to any room size.
@@ -118,7 +115,7 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   room loads unless it was created at boot; call `cached(key)` again (map lookup). Renderer queue items are pooled:
   never keep the object returned/queued by `r.sprite/r.rect`. `PixelCanvas.toData()` now returns per-canvas cached
   buffers (upload before the next call).
-- [systems -> district-C/D] perf review #4 (smog/plume scissor) is yours; JFA/composite/allocation items are done.
+- [systems -> district-C/D] perf review #4 (smog/plume scissor) is yours; JFA/composite/allocation items are done. DONE by district-C/D (see CHANGELOG): smog A/B ≤0.6 ms per room.
 
 - [player -> systems] (R2) please call `game.player.dispose()` before `makePlayer` on death/continue/room reload
   (frees Wren's 3 textures + 15 afterimage textures). Wren now sets `usesHazardRespawn = true` and calls
@@ -401,3 +398,21 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   repaint only on anim-frame change (alwaysRaster dropped; dirty capped at 24 fps), dirty-rect uploads, no per-pixel
   allocations. Harness uses the real Wren. Shots: before game/enemies/shots/r1/, after game/enemies/shots/
   (lineup.png, bosses-0.png, bosses-1.png, room-A2.png, room-F4_keeper_arena.png).
+- 2026-12-02 district-C/D (R2 dressing + perf): all of C1-C6 and D1-D7 are dressed. Room files: `game/rooms/{C,D}/*.js` (never the .base.js files).
+  New dress modules: `game/districts/C/dress.js` (C_walllamp, C_streetlamp markers, C_laundry, C_fire_escape, C_stall, C_hang_lantern,
+  C_sign, C_bell, C_timber, C_rope_remnant, C_attic, C_backwall with 'open' windows, C_arcade, C_gutter, C_chimney_breast, ...) and
+  `game/districts/D/dress.js` (D_lamppost, D_walllamp, D_chain, D_ladle, D_slag (emissive + lights), D_crane, D_sluice_wheel, D_bucket,
+  D_shaft (sunset bars; slope<0 slants left), D_furnace_wall (heat/runnels/mouthW/mouthH), D_pipe_rack, D_backwall (iron/stone, slits,
+  transparent arched windows)). The helpers `cMarkers(base)` and `dMarkers(base)` turn WORLD markers into lamps and add C_hook_ring art
+  at hooks. `layersC/fgC` and `layersD/fgD` take options (bridge/mid/near/near2/plumes/sy/seed and stacks/machines/sy/seed).
+  Kits: the C facade tile style is ornate (balconies, pipes, signs, lit window clusters; `facade:false` turns it off). C_building
+  has an ornate pass (pinnacles, rose window, pipe runs, neon, cables). D_iron stone has a varied ashlar with cornices, rust and pipes.
+  D props use `denseGreeble` (pipe bundles, valves, catwalks, ladders, rivets, red lamps). Smog: `game/districts/C/smog.js`
+  `smogBank()`/`plume()` are soft alpha custom layers that glow from below. They replace the fog/steam layers in C and D.
+  Perf (R1-perf #4): each bank or plume is scissored to its bbox and returns early when offscreen. Noise is cheaper (no worley,
+  2-3 octaves), and the deep part of a bank skips noise entirely. Measured A/B (whole-frame GPU timer, smog on vs off, 2560x1440):
+  C5 0.58-0.6 ms, C1 0.38, C2/C3/C4/D2/D4 ≤0.2, D1 0.2, D6 ~0. Before, the reviews showed D6 smog at 4.38 ms. The A/B script is
+  scratch, not committed; the per-pass `custom>hdrA` number in `cdp.mjs rooms` is too noisy under load to judge.
+  Contact sheet: docs/shots/rooms-CD.png. Known gaps: D7 mid section is sparse; D6 boss-arena slag pours were dropped
+  (they read as hazards); C/D far skylines repeat on very wide rooms. Systems' `enemies/index.js` had a syntax error
+  mid-session (not ours; boss and enemies missing in some shots).
