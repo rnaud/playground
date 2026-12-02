@@ -20,14 +20,16 @@ const CORES = [{ x: 0, y: -96, w: 26, h: 24 }, { x: -48, y: -90, w: 20, h: 20 },
 
 export class ChoirEngine extends Boss {
   constructor(gl, x, y, game, opts = {}) {
-    super(gl, x, y, game, opts, { id: 'choir', name: 'The Choir Engine', w: 220, h: 160, cw: 244, ch: 184, cox: 122, coy: 178, hp: 55, embers: 45, gravity: 0, fps: 10, debrisStride: 2, contact: 0 });
+    super(gl, x, y, game, opts, { id: 'choir', name: 'The Choir Engine', w: 220, h: 160, cw: 244, ch: 184, cox: 122, coy: 178, hp: 66, embers: 45, gravity: 0, fps: 10, debrisStride: 2, contact: 0 });
     this.side = opts.wall === 'west' ? -1 : 1; // +1: machine on east wall, arena to the west
     this.facing = 1; this.sing = 0; this.eyes = this.display ? 1 : 0.2; this.breath = 0; this.cracked = [false, false, false]; this.faceCue = 0;
     this.moves = [
       { name: 'columns', w: 3 },
       { name: 'rings', w: 2.4 },
       { name: 'stones', w: 2, phase: 2 },
+      { name: 'vent', w: 8, when: () => this.hugT > 1.0 },   // anti-hug: plinth/console steam blast over its own face
     ];
+    this.hugT = 0;
     this.introDur = 1.8; this.canStagger = true;
   }
   mount(scene) {
@@ -43,8 +45,9 @@ export class ChoirEngine extends Boss {
     this.arenaFar = far.hit ? far.x + sd * 8 : fx - sd * 460; // far edge of the open floor
   }
   introUpdate() { this.eyes = sstep(0.3, 1.6, this.st); }
-  idleMove(dt) {
+  idleMove(dt, Pi) {
     if (!this.mounted) this.mount(this.scene);
+    this.hugT = Pi && Math.abs(Pi.x - this.cx) < 118 ? this.hugT + dt : Math.max(0, this.hugT - dt * 2);
     this.breath += dt * (1 + (this.phase - 1) * 0.3);
     if (this.state === 'idle' || this.state === 'recover') { this.eyes += (1 - this.eyes) * Math.min(1, dt * 3); this.sing = Math.max(0, this.sing - dt * 3); this.faceCue = 0; }
     if (this.state === 'transition') { this.sing = 1; this.eyes = 1.5 + Math.sin(this.st * 25) * 0.5; }
@@ -79,12 +82,14 @@ export class ChoirEngine extends Boss {
       const xs = [], px = P ? P.x : this.cx - sd * 200; for (let i = 0; i < 3 + this.phase; i++) xs.push(clamp(px + (i - 1.5) * 38 + (Math.random() - 0.5) * 16, Math.min(A, B), Math.max(A, B)));
       xs.forEach((x, i) => this.stone(x, i * 0.18));
       this.mvEnd = 2.2;
+    } else if (m === 'vent') {
+      this.hugT = 0; this.sfx('choir_hiss', 'dash'); this.vent(); this.mvEnd = 0.6 / sp + 0.5 + 0.3;
     }
   }
   updateMove(dt, scene, P) {
-    this.idleMove(dt);
+    this.idleMove(dt, P);
     const st = this.st;
-    if (this.state === 'columns' || this.state === 'stones') { this.eyes = 1.3; if (st > this.mvEnd) this.endMove(0.8, 0.6); }
+    if (this.state === 'columns' || this.state === 'stones' || this.state === 'vent') { this.eyes = 1.3; if (st > this.mvEnd) this.endMove(0.8, 0.6); }
     else if (this.state === 'rings') {
       this.ringT += dt;
       const tele = 0.6 / this.speedMul;
@@ -115,6 +120,26 @@ export class ChoirEngine extends Boss {
         r.rect(x - 3, top + 6, 6, bot - top - 6, [0.95, 1, 1, 0.8 * a], { pass: 'front', z: 61, emissive: 0.9 });
       },
       light(r) { const tt = this.t - delay; if (tt > 0.6 && tt < 1.3) safeLight(r, { x, y: (top + bot) / 2, color: [0.7, 1, 0.95], radius: 60, intensity: 0.5, z: 20, halo: 0.6 }); },
+    });
+  }
+  // Anti-hug vent: 0.6 s telegraph (plinth grilles + face eyes flicker, hissing drips) -> 0.5 s steam blast
+  // covering the machine front from the floor to the core shelf. Back off to dodge.
+  vent() {
+    const self = this, sp = this.speedMul, tele = 0.6 / sp, fy = this.feetY, x0 = this.cx - 116, W = 232, top = fy - 112;
+    this.addHazard({ x: x0, y: top, w: W, h: fy - top, life: tele + 0.55, kind: 'vent', damage: 0, active: false,
+      update(dt, h) {
+        const tt = h.t; h.active = tt > tele && tt < tele + 0.5; h.damage = h.active ? 1 : 0;
+        if (tt > tele && tt - dt <= tele) { self.sfx('choir_jet', 'dash'); self.game.shake && self.game.shake(0.2); }
+        const P = self.particles; if (!P) return;
+        if (tt < tele && Math.random() < dt * 30) P.emit('drip', x0 + Math.random() * W, fy - 14, 1, { color: ['#bfeee4'] });
+        if (h.active && Math.random() < dt * 90) P.emit('steam', x0 + Math.random() * W, fy - 4 - Math.random() * 30, 1, { vx: [-20, 20], vy: [-120, -60], life: [0.3, 0.6], pass: 'front' });
+      },
+      draw(r, h) {
+        const tt = h.t;
+        if (tt < tele) { const on = Math.floor(tt * 12) % 2 ? 1 : 0.35; for (let x = 4; x < W; x += 12) r.rect(Math.round(x0 + x), fy - 13, 4, 2, [0.5, 1, 0.95, 1], { z: 8, emissive: 1.2 * on }); return; }
+        const a = clamp(1 - (tt - tele - 0.4) / 0.15), ph = Math.floor(tt * 20) & 1;
+        for (let x = 0; x < W; x += 2) { const hh = Math.round((fy - top) * (0.55 + 0.45 * Math.abs(Math.sin(x * 0.21 + tt * 9)))); if (((x >> 1) + ph) & 1) r.rect(Math.round(x0 + x), fy - hh, 2, hh, [0.82, 0.96, 0.92, 0.35 * a], { pass: 'front', z: 60, emissive: 0.3 }); }
+      },
     });
   }
   ring(gapLow) {

@@ -148,7 +148,7 @@ export class Keeper extends Boss {
       const n = Math.ceil(Math.hypot(bm.x1 - bm.x0, bm.y1 - bm.y0) / 10);
       for (let i = 1; i <= n; i++) { const f = i / n; out.push({ x: lerp(bm.x0, bm.x1, f) - 5, y: lerp(bm.y0, bm.y1, f) - 5, w: 10, h: 10, damage: 1, kind: 'beam' }); }
     }
-    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body, fy = this.hover + 8; out.push({ x: this.facing > 0 ? b.x + b.w - 8 : b.x - 28, y: b.y + 4, w: 36, h: fy - b.y - 4, damage: 1, kind: 'staff' }); }
+    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body, fy = this.hover + 8; out.push({ x: this.facing > 0 ? b.x + b.w - 4 : b.x - 28, y: b.y + 4, w: 32, h: 32, damage: 1, kind: 'staff' }, { x: b.x - 4, y: b.y + 20, w: b.w + 8, h: fy - b.y - 20, damage: 1, kind: 'staff' }); }
     if (this.burstT > 0) { const b = this.body, fy = this.hover + 8; out.push({ x: b.x - 26, y: b.y - 4, w: b.w + 52, h: fy - b.y + 4, damage: 1, kind: 'burst' }); }
     if (this.tangible) { const b = this.body; out.push({ x: b.x + 3, y: b.y + 6, w: b.w - 6, h: b.h - 16, damage: 1, kind: 'contact' }); }
     return out;

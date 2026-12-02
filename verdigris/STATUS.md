@@ -437,3 +437,27 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   `D_pour` prop (D/dress.js): distant slag pours, a crucible lip with a thin dim stream falling to a splash glow. They are
   fogged and placed between the furnace mouths, behind the arena (z -44). D7's middle section now has a sluice manifold
   (big wheel, vertical pipe runs, tank, chains, red lamp box, valve). All of it is vertical so nothing reads as a ledge.
+- 2026-12-02 systems (R3, R2-gameplay N1/N8/N11): boss camera never loses the player (player-first clamp when both
+  can't fit + final clamp keeping her >= 48 px inside the view; boss framing fades out between 300 and 400 px
+  separation). feel.html test=bosscam: Wren stays on screen down to the A6 wall (x 20 at the room edge, was -63).
+  `?god=1` blocks all hazard damage (test=death god=1: hp 5 -> 5). Hazard respawns without hp loss (spikes in
+  i-frames, god) play the hurt flash + sfx. Player/enemy `dispose()` are called (Scene.load for room entities,
+  main.js before replacing the player).
+- 2026-12-02 player (R3): reviews/R2-gameplay.md N5/N6 plus R2 animation gaps. Files: game/player/{wren,rig,clips}.js.
+      - N5 min jump:
+        - A fresh press (this frame) is a variable jump, cuttable after 2 f even when pressed and released inside
+          one frame.
+        - A buffered press still held is cuttable after 4 f. A buffered press already released before take-off
+          is a full jump.
+        - K.cut 0.45 -> 0.38.
+        - feel `jump`: hold 1-2 f = 14 px (was 23; a one-frame tap was 50), 4 f = 21, 10 f = 38, full = 51.
+          `buffer` 8 f and `coyote` 6 f unchanged.
+      - N6 ledge nudge:
+        - Now tested BEFORE moveBody: if this step's fall crosses a ledge top missed by <= 3 px, she shifts up to
+          4 px so a boot lands on the lip. Never against vx, falls > 10 f only.
+        - Plus a wall-hug pop-up: bottom <= 3 px under the top of the wall she touches.
+        - feel `nudge`: 36/36 (was 4/36).
+      - Run: shorter hem (new `hemLen` pose param 0.62, hemBack 28, hip 8.6), so the stride and boots read under
+        the cloak.
+      - Scarf ripple is stronger and longer-wavelength, so single frames show an S-wave instead of a rod.
+      Shots: game/player/shots/r3/posesheet-run.png, ingame-lineup.png.

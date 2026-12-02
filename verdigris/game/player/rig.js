@@ -194,7 +194,7 @@ export class WrenSecondary {
     this.scarf.step(dt, sa[0], sa[1], restDir(-14 - p.scarfUp), 16, 160 / (1 + speed / 50), 0.9, [wind[0] * 0.9, wind[1] * 0.9 - 30], this.t, 1.3, 0.12);
     J.hem.forEach((h, i) => {
       const a = W(h.anchor);
-      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5);
+      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5) * (p.hemLen || 1);
       this.hem[i].step(dt, a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack - p.lean * 0.4), 70 + p.flare * 90, 160, 0.84, [wind[0] * 0.7, wind[1] * 0.6], this.t, i * 2.1, 0.07, 0.022);
     });
     const lp = W(J.lanPivot);
@@ -307,8 +307,8 @@ export function paintWren(pc, mat, J, sec, o) {
     const raw = sec.scarf.p.map(Wc), sp = [raw[0]], sn = raw.length;
     { // travelling ripple across the streamer (stronger when it streams sideways)
       const ex = raw[sn - 1][0] - raw[0][0], ey = raw[sn - 1][1] - raw[0][1], el = Math.hypot(ex, ey) || 1;
-      const nx = -ey / el, ny = ex / el, amp = 0.4 + 1.1 * Math.abs(ex) / el, tt = o.t || 0;
-      for (let i = 1; i < sn; i++) { const k = Math.sin(tt * 11 - i * 1.15) * amp * (i / (sn - 1)); raw[i] = [raw[i][0] + nx * k, raw[i][1] + ny * k]; }
+      const nx = -ey / el, ny = ex / el, amp = 0.6 + 1.4 * Math.abs(ex) / el, tt = o.t || 0;
+      for (let i = 1; i < sn; i++) { const k = Math.sin(tt * 11 - i * 0.85) * amp * (i / (sn - 1)); raw[i] = [raw[i][0] + nx * k, raw[i][1] + ny * k]; }
     }
     let side = 0;
     for (let i = 1; i < sn; i++) side += raw[i][0] - raw[0][0];

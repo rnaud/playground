@@ -9,7 +9,7 @@ const S = (o) => ({ ...STAND, ...o });
 const mirrorRun = (f) => ({ ...f, lt: f.bt, ls: f.bs, bt: f.lt, bs: f.ls });
 
 // ---- run: 8-frame stride (loop f025–f032), lean ~15°, hood tilted back, 1 px bob twice per cycle
-const RUN_BASE = { hip: 8, lean: 15, head: -5, plant: true, fa: 40, ff: 50, flare: 0.35, scarfUp: 30 };
+const RUN_BASE = { hip: 8.6, lean: 15, head: -5, plant: true, fa: 40, ff: 50, flare: 0.35, hemBack: 28, hemLen: 0.62, scarfUp: 30 };   // shorter hem so the stride reads
 const R1 = { ...RUN_BASE, lt: 48, ls: 26, bt: -36, bs: 58, lan: 35, ev: 'step' };          // contact
 const R2 = { ...RUN_BASE, lt: 24, ls: 38, bt: -18, bs: 104, lan: 50, y: -1 };               // passing high (airborne)
 const R3 = { ...RUN_BASE, lt: 0, ls: 52, bt: 12, bs: 96, lan: 20 };                         // pass
