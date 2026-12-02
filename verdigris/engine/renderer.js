@@ -293,6 +293,7 @@ void main(){ vec3 c = texture(uSrc, vUv).rgb * 0.227;
 const POST_FS = HEAD + `
 uniform sampler2D uScene, uGod, uBloomA, uBloomB; uniform vec2 uRes;
 uniform vec3 uLift, uGamma, uGain, uGodColor; uniform float uSat, uContrast, uBloom, uGodStr, uVig, uLevels, uDither, uExposure;
+uniform float uFade, uFlash, uDim; uniform vec3 uFadeCol, uFlashCol;
 out vec4 o;
 vec3 softclip(vec3 c){ return mix(c, 0.8 + 0.2 * (1.0 - exp(-(c - 0.8) / 0.2)), step(0.8, c)); }
 void main(){
@@ -307,12 +308,16 @@ void main(){
   c = (c - 0.5) * uContrast + 0.5;
   vec2 v = uv - 0.5; c *= 1.0 - uVig * pow(length(v * vec2(1.0, 0.8)) * 1.45, 2.6);
   c = clamp(c, 0.0, 1.0);
+  c = mix(c, vec3(lum(c)) * vec3(0.55, 0.75, 0.75) * 0.35, uDim); // menu dim (pause): darken + desaturate
   if (uLevels > 0.0) c = qband3(c, uLevels, max(0.001, 0.5 * uDither), gl_FragCoord.xy);
+  // dithered (Bayer-threshold) screen flash and fade: stays on the pixel grid, no alpha blending
+  if (bayer4(gl_FragCoord.xy + 1.0) < uFlash) c = uFlashCol;
+  if (bayer4(gl_FragCoord.xy) < uFade) c = uFadeCol;
   o = vec4(c, 1.0);
 }`;
 
 const UPSCALE_FS = HEAD + `
-uniform sampler2D uTex; uniform vec2 uCanvas, uOffset, uFrac, uView, uBuf; uniform float uScale; uniform int uMode;
+uniform sampler2D uTex, uUi; uniform vec2 uCanvas, uOffset, uFrac, uView, uBuf; uniform float uScale; uniform int uMode, uHasUi;
 out vec4 o;
 void main(){
   vec2 s = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
@@ -325,6 +330,7 @@ void main(){
   else if (uMode == 3) c = vec3(1.0 - clamp(t.r / 48.0, 0.0, 1.0)) * vec3(0.5, 0.9, 1.0) + (t.r < 0.5 ? vec3(0.5, 0.1, 0.0) : vec3(0.0));
   else if (uMode == 4) c = t.rgb * 0.5;
   else if (uMode == 5) c = vec3(t.a);
+  if (uHasUi == 1) { vec4 u = texelFetch(uUi, ivec2(floor(v.x), uView.y - 1.0 - floor(v.y)), 0); if (u.a > 0.5) c = u.rgb; }
   o = vec4(c, 1.0);
 }`;
 
@@ -355,7 +361,8 @@ export class Renderer {
     gl.bufferData(gl.UNIFORM_BUFFER, this.lightData.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this._makeTargets();
-    this.world = []; this.front = []; this.fg = []; this.lights = [];
+    this.world = []; this.front = []; this.fg = []; this.lights = []; this.uiItems = [];
+    this.fade = 0; this.dim = 0; this.fadeColor = [0, 0, 0]; this.flash = 0; this.flashColor = [1, 1, 1];
     this.env = defaultEnv();
     this.cam = { x: 0, y: 0 }; this.time = 0;
     this.stats = { drawCalls: 0, quads: 0, lights: 0 };
@@ -373,6 +380,7 @@ export class Renderer {
       b2: createTarget(gl, Math.ceil(W / 4), Math.ceil(H / 4), [HDR(gl, lin)]), b2t: createTarget(gl, Math.ceil(W / 4), Math.ceil(H / 4), [HDR(gl, lin)]),
       b3: createTarget(gl, Math.ceil(W / 8), Math.ceil(H / 8), [HDR(gl, lin)]), b3t: createTarget(gl, Math.ceil(W / 8), Math.ceil(H / 8), [HDR(gl, lin)]),
       final: createTarget(gl, W, H, [LDR(gl)]),
+      ui: createTarget(gl, this.viewW, this.viewH, [LDR(gl)]),
     };
   }
   setEnvironment(env) { this.env = Object.assign(defaultEnv(), env); }
@@ -380,7 +388,7 @@ export class Renderer {
   // ---------------------------------------------------------------- frame API
   begin(cam, time) {
     this.cam = { x: cam.x, y: cam.y }; this.time = time;
-    this.world.length = 0; this.front.length = 0; this.fg.length = 0; this.lights.length = 0;
+    this.world.length = 0; this.front.length = 0; this.fg.length = 0; this.lights.length = 0; this.uiItems.length = 0;
     this.ox = Math.floor(cam.x) - 1; this.oy = Math.floor(cam.y) - 1;
     this.fx = cam.x - Math.floor(cam.x); this.fy = cam.y - Math.floor(cam.y);
   }
@@ -407,6 +415,18 @@ export class Renderer {
     const item = { set: this.white, x: bx, y: by, w, h, u0: 0, v0: 0, u1: 1, v1: 1, tint: c, emis: o.emissive ?? 0, fog: o.fog || 0, flags: SOLID | (o.emissive ? EMIT_SOLID : 0), occ: o.occluder ? 2 : 0, z: o.z || 0, i: 0 };
     const list = pass === 'front' ? this.front : pass === 'fg' ? this.fg : this.world;
     item.i = list.length; list.push(item);
+  }
+  // ---- UI overlay: screen-space (0..viewW, 0..viewH) items drawn unlit and ungraded on top of the final
+  // image (after post / fade), composited without the sub-pixel camera offset. tint.a < 1 dithers.
+  uiSprite(spr, x, y, o = {}) {
+    const w = o.w ?? spr.w, h = o.h ?? spr.h;
+    const item = { set: spr.set, x: Math.round(x), y: Math.round(y), w, h, u0: spr.x + (o.sx || 0), v0: spr.y + (o.sy || 0), u1: spr.x + (o.sx || 0) + (o.sw ?? spr.w), v1: spr.y + (o.sy || 0) + (o.sh ?? spr.h),
+      tint: o.tint || ONE, emis: 0, fog: 0, flags: (o.flipX ? FLIP_X : 0) | (o.solid ? SOLID : 0), occ: 0, z: o.z || 0, i: this.uiItems.length };
+    this.uiItems.push(item);
+  }
+  uiRect(x, y, w, h, color, o = {}) {
+    const c = color.length === 3 ? [color[0], color[1], color[2], 1] : color;
+    this.uiItems.push({ set: this.white, x: Math.round(x), y: Math.round(y), w, h, u0: 0, v0: 0, u1: 1, v1: 1, tint: c, emis: 0, fog: 0, flags: SOLID, occ: 0, z: o.z || 0, i: this.uiItems.length });
   }
   // Light in world coords: {x,y,color:[r,g,b] 0..1, radius, intensity, z, type:'point'|'spot'|'dir', dir:[x,y], cone, shadow, k, halo, falloff, parallax}
   light(l) { if (this.lights.length < MAX_LIGHTS) this.lights.push(l); }
@@ -495,11 +515,19 @@ export class Renderer {
     const gr = env.grade, po = env.post;
     this.p.post.use().set({ uRes: [W, H], uLift: gr.lift, uGamma: gr.gamma, uGain: gr.gain, uSat: gr.saturation, uContrast: gr.contrast,
       uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? rgbf(g.color || '#bff5e6') : [0, 0, 0],
-      uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1 })
+      uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1,
+      uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor })
       .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', t.b2.tex, 2).tex('uBloomB', t.b3.tex, 3);
     drawFullscreen(gl);
 
-    // 12. upscale
+    // 12. UI overlay
+    this._hasUi = this.uiItems.length > 0;
+    if (this._hasUi) {
+      t.ui.bind(); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      this._drawItems(this.uiItems, this.p.fwd, { uFogTop: [0, 0, 0], uFogBot: [0, 0, 0], uBufH: this.viewH, uBright: 1 }, this.viewW, this.viewH);
+    }
+
+    // 13. upscale
     this._present();
     this.stats.drawCalls = gl.stats.drawCalls; this.stats.quads = gl.stats.quads; this.stats.lights = n;
   }
@@ -522,7 +550,7 @@ export class Renderer {
       case 'fog': tex = t.hdrB.tex; mode = 1; break;
     }
     this.p.up.use().set({ uCanvas: [c.width, c.height], uOffset: [offx, offy], uFrac: [this.fx, this.fy], uView: [this.viewW, this.viewH],
-      uBuf: [this.W, this.H], uScale: S, uMode: mode }).tex('uTex', tex, 0);
+      uBuf: [this.W, this.H], uScale: S, uMode: mode, uHasUi: this._hasUi && mode === 0 ? 1 : 0 }).tex('uTex', tex, 0).tex('uUi', t.ui.tex, 1);
     drawFullscreen(gl);
     this.scale = S;
   }
@@ -582,11 +610,11 @@ export class Renderer {
     }
   }
 
-  _drawItems(list, prog, uniforms) {
+  _drawItems(list, prog, uniforms, tw = this.W, th = this.H) {
     if (!list.length) return;
     list.sort((a, b) => a.z - b.z || a.i - b.i);
     const b = this.batch;
-    b.begin(prog, this.W, this.H, uniforms);
+    b.begin(prog, tw, th, uniforms);
     for (const it of list) {
       const c = it.tint;
       b.push(it.set, it.x, it.y, it.w, it.h, it.u0, it.v0, it.u1, it.v1, c[0], c[1], c[2], c[3] ?? 1, it.emis, it.fog, it.flags, it.occ);

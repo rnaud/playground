@@ -18,7 +18,9 @@ export class TileMap {
     }
     return m;
   }
-  get(tx, ty) { if (tx < 0 || tx >= this.w) return T.SOLID; if (ty < 0) return T.EMPTY; if (ty >= this.h) return T.EMPTY; return this.t[ty * this.w + tx]; }
+  // Out of bounds: above/below = empty; left/right extend the edge column (a wall at the edge stays a wall,
+  // an opening at the edge is a door the body can walk through — the game layer handles the transition).
+  get(tx, ty) { if (ty < 0 || ty >= this.h) return T.EMPTY; if (tx < 0) tx = 0; else if (tx >= this.w) tx = this.w - 1; return this.t[ty * this.w + tx]; }
   char(tx, ty) { return (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) ? '.' : this.chars[ty * this.w + tx]; }
   set(tx, ty, v) { if (tx >= 0 && ty >= 0 && tx < this.w && ty < this.h) this.t[ty * this.w + tx] = v; }
   at(px, py) { return this.get(Math.floor(px / this.size), Math.floor(py / this.size)); }

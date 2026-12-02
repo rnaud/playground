@@ -22,12 +22,14 @@ export class Particles {
     const P = typeof p === 'string' ? { ...PRESETS[p], ...over } : { ...p, ...over };
     const r = (a) => Array.isArray(a) ? a[0] + Math.random() * (a[1] - a[0]) : a;
     for (let i = 0; i < count && this.list.length < this.max; i++) {
-      const col = Array.isArray(P.color) ? P.color[Math.floor(Math.random() * P.color.length)] : P.color;
+      // colour: '#hex' | ['#hex', ...] (random pick) | [r,g,b] floats 0..1 | [r,g,b] bytes
+      const one = Array.isArray(P.color) && typeof P.color[0] === 'number';
+      const col = one ? P.color : Array.isArray(P.color) ? P.color[Math.floor(Math.random() * P.color.length)] : P.color;
       const life = r(P.life);
       this.list.push({
         x: x + r(P.spread || 0) * (Math.random() * 2 - 1), y: y + r(P.spreadY ?? P.spread ?? 0) * (Math.random() * 2 - 1),
         vx: r(P.vx), vy: r(P.vy), life, max: life, size: r(P.size), g: P.gravity || 0, drag: P.drag || 0,
-        c: rgbf(col), em: P.emissive || 0, fade: P.fade, dither: P.dither, grow: P.grow || 0, flicker: P.flicker || 0,
+        c: Array.isArray(col) && typeof col[0] === 'number' ? (col.some((v) => v > 1.001) ? col.map((v) => v / 255) : col.slice(0, 3)) : rgbf(col || '#ffffff'), em: P.emissive || 0, fade: P.fade, dither: P.dither, grow: P.grow || 0, flicker: P.flicker || 0,
         pass: P.pass || 'world', wind: P.wind ?? 0.3, seed: Math.random() * 100,
       });
     }

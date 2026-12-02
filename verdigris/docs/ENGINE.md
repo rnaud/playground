@@ -235,3 +235,14 @@ See `game/placeholder-player.js` (temporary): 11-bone rig, idle/run/jump/fall cl
 - Sprites have no rotation (by design — rotate in the PixelCanvas); chain links are not oriented.
 - Room transitions / doors are data only; the game layer must implement them.
 - Audio is functional but basic; no music sequencing beyond the ambient bells.
+
+## Systems-layer engine additions (systems builder)
+- `renderer.uiSprite(sprite, x, y, {sx,sy,sw,sh,w,h,tint,flipX,z})`, `renderer.uiRect(x, y, w, h, [r,g,b,a], {z})`:
+  screen-space (0..480, 0..270) unlit/ungraded overlay drawn after post into its own target and composited in the
+  upscale without the sub-pixel camera offset. `tint.a < 1` = ordered-dither transparency. HUD/menus use this.
+- `renderer.fade` (0..1, Bayer-thresholded to `fadeColor`), `renderer.flash` / `flashColor`, `renderer.dim`
+  (smooth darken+desaturate for menus) — post-pass uniforms.
+- `TileMap.get()` out-of-bounds x returns the edge column's tile (was SOLID) so door openings at room edges are open.
+- Particle `color` may be '#hex', ['#hex', ...] or one [r,g,b] (floats 0..1 or bytes).
+- Game-side font: `game/systems/font.js` `drawText(r, text, x, y, {color, scale, align, shadow})`.
+

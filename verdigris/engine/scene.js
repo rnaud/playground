@@ -39,6 +39,8 @@ function toLight(l) {
 export class Scene {
   constructor(renderer) { this.r = renderer; this.gl = renderer.gl; this.t = 0; }
   load(def) {
+    // free the previous room's baked tile textures (room transitions would otherwise leak GPU memory)
+    for (const c of this.chunks || []) for (const k of ['albedo', 'nrm', 'emi']) this.gl.deleteTexture(c.sprite.set[k]);
     this.def = def;
     const legend = { ...DEFAULT_LEGEND, ...(def.legend || {}) };
     this.map = TileMap.fromStrings(def.tiles, legend);
