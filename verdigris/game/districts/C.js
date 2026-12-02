@@ -111,7 +111,7 @@ function cBrick(pc, m, ox, oy, st, roofs) {
       // depth: tenement facade overlay in deep wall (string courses, window bays in irregular lit clusters,
       // drain pipes, iron balconies, neon signs) — ref3's ornate near blocks instead of a plain brick grid.
       let depth = 0; for (let k = 1; k < 5; k++) if (solid(tx, ty - k)) depth++; else break;
-      if (!roofs && depth >= 1 && st.facade !== false && solid(tx - 1, ty) && solid(tx + 1, ty)) facadeTile(pc, px, py, tx, ty, S, ramp, st);
+      if (!roofs && depth >= 1 && st.facade !== false && tx > 0 && tx < m.w - 1 && solid(tx - 1, ty) && solid(tx + 1, ty)) facadeTile(pc, px, py, tx, ty, S, ramp, st);
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const d = (depth * S + j) / (S * 3); if (d > 0.3) pc.tint(px + i, py + j, 1 - Math.min(0.45, (d - 0.3) * 0.4)); }
       if (!up) { // riveted iron walkway cap
         for (let i = 0; i < S; i++) {

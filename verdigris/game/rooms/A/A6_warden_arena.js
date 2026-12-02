@@ -3,10 +3,10 @@
 // Dash shrine niche at x52 and the one-way shortcut portcullis on the E door. Floor and perches kept clear.
 import base from './A6_warden_arena.base.js';
 import { A_LIGHTS, A_front } from '../../districts/A.js';
-import { motes, FLOOR as F } from './_dress.js';
+import { motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base, env: { ambient: { sky: '#4a625e', ground: '#1a1410', strength: 0.46 } } };
-room.backdrop = { towersW: [480], holesW: [480], glowW: 480, steamW: [] };
+room.backdrop = { towersW: [480], holesW: [480], glowW: 480, noSteam: true };
 room.front = A_front(room);
 room.props = [
   { type: 'A_rosewindow', x: 480, y: 150, r: 66, seed: 5, z: -36 },

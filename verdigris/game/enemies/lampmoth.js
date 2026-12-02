@@ -3,19 +3,26 @@
 // dart attack: nose-down tilt + abdomen flare telegraph (0.35 s) -> dart -> return tail-first.
 // Ref: references/locked/lampmoth-side-base.png, references/anim/lampmoth-flutter/NOTES.md.
 
-import { Enemy, PAL, EMI, PI, clamp, lerp } from './base.js';
+import { Enemy, PAL, EMI, PI, clamp, lerp, ramp, hex } from './base.js';
 import { hash2 } from '../../engine/pixel.js';
 
-const WING_FRAMES = [ // forewing outline per flap frame (local, root at 0,0, +x = head side)
-  [[0, 0], [1, -4], [-1, -9], [-4, -12], [-8, -12], [-10, -9], [-9, -6], [-6, -3], [-3, -1]],    // up
-  [[0, 0], [-3, -2], [-8, -3], [-12, -3], [-12, -1], [-8, 0], [-3, 1]],                           // mid (edge-on)
-  [[0, 0], [-3, 1], [-7, 3], [-9, 6], [-8, 9], [-5, 8], [-3, 5], [-1, 2]],                        // down
+// Broad ragged moth wings, 3 flap frames (local, root at 0,0, +x = head side). Never edge-on/empty:
+// the mid frame is a 2 px band swept back.
+const WING_FRAMES = [
+  [[0, 0], [1, -5], [-1, -10], [-5, -13], [-9, -13], [-12, -10], [-11, -7], [-7, -3], [-3, -1]],   // up
+  [[0, 0], [-4, -2], [-9, -3], [-13, -2], [-12, 0], [-7, 1], [-3, 1]],                            // mid (swept)
+  [[0, 0], [-2, 1], [-4, 5], [-6, 9], [-4, 11], [-1, 10], [0, 6], [1, 2]],                         // down
 ];
 const HIND_FRAMES = [
-  [[-1, 0], [-3, -5], [-7, -7], [-9, -5], [-7, -2], [-4, 0]],
-  [[-1, 0], [-5, -1], [-9, -1], [-9, 1], [-5, 1]],
-  [[-1, 0], [-4, 2], [-6, 6], [-4, 7], [-2, 4]],
+  [[-1, 0], [-3, -5], [-7, -8], [-10, -6], [-8, -2], [-4, 0]],
+  [[-1, 0], [-5, -1], [-10, -1], [-10, 1], [-5, 2]],
+  [[-1, 0], [-4, 2], [-6, 6], [-4, 8], [-2, 4]],
 ];
+const WING = ramp('#26342f', '#3c504a', '#557068', '#6e8c82');
+const WINGB = ramp('#18221f', '#2a3a36', '#3c504a', '#4c6259');
+const FUR = ramp('#2a3532', '#45554f', '#62766c', '#80968a');
+const LEAD = hex('#8aa69a'), SPOT = hex('#141c1a');
+const ABD = hex('#ffd070'), ABDS = hex('#b07a30');
 
 export class Lampmoth extends Enemy {
   constructor(gl, x, y, game, opts = {}) {
@@ -72,64 +79,63 @@ export class Lampmoth extends Enemy {
   }
   displayUpdate(dt) { this.phase += dt; this.anim(dt); }
   get flapFrame() {
+    if (this.opts.frame != null) return +this.opts.frame;
     if (this.state === 'return') return 0;
     const rate = this.state === 'dart' ? 0 : this.state === 'aim' ? 16 : 12;
     if (!rate) return 2;
     return Math.floor(this.t * rate) % 3;
   }
-  get bodyPose() { const bob = this.display ? Math.round(Math.sin(this.phase * TAU1) * 1.5) : 0; return { bx: 0, by: -5 + bob, tilt: Math.round(this.tilt * 4) / 4 }; }
-  paint(P) {
-    const { bx, by, tilt } = this.bodyPose, fr = this.flapFrame;
-    const ca = Math.cos(tilt), sa = Math.sin(tilt);
-    const K = 1.45, R = (x, y) => [bx + (x * ca - y * sa) * K, by + (x * sa + y * ca) * K];
-    const wingPoly = (pts, root, rmp, seed, scale = 1) => {
-      const out = pts.map(([x, y]) => R(root[0] + x * scale, root[1] + y * scale));
-      P.poly(out, rmp, { n: [0, -0.35], pillow: 0.2, tex: [PAL.mothFur, 0.25, 0.6, seed], k: 0.95 });
-      // venation: lines from the root toward the outer vertices
-      const r0 = out[0];
-      for (let i = 2; i < out.length - 1; i += 2) P.line(r0[0], r0[1], lerp(r0[0], out[i][0], 0.85), lerp(r0[1], out[i][1], 0.85), rmp[1]);
-    };
-    // hind wing (back), forewing back layer
-    wingPoly(HIND_FRAMES[fr], [-0.5, -1.5], PAL.moth.slice(0, 4), 3, 1);
-    // abdomen (glowing), segmented
-    const g = this.glow * (1 + 0.2 * (fr === 2 ? 1 : 0)) * (0.9 + 0.1 * Math.sin(this.t * 9));
-    const [ax, ay] = R(-3, 1.5);
-    for (let k = 0; k < 4; k++) {
-      const [sx, sy] = R(-1 - k * 1.6, 1 + k * 0.5), r = 3.1 - k * 0.55;
-      const t = 1 - k / 5, e = EMI.amber.map((v) => Math.min(255, v * g * 0.5 * (0.5 + 0.5 * t)));
-      P.disc(sx, sy, r * K, r * 0.92 * K, null, { flat: k % 2 ? [200, 96, 30] : [240, 150, 60], e: e.map((v, c) => v * (c === 0 ? 1 : c === 1 ? 0.7 : 0.4)), h: 0.9 });
-    }
-    for (let k = 0; k < 3; k++) { const [x0, y0] = R(-1.8 - k * 1.6, -1 + k * 0.5), [x1, y1] = R(-1.8 - k * 1.6, 3.6 + k * 0.4); P.line(x0, y0, x1, y1, [150, 70, 24], { e: [110, 50, 10] }); }
-    // thorax + head (fur)
-    const [tx, ty] = R(1.2, -1.2), [hx, hy] = R(3.9, -2.6);
-    P.disc(tx, ty, 2.8 * K, 2.6 * K, PAL.mothFur, { tex: [PAL.moth, 0.3, 0.8, 5] });
-    P.disc(hx, hy, 2.2 * K, 2.1 * K, PAL.mothFur, {});
-    P.px(hx + 1.2, hy - 0.4, [6, 6, 8]); P.px(hx + 1.2, hy + 0.6, [6, 6, 8]); P.px(hx + 2.2, hy - 0.4, [6, 6, 8]); P.px(hx + 1.6, hy - 1.2, [220, 230, 220]);
-    // legs
-    const [l0x, l0y] = R(1.5, 1.2), [l1x, l1y] = R(2.5, 1.0);
-    P.line(l0x, l0y, l0x + 0.5, l0y + 2, PAL.mothFur[1]); P.line(l1x, l1y, l1x + 1.5, l1y + 1.6, PAL.mothFur[1]);
-    // antennae (feathery, tan)
-    const tw = Math.floor(this.t * 3) % 4 === 0 ? 1 : 0;
-    const [a0x, a0y] = R(3.2, -4.4), [a1x, a1y] = R(4.6, -4.2);
-    P.line(a0x, a0y, a0x + 0.5, a0y - 3.5 - tw, [150, 120, 84]); P.line(a1x, a1y, a1x + 2, a1y - 3, [170, 136, 96]);
-    P.px(a0x - 0.5, a0y - 2.5, [110, 90, 64]); P.px(a1x + 2, a1y - 1.5, [110, 90, 64]);
-    // forewing (front) with spots and ragged edge
-    const root = [0.2, -2.5];
-    wingPoly(WING_FRAMES[fr], root, PAL.moth, 7, 1);
-    if (fr !== 1) { const s = fr === 0 ? [-5, -8] : [-5, 4]; const [sx, sy] = R(root[0] + s[0], root[1] + s[1]); P.px(sx, sy, PAL.moth[0]); P.px(sx - 2, sy + (fr === 0 ? 1 : -1), PAL.moth[0]); }
+  get bodyPose() { // no rotation: tilt = nose-down/up by whole pixels only (0/45 deg grid)
+    const bob = this.display ? Math.round(Math.sin(this.phase * TAU1) * 1.5) : 0;
+    return { bx: 0, by: -5 + bob, dip: this.tilt > 0.2 ? 1 : this.tilt < -0.15 ? -1 : 0 };
   }
-  post(pc) { // ragged wing edges: knock out a few outline-adjacent pixels deterministically
+  paint(P) {
+    const { bx, by, dip } = this.bodyPose, fr = this.flapFrame;
+    const X = (x) => bx + x, Y = (y, x = 0) => by + y + (x > 0 ? dip : x < -3 ? -dip : 0);
+    const wing = (pts, root, rmp, lead) => {
+      const out = pts.map(([x, y]) => [X(root[0] + x * 1.3), Y(root[1] + y * 1.3)]);
+      P.poly(out, rmp, { n: [0, -0.3], pillow: 0.25, bands: 3 });
+      // venation (2 darker veins) + 1 px leading edge from the root to the far tip
+      const r0 = out[0], tip = out[Math.floor(out.length / 2)];
+      P.line(r0[0], r0[1], lerp(r0[0], out[2][0], 0.8), lerp(r0[1], out[2][1], 0.8), rmp[0]);
+      P.line(r0[0], r0[1], lerp(r0[0], tip[0], 0.75), lerp(r0[1], tip[1], 0.75), rmp[0]);
+      if (lead) for (let i = 1; i <= 3; i++) P.line(out[i - 1][0], out[i - 1][1], out[i][0], out[i][1], LEAD);
+      return out;
+    };
+    const root = [-1, -3];
+    wing(HIND_FRAMES[fr], [root[0] - 1, root[1] + 1], WINGB, false);
+    // furry thorax + round head, dark eye with a 1 px catch-light
+    P.disc(X(-0.5), Y(-1), 3.2, 3, FUR, { bands: 3, bias: 0.25, k: 1.1 });
+    P.disc(X(3.6), Y(-1.5, 1), 2.4, 2.3, FUR, { bands: 3, bias: 0.3, k: 1.15 });
+    P.px(X(4.6), Y(-2, 1), [6, 6, 8]); P.px(X(4.6), Y(-1, 1), [6, 6, 8]); P.px(X(4.2), Y(-2, 1), [200, 214, 204]);
+    // legs
+    P.line(X(0.5), Y(1.5), X(1.5), Y(3.5), FUR[0]); P.line(X(2), Y(1), X(3.5), Y(3), FUR[0]);
+    // antennae: 2 px forked feathers
+    const tw = Math.floor(this.t * 3) % 4 === 0 ? 1 : 0, tan = hex('#a88458'), tanD = hex('#6e5434');
+    P.line(X(3), Y(-4, 1), X(3.5), Y(-8 - tw, 1), tan); P.px(X(2.5), Y(-6, 1), tanD); P.px(X(2.5), Y(-7, 1), tanD);
+    P.line(X(4.5), Y(-4, 1), X(6), Y(-7, 1), tan); P.px(X(6.5), Y(-6, 1), tanD); P.px(X(5.5), Y(-5, 1), tanD);
+    // fore wing on top, 2 dark spots
+    const w = wing(WING_FRAMES[fr], root, WING, true);
+    if (fr !== 1) { const m = w[Math.floor(w.length / 2)], c = w[0]; const sx = lerp(c[0], m[0], 0.55), sy = lerp(c[1], m[1], 0.55); P.px(sx, sy, SPOT); P.px(sx + 2, sy + (fr === 0 ? 1 : -1), SPOT); }
+    // abdomen: 5x3 horizontal glow with 2 segment stripes, rounded tail
+    const g = this.glow * (0.92 + 0.08 * Math.sin(this.t * 9)), e = EMI.amber.map((v) => Math.min(255, v * 0.55 * g));
+    for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 5; xx++) {
+      if (xx === 0 && yy !== 1) continue; // tapered tail
+      const x = X(-7 + xx), y = Y(yy, -5), stripe = xx === 1 || xx === 3;
+      P.px(x, y, stripe ? ABDS : ABD, { e: stripe ? e.map((v) => v * 0.45) : e, h: 0.9 });
+    }
+  }
+  post(pc) { // ragged wing trailing edges + fur fuzz: knock out a few edge pixels deterministically
     for (let y = 0; y < pc.h; y++) for (let x = 0; x < pc.w; x++) {
       const i = y * pc.w + x; if (!pc.albedo[i * 4 + 3] || pc.emissive[i * 3]) continue;
-      if (y > this.coy - 9) continue;
-      const edge = !pc.alpha(x - 1, y) || !pc.alpha(x + 1, y) || !pc.alpha(x, y - 1);
-      if (edge && hash2(x, y, 41) < 0.12) pc.erase(x, y);
+      const edge = !pc.alpha(x - 1, y) || !pc.alpha(x + 1, y) || !pc.alpha(x, y - 1) || !pc.alpha(x, y + 1);
+      if (edge && hash2(x, y, 41) < 0.1) pc.erase(x, y);
     }
   }
-  drawLights(r) {
-    const { bx, by, tilt } = this.bodyPose;
-    const [x, y] = [bx - 4.5 * Math.cos(tilt), by + 2 + Math.sin(tilt) * -4];
-    this.light(r, x, y, [1, 0.8, 0.44], 22 + (this.glow - 1) * 14, 0.75 * this.glow, { halo: 0.7, z: 10 });
+  drawLights(r) { // under the abdomen so it lights the floor/Wren, not its own wings
+    const { bx, by } = this.bodyPose;
+    this.light(r, bx - 5, by + 6, [1, 0.8, 0.44], 18 + (this.glow - 1) * 10, 0.45 * this.glow, { halo: 0.3, z: 6 });
   }
+
 }
 const TAU1 = PI * 2 * 0.9;

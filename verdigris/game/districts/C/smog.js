@@ -27,12 +27,12 @@ void main(){
   float xb = W.x / (uPuff * 0.55) - t * 0.05 + 0.37, cb = floor(xb), fb = fract(xb);
   float ba = sqrt(max(0.0, 1.0 - (2.0 * fa - 1.0) * (2.0 * fa - 1.0))) * (0.35 + 0.65 * hash12(vec2(ca, uSeed)));
   float bb = sqrt(max(0.0, 1.0 - (2.0 * fb - 1.0) * (2.0 * fb - 1.0))) * (0.3 + 0.7 * hash12(vec2(cb, uSeed + 3.0)));
-  float e1 = fbm(vec2(W.x * uScale * 0.8 - t * 0.6, uSeed + 7.3));
+  float e1 = vnoise(vec2(W.x * uScale * 0.8 - t * 0.6, uSeed + 7.3));
   float edge = uY - uEdge * max(ba, bb * 0.75) + (e1 - 0.5) * uEdge * 0.5;
   float k = (P.y - edge) / uH;
   if (k < -0.25) discard;
   vec2 q = vec2(W.x * 0.6, W.y) * uScale;
-  vec2 wp = vec2(fbm(q + vec2(t, uSeed)), fbm(q * 1.3 + vec2(uSeed * 0.7, -t)));
+  vec2 wp = vec2(vnoise(q + vec2(t, uSeed)), vnoise(q * 1.3 + vec2(uSeed * 0.7, -t)));
   float n = fbm(q * 1.5 + wp * 1.8 + vec2(t * 0.6, 0.0));
   float wv = 1.0 - worley(q * 1.1 + wp * 0.9 + vec2(t * 0.3, uSeed));
   float puff = wv * 0.55 + n * 0.65;
@@ -57,13 +57,13 @@ void main(){
   float v = (uSrc.y - P.y) / uH;
   if (v < -0.06 || v > 1.0) discard;
   float vv = max(v, 0.0), t = uTime * uSpeed;
-  float wob = (fbm(vec2(vv * 2.5 - t * 0.7, uSeed)) - 0.5) * uW1 * 0.9 * vv;
+  float wob = (vnoise(vec2(vv * 2.5 - t * 0.7, uSeed)) - 0.5) * uW1 * 0.9 * vv;
   float cx = uSrc.x + uDrift.x * uH * pow(vv, 1.5) + wob;
   float w = mix(uW0, uW1, pow(vv, 0.75));
   float dx = (P.x - cx) / w;
   if (abs(dx) > 1.6) discard;
   vec2 qq = vec2(P.x - cx, P.y - uSrc.y) / uScale + vec2(uSeed, t * 1.6);
-  vec2 wp = vec2(fbm(qq * 0.7), fbm(qq * 0.7 + 5.2));
+  vec2 wp = vec2(vnoise(qq * 0.7), vnoise(qq * 0.7 + 5.2));
   float n = fbm(qq + wp * 1.6);
   float prof = 1.0 - dx * dx;
   float a = (prof * 0.9 + (n - 0.5) * 1.3) * uDensity;
@@ -84,23 +84,35 @@ function prog(gl, key, fs) {
   return m[key] || (m[key] = new Program(gl, FS_VS, fs, 'smog:' + key));
 }
 const blendOn = (gl) => { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); };
+// Draw the fullscreen pass clipped to a buffer-space rect (y down). Returns false if the rect is empty.
+function scissored(gl, r, x0, y0, x1, y1) {
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(r.W, Math.ceil(x1)); y1 = Math.min(r.H, Math.ceil(y1));
+  if (x1 <= x0 || y1 <= y0) return false;
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, r.H - y1, x1 - x0, y1 - y0);
+  drawFullscreen(gl);
+  gl.disable(gl.SCISSOR_TEST);
+  return true;
+}
 
 // o: {y (layer-space top of bank), h (px to full density), edge (billow amplitude px), parallax, scale, speed, seed,
 //     density, maxA, levels, floor (extra density deep below), top, bot, hi (colours), glow:{x,y,r,strength}, x0, x1}
 export function smogBank(o = {}) {
-  const par = o.parallax ?? 0.8, top = rgbf(o.top || '#14574a'), bot = rgbf(o.bot || '#5cc4ae'), hi = rgbf(o.hi || '#9ff0dc');
+  const par = o.parallax ?? 0.8, topC = rgbf(o.top || '#14574a'), bot = rgbf(o.bot || '#5cc4ae'), hi = rgbf(o.hi || '#9ff0dc');
   return {
     kind: 'custom', smog: true,
     draw(r) {
-      const gl = r.gl, p = prog(gl, 'bank', BANK_FS);
       const [, by] = r.toBuf(0, o.y, par);
+      const edge = o.edge ?? 10, top = by - edge * 1.4 - (o.h ?? 60) * 0.25 - 2;
+      const xr0 = o.x0 !== undefined ? r.toBuf(o.x0, 0, par)[0] : 0, xr1 = o.x1 !== undefined ? r.toBuf(o.x1, 0, par)[0] : r.W;
+      if (top >= r.H || xr1 <= 0 || xr0 >= r.W) return;
+      const gl = r.gl, p = prog(gl, 'bank', BANK_FS);
       const gw = o.glow ? [...r.toBuf(o.glow.x, o.glow.y, par), o.glow.r, o.glow.strength ?? 0.5] : [0, 0, 1, 0];
       const xr = o.x0 !== undefined ? [r.toBuf(o.x0, 0, par)[0], r.toBuf(o.x1, 0, par)[0]] : [-1e5, 1e5];
       blendOn(gl);
       p.use().set({ uRes: [r.W, r.H], uY: by, uH: o.h ?? 60, uEdge: o.edge ?? 10, uScroll: r.cam.x * par, uScrollY: r.cam.y * par,
         uScale: o.scale ?? 0.025, uSpeed: o.speed ?? 0.05, uTime: r.time, uSeed: o.seed ?? 1, uDensity: o.density ?? 0.8, uMaxA: o.maxA ?? 0.85,
-        uLevels: o.levels ?? 10, uFloor: o.floor ?? 0.2, uPuff: o.puff ?? 46, uTop: top, uBot: bot, uHi: hi, uGlow: gw, uX: xr });
-      drawFullscreen(gl);
+        uLevels: o.levels ?? 10, uFloor: o.floor ?? 0.2, uPuff: o.puff ?? 46, uTop: topC, uBot: bot, uHi: hi, uGlow: gw, uX: xr });
+      scissored(gl, r, xr0, top, xr1, r.H);
       gl.disable(gl.BLEND);
     },
   };
@@ -123,7 +135,8 @@ export function plume(o = {}) {
       p.use().set({ uRes: [r.W, r.H], uSrc: [sx, sy], uDrift: dr, uLdir: o.ldir || [-0.6, 0.6], uH: H, uW0: W0, uW1: W1,
         uSpeed: o.speed ?? 0.25, uTime: r.time, uSeed: o.seed ?? 1, uScale: o.scale ?? 14, uDensity: o.density ?? 1.0, uLevels: o.levels ?? 8,
         uHard: o.hard ?? 0, uMaxA: o.maxA ?? 0.9, uFade: o.fade ?? 0.45, uDark: dark, uLight: light, uHi: hi });
-      drawFullscreen(gl);
+      const dxTop = dr[0] * H, wr = W1 * 1.6 + W1 * 0.5;
+      scissored(gl, r, sx + Math.min(0, dxTop) - wr, sy - H - 1, sx + Math.max(0, dxTop) + wr, sy + H * 0.06 + 1);
       gl.disable(gl.BLEND);
     },
   };

@@ -1,12 +1,13 @@
 // game/enemies/boss.js — shared boss runtime (owner: enemies): dormant -> intro (calls game.bossStart)
 // -> fight loop of weighted-random moves (distance-aware, max 2 repeats in a row) -> recover windows;
-// phase transitions at 66% / 33% HP (1.5 s invulnerable roar beat); stagger after 10 hits in 6 s
+// phase transitions at 66% / 33% HP (deferred until the current move ends, 1.5 s invulnerable roar beat,
+// HP can't drop past the next threshold while it is pending or for 1.5 s after); stagger after 14 hits in 5 s
 // (2 s); hazards (shockwaves, steam columns, pools, beams...) that contribute attack boxes; a death
 // sequence (sparks + flicker 2.2 s -> shatter into pixel debris + embers -> game.bossDefeated(id)).
 // Subclasses implement: moves = [{name, w, phase, when(P)}], startMove(name), updateMove(dt, scene, P),
 // paint(P), boxes() -> hurt boxes, hitBoxes() -> active attack boxes, optional idleMove(dt, P).
 
-import { Enemy, PI, clamp, lerp } from './base.js';
+import { Enemy, PI, clamp, lerp, drawCrescent } from './base.js';
 
 export class Boss extends Enemy {
   constructor(gl, x, y, game, opts, cfg) {
@@ -29,7 +30,9 @@ export class Boss extends Enemy {
     this.updateHazards(dt, scene);
     this.cool -= dt;
     // stagger bookkeeping
-    this.hitTimes = this.hitTimes.filter((t) => this.t - t < 6);
+    this.hitTimes = this.hitTimes.filter((t) => this.t - t < 5);
+    // a phase change that came in mid-move waits for the move to finish (never cancels a swing)
+    if (this.pendingPhase && (this.state === 'idle' || this.state === 'recover' || this.state === 'stagger')) { const p = this.pendingPhase; this.pendingPhase = 0; this.toPhase(p); }
     switch (this.state) {
       case 'dormant':
         if (this.opts.autoStart ? this.t > 0.6 : (P && P.adx < this.triggerDist && P.ady < 140)) this.start();
@@ -43,7 +46,7 @@ export class Boss extends Enemy {
       case 'transition':
         this.invuln = 0.1;
         if (this.st < dt * 1.5) { this.sfx(this.id + '_roar', 'door'); this.game.shake && this.game.shake(0.5); this.game.flash && this.game.flash([1, 1, 1], 0.06); }
-        if (this.st > 1.5) { this.setState('idle'); this.cool = 0.5; }
+        if (this.st > 1.5) { this.setState('idle'); this.cool = 0.5; this.lockUntil = this.t + 1.5; }
         this.idleMove && this.idleMove(dt, P, true);
         return;
       case 'stagger':
@@ -90,13 +93,22 @@ export class Boss extends Enemy {
     const killed = super.hit(dmg, fromX, kind, box);
     if (this.dying) return killed;
     this.hitTimes.push(this.t);
-    const f = this.hp / this.maxHp;
-    if (this.phase === 1 && f <= 0.66) this.toPhase(2);
-    else if (this.phase === 2 && f <= 0.33) this.toPhase(3);
-    else if (this.hitTimes.length >= 10 && this.canStagger !== false && this.state !== 'stagger') { this.hitTimes = []; this.cancelMove && this.cancelMove(); this.setState('stagger'); this.sfx(this.id + '_stagger', 'death'); }
+    const f = this.hp / this.maxHp, cur = this.pendingPhase || this.phase;
+    const want = cur === 1 && f <= 0.66 ? 2 : cur === 2 && f <= 0.33 ? 3 : 0;
+    if (want) {
+      if (this.state === 'idle' || this.state === 'recover' || this.state === 'stagger') this.toPhase(want);
+      else this.pendingPhase = want;
+    } else if (this.hitTimes.length >= 14 && this.canStagger !== false && this.state !== 'stagger' && this.state !== 'recover') { this.hitTimes = []; this.cancelMove && this.cancelMove(); this.setState('stagger'); this.sfx(this.id + '_stagger', 'death'); }
     return killed;
   }
-  toPhase(p) { this.phase = p; this.hitTimes = []; this.cancelMove && this.cancelMove(); this.setState('transition'); this.onPhase && this.onPhase(p); }
+  // HP floor: while a phase change is pending / playing / within 1.5 s after it, damage can't skip the next phase
+  hpFloor() {
+    const locked = this.pendingPhase || this.state === 'transition' || this.t < (this.lockUntil || 0);
+    if (!locked) return null;
+    const p = this.pendingPhase || this.phase;
+    return p === 2 ? this.maxHp * 0.335 : p === 3 ? 1 : this.maxHp * 0.665;
+  }
+  toPhase(p) { this.phase = p; this.pendingPhase = 0; this.hitTimes = []; this.cancelMove && this.cancelMove(); this.setState('transition'); this.onPhase && this.onPhase(p); }
   die() {
     if (this.dying) return;
     this.dying = true; this.st = 0; this.hazards = []; this.cancelMove && this.cancelMove();
@@ -139,13 +151,7 @@ export class Boss extends Enemy {
         if (self.solidAt(fx, floorY - 6) || !self.groundAt(fx, floorY + 4)) h.life = 0;
         const P = self.particles; if (P && Math.random() < 0.8) P.emit(o.particle || 'dust', h.x + 7, floorY - 2, 1, { vx: [-dir * 10, dir * 30], vy: [-50, -15], color: o.pcolor || ['#9ab8b0', '#d6f0e8'], life: [0.3, 0.6] });
       },
-      draw(r, h) {
-        const a = clamp(h.life / 0.4), H = h.h;
-        for (let i = 0; i < 5; i++) {
-          const hh = Math.round(H * (1 - i / 5) * (0.8 + 0.2 * Math.sin(h.t * 30 + i))), x = Math.round(h.x + 7 - dir * i * 3);
-          r.rect(x, floorY - hh, 3, hh, [color[0], color[1], color[2], (0.85 - i * 0.12) * a], { pass: 'front', z: 60, emissive: 0.35 });
-        }
-      },
+      draw(r, h) { drawCrescent(r, h.x + 7 + dir * 2, floorY, dir, h.h, h.t, clamp(h.life / 0.4), color); },
     });
   }
   drawExtra(r) {

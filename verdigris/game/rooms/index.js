@@ -12,15 +12,19 @@ await Promise.all(MANIFEST.map(async (path) => {
   catch (e) { console.error(`room ${path}:`, e); }
 }));
 // Merge district defaults under room overrides.
+const _merged = new WeakMap();
 export function withDistrict(room) {
   const d = DISTRICTS[room.district];
   if (!d) return room;
+  if (_merged.has(room)) return _merged.get(room);
   const env = { ...(d.env || {}), ...(room.env || {}) };
-  return {
+  const out = {
     ...room, env,
     tileStyle: room.tileStyle || d.tileStyle,
     layers: room.layers || (d.layers ? d.layers(room) : []),
     fg: room.fg || (d.fg ? d.fg(room) : []),
     music: room.music || d.music || room.district,
   };
+  _merged.set(room, out);
+  return out;
 }

@@ -38,6 +38,7 @@ export const EMI = {
   amber: hex('#ffd070'), orange: hex('#ff7030'), orangeCore: hex('#ffd890'), teal: hex('#9ffff0'), mint: hex('#c3fddc'), white: hex('#ffffff'),
 };
 const OUTLINE = hex('#08080b');
+const SEP = hex('#0e1216'); // 1 px gap colour separating overlapping masses (o.sep)
 
 // ---------------------------------------------------------------- Painter
 // Draws shaded primitives in a LOCAL frame: origin = (ox, oy) in the canvas, +x = the facing
@@ -45,7 +46,7 @@ const OUTLINE = hex('#08080b');
 // top-left key light, banded + Bayer-dithered through a dark->light ramp; normals are written
 // so the engine's dynamic lights shade the rig too.
 export class Painter {
-  constructor(pc) { this.pc = pc; this.ox = 0; this.oy = 0; this.f = 1; this.L = LIGHT_TL; this.k = 0.8; this.bands = 4; }
+  constructor(pc) { this.pc = pc; this.ox = 0; this.oy = 0; this.f = 1; this.L = LIGHT_TL; this.k = 0.9; this.bands = 4; }
   begin(ox, oy, flip) { this.ox = ox; this.oy = oy; this.f = flip ? -1 : 1; return this; }
   X(x) { return Math.round(this.ox + this.f * x); }
   Y(y) { return Math.round(this.oy + y); }
@@ -65,10 +66,9 @@ export class Painter {
     return band(r, t, (o && o.bands) || this.bands);
   }
   put(px, py, c, nx, ny, o) {
-    [nx, ny] = facet(nx, ny);
-    const opt = { n: [nx * this.f, ny], h: o && o.h != null ? o.h : 0.8 };
-    if (o && o.e) opt.e = o.e; else { const k = (o && o.k) || this.k; c = [c[0] * k, c[1] * k, c[2] * k]; }
-    this.pc.set(px, py, c, opt);
+    facet(nx, ny);
+    const e = o && o.e, k = e ? 1 : (o && o.k) || this.k;
+    wpx(this.pc, px, py, c[0] * k, c[1] * k, c[2] * k, o && o.h != null ? o.h : 0.8, FN[0] * this.f, FN[1], e);
   }
   // capsule between local points a,b with radii r1,r2
   capsule(ax, ay, bx, by, r1, r2, rmp, o = {}) {
@@ -82,7 +82,7 @@ export class Painter {
       const t = clamp(((px - AX) * dx + (py - AY) * dy) / ll);
       const qx = AX + dx * t, qy = AY + dy * t, r = r1 + (r2 - r1) * t;
       const ex = px - qx, ey = py - qy, d = Math.hypot(ex, ey);
-      if (d > r) continue;
+      if (d > r) { if (o.sep && d <= r + 1.1 && this.pc.alpha(x, y)) { const c = o.sep === true ? SEP : o.sep; wpx(this.pc, x, y, c[0], c[1], c[2], 0.3, null); } continue; }
       const nx = ex / (r + 0.6) * this.f, ny = ey / (r + 0.6);
       const edge = o.edge && d > r - 0.85 && (nx * this.f * this.L[0] + ny * this.L[1]) < 0.1;
       this.put(x, y, o.flat ? o.flat : edge ? rmp[0] : this.shade(rmp, nx, ny, x, y, o), nx, ny, o);
@@ -93,7 +93,7 @@ export class Painter {
     const CX = this.ox + this.f * cx, CY = this.oy + cy;
     for (let y = Math.floor(CY - ry - 1); y <= Math.ceil(CY + ry + 1); y++) for (let x = Math.floor(CX - rx - 1); x <= Math.ceil(CX + rx + 1); x++) {
       const u = (x + 0.5 - CX) / rx, v = (y + 0.5 - CY) / ry, d = u * u + v * v;
-      if (d > 1) continue;
+      if (d > 1) { if (o.sep && ((x + 0.5 - CX) / (rx + 1.1)) ** 2 + ((y + 0.5 - CY) / (ry + 1.1)) ** 2 <= 1 && this.pc.alpha(x, y)) { const c = o.sep === true ? SEP : o.sep; wpx(this.pc, x, y, c[0], c[1], c[2], 0.3, null); } continue; }
       if (o.cut && o.cut(this.lx(x) - cx, this.ly(y) - cy)) continue;
       const nx = u * 0.85 * this.f, ny = v * 0.85;
       this.put(x, y, o.flat ? o.flat : this.shade(rmp, nx, ny, x, y, o), nx, ny, o);
@@ -122,7 +122,7 @@ export class Painter {
   }
   rect(x, y, w, h, rmp, o = {}) { this.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], rmp, o); }
   // single local pixel (colour, not ramp)
-  px(x, y, c, o = {}) { const X = this.X(x) - (this.f < 0 ? 1 : 0), Y = this.Y(y); this.pc.set(X, Y, c, { h: o.h ?? 0.9, e: o.e, n: o.n }); }
+  px(x, y, c, o = NO) { const X = this.X(x) - (this.f < 0 ? 1 : 0), Y = this.Y(y); wpx(this.pc, X, Y, c[0], c[1], c[2], o.h ?? 0.9, o.n ? o.n[0] : null, o.n ? o.n[1] : 0, o.e); }
   line(x0, y0, x1, y1, c, o = {}) {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
     for (let i = 0; i <= n; i++) { const t = i / n; this.px(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, typeof c === 'function' ? c(t, i) : c, o); }
@@ -144,10 +144,21 @@ export function band(r, t, bands = 4) {
   return r[Math.round(k * (n - 1) / Math.max(1, b - 1))];
 }
 // Snap a normal to 8 directions x 2 tilts (flat / bevel / rim) -> stepped engine lighting.
+// (writes into the shared FN scratch, no allocation)
+const FN = new Float32Array(2), NO = {};
+const DIRS = Array.from({ length: 9 }, (_, i) => [Math.cos((i - 4) * PI / 4), Math.sin((i - 4) * PI / 4)]);
 export function facet(nx, ny) {
-  const l = Math.hypot(nx, ny); if (l < 0.25) return [0, 0];
-  const a = Math.round(Math.atan2(ny, nx) / (PI / 4)) * (PI / 4), m = l < 0.62 ? 0.45 : 0.8;
-  return [Math.cos(a) * m, Math.sin(a) * m];
+  const l = Math.sqrt(nx * nx + ny * ny); if (l < 0.25) { FN[0] = 0; FN[1] = 0; return FN; }
+  const d = DIRS[Math.round(Math.atan2(ny, nx) / (PI / 4)) + 4], m = l < 0.62 ? 0.25 : 0.5;
+  FN[0] = d[0] * m; FN[1] = d[1] * m; return FN;
+}
+// Direct pixel write (no option objects). nx === null -> leave the normal to computeNormals.
+export function wpx(pc, x, y, r, g, b, h, nx, ny, e) {
+  x |= 0; y |= 0; if (x < 0 || y < 0 || x >= pc.w || y >= pc.h) return;
+  const i = y * pc.w + x, j = i * 4, A = pc.albedo;
+  A[j] = r; A[j + 1] = g; A[j + 2] = b; A[j + 3] = 255; pc.height[i] = h;
+  if (nx !== null && nx !== undefined) { pc.normal[i * 2] = nx; pc.normal[i * 2 + 1] = ny; pc.hasN[i] = 1; }
+  if (e) { pc.emissive[i * 3] = e[0]; pc.emissive[i * 3 + 1] = e[1]; pc.emissive[i * 3 + 2] = e[2]; }
 }
 
 // 2-bone IK (local coords). Returns elbow point. bend = +1/-1 picks the elbow side.
@@ -238,23 +249,34 @@ export class Enemy {
     return out;
   }
   canHurt(kind) { return true; }
-  hit(dmg = 1, fromX = this.cx - this.facing, kind = 'slash', box) {
+  // part (4th arg): the overlapped hurtbox object, its index in hurtBoxes, or its `part` name.
+  resolvePart(part) {
+    if (part == null) return undefined;
+    if (typeof part === 'object') return part;
+    const hb = this.hurtBoxes || [];
+    if (typeof part === 'number') return hb[part];
+    return hb.find((h) => h.part === part);
+  }
+  hit(dmg = 1, fromX = this.cx - this.facing, kind = 'slash', part) {
     if (this.dying || this.dead || this.display) return false;
+    const box = this.resolvePart(part), fin = kind === 'finisher' || kind === 'heavy';
     if (this.invuln > 0 || !this.canHurt(kind, box)) { this.clang(fromX); return false; }
     const mult = this.damageMult ? this.damageMult(kind, box) : 1;
     this.hp -= dmg * mult; this.flash = 2; this.dirty = true;
+    if (this.hpFloor) { const f = this.hpFloor(); if (f != null && this.hp < f) this.hp = f; }
     const dir = Math.sign(this.cx - fromX) || -this.facing;
-    const kb = (this.cfg.kb ?? 1) * (kind === 'finisher' ? 220 : 120);
-    if (kb > 0) { this.body.vx = dir * kb; if (kind === 'finisher' && this.cfg.kb !== 0) this.body.vy = Math.min(this.body.vy, -80 * (this.cfg.kb ?? 1)); this.kbT = 0.12 + (kind === 'finisher' ? 0.06 : 0); }
+    // light hits nudge (60 px/s, 0.08 s) so the 3-hit chain connects; the finisher launches
+    const kb = (this.cfg.kb ?? 1) * (fin ? 220 : 60);
+    if (kb > 0) { this.body.vx = dir * kb; if (fin && this.cfg.kb !== 0) this.body.vy = Math.min(this.body.vy, -80 * (this.cfg.kb ?? 1)); this.kbT = fin ? 0.14 : 0.08; }
     const P = this.particles;
     if (P) {
       P.emit('spark', this.cx - dir * this.body.w * 0.3, this.cy, 8, { vx: [dir * 40, dir * 220], vy: [-140, 40] });
       P.emit('spark', this.cx - dir * this.body.w * 0.3, this.cy, 3, { color: ['#ffffff'], life: [0.08, 0.16], vx: [dir * 80, dir * 260], vy: [-60, 60] });
     }
     this.sfx('enemy_hit', 'hit');
-    this.onHit && this.onHit(dmg, fromX, kind, dir);
+    this.onHit && this.onHit(dmg, fromX, kind, dir, box);
     if (this.hp <= 0) { this.hp = 0; this.game.hitstop && this.game.hitstop(8); this.die(); return true; }
-    this.game.hitstop && this.game.hitstop(kind === 'finisher' ? 6 : 3);
+    this.game.hitstop && this.game.hitstop(fin ? 6 : 3);
     return false;
   }
   clang(fromX) {
@@ -312,15 +334,16 @@ export class Enemy {
   draw(a, b, c) {
     let r, alpha;
     if (typeof a === 'number' || a === undefined) { alpha = a ?? 1; r = this.game.renderer; } else { r = a; alpha = b ?? 1; }
-    if (!r || (this.dead && !this.cfg.boss)) return;
+    if (!r || this.disposed || (this.dead && !this.cfg.boss)) return;
     const bx = this.prev.x + (this.body.x - this.prev.x) * alpha, by = this.prev.y + (this.body.y - this.prev.y) * alpha;
     const fx = Math.round(bx + this.body.w / 2), fy = Math.round(by + this.body.h);
     const wx = fx - this.cox, wy = fy - this.coy;
     this.drawX = wx; this.drawY = wy;
     if (!(this.dying && this.cfg.boss && this.gone)) {
-      const frame = Math.floor(this.t * this.fps);
-      if (this.dirty || frame !== this.lastFrame || this.alwaysRaster) {
-        this.lastFrame = frame; this.dirty = false;
+      // repaint only when the quantised anim frame changes; `dirty` / alwaysRaster are capped at 24 fps
+      const frame = Math.floor(this.t * this.fps), gate = Math.floor(this.t * 24);
+      if (frame !== this.lastFrame || ((this.dirty || this.alwaysRaster) && gate !== this.lastGate) || this.flash > 0 || this._flashWas) {
+        this.lastFrame = frame; this.lastGate = gate; this.dirty = false; this._flashWas = this.flash > 0;
         const pc = this.pc; pc.clear();
         this.painter.begin(this.cox, this.coy, this.facing < 0);
         this.paint(this.painter, pc, wx, wy);
@@ -328,7 +351,7 @@ export class Enemy {
         if (this.post) this.post(pc);
         if (this.flash > 0) whiten(pc);
         pc.computeNormals(1);
-        updateSet(this.gl, this.set, pc);
+        uploadDirty(this.gl, this.set, pc, this);
       }
       r.sprite(this.sprite, wx, wy, { z: this.z, emissive: this.emissiveMul ?? 1.0, occluder: false, tint: this.tint });
     }
@@ -336,15 +359,19 @@ export class Enemy {
     this.drawExtra && this.drawExtra(r, alpha);
     if (this.game.debugBoxes) this.debugBoxes(r);
   }
+  // free the private GL textures (systems calls this when the room unloads)
+  dispose() {
+    const gl = this.gl, s = this.set; if (!gl || !s) return;
+    for (const k of ['albedo', 'nrm', 'emi']) if (s[k]) { gl.deleteTexture(s[k]); s[k] = null; }
+    this.set = null; this.sprite.set = null; this.disposed = true;
+    if (this.onDispose) this.onDispose();
+  }
   // local canvas point -> world (for lights placed on rig parts)
   w(lx, ly) { const fx = this.drawX != null ? this.drawX + this.cox : this.cx, fy = this.drawY != null ? this.drawY + this.coy : this.feetY; return [fx + (this.facing < 0 ? -lx : lx), fy + ly]; }
   // local -> world from the live body (sim-time, not interpolated)
   wb(lx, ly) { return [this.cx + (this.facing < 0 ? -lx : lx), this.feetY + ly]; }
   light(r, lx, ly, color, radius, intensity, o = {}) {
     let [x, y] = this.w(lx, ly);
-    // engine workaround: a light exactly on a pixel centre (dist == 0) yields a NaN that bloom smears
-    // into a big black rectangle (see STATUS open issues) -> nudge off the half-pixel grid.
-    x += 0.137; y += 0.071;
     r.light({ x, y, color: typeof color === 'string' ? rgbf(color) : color.length === 3 && color[0] > 1.5 ? color.map((v) => v / 255) : color, radius, intensity, z: o.z ?? 20, halo: o.halo ?? 0.6, shadow: o.shadow ?? false, k: o.k ?? 8, falloff: o.falloff, type: o.type, dir: o.dir, cone: o.cone, range: o.range });
   }
   debugBoxes(r) {
@@ -364,21 +391,24 @@ export function whiten(pc) {
 }
 // Selective outline: dark outline on the shadow side (below / right of the light), a darkened copy of the
 // neighbour on the lit side (top / left) so silhouettes stay crisp without a uniform black line.
+let _olBuf = new Int32Array(4096);
 export function selOutline(pc, dark = OUTLINE) {
-  const w = pc.w, h = pc.h, A = pc.albedo, add = [];
-  const op = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A[(y * w + x) * 4 + 3];
+  const w = pc.w, h = pc.h, A = pc.albedo; let n = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (A[(y * w + x) * 4 + 3]) continue;
-    // neighbour below/right of this empty pixel = the empty pixel sits on the lit (top/left) side
-    let lit = null;
-    if (op(x, y + 1)) lit = [x, y + 1]; else if (op(x + 1, y)) lit = [x + 1, y];
-    const shadow = op(x, y - 1) || op(x - 1, y);
-    if (!lit && !shadow) continue;
-    if (shadow || !lit) { add.push(x, y, dark); continue; }
-    const j = (lit[1] * w + lit[0]) * 4;
-    add.push(x, y, [A[j] * 0.42 + dark[0] * 0.3, A[j + 1] * 0.42 + dark[1] * 0.3, A[j + 2] * 0.42 + dark[2] * 0.3]);
+    const i = y * w + x; if (A[i * 4 + 3]) continue;
+    // empty pixel above/left of the sprite = lit side (tinted neighbour); below/right = dark outline
+    const dn = y + 1 < h && A[(i + w) * 4 + 3], rt = x + 1 < w && A[(i + 1) * 4 + 3];
+    const up = y > 0 && A[(i - w) * 4 + 3], lf = x > 0 && A[(i - 1) * 4 + 3];
+    if (!dn && !rt && !up && !lf) continue;
+    if (n + 2 > _olBuf.length) { const nb = new Int32Array(_olBuf.length * 2); nb.set(_olBuf); _olBuf = nb; }
+    _olBuf[n++] = i; _olBuf[n++] = up || lf ? -1 : dn ? i + w : i + 1;
   }
-  for (let i = 0; i < add.length; i += 3) pc.set(add[i], add[i + 1], add[i + 2], { h: 0.1 });
+  for (let k = 0; k < n; k += 2) {
+    const i = _olBuf[k], src = _olBuf[k + 1], j = i * 4, x = i % w, y = (i / w) | 0;
+    if (src < 0) wpx(pc, x, y, dark[0], dark[1], dark[2], 0.1, null);
+    else { const q = src * 4; wpx(pc, x, y, A[q] * 0.42 + dark[0] * 0.3, A[q + 1] * 0.42 + dark[1] * 0.3, A[q + 2] * 0.42 + dark[2] * 0.3, 0.1, null); }
+    void j;
+  }
 }
 
 // Dither-erase pixels of a canvas: keep where keep(x,y) returns true (ordered transparency in-sprite).
@@ -407,5 +437,48 @@ export function lightLevelAt(scene, x, y, player) {
 
 export { mixc, hex, rgbf, clamp, valueNoise, bayer };
 
-// r.light() with the half-pixel nudge (engine NaN workaround, see Enemy.light).
-export function safeLight(r, o) { o.x = (o.x ?? 0) + 0.137; o.y = (o.y ?? 0) + 0.071; r.light(o); }
+// r.light() wrapper.
+export function safeLight(r, o) { r.light(o); } // (engine now guards NaN lights; kept as the single call site)
+
+// Upload only the bounding box of painted pixels (union with the previous frame's box so stale pixels
+// get cleared), packing into per-canvas cached buffers: no per-frame typed-array allocation.
+export function uploadDirty(gl, set, pc, owner) {
+  if (!gl || !set) return;
+  const w = pc.w, h = pc.h, A = pc.albedo;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) { const row = y * w; for (let x = 0; x < w; x++) if (A[(row + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; } }
+  const pb = owner._bb;
+  if (x1 < 0) { if (!pb) return; x0 = pb[0]; y0 = pb[1]; x1 = pb[2]; y1 = pb[3]; owner._bb = null; }
+  else { owner._bb = [x0, y0, x1, y1]; if (pb) { x0 = Math.min(x0, pb[0]); y0 = Math.min(y0, pb[1]); x1 = Math.max(x1, pb[2]); y1 = Math.max(y1, pb[3]); } }
+  const rw = x1 - x0 + 1, rh = y1 - y0 + 1, n = rw * rh;
+  const ex = pc._enUp || (pc._enUp = { a: new Uint8Array(w * h * 4), n: new Uint8Array(w * h * 4), e: new Uint8Array(w * h * 4) });
+  const EA = ex.a, EN = ex.n, EE = ex.e, H = pc.height, N = pc.normal, E = pc.emissive, O = pc.occ;
+  let k = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++, k += 4) {
+    const i = y * w + x, j = i * 4, a = A[j + 3];
+    EA[k] = A[j]; EA[k + 1] = A[j + 1]; EA[k + 2] = A[j + 2]; EA[k + 3] = a;
+    EN[k] = N[i * 2] * 127 + 128; EN[k + 1] = N[i * 2 + 1] * 127 + 128; EN[k + 2] = (H[i] < 0 ? 0 : H[i] > 1 ? 1 : H[i]) * 255; EN[k + 3] = a ? (pc.occluder ? 255 : O[i]) : 0;
+    EE[k] = E[i * 3]; EE[k + 1] = E[i * 3 + 1]; EE[k + 2] = E[i * 3 + 2]; EE[k + 3] = 255;
+  }
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.bindTexture(gl.TEXTURE_2D, set.albedo); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, EA.subarray(0, n * 4));
+  gl.bindTexture(gl.TEXTURE_2D, set.nrm); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, EN.subarray(0, n * 4));
+  gl.bindTexture(gl.TEXTURE_2D, set.emi); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, EE.subarray(0, n * 4));
+}
+
+// Dithered fog crescent (floor shockwave visual): 1 px clusters, solid core, 50 % dithered soft edge,
+// leaning in the travel direction. x = leading edge, floorY = floor line.
+export function drawCrescent(r, x, floorY, dir, H, t, a, color = [0.82, 0.95, 0.9], W = 16) {
+  const x0 = Math.round(x), ph = Math.floor(t * 20) & 1;
+  for (let i = 0; i < W; i++) {
+    const u = i / (W - 1), hh = Math.round(H * Math.pow(Math.sin(PI * u), 0.8) * (u > 0.6 ? 1 : 0.55 + 0.75 * u));
+    const px = x0 - dir * (W - 1 - i);
+    for (let j = 0; j < hh; j++) {
+      const outer = j > hh * 0.55 || i < 4;
+      if (outer && ((px + j + ph) & 1)) continue;
+      const core = !outer && j < hh * 0.35, c = core ? CR_CORE : color;
+      r.rect(px, floorY - 1 - j, 1, 1, [c[0], c[1], c[2], a], { pass: 'front', z: 60, emissive: core ? 0.5 : 0.25 });
+    }
+  }
+}
+const CR_CORE = [0.92, 1, 0.97];

@@ -56,11 +56,13 @@ r = room('A2_lamplighters_rest', 'A', 8, 5, 1, 1)
 r.R(0, 0, 29, 2); r.R(0, 3, 3, 9); r.R(26, 3, 29, 9); r.R(4, 3, 6, 3); r.R(23, 3, 25, 3)
 r.R(0, 13, 29, 14); r.R(0, 15, 29, 16, '~'); r.R(10, 15, 19, 16)
 r.door('W', 10); r.door('E', 10)
-r.S(15, 12, 'S'); r.S(6, 12, 'L'); r.S(24, 12, 'L')
+r.R(21, 13, 24, 14, '.')                            # broken floor over the water: 4-tile jump
+r.S(15, 12, 'S'); r.S(6, 12, 'L'); r.S(26, 12, 'L')
 
 r = room('A3_spire_footing', 'A', 9, 4, 2, 2)
 r.R(0, 0, 59, 2); r.R(0, 0, 0, 33); r.R(59, 0, 59, 33); r.R(0, 30, 59, 33)
-r.door('W', 27); r.door('E', 27)
+r.door('W', 27); r.door('E', 19)
+r.P(41, 58, 22, '#')                                                    # E ledge to the exit (3-tile jump from the plank at row 21)
 r.R(42, 0, 45, 2, '.'); r.door('N', 42, 4); r.R(42, 1, 45, 2, 'F')     # Spire shaft, fog-veiled
 r.R(41, 3, 41, 4); r.R(46, 3, 46, 4)                                    # shaft lip (cling faces)
 r.P(38, 49, 7, '#')                                                     # plinth balcony (1 thick: no cling)
@@ -73,15 +75,16 @@ r.S(6, 29, 'L'); r.S(54, 29, 'L')
 
 r = room('A4_chain_gallery', 'A', 11, 5, 2, 1)
 r.R(0, 0, 59, 0); r.R(0, 0, 0, 16); r.R(59, 0, 59, 16); r.R(0, 13, 59, 16)
-r.door('W', 10); r.door('E', 10); r.door('N', 40, 4)
-r.P(6, 10, 10); r.P(10, 13, 7); r.P(16, 24, 5, '#'); r.P(31, 43, 5); r.P(40, 43, 2)
-r.R(48, 0, 52, 5); r.S(50, 6, 'c')                                      # hanging counterweight + sentry
+r.door('W', 2); r.P(1, 5, 5, '#'); r.door('E', 4); r.door('N', 40, 4)     # high W entry ledge; E exit up the climb
+r.P(6, 10, 10); r.P(6, 13, 7); r.P(16, 24, 5, '#'); r.P(31, 43, 5); r.P(40, 43, 2)   # (6-9,7): way back up to the W ledge
+r.R(48, 0, 52, 3); r.S(50, 4, 'c')                                      # hanging counterweight + sentry over the climb
+r.P(40, 43, 10); r.P(46, 49, 7); r.P(54, 58, 7, '#')                    # climb: plank, plank, 4-tile gap to the E ledge
 r.S(18, 4, '*'); r.S(28, 12, 'e'); r.S(46, 12, 'e'); r.S(4, 12, 'L'); r.S(56, 12, 'L')
 
 r = room('A5_warden_vestibule', 'A', 13, 5, 1, 1)
 r.R(0, 0, 29, 1); r.R(0, 0, 0, 16); r.R(29, 0, 29, 16); r.R(0, 13, 29, 16)
-r.R(1, 2, 3, 4); r.R(26, 2, 28, 4)
-r.door('W', 10); r.door('E', 10)
+r.R(1, 2, 3, 3); r.R(26, 2, 28, 4)
+r.door('W', 4); r.P(1, 4, 7, '#'); r.P(5, 8, 10); r.door('E', 10)         # high W entry from the A4 climb (+ plank back up)
 r.S(15, 12, 'S'); r.S(5, 12, 'L'); r.S(25, 12, 'L')
 
 r = room('A6_warden_arena', 'A', 14, 5, 2, 1)

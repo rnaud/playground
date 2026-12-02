@@ -3,11 +3,11 @@
 // mint from above. Mural ledge (W) with a statue niche, lamps on the floor, ground fog band.
 import base from './A3_spire_footing.base.js';
 import { A_LIGHTS, A_front } from '../../districts/A.js';
-import { lamps, motes, T } from './_dress.js';
+import { lamps, motes, T } from '../../districts/A/dress.js';
 
 const F = 480; // floor y (row 30)
 const room = { ...base, env: { godrays: { x: 300, y: -20, parallax: 0, strength: 0.3, threshold: 0.74, decay: 0.95, density: 0.8, color: '#c3fddc' } } };
-room.backdrop = { towersW: [180, 860], holesW: [700], glowW: 700, steamW: [] };
+room.backdrop = { towersW: [180, 860], holesW: [700], glowW: 700, noSteam: true };
 room.front = A_front(room);
 const post = (x, top) => ({ type: 'A_pipe', x, y: F, len: F - top, thick: 3, z: -6 });
 room.props = [
@@ -34,6 +34,9 @@ room.props = [
   { type: 'A_rubble', x: 160, y: F, w: 34, count: 4, seed: 75 },
   { type: 'A_rubble', x: 640, y: F, w: 40, count: 4, seed: 76 },
   { type: 'A_column', x: 924, y: F, w: 48, h: 280, seed: 39, z: -22, rimSide: 'left' },
+  // E ledge (row 22) to the exit: rubble lip + a lamp at the door
+  { type: 'A_rubble', x: 690, y: 352, w: 30, count: 3, seed: 77, rmax: 5 },
+  { type: 'A_lamp', x: 920, y: 352, h: 46, litBy: 'A2_lamplighters_rest' },
   ...lamps(base),
 ];
 room.lights = [

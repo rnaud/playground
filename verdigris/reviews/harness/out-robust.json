@@ -1,0 +1,290 @@
+{
+ "mode": "robust",
+ "at": "2026-12-02T16:07:00.283Z",
+ "robust": {
+  "sizes": {
+   "480x270": {
+    "w": 480,
+    "h": 270,
+    "scale": 1,
+    "blackFrac": 0.13,
+    "console": []
+   },
+   "479x269": {
+    "w": 479,
+    "h": 269,
+    "scale": 1,
+    "blackFrac": 0.129,
+    "console": []
+   },
+   "481x271": {
+    "w": 481,
+    "h": 271,
+    "scale": 1,
+    "blackFrac": 0.135,
+    "console": []
+   },
+   "1366x768": {
+    "w": 1366,
+    "h": 768,
+    "scale": 2,
+    "blackFrac": 0.57,
+    "console": []
+   },
+   "3840x400": {
+    "w": 3840,
+    "h": 400,
+    "scale": 1,
+    "blackFrac": 0.927,
+    "console": []
+   },
+   "400x1200": {
+    "w": 400,
+    "h": 1200,
+    "scale": 1,
+    "blackFrac": 0.801,
+    "console": []
+   },
+   "1x1": {
+    "w": 1,
+    "h": 1,
+    "scale": 1,
+    "blackFrac": 0,
+    "console": []
+   },
+   "0x0": {
+    "w": 0,
+    "h": 0,
+    "scale": 1,
+    "blackFrac": null,
+    "console": []
+   },
+   "7680x4320": {
+    "w": 7680,
+    "h": 4320,
+    "scale": 16,
+    "blackFrac": 0.13,
+    "console": []
+   }
+  },
+  "dpr": {
+   "1280x720@1": {
+    "canvas": "1280x720",
+    "scale": 2,
+    "total": 4.9,
+    "p95": 6.1,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.8,
+     "p95": 17.65,
+     "n": 40
+    }
+   },
+   "1280x720@2": {
+    "canvas": "2560x1440",
+    "scale": 5,
+    "total": 5.4,
+    "p95": 6.5,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.93,
+     "p95": 18.49,
+     "n": 40
+    }
+   },
+   "2560x1440@1": {
+    "canvas": "2560x1440",
+    "scale": 5,
+    "total": 5.3,
+    "p95": 6.1,
+    "update": 0.2,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.6,
+     "p95": 16.4,
+     "n": 40
+    }
+   },
+   "2560x1440@2": {
+    "canvas": "5120x2880",
+    "scale": 10,
+    "total": 7,
+    "p95": 9.3,
+    "update": 0.2,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 3.54,
+     "p95": 11.5,
+     "n": 40
+    }
+   },
+   "1440x900@2": {
+    "canvas": "2880x1800",
+    "scale": 6,
+    "total": 5.2,
+    "p95": 6.2,
+    "update": 0.2,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 3.03,
+     "p95": 17.18,
+     "n": 40
+    }
+   },
+   "1001x563@1.5": {
+    "canvas": "1501x844",
+    "scale": 3,
+    "total": 4.8,
+    "p95": 6,
+    "update": 0.2,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 3.06,
+     "p95": 4.99,
+     "n": 40
+    }
+   }
+  },
+  "nan": {
+   "baseBlack": 16936,
+   "z0Centre": 16695,
+   "z32Centre": 16671,
+   "radius0": 16792,
+   "nanPos": 16936,
+   "spotZeroDir": 16920,
+   "dirZeroDir": 14574,
+   "after": 16936
+  },
+  "focus": {
+   "pausedAfterBlur": false,
+   "simAdvancedWhileBlurred": 0.30000000000000093,
+   "rafKeptRendering": true,
+   "pausedAfterFocus": false,
+   "ctxAudio": "none"
+  },
+  "gamepad": "ok",
+  "ctxLoss": {
+   "events": [
+    "lost:prevented=false"
+   ],
+   "isLost": true,
+   "loopFramesDuringLoss": 122,
+   "nonBlackPixelsAfterRestore": 0,
+   "title": "Verdigris",
+   "console": [
+    "log-warning: WebGL: INVALID_OPERATION: restoreContext: context restoration not allowed"
+   ]
+  },
+  "saves": {
+   "badJson": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 102,
+    "loadedNull": true,
+    "title": "",
+    "console": [
+     "warning: bad save SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n    at JSON.parse (<anonymous>)\n    at Module.loadState (http://localhost:8140/verdigris/game/systems/state.js:37:20)\n    at <anonymous>:1:163"
+    ]
+   },
+   "nullJson": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 100,
+    "loadedNull": true,
+    "title": "",
+    "console": [
+     "warning: bad save TypeError: Cannot read properties of null (reading 'abilities')\n    at Module.loadState (http://localhost:8140/verdigris/game/systems/state.js:39:53)\n    at <anonymous>:1:163",
+     "warning: bad save TypeError: Cannot read properties of null (reading 'abilities')\n    at loadState (http://localhost:8140/verdigris/game/systems/state.js:39:53)\n    at Object.continueGame [as mid] (http://localhost:8140/verdigris/game/main.js:562:14)\n    at updateFade (http://localhost:8140/verdigris/game/ma"
+    ]
+   },
+   "visitedNum": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 95,
+    "loadedNull": true,
+    "title": "",
+    "console": [
+     "warning: bad save TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator))\n    at new Set (<anonymous>)\n    at Module.loadState (http://localhost:8140/verdigris/game/systems/state.js:40:18)\n    at <anonymous>:1:174",
+     "warning: bad save TypeError: number 5 is not iterable (cannot read property Symbol(Symbol.iterator))\n    at new Set (<anonymous>)\n    at loadState (http://localhost:8140/verdigris/game/systems/state.js:40:18)\n    at Object.continueGame [as mid] (http://localhost:8140/verdigris/game/main.js:562:14)\n    at upd"
+    ]
+   },
+   "hpString": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": "x",
+    "maxHp": "x",
+    "pos": "68,190",
+    "ms": 122,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   },
+   "hugeMaxHp": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 1000000,
+    "maxHp": 1000000,
+    "pos": "68,190",
+    "ms": 21545,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   },
+   "badRoom": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 104,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   },
+   "lostEmbersNaN": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 104,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   },
+   "abilitiesStr": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 106,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   },
+   "flagsArr": {
+    "mode": "play",
+    "room": "A1_causeway_bridge",
+    "hp": 5,
+    "maxHp": 5,
+    "pos": "68,190",
+    "ms": 100,
+    "loadedNull": false,
+    "title": "",
+    "console": []
+   }
+  }
+ }
+}

@@ -5,10 +5,10 @@
 import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, ramp } from './base.js';
 
 const SPEED = 22, CHASE = 38, LUNGE = 210;
-const HUSK = ramp('#160e0a', '#2c1c14', '#4a3020', '#6e4a32');     // rusted iron, 4 shades
-const HUSKD = ramp('#0e0907', '#1e140e', '#33231a', '#4a3424');    // far-side limbs
-const PATINA = ramp('#141c1c', '#24302e', '#36463f', '#4e605a');   // teal-grey patina clusters
-const CLAW = ramp('#5e3018', '#8a4a2a'), CLAWD = ramp('#3a1e10', '#5e3018');
+const HUSK = ramp('#1c120c', '#3c281c', '#603f2a', '#8e5e3e');     // rusted iron, 4 shades
+const HUSKD = ramp('#120c08', '#261a12', '#3e2a1c', '#5a3c28');    // far-side limbs
+const PATINA = ramp('#1a2422', '#2c3c38', '#44584f', '#62786c');   // teal-grey patina clusters
+const CLAW = ramp('#8a4a2a', '#c07a48'), CLAWD = ramp('#4a2814', '#6e3c20');
 const BRASS4 = ramp('#2a1c10', '#4a3214', '#7a5424', '#a07034');
 
 export class Husk extends Enemy {
@@ -92,9 +92,9 @@ export class Husk extends Enemy {
     const { ph, moving, crouch, lunge, look } = this.pose();
     const bob = moving ? (Math.abs(Math.sin(ph)) > 0.6 ? 0 : 1) : 0;
     const c = crouch, L = lunge;
-    const hip = [-1 + L * 2, -11 + c * 3 + bob];
+    const hip = [-1 + L * 2, -9.5 + c * 3 + bob];
     const pitch = 2 + c * 3 + L * 4;                       // forward lean of the torso (px at shoulder height)
-    const sh = [hip[0] + pitch, hip[1] - 8 + c * 2];        // shoulder
+    const sh = [hip[0] + pitch, hip[1] - 7 + c * 2];        // shoulder
     const H = [sh[0] + 4 + L * 2, sh[1] - 7 + c * 3 + look * 0.3]; // helmet centre (rim at H[1]+5)
     return { ph, moving, c, L, bob, hip, sh, H };
   }
@@ -107,22 +107,24 @@ export class Husk extends Enemy {
     if (c > 0 || L > 0) feet = [[4 + L * 3, 0], [-4 - L * 3, L]];
     const leg = (k, back) => {
       const rp = back ? D : R, [fx, lift] = feet[k];
-      const [kx, ky, ax, ay] = ik2(hip[0] + (back ? -1 : 1), hip[1], fx, -2 - lift, 5.5, 5.5, -1);
-      P.capsule(hip[0] + (back ? -1 : 1), hip[1], kx, ky, 1.6, 1.3, rp, pat);
-      P.capsule(kx, ky, ax, ay, 1.3, 1.5, rp, {});
+      const [kx, ky, ax, ay] = ik2(hip[0] + (back ? -1 : 1), hip[1], fx, -2 - lift, 4.6, 4.6, -1);
+      const sp = back ? {} : { sep: true };
+      P.capsule(hip[0] + (back ? -1 : 1), hip[1], kx, ky, 1.6, 1.3, rp, { ...pat, ...sp });
+      P.capsule(kx, ky, ax, ay, 1.3, 1.5, rp, sp);
       P.disc(kx + 0.4, ky, 1.4, 1.4, rp, { bias: 0.15 });
       P.poly([[ax - 2, ay - 1], [ax + 2.5, ay - 1], [ax + 4.5, ay + 2], [ax - 2.5, ay + 2]], rp, { n: [0, -0.5] });
       P.px(ax + 4, ay + 1.5, CLAW[1]);
     };
     // arms: upper 2 px, forearm 2-3 px down to knee height, 3 hooked claws in #8a4a2a
     const swing = moving ? Math.sin(ph) * 2.5 : 0;
-    const handF = L > 0.5 ? [sh[0] + 12, sh[1] + 3] : c > 0 ? [sh[0] - 3, sh[1] + 10] : [sh[0] + 3 + swing, sh[1] + 13];
-    const handB = L > 0.5 ? [sh[0] + 10, sh[1] + 5] : c > 0 ? [sh[0] - 5, sh[1] + 10] : [sh[0] + 1 - swing, sh[1] + 13];
+    const handF = L > 0.5 ? [sh[0] + 11, sh[1] + 3] : c > 0 ? [sh[0] - 3, sh[1] + 9] : [sh[0] + 3 + swing, sh[1] + 11.5];
+    const handB = L > 0.5 ? [sh[0] + 9, sh[1] + 5] : c > 0 ? [sh[0] - 5, sh[1] + 9] : [sh[0] + 1 - swing, sh[1] + 11.5];
     const arm = (h, back) => {
       const rp = back ? D : R, sx = sh[0] - (back ? 2 : 0), sy = sh[1] + (back ? 0.5 : 0);
-      const [ex, ey, wx, wy] = ik2(sx, sy, h[0], h[1], 6.5, 7, L > 0.5 ? -1 : 1);
-      P.capsule(sx, sy, ex, ey, 1.2, 1.1, rp, {});
-      P.capsule(ex, ey, wx, wy, 1.4, 1.8, rp, pat);
+      const [ex, ey, wx, wy] = ik2(sx, sy, h[0], h[1], 6, 6.5, L > 0.5 ? -1 : 1);
+      const sp = back ? {} : { sep: true };
+      P.capsule(sx, sy, ex, ey, 1.2, 1.1, rp, sp);
+      P.capsule(ex, ey, wx, wy, 1.4, 1.8, rp, { ...pat, ...sp });
       P.disc(ex, ey, 1.3, 1.3, rp, { bias: 0.15 });
       const ang = Math.atan2(wy - ey, wx - ex), cl = back ? CLAWD : CLAW;
       for (let k = -1; k <= 1; k++) {
@@ -144,7 +146,7 @@ export class Husk extends Enemy {
     // ribbed neck (dark coils between torso and helmet)
     for (let k = 0; k < 3; k++) P.line(sh[0] + 0.5 + k * 1.1, sh[1] - 1.5 - k * 1.3, sh[0] + 3 + k * 1.1, sh[1] - 2 - k * 1.3, k & 1 ? D[1] : D[2]);
     // pauldron + front arm
-    P.disc(sh[0] - 0.5, sh[1] + 0.5, 3.4, 2.8, R, { ...pat, bias: 0.1 });
+    P.disc(sh[0] - 0.5, sh[1] + 0.5, 3.4, 2.8, R, { ...pat, bias: 0.1, sep: true });
     P.line(sh[0] - 3.5, sh[1] + 2.6, sh[0] + 2.5, sh[1] + 2.6, D[0]);
     arm(handF, false);
     // bell helmet: knob, dome flaring to a rim, big front porthole (ring + bars + 2x2 cyan core)
@@ -153,7 +155,7 @@ export class Husk extends Enemy {
     P.poly([[X - 2.5, Y - 8], [X + 2.5, Y - 8], [X + 4.5, Y - 5], [X + 5.5, Y - 1], [X + 7, Y + 4], [X + 7, Y + 5], [X - 6.5, Y + 5], [X - 6.5, Y + 4], [X - 5, Y - 1], [X - 4.2, Y - 5]], R, { ...pat, pillow: 0.8 });
     P.line(X - 6, Y + 5, X + 6.5, Y + 5, D[0]);
     const px = X + 4, py = Y + 0.5;
-    P.disc(px, py, 3.2, 3.7, BRASS4, { bias: 0.1 });                 // porthole ring
+    P.disc(px, py, 3.2, 3.7, BRASS4, { bias: 0.1, sep: true });                 // porthole ring
     P.disc(px + 0.3, py, 2.2, 2.7, null, { flat: [10, 22, 24], e: [2, 10, 12] }); // dark glass
     const k = this.eye, ek = Math.min(1.6, 0.7 + k * 0.35);
     P.rect(px - 0.5, py - 1, 2, 2, null, { flat: EMI.cyan, e: EMI.cyan.map((v) => v * ek), h: 1 });

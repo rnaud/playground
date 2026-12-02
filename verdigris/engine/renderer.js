@@ -188,7 +188,7 @@ void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 best = vec2(-9999.0); float b
 const JFA_DIST_FS = HEAD + `
 uniform sampler2D uSrc; out vec4 o;
 void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 s = texelFetch(uSrc, ivec2(p), 0).xy;
-  float d = s.x < -9000.0 ? 999.0 : length(s - p); o = vec4(d, 0.0, 0.0, 1.0); }`;
+  float d = s.x < -9000.0 ? 64.0 : min(length(s - p), 127.0); /* JFA starts at step 64: unresolved = conservatively 64 px */ o = vec4(d, 0.0, 0.0, 1.0); }`;
 
 // Light accumulation. Lights in GL pixel coords. Per light 4 vec4:
 // a: x, y, radius, intensity   b: r, g, b, z   c: type, dirx, diry, cone   d: shadow, k, halo, falloff
@@ -264,13 +264,14 @@ void main(){
   // in-scattered halos around lights (dithered bands)
   vec3 halo = vec3(0.0);
   vec2 wp = p + uCam;
-  float fn = 0.55 + 0.9 * fbm(vec2(wp.x * 0.025 + uTime * 0.05, wp.y * 0.04));
+  float fn = -1.0; // fbm modulation, computed lazily for the first pixel inside a halo
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uCount) break;
     vec4 a = L[i*4], d = L[i*4+3];
     if (d.z <= 0.0 || L[i*4+2].x > 1.5) continue;
     float r = a.z * 0.75; float dist = length(a.xy - p);
     if (dist > r) continue;
+    if (fn < 0.0) fn = 0.55 + 0.9 * fbm(vec2(wp.x * 0.025 + uTime * 0.05, wp.y * 0.04));
     float h = pow(max(1.0 - dist / r, 0.0), 2.2) * d.z * a.w * fn;
     halo += L[i*4+1].rgb * h;
   }
@@ -369,14 +370,22 @@ void main(){
 }`;
 
 const UPSCALE_FS = HEAD + `
-uniform sampler2D uTex, uUi; uniform vec2 uCanvas, uOffset, uFrac, uView, uBuf; uniform float uScale; uniform int uMode, uHasUi;
+uniform sampler2D uTex, uUi; uniform vec2 uCanvas, uOffset, uFrac, uView, uBuf; uniform float uScale; uniform int uMode, uHasUi, uSharp;
 out vec4 o;
+vec4 fetchB(vec2 b){ return texelFetch(uTex, ivec2(clamp(b, vec2(0.0), uBuf - 1.0).x, uBuf.y - 1.0 - clamp(b.y, 0.0, uBuf.y - 1.0)), 0); }
 void main(){
   vec2 s = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
   vec2 v = (s - uOffset) / uScale;
   if (v.x < 0.0 || v.y < 0.0 || v.x >= uView.x || v.y >= uView.y) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec2 b = floor(v + 1.0 + uFrac);
-  vec4 t = texelFetch(uTex, ivec2(b.x, uBuf.y - 1.0 - b.y), 0);
+  vec4 t;
+  if (uSharp == 1) {
+    // sharp-bilinear for fractional scales: nearest inside each source pixel, 1-output-pixel linear blend at edges
+    vec2 q = v + 1.0 + uFrac - 0.5, i0 = floor(q), f = clamp((q - i0 - 0.5) * uScale + 0.5, 0.0, 1.0);
+    t = mix(mix(fetchB(i0), fetchB(i0 + vec2(1.0, 0.0)), f.x), mix(fetchB(i0 + vec2(0.0, 1.0)), fetchB(i0 + vec2(1.0)), f.x), f.y);
+  } else {
+    vec2 b = floor(v + 1.0 + uFrac);
+    t = texelFetch(uTex, ivec2(b.x, uBuf.y - 1.0 - b.y), 0);
+  }
   vec3 c = t.rgb;
   if (uMode == 2) c = vec3(t.a);
   else if (uMode == 3) c = vec3(1.0 - clamp(t.r / 48.0, 0.0, 1.0)) * vec3(0.5, 0.9, 1.0) + (t.r < 0.5 ? vec3(0.5, 0.1, 0.0) : vec3(0.0));
@@ -393,7 +402,19 @@ export class Renderer {
     const gl = this.gl = createContext(canvas);
     this.viewW = opt.width || 480; this.viewH = opt.height || 270;
     this.W = this.viewW + 2; this.H = this.viewH + 2;
-    this.debugView = opt.debug || null;
+    this.debugView = opt.debug || null; this.opt = opt;
+    this.fill = false; // false: integer scale (canvas sized to the fit); true: fractional fill with sharp-bilinear
+    this._items = []; this._itemN = 0; this._rgb = new Map();
+    this._initGL();
+    this.world = []; this.front = []; this.fg = []; this.lights = []; this.uiItems = [];
+    this.fade = 0; this.dim = 0; this.fadeColor = [0, 0, 0]; this.flash = 0; this.flashColor = [1, 1, 1];
+    this.env = defaultEnv();
+    this.cam = { x: 0, y: 0 }; this.time = 0;
+    this.stats = { drawCalls: 0, quads: 0, lights: 0 };
+  }
+  // Every GL resource the renderer owns. Called again by rebuild() after a context loss/restore.
+  _initGL() {
+    const gl = this.gl, opt = this.opt;
     this.atlas = new Atlas(gl, opt.atlasSize || 2048);
     setAtlas(this.atlas);
     this.white = whiteSet(gl);
@@ -413,12 +434,17 @@ export class Renderer {
     gl.bufferData(gl.UNIFORM_BUFFER, this.lightData.byteLength, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this._makeTargets();
-    this.world = []; this.front = []; this.fg = []; this.lights = []; this.uiItems = [];
-    this.fade = 0; this.dim = 0; this.fadeColor = [0, 0, 0]; this.flash = 0; this.flashColor = [1, 1, 1];
-    this.env = defaultEnv();
-    this.cam = { x: 0, y: 0 }; this.time = 0;
-    this.stats = { drawCalls: 0, quads: 0, lights: 0 };
   }
+  // After 'webglcontextrestored': recreate programs, targets, UBO, batch and a fresh atlas (callers must also
+  // clearCache() and reload the room so sprites/rasters are rebuilt).
+  rebuild() {
+    const gl = this.gl;
+    gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
+    this._initGL();
+  }
+  // cached colour parse for per-frame layer uniforms (no per-frame allocation)
+  _c(h) { if (typeof h !== 'string') return h; let v = this._rgb.get(h); if (!v) { v = rgbf(h); this._rgb.set(h, v); } return v; }
+  _item() { let it = this._items[this._itemN]; if (!it) it = this._items[this._itemN] = {}; this._itemN++; return it; }
   _makeTargets() {
     const gl = this.gl, W = this.W, H = this.H, hW = Math.ceil(W / 2), hH = Math.ceil(H / 2);
     const lin = gl.LINEAR;
@@ -439,7 +465,7 @@ export class Renderer {
 
   // ---------------------------------------------------------------- frame API
   begin(cam, time) {
-    this.cam = { x: cam.x, y: cam.y }; this.time = time;
+    this.cam.x = cam.x; this.cam.y = cam.y; this.time = time; this._itemN = 0;
     this.world.length = 0; this.front.length = 0; this.fg.length = 0; this.lights.length = 0; this.uiItems.length = 0;
     this.ox = Math.floor(cam.x) - 1; this.oy = Math.floor(cam.y) - 1;
     this.fx = cam.x - Math.floor(cam.x); this.fy = cam.y - Math.floor(cam.y);
@@ -451,20 +477,30 @@ export class Renderer {
   // Queue a sprite. o: {z, flipX, flipY, tint:[r,g,b,a], emissive, fog, occluder, parallax, pass:'world'|'front'|'fg', w, h}
   sprite(spr, x, y, o = {}) {
     const par = o.parallax ?? 1, pass = o.pass || 'world';
-    const [bx, by] = this.toBuf(x, y, par, o.parallaxY ?? par);
+    const py = o.parallaxY ?? par;
+    const bx = Math.round(x - this.cam.x * par + this.fx) + 1, by = Math.round(y - this.cam.y * py + this.fy) + 1;
     const w = o.w ?? spr.w, h = o.h ?? spr.h;
     if (bx + w < 0 || by + h < 0 || bx > this.W || by > this.H) return;
     const flags = (o.flipX ? FLIP_X : 0) | (o.flipY ? 2 : 0) | (o.flags || 0) | (this.entityMask && pass === 'world' ? ENTITY : 0);
-    const item = { set: spr.set, x: bx, y: by, w, h, u0: spr.x + (o.sx || 0), v0: spr.y + (o.sy || 0), u1: spr.x + (o.sx || 0) + (o.sw ?? spr.w), v1: spr.y + (o.sy || 0) + (o.sh ?? spr.h), tint: o.tint || ONE, emis: o.emissive ?? 1, fog: o.fog || 0, flags, occ: o.occluder === true ? 2 : o.occluder === false ? 0 : 1, z: o.z || 0, i: 0 };
+    const item = this._item(), sx = o.sx || 0, sy = o.sy || 0;
+    item.set = spr.set; item.x = bx; item.y = by; item.w = w; item.h = h;
+    item.u0 = spr.x + sx; item.v0 = spr.y + sy; item.u1 = spr.x + sx + (o.sw ?? spr.w); item.v1 = spr.y + sy + (o.sh ?? spr.h);
+    item.tint = o.tint || ONE; item.emis = o.emissive ?? 1; item.fog = o.fog || 0; item.flags = flags;
+    item.occ = o.occluder === true ? 2 : o.occluder === false ? 0 : 1; item.z = o.z || 0;
     const list = pass === 'front' ? this.front : pass === 'fg' ? this.fg : this.world;
     item.i = list.length; list.push(item);
   }
   // Solid-colour rectangle (world coordinates). o.emit -> emissive colour.
   rect(x, y, w, h, color, o = {}) {
     const par = o.parallax ?? 1, pass = o.pass || 'world';
-    const [bx, by] = this.toBuf(x, y, par);
-    const c = color.length === 3 ? [color[0], color[1], color[2], o.alpha ?? 1] : color;
-    const item = { set: this.white, x: bx, y: by, w, h, u0: 0, v0: 0, u1: 1, v1: 1, tint: c, emis: o.emissive ?? 0, fog: o.fog || 0, flags: SOLID | (o.emissive ? EMIT_SOLID : 0) | (this.entityMask && pass === 'world' ? ENTITY : 0), occ: o.occluder ? 2 : 0, z: o.z || 0, i: 0 };
+    const bx = Math.round(x - this.cam.x * par + this.fx) + 1, by = Math.round(y - this.cam.y * par + this.fy) + 1;
+    const item = this._item();
+    // 3-component colours get a pooled RGBA tint (the item owns it) instead of a fresh array
+    let c = color;
+    if (color.length === 3) { c = item._t || (item._t = [0, 0, 0, 1]); c[0] = color[0]; c[1] = color[1]; c[2] = color[2]; c[3] = o.alpha ?? 1; }
+    item.set = this.white; item.x = bx; item.y = by; item.w = w; item.h = h; item.u0 = 0; item.v0 = 0; item.u1 = 1; item.v1 = 1;
+    item.tint = c; item.emis = o.emissive ?? 0; item.fog = o.fog || 0;
+    item.flags = SOLID | (o.emissive ? EMIT_SOLID : 0) | (this.entityMask && pass === 'world' ? ENTITY : 0); item.occ = o.occluder ? 2 : 0; item.z = o.z || 0;
     const list = pass === 'front' ? this.front : pass === 'fg' ? this.fg : this.world;
     item.i = list.length; list.push(item);
   }
@@ -485,11 +521,12 @@ export class Renderer {
 
   // ---------------------------------------------------------------- render
   render() {
+    if (this.gl.isContextLost()) return;
     const gl = this.gl, t = this.t, env = this.env, W = this.W, H = this.H;
     gl.stats.drawCalls = 0; gl.stats.quads = 0;
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-    const fogTop = rgbf(env.fogColor.top), fogBot = rgbf(env.fogColor.bottom);
-    this._fog = { uFogTop: fogTop, uFogBot: fogBot, uBufH: H };
+    const fogTop = this._c(env.fogColor.top), fogBot = this._c(env.fogColor.bottom);
+    const F = this._fog || (this._fog = {}); F.uFogTop = fogTop; F.uFogBot = fogBot; F.uBufH = H;
 
     // 0. lights first (lit background layers read the UBO too)
     const n = this._lightN = this._uploadLights();
@@ -503,8 +540,8 @@ export class Renderer {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this._drawItems(this.world, this.p.mrt, {});
 
-    // 3. JFA -> SDF
-    this._jfa();
+    // 3. JFA -> SDF (skipped when no uploaded light casts shadows)
+    if (this._anyShadow || this.debugView === 'sdf') this._jfa();
 
     // 4. lights
     t.light.bind(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -515,7 +552,7 @@ export class Renderer {
     // 5. composite
     t.hdrB.bind();
     const am = env.ambient;
-    this.p.comp.use().set({ uCount: n, uRes: [W, H], uCam: [this.ox, this.oy], uSky: rgbf(am.sky), uGround: rgbf(am.ground), uAmb: am.strength,
+    this.p.comp.use().set({ uCount: n, uRes: [W, H], uCam: [this.ox, this.oy], uSky: this._c(am.sky), uGround: this._c(am.ground), uAmb: am.strength,
       uFogTop: fogTop, uFogBot: fogBot, uHalo: env.halo, uTime: this.time, uView: this.debugView === 'fog' ? 1 : 0 })
       .tex('uAlb', t.gbuf.textures[0], 0).tex('uNrm', t.gbuf.textures[1], 1).tex('uEmi', t.gbuf.textures[2], 2)
       .tex('uLight', t.light.tex, 3).tex('uBg', t.hdrA.tex, 4);
@@ -541,7 +578,7 @@ export class Renderer {
     if (env.water) {
       const w = env.water, wy = this.toBuf(0, w.y)[1];
       this.p.water.use().set({ uRes: [W, H], uY: wy, uTime: this.time, uReflect: w.reflect ?? 0.5, uDepth: w.depth ?? 0.04,
-        uAmp: w.amp ?? 1.2, uColor: rgbf(w.color || '#0c1a1c'), uHi: rgbf(w.highlight || '#4a8a84') }).tex('uScene', scene.tex, 0);
+        uAmp: w.amp ?? 1.2, uColor: this._c(w.color || '#0c1a1c'), uHi: this._c(w.highlight || '#4a8a84') }).tex('uScene', scene.tex, 0);
     } else {
       this.p.water.use().set({ uRes: [W, H], uY: 1e5 }).tex('uScene', scene.tex, 0);
     }
@@ -578,7 +615,7 @@ export class Renderer {
     t.final.bind();
     const gr = env.grade, po = env.post;
     this.p.post.use().set({ uRes: [W, H], uLift: gr.lift, uGamma: gr.gamma, uGain: gr.gain, uSat: gr.saturation, uContrast: gr.contrast,
-      uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? rgbf(g.color || '#bff5e6') : [0, 0, 0],
+      uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? this._c(g.color || '#bff5e6') : [0, 0, 0],
       uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1,
       uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor })
       .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', t.b2.tex, 2).tex('uBloomB', t.b3.tex, 3);
@@ -600,7 +637,9 @@ export class Renderer {
     const gl = this.gl, c = this.canvas, t = this.t;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, c.width, c.height);
-    const S = Math.max(1, Math.floor(Math.min(c.width / this.viewW, c.height / this.viewH)));
+    const fit = Math.min(c.width / this.viewW, c.height / this.viewH);
+    const sharp = this.fill && !this.debugView && Math.abs(fit - Math.round(fit)) > 1e-3 && fit > 1;
+    const S = sharp ? fit : Math.max(1, Math.floor(fit));
     const offx = Math.floor((c.width - this.viewW * S) / 2), offy = Math.floor((c.height - this.viewH * S) / 2);
     let tex = t.final.tex, mode = 0;
     switch (this.debugView) {
@@ -614,7 +653,7 @@ export class Renderer {
       case 'fog': tex = t.hdrB.tex; mode = 1; break;
     }
     this.p.up.use().set({ uCanvas: [c.width, c.height], uOffset: [offx, offy], uFrac: [this.fx, this.fy], uView: [this.viewW, this.viewH],
-      uBuf: [this.W, this.H], uScale: S, uMode: mode, uHasUi: this._hasUi && mode === 0 ? 1 : 0 }).tex('uTex', tex, 0).tex('uUi', t.ui.tex, 1);
+      uBuf: [this.W, this.H], uScale: S, uSharp: sharp ? 1 : 0, uMode: mode, uHasUi: this._hasUi && mode === 0 ? 1 : 0 }).tex('uTex', tex, 0).tex('uUi', t.ui.tex, 1);
     drawFullscreen(gl);
     this.scale = S;
   }
@@ -622,8 +661,8 @@ export class Renderer {
   _sky() {
     const s = this.env.sky, gl = this.gl;
     const glow = s.glow ? [s.glow.x * this.W, s.glow.y * this.H, s.glow.r * this.W, s.glow.strength ?? 0.5] : [0, 0, 1, 0];
-    this.p.sky.use().set({ uRes: [this.W, this.H], uC0: rgbf(s.stops[0]), uC1: rgbf(s.stops[1]), uC2: rgbf(s.stops[2]),
-      uGlow: glow, uGlowColor: rgbf(s.glow?.color || '#000000'), uSteps: s.steps || 48 });
+    this.p.sky.use().set({ uRes: [this.W, this.H], uC0: this._c(s.stops[0]), uC1: this._c(s.stops[1]), uC2: this._c(s.stops[2]),
+      uGlow: glow, uGlowColor: this._c(s.glow?.color || '#000000'), uSteps: s.steps || 48 });
     drawFullscreen(gl);
   }
 
@@ -632,11 +671,11 @@ export class Renderer {
     if (L.kind === 'sprites') {
       gl.disable(gl.BLEND);
       const par = L.parallax ?? 0.5, pary = L.parallaxY ?? par;
-      const fogc = L.fogColor ? { uFogTop: rgbf(L.fogColor), uFogBot: rgbf(L.fogColor) } : {};
+      const fogc = L.fogColor ? (L._fogU || (L._fogU = { uFogTop: this._c(L.fogColor), uFogBot: this._c(L.fogColor) })) : null;
       if (L.lit || L.rim) {
         const rim = L.rim || {};
         this.batch.begin(this.p.fwdLit, this.W, this.H, { ...this._fog, ...fogc, uBright: L.bright ?? 1, uCount: this._lightN || 0, uLit: L.lit || 0,
-          uRimCol: rgbf(rim.color || '#000000'), uRimDir: rim.dir || [-0.7, -0.7], uRimK: rim.k ?? (L.rim ? 0.6 : 0) });
+          uRimCol: this._c(rim.color || '#000000'), uRimDir: rim.dir || [-0.7, -0.7], uRimK: rim.k ?? (L.rim ? 0.6 : 0) });
       } else this.batch.begin(this.p.fwd, this.W, this.H, { ...this._fog, ...fogc, uBright: L.bright ?? 1 });
       for (const it of L.items) {
         const s = it.sprite;
@@ -654,7 +693,7 @@ export class Renderer {
       const gw = L.glow ? [...this.toBuf(L.glow.x, L.glow.y, par), L.glow.r, L.glow.strength ?? 0.5] : [0, 0, 1, 0];
       this.p.fog.use().set({ uRes: [this.W, this.H], uY: by, uH: L.h || 30, uDensity: L.density ?? 0.5, uScroll: this.cam.x * par,
         uScrollY: this.cam.y * par, uScale: L.scale ?? 0.02, uSpeed: L.speed ?? 0.05, uTime: this.time, uMode: L.mode === 'ground' ? 1 : L.mode === 'top' ? 2 : 0,
-        uSteps: L.steps ?? 5, uSeed: L.seed ?? 1, uColor: rgbf(L.color || this.env.fogColor.bottom), uGlow: gw, uGlowColor: rgbf(L.glow?.color || '#000000') });
+        uSteps: L.steps ?? 5, uSeed: L.seed ?? 1, uColor: this._c(L.color || this.env.fogColor.bottom), uGlow: gw, uGlowColor: this._c(L.glow?.color || '#000000') });
       drawFullscreen(gl);
       gl.disable(gl.BLEND);
     } else if (L.kind === 'steam') {
@@ -694,7 +733,7 @@ export class Renderer {
     const gl = this.gl, t = this.t, W = this.W, H = this.H;
     t.jfaA.bind(); this.p.seed.use().tex('uNrm', t.gbuf.textures[1], 0); drawFullscreen(gl);
     let src = t.jfaA, dst = t.jfaB;
-    for (let step = 256; step >= 1; step >>= 1) {
+    for (let step = 64; step >= 1; step >>= 1) { // shadow marches clamp at maxT and step by max(h,1); >64 px is never needed exactly
       dst.bind(); this.p.step.use().set({ uStep: step, uRes: [W, H] }).tex('uSrc', src.tex, 0); drawFullscreen(gl);
       [src, dst] = [dst, src];
     }
@@ -703,7 +742,7 @@ export class Renderer {
 
   _uploadLights() {
     const d = this.lightData, H = this.H; let n = 0;
-    d.fill(0);
+    d.fill(0); this._anyShadow = false;
     for (const l of this.lights) {
       const par = l.parallax ?? 1;
       const type = l.type === 'spot' ? 1 : l.type === 'dir' ? 2 : 0;
@@ -713,12 +752,14 @@ export class Renderer {
         const r = l.radius || 64;
         if (x < -r || y < -r || x > this.W + r || y > H + r) continue;
       }
+      const rad = type === 2 ? (l.range ?? 48) : (l.radius || 64), I = l.intensity ?? 1;
+      if (!Number.isFinite(x + y + rad + I) || n >= MAX_LIGHTS) continue; // reject NaN/Infinity lights on the CPU side
       const o = n * 16, c = l.color || [1, 1, 1];
       d[o] = x; d[o + 1] = H - y; d[o + 2] = l.radius || 64; d[o + 3] = l.intensity ?? 1;
       d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = l.z ?? 32;
       const dir = l.dir || [0, 1];
       d[o + 8] = type; d[o + 9] = dir[0]; d[o + 10] = -dir[1]; d[o + 11] = l.cone ?? 0.7;
-      d[o + 12] = l.shadow === false ? 0 : 1; d[o + 13] = l.k ?? 16; d[o + 14] = l.halo ?? 0; d[o + 15] = l.falloff ?? 2;
+      d[o + 12] = l.shadow === false ? 0 : 1; if (d[o + 12]) this._anyShadow = true; d[o + 13] = l.k ?? 16; d[o + 14] = l.halo ?? 0; d[o + 15] = l.falloff ?? 2;
       if (type === 2) d[o + 2] = l.range ?? 48;
       n++;
     }
@@ -729,10 +770,19 @@ export class Renderer {
     return n;
   }
 
-  resize() {
+  // Size the canvas for a window of cssW x cssH CSS px. Integer mode: backbuffer = exactly S*view (S = integer fit
+  // in device px), centred with CSS, so no black border is filled and the upscale cost is capped. Fill mode:
+  // full-window backbuffer with fractional sharp-bilinear scale.
+  resize(cssW = window.innerWidth, cssH = window.innerHeight) {
     const c = this.canvas, dpr = window.devicePixelRatio || 1;
-    const w = Math.floor(c.clientWidth * dpr), h = Math.floor(c.clientHeight * dpr);
+    const dw = Math.max(1, Math.floor(cssW * dpr)), dh = Math.max(1, Math.floor(cssH * dpr));
+    let w, h;
+    if (this.fill) { w = dw; h = dh; }
+    else { const S = Math.max(1, Math.floor(Math.min(dw / this.viewW, dh / this.viewH))); w = S * this.viewW; h = S * this.viewH; }
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const st = c.style;
+    st.width = (w / dpr) + 'px'; st.height = (h / dpr) + 'px';
+    st.left = Math.floor((cssW - w / dpr) / 2) + 'px'; st.top = Math.floor((cssH - h / dpr) / 2) + 'px';
   }
 }
 

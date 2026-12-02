@@ -76,7 +76,7 @@ function layers(room) {
   out.push({ kind: 'fog', parallax: 0.55, parallaxY: 0.55, y: hz(0.55, 168), h: 62, mode: 'ground', density: 0.6, color: '#5d9c92', scale: 0.03, speed: 0.08, steps: 48, seed: 5,
     glow: { x: glowAt(0.55, 360), y: hz(0.55, 190), r: 180, strength: 0.7, color: '#8ae6d2' } });
   // 5. bright mint steam billowing up from below the causeway
-  const steams = fill(hint('steam', 0.72), 0.72, 500, 200 + rng.int(0, 120));
+  const steams = bd.noSteam ? [] : fill(hint('steam', 0.72), 0.72, 500, 200 + rng.int(0, 120));
   for (const [i, x] of steams.entries()) out.push({ kind: 'steam', parallax: 0.72, x: x - 120, y: hz(0.72, 92), w: 300, h: 126, src: [x + 150, hz(0.72, 214)], srcR: 210, scale: 50, density: 0.9, speed: 0.08, soft: 0.05,
     drift: [0.5, 0.2], light: [0.8, -0.6], seed: 2 + i, bright: 1.05, ramp: ['#1f4244', '#3a706c', '#6aaa9e', '#a6e0d0', '#dcfaee'] });
   return out;

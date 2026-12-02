@@ -36,11 +36,16 @@ function toLight(l) {
   return { ...l, color: typeof l.color === 'string' ? rgbf(l.color) : (l.color || [1, 1, 1]), base: l.intensity ?? 1 };
 }
 
+const CHUNK_O = { z: 0, occluder: true };
 export class Scene {
   constructor(renderer) { this.r = renderer; this.gl = renderer.gl; this.t = 0; }
   load(def) {
     // free the previous room's baked tile textures (room transitions would otherwise leak GPU memory)
     for (const c of this.chunks || []) for (const k of ['albedo', 'nrm', 'emi']) this.gl.deleteTexture(c.sprite.set[k]);
+    // entities/props of the old room own private textures (enemy rasters, props with canvasSet): dispose them.
+    // The persistent player (this.player, or anything with e.persistent) survives room changes.
+    for (const e of this.entities || []) { const o = e.src || e; if (o === this.player || o.persistent) continue; try { o.dispose && o.dispose(); } catch (err) { console.error('dispose', err); } }
+    for (const p of this.props || []) { try { p.dispose && p.dispose(); } catch (err) { console.error('dispose', err); } }
     this.def = def;
     // A room legend fully REPLACES the default one (WORLD.md rooms: only '# = ^ ~' collide; letters are markers).
     // Set legendMerge:true to extend DEFAULT_LEGEND instead.
@@ -98,7 +103,9 @@ export class Scene {
   addEntity(e) { this.entities.push(e); return e; }
   update(dt) {
     this.t += dt;
-    this.physics.updatePlatforms(dt, this.entities.filter((e) => e.body).map((e) => e.body));
+    const bodies = this._bodies || (this._bodies = []); bodies.length = 0;
+    for (const e of this.entities) if (e.body) bodies.push(e.body);
+    this.physics.updatePlatforms(dt, bodies);
     for (const p of this.props) p.update && p.update(dt, this.t, this);
     for (const e of this.emitters) {
       e.acc += dt * (e.rate || 10);
@@ -106,20 +113,27 @@ export class Scene {
     }
     this.particles.update(dt, this.t);
     for (const e of this.entities) e.update && e.update(dt, this);
-    this.entities = this.entities.filter((e) => !e.dead);
+    // in-place compaction (keeps order, no new array per step)
+    const E = this.entities; let k = 0;
+    for (let i = 0; i < E.length; i++) if (!E[i].dead) E[k++] = E[i];
+    E.length = k;
   }
   // Queue everything into the renderer for this frame (call after renderer.begin).
   draw(alpha = 1) {
     const r = this.r, t = this.t;
-    for (const c of this.chunks) r.sprite(c.sprite, c.x, c.y, { z: 0, occluder: true });
+    for (const c of this.chunks) r.sprite(c.sprite, c.x, c.y, CHUNK_O);
     for (const p of this.props) {
       if (p.draw) p.draw(r, t, this);
-      else if (p.sprite) r.sprite(p.sprite, p.x, p.y, { z: p.z, parallax: p.parallax, occluder: p.occluder, emissive: p.emissive ?? 1, fog: p.fog || 0, flipX: p.def.flipX, pass: p.pass, tint: p.tint });
+      else if (p.sprite) {
+        const o = p._o || (p._o = {}); // per-prop option object, refreshed in place
+        o.z = p.z; o.parallax = p.parallax; o.occluder = p.occluder; o.emissive = p.emissive ?? 1; o.fog = p.fog || 0; o.flipX = p.def.flipX; o.pass = p.pass; o.tint = p.tint;
+        r.sprite(p.sprite, p.x, p.y, o);
+      }
     }
     for (const l of this.lights) {
       let I = l.base;
       if (l.flicker) I *= 1 - l.flicker * (0.5 + 0.5 * (valueNoise(t * (l.flickerHz || 8), l.x * 0.1, 3) * 1.2 - 0.1));
-      r.light({ ...l, intensity: I });
+      const q = l._q || (l._q = {}); Object.assign(q, l); q._q = undefined; q.intensity = I; r.light(q);
     }
     // characters (anything with a physics body) are tagged in the G-buffer so front fog can't wipe their silhouette
     for (const e of this.entities) { if (!e.draw) continue; r.entityMask = !!(e.body && !e.noEntityMask); e.draw(r, alpha, this); }

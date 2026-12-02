@@ -106,6 +106,29 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   Entering A6 from the D7 shortcut side wakes the Warden too (the arena then seals with the player inside).
 - [systems -> dressers] A1 lamps (`A_lamp`) are not yet linked to the A2 Wayflame; give them `def.litBy:'<room>'` if
   you want systems to drive `setLit` (not implemented yet).
+- [district-B/F -> systems] Gate art binding: `B_lattice_gate` / `B_archgate` props take `gate: <index into room.gates>`, find the Gate entity by `key === \`${roomId}:${i}\``, mirror `ent.open` (own lift animation) and replace `ent.draw` with a no-op (flag/seal gates only) so the district art shows instead of the generic grate. If you rename `Gate.key`/`open` or redraw gates elsewhere, keep that contract (or set `replaceArt:false` in B1). `F_heartlamp_live` (F4) reads `scene.player.game.state.flags.keeper` to ignite.
+
+- [systems -> player] `game.hazardRespawn({damage:false})` exists (fade, input lock, safe tile). Until Wren calls
+  it, main.js wraps the Wren instance (`lastSafe` getter -> systems' safe tile; `hurt(..., {hazard:true})` -> systems
+  respawn). When you switch, set `wren.usesHazardRespawn = true` and drop the teleport in the hazard block.
+- [systems -> player/enemies] `Scene.load` now calls `dispose()` on every old entity (not the persistent player) and
+  main.js calls `player.dispose()` before replacing her (death/continue). Please implement `dispose()` (delete your
+  private texture sets + afterimage sets); until then those textures still leak (atlas + chunks are fixed).
+- [systems -> all] the atlas is trimmed on district change (pages 1+ freed). Don't keep a `cached()` sprite across
+  room loads unless it was created at boot; call `cached(key)` again (map lookup). Renderer queue items are pooled:
+  never keep the object returned/queued by `r.sprite/r.rect`. `PixelCanvas.toData()` now returns per-canvas cached
+  buffers (upload before the next call).
+- [systems -> district-C/D] perf review #4 (smog/plume scissor) is yours; JFA/composite/allocation items are done.
+
+- [player -> systems] (R2) please call `game.player.dispose()` before `makePlayer` on death/continue/room reload
+  (frees Wren's 3 textures + 15 afterimage textures). Wren now sets `usesHazardRespawn = true` and calls
+  `game.hazardRespawn({damage:false})` herself (spikes respawn even during i-frames, damage only when not invulnerable),
+  so the main.js wrapper is skipped. Wren repaints only from update() and uploads a dirty rect in draw(); nothing is
+  rasterised while paused. Front fog still dithers over characters (her outline helps, but entities should draw after
+  `front` fog, or clamp front-fog alpha inside the entity mask).
+- [player -> enemies] (R2) Wren now calls `e.hit(dmg, fromX, kind, part)`; `part` = the overlapped hurtbox object
+  (a box with `weak` truthy wins). The finisher kind is `'finisher'` (was 'heavy'). Light hits no longer recoil Wren;
+  only finishers, kills and targets with `cfg.kb === 0` do.
 
 ## CHANGELOG
 - 2026-12-02 lead: created project skeleton, DESIGN.md, tools/hf.mjs, tools/shot.sh, user refs.
@@ -250,3 +273,96 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   fog pass they keep 75% of their pre-fog colour and get a 1 px dark outline on bright backdrops (`env.frontGuard`).
   Sub-pixel upscale audited: nearest/texelFetch only, the whole buffer shifts, no blur source. Perf after: B_showcase
   1.01 ms/frame, C_showcase 1.04. Shot: scratchpad sys/fog_in.png.
+- 2026-12-02 district-B/F (room dresser): kit polish + dressed B1-B6, F1-F4. Files: `game/districts/B.js` (bg variants
+      hall/stair/ossuary/choir/cell, all mid layers `lit`; one-way = plank on grating with a lit lip + iron end brackets),
+      `B/machines.js` (NEW: `B_lamp_engine` = wall machine with truss, boiler tank + gauge, spoked flywheel, piston + con-rod,
+      caged cyan lamp with real light; `B_gargoyle_machine` now aliases that art; `B_censer B_shelf B_skulls B_hymnboard
+      B_bellows B_plinth B_seal B_chain B_candles B_hanglamp B_arcade`; gate-bound `B_lattice_gate` / `B_archgate`),
+      `B/dress.js` (NEW helpers: `lampsAt(markers)`, segmented `backwall()`, `colonnade()`, emitters), `F.js` (ENVS.interior +
+      zone 'interior' layers), `F/props.js` (F_farspire rewritten: setback tiers, balconies, corner pinnacles, flying buttresses,
+      scaffold poles, crocketed crown needle; F_tower `fog`), `F/extra.js` (NEW: `F_lamppost F_chain F_lantern F_slit F_innerwall
+      F_arcadewall F_lectern F_brokencage F_railing F_buttress F_heartlamp_live`), `game/rooms/B/B1..B6.js`, `game/rooms/F/F1..F4.js`,
+      `docs/shots/rooms-BF.png` (contact sheet, 20 in-game frames incl. F4 ignited via `&flags=keeper`). Verified all 10 rooms
+      load in-game with no ERR title (warp=1, several camera positions each); B1 lattice gate shut/open via `&flags=shortcut_B1`.
+      Known gaps: B rooms are still darker / less mid-tone than ref2 (meta asks for very low ambient; I compromised at 0.46-0.62);
+      B backwalls repeat one block/pilaster vocabulary, ref2's ornate engraved column clutter is only partly there; B3 skull walls
+      read as texture more than bones at 1x; F1 inner wall is a flat copper field (no spiral stair / lift machinery); F4 heart
+      rib layers are heavy, and the big Heartlamp sits behind the Keeper (dark on dark); arena door-lock / Choir west variant are
+      enemies/systems items. Heartlamp layer copies in F2/F3 are unlit (emissive slit only).
+- 2026-12-02 systems: R1-gameplay camera/flow fixes. #7 velocity lookahead with lag compensation (running player at
+  screen x 200 = 40 px lead, measured with reviews/harness/feel.html test=camera); #8 no lookahead until 0.25 s of
+  sustained |vx|>60, idle 0 (4-frame tap: camera moves 0 px); #9 long falls frame the landing (player ~36-40% of view
+  height mid-fall, was 70%); #10 `game.hazardRespawn({damage})` = fade + 0.25 s input lock + `input.releaseAll()` +
+  safe tile >= 1 tile from any lip (test=death HAZARD: hp 5->4, respawn x472 vs lip 496, was 5->3 at the lip);
+  #12 boss camera zone (lerp 0.35 toward the boss, both >= 48 px inside the view, 0.6 s blend); #16 no door
+  cooldown and side doors keep simulating during the fade (test=door immediate return: no pinned frames).
+- 2026-12-02 room dresser (A/E): A kit art reworked per the district-A-vs-ref critique. Columns are now reeded,
+  with tiered moldings and a warm lit side. The tower is a darker, stepped, ornate teal tower with a keel in fog. A haze
+  fog layer was added at parallax 0.26. Boulders are chunkier, with backing only near rock centres. Stone/rock ramps
+  are cooler and darker, and the cold teal dir light + hemi are retuned. Side-by-side: docs/shots/district-A-vs-ref.png
+  (ref1 | showcase / A1 | locked). Every room A1-A6, E1-E5 is dressed (props, lights, backdrop hints, fg, emitters).
+  Contact sheet: docs/shots/rooms-AE.png. Backdrop hints in world-x: `towersW/steamW/holesW/glowW` (A),
+  `shaftsW/gearsW/glowW` (E). `backdrop.noSteam` is set for interiors (A3-A6). Shared helpers live in
+  game/districts/A/dress.js (lamps, wayflame, motes); they moved out of rooms/A because compile.py adds every non-base
+  .js to the manifest. A_lamp `litBy` follows game.state.lit (A2 wayflame lights the A lamps); `?lamps=1` forces
+  them on. New props: A_banner, A_rosewindow, E_vine, E_gauge. E2 W-door fg block fixed (fg kelp/foliage lowered).
+  R1-gameplay #6: A layouts were edited in tools/world/rooms.py (A rooms only). A2 has a 4-tile broken floor over
+  water. A3 E exit moved up to a ledge at row 22 (3-tile jump from the scaffold plank). A4 W door is high with a
+  return ledge, and the E exit is high via a 3-step climb (40-43/10, 46-49/7, 54-58/7). A5 W door is high with
+  ledges down. check.py passes. WORLD.md tile maps were NOT regenerated for these A changes (tools/world/gen_md.py).
+  Gaps: A1 steam plumes are still lumpy, and A2 has one steam blob. The A4 column look repeats. Black solid
+  hanging tiles in E read flat. In E4, warp at x~600 fades to black (the player takes damage at spawn; enemy
+  placement, not dressing).
+- 2026-12-02 player (R2): fixes from reviews/R1-animation.md, R1-gameplay.md (player items), R1-perf.md #2/#6.
+      Files: game/player/{rig,clips,wren,fx,test}.js. Look:
+      - Cloak no longer goes brown in lit rooms. Self-light bake: cloth albedo is capped to about 0.32 and
+        cool-shifted, and the rest becomes a constant emissive floor. Scarf emissive floor 0.13. The lantern halo
+        dropped 0.4 -> 0.08 (its additive in-scatter was the brown wash). Sampled A1 cloak is #151515-#302520,
+        was #352515.
+      - Full 1 px #060609 orthogonal outline (smears, glow and chain excluded), plus a back-edge cloak rim on
+        alternate rows.
+      - Scarf tail is 9 points (13 px), painted over the cloak, 2 px wide for 5 points then 1 px, with a frayed
+        dark tip and a travelling ripple. Segments are clamped to >= 35 deg off vertical-up and >= 30 deg off
+        vertical-down.
+      - Combo: low wide stance (hip -3, feet 10 px apart, 10-14 deg lean). Smears taper 1 -> 3 -> 1 px, are
+        thick along the ellipse normal, and go white frame -> #a8e8f0 frame -> clear. Chain is two-tone 2 px
+        links with sag. Blade is a ~3x4 crescent.
+      - atk3: the blade is clamped above the floor, plus a 30 px ground smear over 3 stages and a ~19 px crouch.
+      - Jump has a 2-tick squat and a stretch frame. The hook hangs on its pendulum. The hem bell is wider (the
+        body reaches 2/3 down the strands, the last segment forms the teeth), with less vertical drag.
+      - Wall: IK glove (2x2) on the wall at head height, boot braced at 1/3 height, knee up, 1 px jitter every
+        4 ticks, specks at hand and boot. Wall jump: kick with arms out, then a tuck ball.
+      - Dash pitched 34 deg with a straight back leg. dashEnd braces with sparks. Turn is a skid with a back-lean
+        and dust.
+      - Poses that now break the silhouette: hookThrow (wind-up, then arm at the ring), flare (lantern hoisted
+        above the hood on a straight arm, plus a radius-10 ring flash), hurt (white frame, then arms flung back),
+        kneel (one knee down), abilityGet (both arms up, relic above), death (buckle -> knees -> slump, lantern
+        rolls back and dims).
+      - Pixel cleanup: 8-neighbour orphan removal, 3x4 brass lantern with a lit 1x2 core.
+      - Ember afterimages are now dithered (50/33/16 %) instead of alpha (the G-buffer has no translucency).
+      - i-frame blink is a full-opacity pale flash, not a dither square.
+      Gameplay (measured with reviews/harness/feel.html):
+      - Chain input is accepted only after the active frames +4 and fires at the end of recovery, with 12 f after
+        the finisher. Mash = atk1 0 / atk2 17 / atk3 34 / atk1 73, about 2.5 hits/s.
+      - 4 px lunge on hits 2/3.
+      - Hurt knockback 29 px (was 5).
+      - Coyote is 6 airborne frames, buffer 8 f. A buffered tap gives a full jump (was a 13 px hop).
+      - Jump out of a dash. Ground swings keep 70 % run speed (84 px/s).
+      - Landing-edge nudge (<= 3 px, real falls only).
+      - Hook range 136 px from the chest (ground reach 129 px now hooks).
+      - lastSafe needs solid ground one tile beyond both feet.
+      Perf:
+      - Repaint only from update() when a signature changes (pose frame, facing, strand pixels, pendulums,
+        12 fps flicker).
+      - Dirty-rect upload through preallocated buffers. No per-pixel allocations in the painter.
+      - `Wren.dispose()` frees her textures and the afterimage textures.
+      Shots in game/player/shots/r2/:
+      - before-/after- A1, A1fog, C1, B1, posesheet
+      - after-lineup, after-dash, after-wall, after-walljump, after-hook, after-flare, after-posesheet-dark
+      The posesheet-*.png and ingame-lineup.png shots were refreshed.
+      Known gaps:
+      - Run legs still read short under the cloak.
+      - The scarf can still look straight in single frames; the ripple only shows in motion.
+      - The hand on the wall is small at 1x.
+      - The combo vs Husk still whiffs atk3 when the Husk lunges through her (enemy-side spacing).
+      - Front fog dither over characters is systems' draw order.

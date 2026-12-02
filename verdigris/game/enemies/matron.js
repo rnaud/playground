@@ -45,7 +45,7 @@ export class FoundryMatron extends Boss {
     this.minions = this.minions.filter((m) => !m.dead);
     const Pp = this.particles;
     if (Pp && Math.random() < dt * 14) { const [x, y] = this.wb(-10 + Math.random() * 20, -128); Pp.emit('ember', x, y, 1, { vy: [-60, -20] }); }
-    if (Pp && Math.random() < dt * 5) { const [x, y] = this.wb(-14 + Math.random() * 28, -132); Pp.emit('steam', x, y, 1, { color: ['#1a1418', '#2a2026'], vy: [-30, -16], life: [1.2, 2], size: [3, 5], pass: 'world' }); }
+    if (Pp && Math.random() < dt * 5) { const [x, y] = this.wb(-14 + Math.random() * 28, -132); Pp.emit('steam', x, y, 3, { color: ['#241c20', '#3a3034', '#4a4044'], vy: [-30, -16], vx: [-6, 6], spread: 2, life: [1, 1.8], size: [1, 2], grow: 1, dither: true, pass: 'world' }); // dithered puffs of 1-2 px }
   }
   // world-space shoulder of an arm
   sh(s) { return this.wb(s[0], s[1]); }
@@ -117,7 +117,7 @@ export class FoundryMatron extends Boss {
     this.addHazard({ x: x - 18, y: fy - 5, w: 36, h: 5, life: 3.2, kind: 'slag', damage: 1,
       draw(r, h) {
         const a = clamp(h.life / 0.8);
-        for (let i = 0; i < 36; i += 2) { const hh = 2 + ((i * 7 + Math.floor(h.t * 8)) % 3 === 0 ? 1 : 0); r.rect(Math.round(h.x + i), fy - hh, 2, hh, [1, 0.5 + 0.2 * ((i / 2) % 2), 0.15, 1], { z: 9, emissive: 2.2 * a }); }
+        for (let i = 0; i < 36; i += 2) { const hh = 2 + ((i * 7 + Math.floor(h.t * 8)) % 3 === 0 ? 1 : 0); r.rect(Math.round(h.x + i), fy - hh, 2, hh, [1, 0.5 + 0.2 * ((i / 2) % 2), 0.15, 1], { z: 9, emissive: 1.2 * a }); }
       },
       light(r, h) { safeLight(r, { x: h.x + 18, y: fy - 4, color: [1, 0.5, 0.2], radius: 50, intensity: 0.9 * clamp(h.life / 0.8), z: 10, halo: 0.5 }); },
       update(dt, h) { if (self.particles && Math.random() < dt * 6) self.particles.emit('ember', h.x + Math.random() * 36, fy - 4, 1); },
@@ -220,16 +220,27 @@ export class FoundryMatron extends Boss {
   drawLights(r) {
     if (this.gone) return;
     const [dx, dy] = this._door || [16, -84], g = this.belly;
-    this.light(r, dx + 10, dy, [1, 0.5, 0.2], 110 + this.door * 50, 0.6 + g * 0.5, { halo: 0.6, z: 30, shadow: true });
-    this.light(r, 0, -138, [1, 0.55, 0.25], 60, 0.7, { halo: 0.7, z: 20 });
-    if (this.pouring && this.mv && this.mv.px != null) safeLight(r, { x: this.mv.px, y: this.feetY - 30, color: [1, 0.55, 0.2], radius: 70, intensity: 1.2, z: 14, halo: 0.8 });
+    this.light(r, dx + 18, dy + 10, [1, 0.5, 0.2], 90 + this.door * 40, Math.min(0.75, 0.4 + g * 0.25), { halo: 0.3, z: 30, shadow: true });
+    this.light(r, 0, -146, [1, 0.55, 0.25], 40, 0.45, { halo: 0.3, z: 20 });
+    if (this.pouring && this.mv && this.mv.px != null) safeLight(r, { x: this.mv.px, y: this.feetY - 16, color: [1, 0.55, 0.2], radius: 56, intensity: 0.7, z: 14, halo: 0.3 });
   }
   drawExtra(r) {
     super.drawExtra(r);
     if (this.pouring && this.mv && this.mv.px != null) {
-      const [, ly] = this.ladleWorld(), x = Math.round(this.mv.px), fy = this.feetY;
-      for (let y = Math.round(ly); y < fy; y += 2) { const w = 4 + ((y >> 1) % 3 === 0 ? 2 : 0); r.rect(x - w / 2, y, w, 2, [1, 0.62, 0.2, 1], { z: 20, emissive: 2.6 }); }
-      r.rect(x - 1, Math.round(ly), 2, fy - Math.round(ly), [1, 0.9, 0.6, 1], { z: 21, emissive: 3 });
+      // thick molten stream: 3-5 px wide, #ffd070 core, #ff7030 edges, 1 px sine wobble, drips + splash crown
+      const [, ly] = this.ladleWorld(), x0 = Math.round(this.mv.px), fy = this.feetY, t = this.t, y0 = Math.round(ly) + 2;
+      const CORE = [1, 0.82, 0.44, 1], EDGE = [1, 0.44, 0.19, 1], DARK = [0.7, 0.24, 0.08, 1];
+      for (let y = y0; y < fy; y++) {
+        const u = (y - y0) / Math.max(1, fy - y0), wob = Math.round(Math.sin(y * 0.45 - t * 14)), w = 3 + Math.round(u * 2) + ((y + Math.floor(t * 20)) % 5 === 0 ? 1 : 0);
+        const x = x0 + wob - (w >> 1);
+        r.rect(x, y, 1, 1, EDGE, { z: 20, emissive: 1.1 }); r.rect(x + w - 1, y, 1, 1, DARK, { z: 20, emissive: 0.8 });
+        r.rect(x + 1, y, w - 2, 1, CORE, { z: 21, emissive: 1.4 });
+      }
+      for (let i = 0; i < 4; i++) { const ph = (t * 3 + i * 0.27) % 1, dx = (i % 2 ? 3 : -3) + Math.round(Math.sin(i * 7) * 1); r.rect(x0 + dx, Math.round(lerp(y0 + 6, fy - 2, ph)), 1, 2, EDGE, { z: 21, emissive: 1.1 }); } // drips
+      const cr = Math.floor(t * 12) % 3; // splash crown: 3-frame cycle of flung droplets
+      for (let i = -3; i <= 3; i++) { if (!i) continue; const h = 2 + (3 - Math.abs(i)) + (cr === Math.abs(i) % 3 ? 2 : 0); r.rect(x0 + i * 2, fy - h, 1, 1, i % 2 ? CORE : EDGE, { z: 22, emissive: 1.2 }); r.rect(x0 + i * 2, fy - h + 1, 1, 1, EDGE, { z: 22, emissive: 1 }); }
+      r.rect(x0 - 4, fy - 2, 9, 2, CORE, { z: 22, emissive: 1.3 });
+
     }
   }
 }

@@ -15,6 +15,7 @@ import { Audio } from '../engine/audio.js';
 import { Camera } from '../engine/camera.js';
 import { Scene } from '../engine/scene.js';
 import { T } from '../engine/physics.js';
+import { clearCache, trimAtlas } from '../engine/pixel.js';
 import './props.js';
 import { testroom } from './testroom.js';
 import { TEST_ROOMS } from './systems/test/rooms.js';
@@ -189,6 +190,13 @@ function makePlayer(x, y) {
   const setw = (k, v) => { try { p[k] = v; } catch { /* getter-only (Wren maps hp/maxHp onto game.state) */ } };
   setw('hp', st.hp); setw('maxHp', st.maxHp);
   if (!p.abilities) setw('abilities', st.abilities);
+  // Hazards: until Wren calls game.hazardRespawn() herself, route her self-respawn through systems: her lastSafe
+  // reads systems' (>= 1 tile from any lip), and a hazard hit triggers the fade + input-lock respawn.
+  if ('lastSafe' in p && typeof p.hurt === 'function' && !p.usesHazardRespawn) {
+    Object.defineProperty(p, 'lastSafe', { configurable: true, get: () => lastSafe || { x: p.body.x, y: p.body.y }, set: () => {} });
+    const hurt = p.hurt.bind(p);
+    p.hurt = (amt, fromX, o = {}) => { const r = hurt(amt, fromX, o); if (o && o.hazard && !p.isDead) hazardRespawn(false); return r; };
+  }
   return p;
 }
 function setPlayerPos(p, feetX, feetY) {
@@ -208,6 +216,7 @@ function teleported(p) {
 
 // ------------------------------------------------------------------ rooms
 // Room content comes from room data first; WORLD.md tile markers fill whatever category the room file omits.
+let lastDistrict;
 function loadRoom(id, entry = {}) {
   const t0 = performance.now();
   const raw = ROOMS[id] || ROOMS[startRoomId()] || testroom;
@@ -219,6 +228,8 @@ function loadRoom(id, entry = {}) {
   // embers still flying toward the player are banked before the old room is dropped
   for (const e of scene.entities || []) if (e instanceof Ember && !e.dead && game.player && !game.playerDead) game.state.embers += e.value;
   game.darkness = null;
+  // district change: free atlas pages 1+ (page 0 keeps boot-time sprites) so VRAM stays ~2 pages
+  if (def.district !== lastDistrict) { if (lastDistrict !== undefined) trimAtlas(); lastDistrict = def.district; }
   scene.load(def);
   const rid = game.roomId = def.id || id;
   const st = game.state;
@@ -231,7 +242,10 @@ function loadRoom(id, entry = {}) {
     let fx, fy;
     if (entry.x !== undefined) { fx = entry.x; fy = entry.y; }
     else { const sp = scene.spawns[entry.spawn] || scene.spawns.default || [64, 64]; fx = sp[0]; fy = sp[1]; }
-    if (!game.player || entry.newPlayer) game.player = makePlayer(fx, fy);
+    if (!game.player || entry.newPlayer) {
+      if (game.player && game.player.dispose) { try { game.player.dispose(); } catch (e) { console.error('player dispose', e); } }
+      game.player = makePlayer(fx, fy);
+    }
     setPlayerPos(game.player, fx, fy);
     if (entry.door) placeAtDoor(entry.door, entry.carry);
     if (entry.global) placeGlobal(entry.global);
@@ -372,10 +386,17 @@ function edgeRuns() {
   scan('L', m.h, (k) => m.t[k * m.w]); scan('R', m.h, (k) => m.t[k * m.w + m.w - 1]);
   return out;
 }
-function camTarget() {
-  const p = game.player, c = p.center, b = p.body;
-  return { x: c.x, y: c.y, vx: b.vx, vy: b.vy, facing: p.facing || 1, onGround: b.onGround };
+let bossFocusK = 0;
+function camTarget(dt = 0) {
+  const p = game.player, c = p.center, b = p.body, B = game.boss;
+  // boss camera zone: blend (0.6 s) toward framing player + boss while the fight is live
+  const live = B && !B.gone && !(B.dead && !B.dying) && game.mode !== 'dying';
+  bossFocusK = dt ? Math.max(0, Math.min(1, bossFocusK + (live ? dt : -dt) / 0.6)) : (live ? 1 : 0);
+  if (live) lastBossX = B.cx ?? (B.body ? B.body.x + B.body.w / 2 : B.x);
+  return { x: c.x, y: c.y, vx: b.vx, vy: b.vy, facing: p.facing || 1, onGround: b.onGround,
+    focusX: bossFocusK > 0 ? lastBossX : undefined, focusK: bossFocusK * bossFocusK * (3 - 2 * bossFocusK) };
 }
+let lastBossX = 0;
 
 // Place the player at door `d` of the freshly loaded room (sides: L R U D), carrying momentum.
 function placeAtDoor(d, carry = {}) {
@@ -417,6 +438,7 @@ function runAt(side, k) { return game.links.find((L) => L.side === side && k >= 
 // cell grid, momentum kept); rooms without map placement fall back to room.doors. Elsewhere: side walls clamp,
 // open-sky tops clamp, bottoms are pits.
 function checkDoors() {
+  if (fade && fade.door) return false; // side-door fade-out: keep walking through the doorway
   if (fade || game.arenaLocked()) return blockEdges(); // arrivals sit 2 px inside the edge, so no cooldown is needed
   const p = game.player, b = p.body, m = scene.map;
   const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -429,7 +451,13 @@ function checkDoors() {
     const gx = from.map.x * CELL_W + b.x, gy = from.map.y * CELL_H + b.y;
     const carry = { gx, gy, vx: b.vx, vy: b.vy, side, from: game.roomId };
     audio.sfx('door');
-    startFade(0.1, 0.16, () => loadRoom(run.to, { global: carry }), 0);
+    // side doors keep simulating during the 0.1 s fade-out (no freeze at the edge); state is captured at the cut
+    const live = side === 'L' || side === 'R';
+    startFade(0.1, 0.16, () => {
+      if (live) Object.assign(carry, { gy: from.map.y * CELL_H + b.y, vx: b.vx, vy: b.vy });
+      loadRoom(run.to, { global: carry });
+    }, 0);
+    if (live) fade.door = true;
     return true;
   }
   const doors = (scene.def.doors || []).filter((d) => d.side === side && ROOMS[d.to]);
@@ -502,7 +530,7 @@ function updateFade(dt) {
   else if (fade.phase === 'hold') { renderer.fade = 1; if (fade.t >= fade.hold) { fade.phase = 'in'; fade.t = 0; } }
   else { renderer.fade = Math.max(0, 1 - fade.t / fade.inn); if (fade.t >= fade.inn) fade = null; }
 }
-const fadeBlocksSim = () => fade && fade.phase !== 'in';
+const fadeBlocksSim = () => fade && fade.phase !== 'in' && !fade.door;
 
 function die() {
   if (game.playerDead) return;
@@ -521,34 +549,51 @@ function respawnAtWayflame() {
   else loadRoom(startRoomId(), { newPlayer: true });
   game.mode = 'play'; game.save();
 }
-function hazardRespawn() {
+// Single owner of hazard respawn: fade out, put the player on the last safe tile (>= 1 tile from any drop or
+// hazard), fade in with a 0.25 s input lock that drops held directions. damage=false when the caller (Wren) has
+// already applied the hit. Exposed as game.hazardRespawn({damage}).
+function hazardRespawn(damage = true) {
   const p = game.player, b = p.body, st = game.state;
-  p.hp = (p.hp ?? st.hp) - 1; st.hp = p.hp;
-  audio.sfx('hurt'); game.flash([1, 0.25, 0.2], 3 / 60); game.shake(0.35);
-  if (st.hp <= 0) { die(); return; }
+  if (game.hazardLock || game.playerDead) return false;
+  if (damage) {
+    p.hp = (p.hp ?? st.hp) - 1; st.hp = p.hp;
+    audio.sfx('hurt'); game.flash([1, 0.25, 0.2], 3 / 60); game.shake(0.35);
+  }
+  if ((p.hp ?? st.hp) <= 0 || st.hp <= 0) { die(); return true; }
   game.hazardLock = true;
+  b.vx = 0; b.vy = 0;
   startFade(0.12, 0.18, () => {
     const s = lastSafe || { x: scene.spawns.default[0] - b.w / 2, y: scene.spawns.default[1] - b.h };
     b.x = s.x; b.y = s.y; b.vx = 0; b.vy = 0; b.rx = b.ry = 0;
     setPlayerPos(p, b.x + b.w / 2, b.y + b.h);
+    if (p.state !== undefined && p.state !== 'normal' && 'hook' in p) { p.state = 'normal'; p.hook = null; }
     p.invuln = Math.max(p.invuln || 0, 0.8);
     camera.snap(camTarget()); game.hazardLock = false;
+    game.inputLock = 0.25; input.releaseAll();
   }, 0.08);
+  return true;
 }
+game.hazardRespawn = (o = {}) => hazardRespawn(o.damage ?? false);
 function checkHazards() {
   if (fade || game.playerDead) return;
   const p = game.player, b = p.body, ph = scene.physics;
-  if (p.lastSafe && p.hurt) { lastSafe = p.lastSafe; return; } // Wren resolves spikes/water/pits herself (doors fire first: y > ph vs ph+32)
+  trackSafe(p);
+  if (p.lastSafe && p.hurt) return; // Wren detects spikes/water/pits herself and calls game.hazardRespawn() (doors fire first: y > ph vs ph+32)
   const hz = ph.hazardAt(b);
   const pit = b.y > scene.map.ph + 8 && !runAt('D', Math.floor((b.x + b.w / 2) / 16)) && !(scene.def.doors || []).some((d) => d.side === 'D' && Math.abs(d.at - (b.x + b.w / 2) / 16) < 3);
-  if (hz === 'spike' || hz === 'water' || pit) { hazardRespawn(); return; }
-  // remember last safe ground: standing on solid tiles (not a moving platform) with no spikes adjacent
-  if (b.onGround && !b.platform) {
-    const m = scene.map, fy = Math.floor((b.y + b.h + 1) / 16), l = Math.floor(b.x / 16), r = Math.floor((b.x + b.w - 1) / 16);
-    const ok = [l, r].every((tx) => { const t = m.get(tx, fy); return t === T.SOLID || t === T.ONEWAY; })
-      && [l - 1, l, r, r + 1].every((tx) => m.get(tx, fy - 1) !== T.SPIKE && m.get(tx, fy) !== T.SPIKE);
-    if (ok && b.x > 4 && b.x + b.w < m.pw - 4) lastSafe = { x: b.x, y: b.y };
+  if (hz === 'spike' || hz === 'water' || pit) hazardRespawn(true);
+}
+// Last safe ground: on solid/one-way tiles (not a moving platform), with solid ground one full tile beyond both
+// feet edges and no spikes/water nearby, so a respawn never lands on a lip.
+function trackSafe(p) {
+  const b = p.body;
+  if (!b.onGround || b.platform) return;
+  const m = scene.map, fy = Math.floor((b.y + b.h + 1) / 16), l = Math.floor((b.x - 16) / 16), r = Math.floor((b.x + b.w + 15) / 16);
+  for (let tx = l; tx <= r; tx++) {
+    const t = m.get(tx, fy); if (t !== T.SOLID && t !== T.ONEWAY) return;
+    for (const ty of [fy - 2, fy - 1]) { const u = m.get(tx, ty); if (u === T.SPIKE || u === T.WATER || u === T.SOLID && ty === fy - 1 && tx > l && tx < r) return; }
   }
+  if (b.x > 16 && b.x + b.w < m.pw - 16) lastSafe = { x: b.x, y: b.y };
 }
 
 // ------------------------------------------------------------------ session flow
@@ -583,15 +628,28 @@ else {
 
 let viewIdx = Math.max(0, VIEWS.indexOf(renderer.debugView));
 window.addEventListener('keydown', (e) => { if (e.code === 'Backquote') { viewIdx = (viewIdx + 1) % VIEWS.length; renderer.debugView = VIEWS[viewIdx]; } });
-function resize() { const dpr = window.devicePixelRatio || 1; canvas.width = Math.floor(window.innerWidth * dpr); canvas.height = Math.floor(window.innerHeight * dpr); }
+// Canvas: integer-fit backbuffer by default; ?fill=1 (or localStorage verdigris.fill=1) = fractional sharp-bilinear fill.
+try { renderer.fill = Q.get('fill') === '1' || (Q.get('fill') !== '0' && localStorage.getItem('verdigris.fill') === '1'); } catch { /* storage blocked */ }
+function resize() { renderer.resize(window.innerWidth, window.innerHeight); }
 window.addEventListener('resize', resize); resize();
+// WebGL context loss (GPU reset, driver update, memory pressure): pause, then rebuild everything on restore.
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); loop.paused = true; loop.contextLost = true; });
+canvas.addEventListener('webglcontextrestored', () => {
+  try {
+    renderer.rebuild(); clearCache();
+    const p = game.player, b = p && p.body;
+    if (game.mode !== 'title' && b) loadRoom(game.roomId, { x: b.x + b.w / 2, y: b.y + b.h, newPlayer: true }); else loadRoom(game.roomId || startRoomId(), { noPlayer: !b });
+  } catch (err) { console.error('context restore failed', err); }
+  loop.contextLost = false; loop.paused = false; loop.last = performance.now();
+});
 
 // ------------------------------------------------------------------ per-step update
+function compact(a, keep) { let k = 0; for (let i = 0; i < a.length; i++) if (keep(a[i])) a[k++] = a[i]; a.length = k; }
 function simStep(dt) {
   game.prompt = null; game.atWayflame = null;
   if (hitstopF > 0) { hitstopF--; scene.particles.update(dt, scene.t); return; }
   scene.update(dt);
-  game.enemies = game.enemies.filter((e) => !e.dead || (e.cfg && e.cfg.boss && e.dying && !e.gone));
+  compact(game.enemies, (e) => !e.dead || (e.cfg && e.cfg.boss && e.dying && !e.gone));
   if (game.player && !game.playerDead) {
     combat.step(game.enemies);
     if (typeof game.player.hp === 'number' && !game.playerDead) { game.state.hp = Math.min(game.player.hp, game.state.maxHp); if (game.state.hp <= 0) die(); }
@@ -599,7 +657,7 @@ function simStep(dt) {
     if (!game.playerDead && !checkDoors()) checkHazards();
   }
   for (const f of game.flareEvents) f.t -= dt;
-  game.flareEvents = game.flareEvents.filter((f) => f.t > 0);
+  compact(game.flareEvents, (f) => f.t > 0);
   if (game.boss && (game.boss.dead && !game.boss.dying)) game.boss = null;
   game.state.playTime += dt;
 }
@@ -655,13 +713,13 @@ function update(dt) {
       if (game.player) game.player.update(dt, scene);
       if (Math.random() < 0.6) scene.particles.emit('ember', cine.x + (Math.random() - 0.5) * 30, cine.y + 10, 1, { vy: [-70, -30] });
       if (cine.t >= cine.dur) { renderer.env.bloom = cine.bloom; cine = null; game.mode = 'play'; }
-      camera.update(camTarget(), dt);
+      camera.update(camTarget(dt), dt);
       return;
     }
     case 'dying': {
       death.t += dt;
       if (hitstopF > 0) hitstopF--; else scene.update(dt);
-      camera.update(camTarget(), dt);
+      camera.update(camTarget(dt), dt);
       return;
     }
   }
@@ -669,8 +727,9 @@ function update(dt) {
   if (!fade && input.pressed('pause')) { game.mode = 'pause'; pause.open(); return; }
   if (!fade && input.pressed('map')) { game.mode = 'map'; mapScreen.open(travelList()); return; }
   if (fadeBlocksSim()) { scene.particles.update(dt, scene.t); return; }
+  if (game.inputLock > 0) { game.inputLock -= dt; input.releaseAll(); }
   simStep(dt);
-  if (game.player) camera.update(camTarget(), dt);
+  if (game.player) camera.update(camTarget(dt), dt);
 }
 
 // ------------------------------------------------------------------ render

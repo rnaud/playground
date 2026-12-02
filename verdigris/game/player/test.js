@@ -81,7 +81,7 @@ const camTarget = () => { const c = player.center; return { x: c.x, y: c.y, vx: 
 camera.snap(camTarget());
 
 // lineup: frozen poses along the bridge
-const LINEUP = [['idle', 0], ['run', 0], ['run', 10], ['jump', 6], ['apex', 0], ['fall', 0], ['atk1', 4], ['atk2', 4], ['atk3', 7], ['dash', 0], ['wall', 0], ['hurt', 0], ['flare', 14], ['kneel', 9], ['abilityGet', 30]];
+const LINEUP = [['idle', 0], ['run', 0], ['run', 10], ['jump', 6], ['apex', 0], ['fall', 0], ['atk1', 4], ['atk2', 4], ['atk3', 7], ['dash', 0], ['wall', 0], ['hurt', 4], ['flare', 14], ['kneel', 9], ['abilityGet', 30]];
 let lineupWrens = [];
 if (Q.get('lineup')) {
   player.body.x = 2000; // park the real player off-screen

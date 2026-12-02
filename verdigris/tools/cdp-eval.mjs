@@ -21,6 +21,6 @@ try {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result); pending.delete(d.id); } };
   await send('Page.enable'); await send('Page.navigate', { url });
   await sleep(+wait);
-  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   console.log(r && r.result ? r.result.value : JSON.stringify(r));
 } finally { try { ws && ws.close(); } catch { /* */ } chrome.kill('SIGKILL'); await sleep(300); rmSync(prof, { recursive: true, force: true }); }

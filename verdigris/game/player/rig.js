@@ -108,6 +108,14 @@ export function solvePose(pose) {
       elbow = add(S, [dx / d, dy2 / d], UPPER); hand = add(S, [dx / d, dy2 / d], Math.min(d, UPPER + FORE - 0.5));
     }
   }
+  if (!hand && p.handAt) { // 2-bone IK to a local target (e.g. the wall), elbow bends down/back
+    const tx = p.x + p.handAt[0], ty = p.handAt[1] + dy, dx = tx - S[0], dy2 = ty - S[1];
+    let d = Math.hypot(dx, dy2); const ux = dx / (d || 1), uy = dy2 / (d || 1); d = Math.min(d, UPPER + FORE - 0.05);
+    const a = Math.acos(Math.max(-1, Math.min(1, (UPPER * UPPER + d * d - FORE * FORE) / (2 * UPPER * d || 1))));
+    const c = Math.cos(a), sn = Math.sin(a);
+    const e1 = [S[0] + (ux * c - uy * sn) * UPPER, S[1] + (ux * sn + uy * c) * UPPER], e2 = [S[0] + (ux * c + uy * sn) * UPPER, S[1] + (-ux * sn + uy * c) * UPPER];
+    elbow = e1[1] > e2[1] ? e1 : e2; hand = [S[0] + ux * d, S[1] + uy * d];
+  }
   if (!hand) { elbow = add(S, dirDown(p.fa), UPPER); hand = add(elbow, dirDown(p.fa + p.ff), FORE); }
   let arm2 = null;
   if (p.ba !== undefined) { const e = add(S2, dirDown(p.ba), UPPER); arm2 = { s: S2, e, h: add(e, dirDown(p.ba + (p.bf || 0)), FORE) }; }
@@ -131,7 +139,7 @@ class Strand {
   // anchor (world), rest direction (unit, world), spring k (1/s^2), gravity, damping, wind accel
   // Damping is applied RELATIVE to the anchor's motion (points follow the body); kd adds a
   // stylised air drag proportional to the body velocity (trailing flags when running/falling).
-  step(dt, ax, ay, rest, k, g, damp, wind, t, seed, kd = 0.06) {
+  step(dt, ax, ay, rest, k, g, damp, wind, t, seed, kd = 0.06, kdy = kd) {
     const P = this.p, n = P.length;
     const cl = (v) => Math.max(-6, Math.min(6, v));
     const avx = cl(ax - P[0].x), avy = cl(ay - P[0].y);
@@ -141,7 +149,7 @@ class Strand {
       const gust = 0.7 + 0.3 * Math.sin(t * 3.1 + i * 0.9 + seed) + 0.2 * Math.sin(t * 7.3 + i * 1.7 + seed * 2);
       const tx = ax + rest[0] * this.seg * i, ty = ay + rest[1] * this.seg * i;
       const fx = (tx - q.x) * k + wind[0] * gust * (i / (n - 1)), fy = (ty - q.y) * k + g + wind[1] * gust * (i / (n - 1));
-      const vx = avx + (q.x - q.px - avx) * damp - avx * kd, vy = avy + (q.y - q.py - avy) * damp - avy * kd;
+      const vx = avx + (q.x - q.px - avx) * damp - avx * kd, vy = avy + (q.y - q.py - avy) * damp - avy * kdy;
       q.px = q.x; q.py = q.y; q.x += vx + fx * dt * dt; q.y += vy + fy * dt * dt;
     }
     for (let it = 0; it < 3; it++) for (let i = 0; i < n - 1; i++) {
@@ -187,7 +195,7 @@ export class WrenSecondary {
     J.hem.forEach((h, i) => {
       const a = W(h.anchor);
       this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5);
-      this.hem[i].step(dt, a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack - p.lean * 0.4), 70 + p.flare * 90, 160, 0.84, [wind[0] * 0.7, wind[1] * 0.6], this.t, i * 2.1, 0.07);
+      this.hem[i].step(dt, a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack - p.lean * 0.4), 70 + p.flare * 90, 160, 0.84, [wind[0] * 0.7, wind[1] * 0.6], this.t, i * 2.1, 0.07, 0.022);
     });
     const lp = W(J.lanPivot);
     this.lantern.step(dt, lp[0], lp[1], (p.lan * RAD) * facing, p.lanHand || p.lanGround !== undefined ? 80 : 26, 4);
@@ -198,6 +206,9 @@ export class WrenSecondary {
 }
 
 // ------------------------------------------------------------------ painter
+const RIM = [], OUTL = [], GE = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; let GEi = 0;
+const E_SMW = [150, 180, 190], E_SMC = [60, 110, 120], E_RING = [255, 230, 170], E_EYE = [255, 236, 196], E_EYE2 = [200, 184, 150];
+const E_RELIC = [200, 255, 240], E_RELIC2 = [90, 230, 200], E_RELIC3 = [255, 255, 255];
 export function makeMatBuffer(pc) { return new Uint8Array(pc.w * pc.h); }
 
 // pc: PixelCanvas (cleared), mat: Uint8Array, J: solved pose, sec: WrenSecondary,
@@ -207,10 +218,14 @@ export function paintWren(pc, mat, J, sec, o) {
   const F = o.facing, p = J.p;
   const L = (q) => [o.ox + q[0] * F, o.oy + q[1] - 0.6];      // local -> canvas (y=0 is the ground line)
   const Wc = (q) => [q.x - o.wox, q.y - o.woy - 0.6];          // world strand point -> canvas
-  const put = (x, y, c, m, e) => {
+  const PA = pc.albedo, PE = pc.emissive, PH = pc.height, PW = pc.w, PHt = pc.h;
+  const put = (x, y, c, m, e) => {   // direct channel writes: no per-pixel allocation
     x = Math.round(x); y = Math.round(y);
-    if (x < 0 || y < 0 || x >= pc.w || y >= pc.h) return;
-    pc.set(x, y, c, { h: H_OF[m] ?? 0.5, e }); mat[y * pc.w + x] = m;
+    if (x < 0 || y < 0 || x >= PW || y >= PHt) return;
+    const i = y * PW + x, j = i * 4;
+    PA[j] = c[0]; PA[j + 1] = c[1]; PA[j + 2] = c[2]; PA[j + 3] = 255; PH[i] = H_OF[m] ?? 0.5;
+    if (e) { PE[i * 3] = e[0]; PE[i * 3 + 1] = e[1]; PE[i * 3 + 2] = e[2]; }
+    mat[i] = m;
   };
   const poly = (pts, fn, m) => pc.polygon(pts, (x, y) => { const c = fn(x, y); if (c) mat[y * pc.w + x] = m; return c; }, { h: H_OF[m] });
   const disc = (x, y, r, c, m) => { for (let j = Math.floor(y - r); j <= Math.ceil(y + r); j++) for (let i = Math.floor(x - r); i <= Math.ceil(x + r); i++) if ((i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 <= r * r) put(i, j, typeof c === 'function' ? c(i, j) : c, m); };
@@ -222,23 +237,9 @@ export function paintWren(pc, mat, J, sec, o) {
   };
   const hipC = L(J.hip);
 
-  // 1. scarf tail (behind everything)
-  const sp = sec.scarf.p.map(Wc), sn = sp.length;
-  for (let i = 0; i < sn - 1; i++) {
-    const a = sp[i], b = sp[i + 1];
-    const wide = i < sn - 2;
-    if (wide) { // 2 px band: offset perpendicular to the segment, darker underside
-      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-      let nx = -dy / l, ny = dx / l; if (ny < 0 || (Math.abs(ny) < 0.3 && nx * F > 0)) { nx = -nx; ny = -ny; }
-      line([a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], C.scarf[0], M.SCARF);
-    }
-    line(a, b, C.scarf[1], M.SCARF);
-    if (i < 2) line([a[0] - F, a[1]], [b[0] - F, b[1]], C.scarf[0], M.SCARF);
-  }
-  { const a = sp[sn - 1], b = sp[sn - 2]; put(a[0] + Math.sign(a[0] - b[0]), a[1] + 1, C.scarf[0], M.SCARF); } // frayed tip
-
+  const groundY = o.oy - 1.6;                                  // canvas y of local y = -1 (nothing below the floor)
   // 2. back arm (optional)
-  if (J.arm2) { stroke(L(J.arm2.s), L(J.arm2.e), 0.7, C.cloak[1], M.CLOAK); stroke(L(J.arm2.e), L(J.arm2.h), 0.6, C.cloak[1], M.CLOAK); put(...L(J.arm2.h), C.glove, M.GLOVE); }
+  if (J.arm2) { const up2 = J.arm2.h[1] < J.S[1] - 1.5; stroke(L(J.arm2.s), L(J.arm2.e), 0.8, up2 ? C.cloak[3] : C.cloak[1], M.CLOAK); stroke(L(J.arm2.e), L(J.arm2.h), 0.7, up2 ? C.rim : C.cloak[2], M.CLOAK); const g2 = L(J.arm2.h); put(g2[0], g2[1], C.boot[1], M.GLOVE); put(g2[0] - F, g2[1], C.glove, M.GLOVE); }
 
   // 3. legs (back leg darker); boots = bottom ~2 px of the shin + a toe
   const leg = (lg, dark) => {
@@ -275,7 +276,7 @@ export function paintWren(pc, mat, J, sec, o) {
   // hem strands as tapered ribbons (teeth); drawn first so the body covers their roots
   for (let i = n - 1; i >= 0; i--) {
     const q = hs[i], m = q.length, left = [], right = [];
-    const w0 = 2.2, w1 = 0.25;
+    const w0 = 2.2, w1 = 0.5;
     for (let k = 0; k < m; k++) {
       const a = q[Math.max(0, k - 1)], b = q[Math.min(m - 1, k + 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
@@ -290,7 +291,7 @@ export function paintWren(pc, mat, J, sec, o) {
   }
   const pts = [];
   J.cloakFront.forEach((q) => pts.push(L(q)));
-  for (let i = 0; i < n; i++) pts.push(hs[i][1]);
+  for (let i = 0; i < n; i++) pts.push(hs[i][Math.min(2, hs[i].length - 2)]);   // body reaches 2/3 down the strands; last segment = tooth
   J.cloakBack.forEach((q) => pts.push(L(q)));
   poly(pts, shade, M.CLOAK);
   // shoulder cape edge: 1px lighter line from neck to front shoulder
@@ -298,6 +299,39 @@ export function paintWren(pc, mat, J, sec, o) {
   // belt strap glimpsed in the cloak opening + buckle
   line(L(J.T(1.2, 3.0)), L(J.T(3.4, 3.4)), C.boot[0], M.BOOT);
   put(...L(J.T(2.4, 3.2)), C.brass[1], M.BRASS);
+
+  // 4b. scarf tail, painted OVER the cloak so it always reads: >= 12 px, 2 px wide for the first 5 points,
+  // 1 px for the rest, frayed dark tip. Segment directions are clamped >= 35 deg off straight up (no antenna)
+  // and >= 15 deg off straight down, trailing to the side the strand already leans to (default: behind).
+  {
+    const raw = sec.scarf.p.map(Wc), sp = [raw[0]], sn = raw.length;
+    { // travelling ripple across the streamer (stronger when it streams sideways)
+      const ex = raw[sn - 1][0] - raw[0][0], ey = raw[sn - 1][1] - raw[0][1], el = Math.hypot(ex, ey) || 1;
+      const nx = -ey / el, ny = ex / el, amp = 0.4 + 1.1 * Math.abs(ex) / el, tt = o.t || 0;
+      for (let i = 1; i < sn; i++) { const k = Math.sin(tt * 11 - i * 1.15) * amp * (i / (sn - 1)); raw[i] = [raw[i][0] + nx * k, raw[i][1] + ny * k]; }
+    }
+    let side = 0;
+    for (let i = 1; i < sn; i++) side += raw[i][0] - raw[0][0];
+    side = Math.abs(side) < 1.5 ? -F : Math.sign(side);
+    for (let i = 1; i < sn; i++) {
+      const dx = raw[i][0] - raw[i - 1][0], dy = raw[i][1] - raw[i - 1][1], l = Math.hypot(dx, dy) || 1;
+      let ang = Math.abs(Math.atan2(dx, -dy));                      // 0 = up, PI = down
+      ang = Math.max(35 * RAD, Math.min(150 * RAD, ang));
+      const sg = Math.abs(dx) < 0.3 ? side : Math.sign(dx);
+      const q = sp[i - 1]; sp.push([q[0] + Math.sin(ang) * sg * l, q[1] - Math.cos(ang) * l]);
+    }
+    for (let i = 0; i < sn - 1; i++) {
+      const a = sp[i], b = sp[i + 1];
+      if (i < 5) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        let nx = -dy / l, ny = dx / l; if (ny < 0) { nx = -nx; ny = -ny; }   // second row below / under-side
+        line([a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], C.scarf[0], M.SCARF);
+      }
+      line(a, b, i >= sn - 3 ? C.scarf[0] : C.scarf[1], M.SCARF);
+    }
+    const t1 = sp[sn - 1], t0 = sp[sn - 2];
+    put(t1[0] + Math.sign(t1[0] - t0[0] || side), t1[1] + 1, C.scarf[0], M.SCARF);  // frayed 2-pixel tip
+  }
 
   // 5. hood
   poly(J.hood.map(L), (x, y) => {
@@ -311,103 +345,166 @@ export function paintWren(pc, mat, J, sec, o) {
   // eyes: two pale emissive pixels with a 1 px gap (snap B to A - 2*F so they never merge)
   if (p.eyes && !o.blink) {
     const ea = L(J.eyeA).map(Math.round);
-    const e = [255, 236, 196];
-    put(ea[0], ea[1], C.eye, M.EYE, e);
-    put(ea[0] - 2 * F, ea[1], C.eye, M.EYE, [200, 184, 150]);
+    put(ea[0], ea[1], C.eye, M.EYE, E_EYE);
+    put(ea[0] - 2 * F, ea[1], C.eye, M.EYE, E_EYE2);
   }
 
   // 6. scarf wrap at the neck + front knot tail
   poly(J.scarfBand.map(L), (x, y) => (y + 0.5 < L(J.neck)[1] - 0.4 ? C.scarf[1] : C.scarf[0]), M.SCARF);
   line(L(J.scarfKnot[0]), [L(J.scarfKnot[1])[0], L(J.scarfKnot[1])[1]], C.scarf[0], M.SCARF);
 
-  // 7. lantern (2x3: brass cap, 2x2 warm glass, brass base) on its pendulum
+  // 7. lantern: 3x4 brass cage (cap row, dark side frame, lit 1x2 glass core) on a 1 px chain
   const lp = L(J.lanPivot);
   const lantP = sec.lantern.end(0, 0);
-  const lc = [lp[0] + lantP[0], lp[1] + lantP[1]];
-  line(lp, [lc[0], lc[1] - 1.5], C.brass[0], M.BRASS);
-  const lx = Math.round(lc[0] - 0.5), ly = Math.round(lc[1] - 1);
+  const lc = p.lanUp ? [L(J.hand)[0], L(J.hand)[1] - 3.2] : [lp[0] + lantP[0], lp[1] + lantP[1]];
+  const lx = Math.round(lc[0] - 1), ly = Math.round(Math.min(lc[1] - 1, groundY - 2.4));
+  if (!p.lanUp) line(lp, [lx + 1, ly - 1], C.brass[0], M.BRASS);
   const g = o.lanternGlow ?? 1, fl = 0.85 + 0.15 * Math.sin((o.t || 0) * 23) * Math.sin((o.t || 0) * 13.7);
-  const ge = (k) => [Math.min(255, 255 * g * fl * k), Math.min(255, 190 * g * fl * k), Math.min(255, 100 * g * fl * k)];
-  put(lx, ly, C.brass[1], M.BRASS); put(lx + 1, ly, C.brass[2], M.BRASS);
-  put(lx, ly + 1, C.glow[2], M.GLOW, ge(1)); put(lx + 1, ly + 1, C.glow[1], M.GLOW, ge(0.85));
-  put(lx, ly + 2, C.glow[1], M.GLOW, ge(0.8)); put(lx + 1, ly + 2, C.glow[0], M.GLOW, ge(0.6));
-  put(lx, ly + 3, C.brass[0], M.BRASS); put(lx + 1, ly + 3, C.brass[1], M.BRASS);
+  const ge = (k) => { const v = GE[GEi = (GEi + 1) % GE.length]; v[0] = Math.min(255, 255 * g * fl * k); v[1] = Math.min(255, 190 * g * fl * k); v[2] = Math.min(255, 100 * g * fl * k); return v; };
+  put(lx, ly, C.brass[1], M.BRASS); put(lx + 1, ly, C.brass[2], M.BRASS); put(lx + 2, ly, C.brass[1], M.BRASS);
+  put(lx, ly + 1, C.brass[0], M.BRASS, ge(0.12)); put(lx + 1, ly + 1, C.glow[2], M.GLOW, ge(1)); put(lx + 2, ly + 1, C.brass[0], M.BRASS, ge(0.12));
+  put(lx, ly + 2, C.brass[0], M.BRASS, ge(0.1)); put(lx + 1, ly + 2, C.glow[0], M.GLOW, ge(0.7)); put(lx + 2, ly + 2, C.brass[0], M.BRASS, ge(0.1));
+  put(lx, ly + 3, C.brass[0], M.BRASS); put(lx + 1, ly + 3, C.brass[1], M.BRASS); put(lx + 2, ly + 3, C.brass[0], M.BRASS);
 
   // 8. front arm (sleeve + glove), chain + hooked blade
   const Sc = L(J.S), Ec = L(J.elbow), Hc = L(J.hand);
-  const raised = J.hand[1] < J.S[1] - 1.5 || Math.abs(J.hand[0] - J.S[0]) > 4;
-  if (raised) { stroke(Sc, Ec, 1.3, C.outline, M.OUT); stroke(Ec, Hc, 1.2, C.outline, M.OUT); }   // separate the arm from hood/cloak
-  stroke(Sc, Ec, 0.75, C.cloak[3], M.CLOAK);
-  stroke(Ec, Hc, 0.6, raised ? C.rim : C.cloak[3], M.CLOAK);
-  put(Hc[0], Hc[1], raised ? C.boot[1] : C.glove, M.GLOVE);
+  const raised = J.hand[1] < J.S[1] - 1.5 || p.reach;
+  if (raised) { stroke(Sc, Ec, 1.4, C.outline, M.OUT); stroke(Ec, Hc, 1.3, C.outline, M.OUT); }   // separate the arm from hood/cloak
+  stroke(Sc, Ec, 0.85, raised ? C.rim : C.cloak[3], M.CLOAK);
+  stroke(Ec, Hc, 0.7, raised ? C.rimHi : C.cloak[3], M.CLOAK);
+  if (raised || p.glove2) { // 2x2 glove so the hand reads at the end of the reach
+    const gx = Math.round(Hc[0] - (F > 0 ? 0 : 1)), gy = Math.round(Hc[1] - 0.5);
+    put(gx, gy, C.boot[1], M.GLOVE); put(gx + 1, gy, C.boot[1], M.GLOVE); put(gx, gy + 1, C.glove, M.GLOVE); put(gx + 1, gy + 1, C.glove, M.GLOVE);
+  } else put(Hc[0], Hc[1], C.glove, M.GLOVE);
   let bladeC, chainFrom = p.bladeTuck ? L(J.T(2.8, 1.2)) : Hc;   // bladeTuck: hook hangs from the belt (hand busy)
   if (J.bladeAt) bladeC = L(J.bladeAt);
   else { const e = sec.hook.end(0, 0); bladeC = [chainFrom[0] + e[0], chainFrom[1] + e[1]]; }
   if (o.bladeOverride) bladeC = o.bladeOverride;           // hook throw: blade travels in world
+  bladeC = [bladeC[0], Math.min(bladeC[1], groundY - 1.4)]; // never through the floor
   if (!o.noBlade) {
-    line(chainFrom, bladeC, (i) => (i % 2 ? C.blade[0] : C.blade[1]), M.CHAIN);
+    chainLinks(put, chainFrom, bladeC);
     hookBlade(put, bladeC, chainFrom, F);
   }
-  // 9. smear arc
-  if (p.smear) drawSmear(put, Sc, p.smear, F);
+  if (p.ring) { // flare flash ring around the lantern
+    const n = Math.ceil(p.ring * 7);
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; put(lc[0] + Math.cos(a) * p.ring, lc[1] + Math.sin(a) * p.ring, C.glow[2], M.SMEAR, E_RING); }
+  }
+  if (p.relic) { // the ability relic floating above the raised hands
+    const h1 = L(J.hand), h2 = J.arm2 ? L(J.arm2.h) : h1, rx = Math.round((h1[0] + h2[0]) / 2), ry = Math.round(Math.min(h1[1], h2[1]) - 3 - (p.relicY || 0));
+    put(rx, ry - 1, C.smear[1], M.EYE, E_RELIC); put(rx - 1, ry, C.scarf[2], M.EYE, E_RELIC2); put(rx + 1, ry, C.scarf[2], M.EYE, E_RELIC2);
+    put(rx, ry, C.smear[1], M.EYE, E_RELIC3); put(rx, ry + 1, C.scarf[2], M.EYE, E_RELIC2);
+  }
+  // 9. smear arc + ground smear
+  if (p.smear) drawSmear(put, Sc, p.smear, F, groundY);
+  if (p.gsmear) groundSmear(put, o.ox, groundY, p.gsmear, F);
 
-  // ---- post: rim highlight on the light side + top, selective dark outline on the away side
-  const w = pc.w, h = pc.h, A = pc.albedo, rs = o.rimSide ?? -1;
+  // ---- post 1: orphan cleanup (single pixels with no orthogonal neighbour)
+  const w = pc.w, h = pc.h, A = pc.albedo, E = pc.emissive, rs = o.rimSide ?? -1;
   const op = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A[(y * w + x) * 4 + 3] > 0;
-  const rim = [];
+  const clearPx = (x, y) => { const i = y * w + x; A[i * 4 + 3] = 0; E[i * 3] = E[i * 3 + 1] = E[i * 3 + 2] = 0; mat[i] = 0; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!op(x, y)) continue;
+    const m = mat[y * w + x]; if (m === M.SMEAR || m === M.EYE || m === M.GLOW || m === M.CHAIN) continue;
+    const nb = op(x - 1, y) + op(x + 1, y) + op(x, y - 1) + op(x, y + 1) + op(x - 1, y - 1) + op(x + 1, y - 1) + op(x - 1, y + 1) + op(x + 1, y + 1);
+    if (nb === 0) clearPx(x, y);
+  }
+  // ---- post 2: rim highlight on the light side + top
+  const rim = RIM; rim.length = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const m = mat[y * w + x]; if (!m) continue;
     if (m !== M.CLOAK && m !== M.HOOD && m !== M.SCARF && m !== M.LEG && m !== M.BOOT) continue;
-    const top = !op(x, y - 1), side = !op(x + rs, y);
-    if (top || side) rim.push(x, y, m, top && side);
+    const top = !op(x, y - 1), side = !op(x + rs, y), back = m === M.CLOAK && !op(x - rs, y) && (y & 1);
+    if (top || side || back) rim.push(x, y, m, top && side);
   }
   for (let i = 0; i < rim.length; i += 4) {
     const x = rim[i], y = rim[i + 1], m = rim[i + 2], both = rim[i + 3];
     const c = m === M.SCARF ? (both ? C.scarf[2] : C.scarf[1]) : m === M.BOOT ? C.boot[1] : m === M.LEG ? C.legLit : both ? C.rimHi : C.rim;
-    pc.set(x, y, c, { h: H_OF[m], e: o.rimGlow ? [14, 16, 22] : undefined });
+    put(x, y, c, m);
   }
-  const out = [];
+  // ---- post 3: full 1 px dark outline (orthogonal) so she reads on bright fog; smears/glow stay unoutlined
+  const out = OUTL; out.length = 0;
+  const solidN = (xx, yy) => { if (!op(xx, yy)) return false; const m = mat[yy * w + xx]; return m !== M.SMEAR && m !== M.GLOW && m !== M.EYE && m !== M.CHAIN; };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (op(x, y)) continue;
-    const src = (op(x + rs, y) && x + rs >= 0) ? (y * w + x + rs) : op(x, y - 1) ? ((y - 1) * w + x) : -1;
-    if (src < 0) continue;
-    const m = mat[src]; if (m === M.SMEAR || m === M.GLOW || m === M.EYE) continue;
-    out.push(x, y);
+    if (solidN(x + 1, y) || solidN(x - 1, y) || solidN(x, y + 1) || solidN(x, y - 1)) out.push(x, y);
   }
-  for (let i = 0; i < out.length; i += 2) { pc.set(out[i], out[i + 1], C.outline, { h: 0.1 }); mat[out[i + 1] * w + out[i]] = M.OUT; }
+  for (let i = 0; i < out.length; i += 2) { put(out[i], out[i + 1], C.outline, M.OUT); PH[out[i + 1] * w + out[i]] = 0.1; }
+  // ---- post 4: hurt flash = solid pale silhouette for one frame
+  if (p.white) for (let i = 0; i < w * h; i++) { const m = mat[i]; if (!m || m === M.OUT || m === M.SMEAR) continue; A[i * 4] = 232; A[i * 4 + 1] = 240; A[i * 4 + 2] = 240; E[i * 3] = E[i * 3 + 1] = E[i * 3 + 2] = 40; }
+  // ---- post 5 (game only): self-light bake. The deferred lighter multiplies albedo by (ambient + lights),
+  // so Wren's own lantern turned the near-black cloak brown. Cap the diffuse response of cloth (~0.35 of the
+  // palette value, cool-shifted) and carry the rest as a constant emissive floor -> stays #141418..#2c2d34.
+  if (o.selfLit && !p.white) for (let i = 0; i < w * h; i++) {
+    const m = mat[i]; if (!m) continue;
+    let ka, ke;
+    if (m === M.CLOAK || m === M.HOOD || m === M.LEG || m === M.FACE) { ka = 0.32; ke = 0.36; }
+    else if (m === M.OUT) { ka = 0.3; ke = 0.2; }
+    else if (m === M.SCARF) { ka = 0.55; ke = 0.13; }
+    else if (m === M.BOOT || m === M.GLOVE) { ka = 0.5; ke = 0.22; }
+    else continue;
+    const r = A[i * 4], gg = A[i * 4 + 1], b = A[i * 4 + 2];
+    if (!(E[i * 3] || E[i * 3 + 1] || E[i * 3 + 2]) || m === M.CLOAK || m === M.HOOD) { E[i * 3] = r * ke; E[i * 3 + 1] = gg * ke; E[i * 3 + 2] = b * ke; }
+    A[i * 4] = r * ka * 0.8; A[i * 4 + 1] = gg * ka * 0.92; A[i * 4 + 2] = Math.min(255, b * ka * 1.12);
+  }
   return { lantern: lc, blade: bladeC, hand: Hc };
 }
 
-// Crescent hook: ~3.5 px arc, opening away from the chain, curling in the facing direction.
-function hookBlade(put, B, from, F) {
-  const dx = B[0] - from[0], dy = B[1] - from[1], d = Math.hypot(dx, dy) || 1;
-  const ux = dx / d, uy = dy / d;
-  const cx = B[0] + ux * 1.3, cy = B[1] + uy * 1.3;
-  const a0 = Math.atan2(-uy, -ux);
-  for (let k = 0; k <= 10; k++) {
-    const a = a0 + F * (k / 10) * 3.5;
-    const r = 1.35;
-    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-    const c = k === 10 ? C.blade[2] : k > 3 && k < 8 ? C.blade[1] : C.blade[0];
-    put(x, y, c, M.BLADE);
-    if (k === 5) put(cx + Math.cos(a) * (r - 0.9), cy + Math.sin(a) * (r - 0.9), C.blade[0], M.BLADE);
+// Chain: two-tone 2 px links (#6a7070 / #a8b0b0) with a slight sag when it runs sideways.
+function chainLinks(put, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+  const n = Math.max(1, Math.round(d * 1.2)), sag = Math.min(1.4, d * 0.09) * Math.abs(dx) / (d || 1);
+  let lx = null, ly = null, k = 0;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, x = Math.round(a[0] + dx * t), y = Math.round(a[1] + dy * t + Math.sin(t * Math.PI) * sag);
+    if (x === lx && y === ly) continue; lx = x; ly = y;
+    put(x, y, (k >> 1) & 1 ? C.blade[1] : C.blade[0], M.CHAIN); k++;
   }
 }
 
-// Smear arc around shoulder S: [a0, a1, r, width, flat]; leading edge near-white, body pale cyan.
-function drawSmear(put, S, sm, F) {
-  const [a0, a1, r, wdt = 2, flat = 1] = sm;
-  const steps = Math.ceil(Math.abs(a1 - a0) / 1.5) + 2;
+// Crescent hook ~3x4: arc opening away from the chain, curling in the facing direction, bright tip.
+function hookBlade(put, B, from, F) {
+  const dx = B[0] - from[0], dy = B[1] - from[1], d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d, uy = dy / d;
+  const cx = B[0] + ux * 1.4, cy = B[1] + uy * 1.4;
+  const a0 = Math.atan2(-uy, -ux);
+  for (let k = 0; k <= 14; k++) {
+    const a = a0 + F * (k / 14) * 3.4, r = 1.45;
+    const c = k >= 13 ? C.blade[2] : k > 5 && k < 12 ? C.blade[1] : C.blade[0];
+    put(cx + Math.cos(a) * r, cy + Math.sin(a) * r, c, M.BLADE);
+  }
+}
+
+// Smear arc around shoulder S: [a0, a1, r, width, flat, tone]. Crescent 1 -> width -> 1 px;
+// tone 0 = white body with a cyan inner row (first active frame), tone 1 = #a8e8f0 (second frame).
+function drawSmear(put, S, sm, F, groundY = 1e9) {
+  const [a0, a1, r, wdt = 3, flat = 1, tone = 0] = sm;
+  const steps = Math.ceil(Math.abs(a1 - a0) / 1.2) + 2;
   for (let s = 0; s <= steps; s++) {
     const t = s / steps, a = (a0 + (a1 - a0) * t) * RAD;
-    // crescent: thin tail -> thick near the blade, last 10% tapers to the blade tip
-    const prof = t < 0.9 ? Math.pow(t / 0.9, 0.8) : 1 - (t - 0.9) * 4;
-    const ww = Math.max(1, Math.round(wdt * prof + 0.2));
+    const prof = Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), 0.75);
+    const ww = Math.max(1, Math.round(wdt * prof));
     for (let k = 0; k < ww; k++) {
-      const rr = r - k;
-      const x = S[0] + Math.cos(a) * rr * F, y = S[1] + Math.sin(a) * rr * flat;
-      const inner = k === ww - 1 && ww > 1, tail = t < 0.25;
-      put(x, y, inner || tail ? C.smear[0] : C.smear[1], M.SMEAR, inner || tail ? [70, 120, 130] : [170, 200, 210]);
+      // thickness along the ellipse normal, so flat smears get vertical thickness too
+      const nx = Math.cos(a) * flat, ny = Math.sin(a), nl = Math.hypot(nx, ny) || 1;
+      const x = S[0] + (Math.cos(a) * r - nx / nl * k) * F, y = S[1] + Math.sin(a) * r * flat - ny / nl * k;
+      if (y > groundY + 0.4) continue;
+      const inner = k === ww - 1 && ww > 1;
+      const white = tone === 0 && !inner && t > 0.15;
+      put(x, y, white ? C.smear[1] : C.smear[0], M.SMEAR, white ? E_SMW : E_SMC);
+    }
+  }
+}
+
+// Ground-level smear for the finisher: [x0, x1, stage] flat crescent hugging the floor in front.
+// stage 0 = solid white, 1 = cyan, 2 = fading dotted ring.
+function groundSmear(put, ox, gy, gs, F) {
+  const [x0, x1, st = 0] = gs;
+  for (let x = x0; x <= x1; x++) {
+    const t = (x - x0) / Math.max(1, x1 - x0), hgt = Math.max(1, Math.round(3.2 * Math.sin(Math.PI * t)));
+    if (st === 2 && (x & 1)) continue;
+    for (let k = 0; k < (st === 2 ? 1 : hgt); k++) {
+      const c = st === 0 && k < hgt - 1 ? C.smear[1] : C.smear[0];
+      put(ox + x * F, gy - k + 0.6, c, M.SMEAR, st === 0 ? E_SMW : E_SMC);
     }
   }
 }

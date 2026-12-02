@@ -104,6 +104,15 @@ try {
     out.seq2 = await evaluate(`window.__seqRun(${JSON.stringify(seq)})`); // same rooms again: cache hit? leak?
     out.seqAll = await evaluate(`window.__seqRun(${JSON.stringify(ids)})`);
     out.console = [...new Set(consoleBuf)];
+  } else if (MODE === 'focus') {
+    await open(BASE + 'index.html?room=A1_causeway_bridge&hud=1&fresh=1');
+    out.focus = await evaluate(`(async () => { const V = __verdigris, L = V.loop, w = (ms) => new Promise(r => setTimeout(r, ms)); await w(300);
+      const r = {}; dispatchEvent(new Event('blur')); await w(300); r.pausedAfterBlur = L.paused; const f0 = L.frame, t0 = V.scene.t; await w(500); r.framesRenderedWhilePaused = L.frame - f0; r.simAdvanced = +(V.scene.t - t0).toFixed(3);
+      dispatchEvent(new Event('focus')); await w(200); r.pausedAfterFocus = L.paused;
+      // heavy frame gap: simulate a 3 s stall (tab switch) -> fdt clamp 0.25 + maxSteps 5
+      const t1 = V.scene.t; const s = performance.now(); while (performance.now() - s < 1000) {} await w(100); r.simAfter1sStall = +(V.scene.t - t1).toFixed(3);
+      return r; })()`);
+    out.console = [...new Set(consoleBuf)];
   } else if (MODE === 'robust') {
     const R = out.robust = {};
     const base = BASE + 'index.html?room=A1_causeway_bridge&shot=1&hud=1&fresh=1';

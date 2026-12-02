@@ -194,7 +194,7 @@ reg('C_louvre', (d) => ({ sprite: cached(`C_louvre:${d.w || 30}:${d.h || 60}`, (
 function genRopeRemnant(o) {
   const len = o.len || 40, rng = new RNG(o.seed || 1), pc = new PixelCanvas(13, len + 4);
   for (let j = 0; j < len; j++) { const s = Math.round(Math.sin(j * 0.09 + (o.seed || 1)) * (j / len) * 2); pc.set(3 + s, j, hex('#3a2a18'), { h: 0.5 }); pc.set(9 + s, j, hex('#2a1e10'), { h: 0.5 }); }
-  for (let j = 6; j < len; j += rng.int(5, 9)) { if (rng.chance(0.25)) continue; const s = Math.round(Math.sin(j * 0.09 + (o.seed || 1)) * (j / len) * 2), tilt = rng.int(-1, 1); for (let i = 1; i < 12; i++) { put(pc, TIMBER, i + s, j + Math.round(tilt * (i - 6) / 6), 0.7, { h: 0.8 }); put(pc, TIMBER, i + s, j + 1 + Math.round(tilt * (i - 6) / 6), 0.35, { h: 0.7 }); } }
+  for (let j = 8; j < len; j += rng.int(9, 15)) { if (rng.chance(0.4)) continue; const s = Math.round(Math.sin(j * 0.09 + (o.seed || 1)) * (j / len) * 2), tilt = rng.pick([-3, -2, 2, 3]); for (let i = 1; i < 12; i++) { put(pc, TIMBER, i + s, j + Math.round(tilt * (i - 6) / 6), 0.7, { h: 0.8 }); put(pc, TIMBER, i + s, j + 1 + Math.round(tilt * (i - 6) / 6), 0.35, { h: 0.7 }); } }
   pc.computeNormals(0.8);
   return pc;
 }

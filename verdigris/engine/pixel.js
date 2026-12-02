@@ -90,6 +90,9 @@ export const LIGHT_TL = normalize3([-0.55, -0.7, 0.55]); // warm key from top-le
 export const LIGHT_TR = normalize3([0.6, -0.55, 0.55]);
 
 // ---------------------------------------------------------------- PixelCanvas
+const NB4 = [1, 0, -1, 0, 0, 1, 0, -1], NB8 = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1];
+let _xs = new Float64Array(64), _ol = new Int32Array(4096);
+
 export class PixelCanvas {
   constructor(w, h) {
     w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h));
@@ -159,17 +162,21 @@ export class PixelCanvas {
     }
   }
   circle(cx, cy, r, paint, o) { this.ellipse(cx, cy, r, r, paint, o); }
-  polygon(pts, paint, o) { // pts: [[x,y],...] even-odd scanline fill
+  polygon(pts, paint, o) { // pts: [[x,y],...] even-odd scanline fill (scratch crossing buffer, no per-row allocation)
     let y0 = Infinity, y1 = -Infinity;
-    for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    for (let i = 0; i < pts.length; i++) { const p = pts[i]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    if (_xs.length < pts.length) _xs = new Float64Array(pts.length * 2);
+    const xs = _xs;
     for (let y = Math.floor(y0); y <= Math.ceil(y1); y++) {
-      const yc = y + 0.5, xs = [];
+      const yc = y + 0.5; let n = 0;
       for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length];
-        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+        const a = pts[i], b = pts[i + 1 === pts.length ? 0 : i + 1];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) {
+          const x = a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+          let k = n++; while (k > 0 && xs[k - 1] > x) { xs[k] = xs[k - 1]; k--; } xs[k] = x; // insertion sort
+        }
       }
-      xs.sort((p, q) => p - q);
-      for (let k = 0; k + 1 < xs.length; k += 2)
+      for (let k = 0; k + 1 < n; k += 2)
         for (let x = Math.round(xs[k]); x < Math.round(xs[k + 1]); x++) this._paint(x, y, paint, 0, 0, o);
     }
   }
@@ -179,20 +186,26 @@ export class PixelCanvas {
   }
   // 1px outline around opaque pixels. color=null => selective (darkened neighbour).
   outline(color = null, darken = 0.45, diagonals = false) {
-    const w = this.w, h = this.h, A = this.albedo, add = [];
+    const w = this.w, h = this.h, A = this.albedo, nb = diagonals ? NB8 : NB4, nn = nb.length;
+    if (_ol.length < w * h) _ol = new Int32Array(w * h * 2);
+    const add = _ol; let n = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (A[(y * w + x) * 4 + 3]) continue;
-      let best = null;
-      const nb = diagonals ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      for (const [dx, dy] of nb) {
-        const xx = x + dx, yy = y + dy;
+      for (let q = 0; q < nn; q += 2) {
+        const xx = x + nb[q], yy = y + nb[q + 1];
         if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
         const j = (yy * w + xx) * 4;
-        if (A[j + 3]) { best = [A[j], A[j + 1], A[j + 2]]; break; }
+        if (A[j + 3]) { add[n++] = y * w + x; add[n++] = j; break; }
       }
-      if (best) add.push(x, y, color || mulc(best, darken));
     }
-    for (let i = 0; i < add.length; i += 3) this.set(add[i], add[i + 1], add[i + 2], { h: 0.1 });
+    // paint after the scan so new pixels don't feed the search; colour written straight into the buffers
+    const c = color ? (typeof color === 'string' ? hex(color) : color) : null;
+    for (let k = 0; k < n; k += 2) {
+      const i = add[k], j = add[k + 1];
+      const r = c ? c[0] : A[j] * darken, g = c ? c[1] : A[j + 1] * darken, b = c ? c[2] : A[j + 2] * darken;
+      A[i * 4] = r; A[i * 4 + 1] = g; A[i * 4 + 2] = b; A[i * 4 + 3] = c && c.length > 3 ? c[3] : 255;
+      this.height[i] = 0.1;
+    }
   }
   // Inner selective outline: darken opaque pixels that border transparency (in place, no growth).
   innerOutline(darken = 0.55, sides = 'all') {
@@ -233,17 +246,23 @@ export class PixelCanvas {
     }
   }
   // Export GPU data: albedo RGBA, nrm RGBA (nx, ny, height, occ), emissive RGBA.
+  // Buffers are cached on the canvas and filled in place (no per-upload allocation). Callers must upload before
+  // the next toData() on the same canvas.
   toData() {
-    const n = this.w * this.h, nrm = new Uint8Array(n * 4), emi = new Uint8Array(n * 4);
+    const n = this.w * this.h;
+    let X = this._td;
+    if (!X || X.n !== n) X = this._td = { n, albedo: this.albedo, nrm: new Uint8Array(n * 4), emi: new Uint8Array(n * 4) };
+    const nrm = X.nrm, emi = X.emi, N = this.normal, Hh = this.height, E = this.emissive, A = this.albedo, occF = this.occluder;
     for (let i = 0; i < n; i++) {
-      const a = this.albedo[i * 4 + 3];
-      nrm[i * 4] = Math.round(this.normal[i * 2] * 127 + 128);
-      nrm[i * 4 + 1] = Math.round(this.normal[i * 2 + 1] * 127 + 128);
-      nrm[i * 4 + 2] = Math.round(clamp(this.height[i]) * 255);
-      nrm[i * 4 + 3] = a ? (this.occluder ? 255 : this.occ[i]) : 0;
-      emi[i * 4] = this.emissive[i * 3]; emi[i * 4 + 1] = this.emissive[i * 3 + 1]; emi[i * 4 + 2] = this.emissive[i * 3 + 2]; emi[i * 4 + 3] = 255;
+      const a = A[i * 4 + 3], i4 = i * 4, i3 = i * 3;
+      nrm[i4] = Math.round(N[i * 2] * 127 + 128);
+      nrm[i4 + 1] = Math.round(N[i * 2 + 1] * 127 + 128);
+      const hv = Hh[i]; nrm[i4 + 2] = Math.round((hv < 0 ? 0 : hv > 1 ? 1 : hv) * 255);
+      nrm[i4 + 3] = a ? (occF ? 255 : this.occ[i]) : 0;
+      emi[i4] = E[i3]; emi[i4 + 1] = E[i3 + 1]; emi[i4 + 2] = E[i3 + 2]; emi[i4 + 3] = 255;
     }
-    return { albedo: new Uint8Array(this.albedo.buffer.slice(0)), nrm, emi };
+    X.albedo = A; // the live albedo buffer is uploaded directly (texSubImage2D copies synchronously)
+    return X;
   }
 }
 
@@ -554,6 +573,12 @@ class AtlasPage {
 export class Atlas {
   constructor(gl, size = 2048) { this.gl = gl; this.size = size; this.pages = [new AtlasPage(gl, size)]; this.used = 0; }
   get set() { return this.pages[0].set; }
+  // Free every page except page 0 (boot-time sprites: HUD, font, player fx live there and stay valid).
+  reset() {
+    const gl = this.gl;
+    for (const p of this.pages.slice(1)) for (const k of ['albedo', 'nrm', 'emi']) gl.deleteTexture(p.set[k]);
+    this.pages.length = 1;
+  }
   get y() { return this.pages[this.pages.length - 1].y + (this.pages.length - 1) * this.size; }
   add(pc) {
     if (pc.w + 2 > this.size || pc.h + 2 > this.size) throw new Error(`Sprite ${pc.w}x${pc.h} larger than atlas page; use canvasSet()`);
@@ -587,6 +612,15 @@ export function cached(key, build) {
   return s;
 }
 export function clearCache() { _cache.clear(); }
+// District change: drop atlas pages 1+ and their cache entries (sprites on page 0 stay cached and valid).
+// Anything holding a cached() sprite across room loads must re-fetch it via cached(key) afterwards.
+export function trimAtlas() {
+  if (!_atlas || _atlas.pages.length <= 1) return 0;
+  const keep = _atlas.pages[0].set; let n = 0;
+  for (const [k, s] of _cache) if (s.set !== keep) { _cache.delete(k); n++; }
+  _atlas.reset();
+  return n;
+}
 
 // A standalone texture set for a PixelCanvas (large baked layers, dynamic sprites).
 export function canvasSet(gl, pc) {

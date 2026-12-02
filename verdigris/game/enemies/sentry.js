@@ -105,8 +105,11 @@ export class ChainSentry extends Enemy {
     }
     // cage: dark machine core + red eye behind bars
     P.disc(s, -8, 5.5, 6, PAL.ironDark.slice(0, 3), { bias: -0.1 });
-    const e = this.eye, white = e > 2.5;
-    P.glow(s + 0.5, -8, white ? 1.7 : 1.3, white ? EMI.white : EMI.red, white ? EMI.white : EMI.redCore, { k: Math.min(2.4, 0.8 + e * 0.5) });
+    // eye: dim ember red at rest (no white core), #ff5040 while tracking, white only on the telegraph flash
+    const e = this.eye, white = e > 2.5, hot = e > 1.3;
+    if (white) P.glow(s + 0.5, -8, 1.4, EMI.white, EMI.white, { k: 1.4 });
+    else if (hot) P.glow(s + 0.5, -8, 1, EMI.red, EMI.red, { k: 1.1 });
+    else { P.disc(s + 0.5, -8, 1.6, 1.6, null, { flat: [90, 22, 16], e: [70, 14, 10] }); P.px(s + 0.5, -8, EMI.red, { e: [150, 40, 30] }); }
     const bar = PAL.iron;
     for (let i = -6; i <= 6; i += 3) {
       const top = -16 + Math.round(Math.abs(i) * Math.abs(i) / 14);
@@ -137,6 +140,6 @@ export class ChainSentry extends Enemy {
   }
   drawLights(r) {
     const e = this.eye, white = e > 2.5;
-    this.light(r, 0.5, -8, white ? [1, 0.95, 0.9] : [1, 0.3, 0.22], 26 + (e - 1) * 16, 0.7 + (e - 1) * 0.6, { halo: 0.6, z: 12 });
+    this.light(r, 0.5, -8, white ? [1, 0.95, 0.9] : [1, 0.3, 0.22], 16 + (e - 1) * 12, 0.25 + (e - 1) * 0.3, { halo: 0.2 + (e - 1) * 0.15, z: 12 });
   }
 }

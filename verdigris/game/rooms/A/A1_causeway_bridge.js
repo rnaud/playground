@@ -4,7 +4,7 @@
 // steam billowing from the water behind it (brightest pixels), right-hand column mass before the E door.
 import base from './A1_causeway_bridge.base.js';
 import { A_LIGHTS, A_front } from '../../districts/A.js';
-import { lamps, motes, FLOOR as F } from './_dress.js';
+import { lamps, motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base, env: { water: { y: 240, color: '#0b2723', reflect: 0.42, depth: 0.05, amp: 1.4, highlight: '#4f9a8c' } } };
 room.backdrop = { towersW: [720], steamW: [1110, 300], holesW: [720, 1100], glowW: 1100 };

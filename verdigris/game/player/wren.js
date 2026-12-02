@@ -14,20 +14,21 @@ import { makeBody, T as TILE_T } from '../../engine/physics.js';
 import { PixelCanvas, canvasSet, updateSet } from '../../engine/pixel.js';
 import { solvePose, WrenSecondary, paintWren, makeMatBuffer, COL } from './rig.js';
 import { CLIPS, clipFrame } from './clips.js';
-import { Afterimages, FX, sfx } from './fx.js';
+import { Afterimages, FX, sfx, RectUploader, deleteSet } from './fx.js';
 
 // research §8.2 / §8.3 constants (px, px/s, px/s², s)
 export const K = {
   run: 120, accel: 1500, decel: 2400, air: 0.7, jump: 289, gRise: 800, gFall: 1280, apexHang: 0.5, apexVy: 40,
-  cut: 0.45, maxFall: 330, fastFall: 420, coyote: 6 / 60, buffer: 7 / 60, actBuffer: 6 / 60, corner: 4,
+  cut: 0.45, maxFall: 330, fastFall: 420, coyote: 7 / 60 /* = 6 airborne frames: first airborne tick already decrements */, buffer: 7 / 60, actBuffer: 6 / 60, corner: 4,
   dashV: 400, dashT: 0.16, dashCd: 0.25, dashExit: 120, dashIframes: 4 / 60, dashFreeze: 2, ledgePop: 4,
   wallSlide: 60, wallStick: 0.1, wjX: 150, wjXn: 90, wjY: 270, wjLock: 0.15, wallCoyote: 0.1,
   updraft: 250, pogo: 260, recoil: 80, recoilT: 5 / 60,
-  hookRange: 120, hookCone: 50, ropeMax: 128, ropeMin: 20, hookSpeed: 640, swingG: 900, swingPump: 240, reel: 70,
+  hookRange: 136, hookCone: 50, ropeMax: 128, ropeMin: 20, hookSpeed: 640, swingG: 900, swingPump: 240, reel: 70,
   releaseBoost: 1.05, releaseUp: 60,
   hurtKx: 160, hurtKy: 140, hurtLock: 0.2, iframes: 1.0, hurtStop: 10,
   flareR0: 70, flareR1: 200, flareUp: 0.25, flareHold: 1.5, flareDown: 0.6, flareCd: 3, flareDmg: 2, flareStun: 1.5,
-  attackDmg: 1,
+  attackDmg: 1, chainAfterActive: 4 / 60, comboCd: 12 / 60, lunge: 80, lungeT: 3 / 60, hurtDrag: 0.97, minJumpT: 4 / 60, ledgeNudge: 3,
+  inputLockRespawn: 0.25,
 };
 const CW = 80, CH = 72, OX = 40, OY = 54;    // rig canvas and feet position inside it
 
@@ -51,9 +52,12 @@ export class Wren {
     this.set = gl ? canvasSet(gl, this.pc) : null;
     this.sprite = this.set ? { set: this.set, x: 0, y: 0, w: CW, h: CH } : null;
     this.ghosts = new Afterimages(gl, CW, CH, 5);
+    this.uploader = new RectUploader(CW, CH);
     this.lanternWorld = [x, y - 8]; this.handWorld = [x, y - 8];
     this.J = solvePose(this.pose);
     this.lightScale = 1;
+    this.usesHazardRespawn = true;   // Wren calls game.hazardRespawn() herself (systems skips its wrapper)
+    this.jumpT = 1; this.airT = 0; this.lungeT = 0; this.atkCd = 0; this.inputLock = 0; this.dirty = true; this.sig = '';
   }
 
   // ---------------------------------------------------------------- contract accessors
@@ -109,16 +113,18 @@ export class Wren {
   get particles() { return (this.scene && this.scene.particles) || this.game.particles || null; }
 
   // ---------------------------------------------------------------- update
-  update(dt, scene) {
+  update(dt, scene) { this._update(dt, scene); this.repaint(); }
+  _update(dt, scene) {
     this.scene = scene;
     const g = this.game, inp = g.input || NULL_INPUT, b = this.body, ph = scene.physics, A = this.abilities;
     this.px = b.x; this.py = b.y; this.t += dt;
-    for (const k of ['dashCd', 'wallStickT', 'wallCoyote', 'wjLock', 'wjT', 'recoilT', 'hurtT', 'invuln', 'landT', 'turnT', 'dashEndT', 'flareCd', 'comboWin', 'coyote'])
+    this.jumpT += dt;
+    for (const k of ['dashCd', 'wallStickT', 'wallCoyote', 'wjLock', 'wjT', 'recoilT', 'hurtT', 'invuln', 'landT', 'turnT', 'dashEndT', 'flareCd', 'comboWin', 'lungeT', 'atkCd', 'inputLock'])
       if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.ghosts.update(dt);
     if (this.forced) { this.animateForced(dt); return; }
 
-    const locked = this.hurtT > 0 || this.isDead || !!this.cutscene;
+    const locked = this.hurtT > 0 || this.isDead || !!this.cutscene || this.inputLock > 0;
     let ax = locked ? 0 : inp.axisX();
     const ay = locked ? 0 : inp.axisY();
     if (this.wjLock > 0) ax = this.wjDir;
@@ -153,12 +159,19 @@ export class Wren {
     if (this.flareT >= 0) { this.flareT += dt; if (this.flareT > K.flareUp + K.flareHold + K.flareDown) this.flareT = -1; }
 
     // ---- hazards: hurt + respawn on last safe ground
-    const hz = ph.hazardAt(b);
+    // Spikes respawn even during i-frames (damage only when not invulnerable). Systems' game.hazardRespawn
+    // owns the fade + input lock + safe-tile placement; the fallback teleports with a short input lock.
+    const hz = g.hazardLock ? null : ph.hazardAt(b);
     if (hz && !this.isDead) {
       const safe = this.lastSafe;
-      this.hurt(1, null, { hazard: true, force: hz === 'pit' || hz === 'water' });
-      if (!this.isDead) { b.x = safe.x; b.y = safe.y; b.vx = b.vy = 0; this.px = b.x; this.py = b.y; this.state = 'normal'; this.hook = null; this.sec.init = false; }
+      if (this.invuln <= 0 || hz === 'pit' || hz === 'water') this.hurt(1, null, { hazard: true, force: true });
+      if (!this.isDead) {
+        this.state = 'normal'; this.hook = null; this.attack = null;
+        if (g.hazardRespawn) g.hazardRespawn({ damage: false });
+        else { b.x = safe.x; b.y = safe.y; b.vx = b.vy = 0; this.px = b.x; this.py = b.y; this.sec.init = false; this.inputLock = K.inputLockRespawn; }
+      }
     }
+    if (this.coyote > 0 && !b.onGround) this.coyote = Math.max(0, this.coyote - dt);   // after the jump check: exactly 6 airborne frames
     this.animate(dt, scene);
   }
 
@@ -174,8 +187,10 @@ export class Wren {
     // horizontal
     const airK = ground ? 1 : K.air;
     let target = ax * K.run;
-    if (atk && ground) target *= 0.35;                  // planted swings
-    if (this.recoilT > 0) b.vx = this.recoilDir * K.recoil;
+    if (atk && ground) target *= 0.7;                   // swings keep ~70% run speed
+    if (this.hurtT > 0 && !this.isDead) b.vx *= K.hurtDrag;            // keep the knockback (~30 px), no decel
+    else if (this.lungeT > 0 && ground) b.vx = this.facing * K.lunge;   // 4 px step-forward on combo hits 2/3
+    else if (this.recoilT > 0) b.vx = this.recoilDir * K.recoil;
     else if (ax && Math.sign(b.vx) === -ax && b.vx !== 0) b.vx += ax * (K.accel + K.decel) * dt * airK;
     else { const acc = (ax ? K.accel : K.decel) * airK; if (b.vx < target) b.vx = Math.min(target, b.vx + acc * dt); else if (b.vx > target) b.vx = Math.max(target, b.vx - acc * dt); }
 
@@ -189,7 +204,7 @@ export class Wren {
     if (sliding) {
       this.wallDir = touching; this.facing = touching; this.wallCoyote = K.wallCoyote; this.lastWall = touching;
       this.airDashes = 1;
-      if ((this.t * 60 | 0) % 5 === 0) FX.wallSpeck(P, b.x + 4 + touching * 5, b.y + 4 + Math.random() * 4);
+      if ((this.t * 60 | 0) % 5 === 0) { FX.wallSpeck(P, b.x + 4 + touching * 5, b.y + 1); FX.wallSpeck(P, b.x + 4 + touching * 5, b.y + 12); }   // hand + boot contact
     } else this.wallDir = 0;
     this.sliding = sliding;
 
@@ -197,21 +212,22 @@ export class Wren {
     if (!locked) {
       const onOneway = ground && this.standingOnOneway(ph);
       if (ground && ay > 0 && onOneway && inp.pressed('jump', K.buffer)) { b.dropThrough = 0.22; b.onGround = false; this.coyote = 0; }
-      else if (this.coyote > 0 && inp.pressed('jump', K.buffer)) this.doJump(-K.jump, 'jump');
+      else if (this.coyote > 1e-4 && inp.pressed('jump', K.buffer)) this.doJump(-K.jump, 'jump');
       else if (A.cling && !ground && (sliding || this.wallCoyote > 0) && inp.pressed('jump', K.buffer)) this.wallJump(ax);
-      else if (A.updraft && !ground && this.airJumps > 0 && this.coyote <= 0 && inp.pressed('jump', 0)) {
+      else if (A.updraft && !ground && this.airJumps > 0 && this.coyote <= 1e-4 && inp.pressed('jump', 0)) {
         this.airJumps--; this.doJump(-K.updraft, 'jump');
         FX.ring(P, b.x + 4, b.y + 18, ['#c3fddc', '#8fd6b8', '#fff0c0'], 12, 80);
       }
     }
-    if (this.jumpHeld && !inp.down('jump') && b.vy < 0) { b.vy *= K.cut; this.jumpHeld = false; }
+    if (this.jumpHeld && !inp.down('jump') && b.vy < 0 && this.jumpT >= K.minJumpT) { b.vy *= K.cut; this.jumpHeld = false; }
     if (b.vy >= 0) this.jumpHeld = false;
 
     // attack start / chain
     if (!locked) {
-      const can = !atk || (atk.chainOpen);
-      if (atk && !can && inp.pressed('attack', K.actBuffer)) this.attackQueued = true;
-      if (can && (this.attackQueued || inp.pressed('attack', K.actBuffer))) { this.attackQueued = false; this.startAttack(ay, ground); }
+      // presses during startup/active (+4 f) are ignored; later ones queue and fire at the end of recovery
+      if (atk && atk.chainOpen && inp.pressed('attack', K.actBuffer)) this.attackQueued = true;
+      const can = atk ? atk.chainGo : this.atkCd <= 0;
+      if (can && (this.attackQueued || (!atk && inp.pressed('attack', K.actBuffer)))) { this.attackQueued = false; this.startAttack(ay, ground); }
     }
 
     this.gravity(dt, sliding, inp, ay);
@@ -239,12 +255,23 @@ export class Wren {
         if (done) break;
       }
     }
+    if (!b.onGround) this.airT += dt; else this.airT = 0;
+    // landing-edge forgiveness: nudge onto a ledge missed by <= 3 px (only real falls, never pulling back
+    // towards a ledge she just walked/jumped off: nudge must not oppose the horizontal velocity)
+    if (!b.onGround && b.vy > 60 && vy0 > 0 && this.airT > 10 / 60) {
+      for (let d = 1; d <= K.ledgeNudge && !b.onGround; d++) for (const s of [1, -1]) {
+        if (b.vx * s < -1) continue;
+        const nx = b.x + s * d;
+        if (!ph.blocked(b, nx, b.y, 0, 0) && ph.blocked(b, nx, b.y + 1, 1, b.y + b.h) && !ph.blocked(b, b.x, b.y + 1, 1, b.y + b.h)) { b.x = nx; break; }
+      }
+    }
     if (b.onGround) {
       this.coyote = K.coyote; this.airDashes = 1; this.airJumps = 1; this.lastWall = 0;
       if (!wasGround) this.onLand(vy0, vx0);
       // last safe ground: both bottom corners on solid tiles, not hazardous
       const m = ph.map, s = m.size, yb = Math.floor((b.y + b.h) / s);
-      if (m.get(Math.floor(b.x / s), yb) === TILE_T.SOLID && m.get(Math.floor((b.x + b.w - 1) / s), yb) === TILE_T.SOLID && !ph.hazardAt(b)) this.lastSafe = { x: b.x, y: b.y };
+      const solidAt = (x) => m.get(Math.floor(x / s), yb) === TILE_T.SOLID;
+      if (solidAt(b.x - s) && solidAt(b.x) && solidAt(b.x + b.w - 1) && solidAt(b.x + b.w - 1 + s) && !ph.hazardAt(b)) { this.lastSafe.x = b.x; this.lastSafe.y = b.y; }
     }
     void P;
   }
@@ -262,7 +289,8 @@ export class Wren {
 
   doJump(v, clip) {
     const b = this.body;
-    b.vy = v; this.coyote = 0; this.jumpHeld = true; b.onGround = false;
+    const inp = this.game.input || NULL_INPUT;
+    b.vy = v; this.coyote = 0; this.jumpHeld = inp.down('jump'); b.onGround = false; this.jumpT = 0;   // buffered tap already released -> full jump
     sfx(this.game.audio, 'jump');
     FX.dust(this.particles, b.x + 4, b.y + 18, 3);
     this.setClip(clip, true);
@@ -272,7 +300,7 @@ export class Wren {
     const b = this.body, dir = -(this.wallDir || this.lastWall || -this.facing);
     const neutral = ax !== dir;
     b.vx = dir * (neutral && ax === 0 ? K.wjXn : K.wjX); b.vy = -K.wjY;
-    this.wjLock = K.wjLock; this.wjDir = dir; this.wjT = 0.3; this.facing = dir; this.jumpHeld = true;
+    this.wjLock = K.wjLock; this.wjDir = dir; this.wjT = 0.3; this.facing = dir; this.jumpHeld = true; this.jumpT = 0;
     this.wallDir = 0; this.wallCoyote = 0; this.wallStickT = 0;
     sfx(this.game.audio, 'jump');
     FX.dust(this.particles, b.x + 4 - dir * 5, b.y + 10, 4, dir);
@@ -308,6 +336,10 @@ export class Wren {
     }
     this.moveAndCollide(dt, ph);
     FX.flame(P, b.x + 4 - this.dashDir * 4, b.y + 17, this.dashDir);
+    const inp = this.game.input || NULL_INPUT;
+    if ((b.onGround || this.coyote > 1e-4) && inp.pressed('jump', K.buffer)) {   // jump out of a dash
+      this.state = 'normal'; this.dashCd = K.dashCd; b.vx = this.dashDir * K.dashExit * 1.2; this.doJump(-K.jump, 'jump'); return;
+    }
 
     if (this.dashT <= 0) {
       this.state = 'normal'; b.vx = this.dashDir * K.dashExit; this.dashCd = K.dashCd;
@@ -424,7 +456,8 @@ export class Wren {
     else {
       this.comboStep = (this.attack && this.attack.combo !== undefined) || this.comboWin > 0 ? (this.comboStep + 1) % 3 : 0;
       name = ['atk1', 'atk2', 'atk3'][this.comboStep];
-      if (this.comboStep === 2) { kind = 'heavy'; dmg = K.attackDmg + 1; }
+      if (this.comboStep === 2) { kind = 'finisher'; dmg = K.attackDmg + 1; }
+      if (this.comboStep > 0 && ground) this.lungeT = K.lungeT;
     }
     const isCombo = name.startsWith('atk') && name.length === 4;
     this.attack = { name, t: 0, kind, dmg, id: ++this.attackSeq, hits: new Set(), box: null, chainOpen: false, combo: isCombo ? this.comboStep : undefined };
@@ -440,7 +473,9 @@ export class Wren {
     a.t += dt;
     const { frame, done } = clipFrame(clip, ticks);
     // chain window: last 8 f of recovery (combo only); also lets up/down chain after recovery starts
-    a.chainOpen = ticks >= total - 8;
+    if (a.hitEnd === undefined) { let acc = 0; a.hitEnd = 0; for (const f of clip.frames) { acc += f.d; if (f.hit) a.hitEnd = acc; } }
+    a.chainOpen = ticks >= a.hitEnd + K.chainAfterActive * 60 - 6;   // with the 6 f input buffer -> presses after active+~4
+    a.chainGo = ticks >= total - 1 && a.combo !== 2;   // after the finisher: comboCd before atk1
     if (frame.hit) {
       const f = this.feet, h = frame.hit, F = this.facing;
       const x0 = F > 0 ? f.x + h[0] : f.x - h[2], x1 = F > 0 ? f.x + h[2] : f.x - h[0];
@@ -449,6 +484,7 @@ export class Wren {
     } else a.box = null;
     if (done || ticks >= total) {
       if (a.combo !== undefined) this.comboWin = 12 / 60;
+      if (a.combo === 2) { this.atkCd = K.comboCd; this.comboWin = 0; this.attackQueued = false; }
       this.attack = null;
     }
   }
@@ -457,9 +493,11 @@ export class Wren {
     for (const e of scene.entities) {
       if (e === this || e.dead || !e.hurtBoxes || !e.hit || a.hits.has(e)) continue;
       const hb = typeof e.hurtBoxes === 'function' ? e.hurtBoxes() : e.hurtBoxes;
-      if (!hb || !hb.some((r) => ov(box, r))) continue;
+      if (!hb) continue;
+      let part = null; for (let i = 0; i < hb.length; i++) if (ov(box, hb[i])) { part = hb[i]; if (part.weak) break; }
+      if (!part) continue;
       a.hits.add(e);
-      const killed = e.hit(box.damage, this.feet.x, box.kind);
+      const killed = e.hit(box.damage, this.feet.x, box.kind, part);
       this.onAttackHit(e, box, killed);
     }
     // pogo off spikes with the down slash
@@ -471,15 +509,16 @@ export class Wren {
   // Called by Wren's own resolver, or by systems when game.combatBus handles collisions.
   onAttackHit(target, box, killed) {
     const g = this.game, b = this.body, a = this.attack;
-    const stop = killed ? 8 : box.kind === 'heavy' ? 6 : 3;
+    const fin = box.kind === 'finisher' || box.kind === 'heavy';
+    const stop = killed ? 8 : fin ? 6 : 3;
     g.hitstop && g.hitstop(stop);
-    g.shake && g.shake(killed ? 0.3 : box.kind === 'heavy' ? 0.25 : 0.15);
+    g.shake && g.shake(killed ? 0.3 : fin ? 0.25 : 0.15);
     sfx(g.audio, 'hit');
     const tc = target && (target.center || (target.body && { x: target.body.x + target.body.w / 2, y: target.body.y + target.body.h / 2 }));
     const hx = tc ? Math.max(box.x, Math.min(box.x + box.w, tc.x)) : box.x + box.w / 2, hy = tc ? Math.max(box.y, Math.min(box.y + box.h, tc.y)) : box.y + box.h / 2;
     FX.sparks(this.particles, hx, hy, this.facing, killed ? 12 : 8);
     if (box.kind === 'down') { if (a && !a.pogoed) { a.pogoed = true; this.pogo(); } }
-    else if (box.kind !== 'up') { this.recoilT = K.recoilT; this.recoilDir = -this.facing; }
+    else if (box.kind !== 'up' && (fin || killed || (target && target.cfg && target.cfg.kb === 0))) { this.recoilT = K.recoilT; this.recoilDir = -this.facing; }
     void b;
   }
   pogo() {
@@ -537,7 +576,7 @@ export class Wren {
   }
   decorate(frame) {
     const h = this.hook;
-    if (h && (this.state === 'hookThrow' || this.state === 'swing')) {
+    if (h && (this.state === 'hookThrow' || this.state === 'swing') && !frame.windup) {
       const S = this.J ? this.J.S : [1, -14], f = this.feet;
       const dx = (h.x - (f.x + S[0] * this.facing)) * this.facing, dy = h.y - (f.y + S[1]);
       const aim = Math.atan2(dx, dy) * 180 / Math.PI;
@@ -552,6 +591,8 @@ export class Wren {
     if (ev === 'step') { sfx(this.game.audio, 'step'); if (Math.random() < 0.6) FX.dust(P, b.x + 4 - this.facing * 2, b.y + 18, 1, -this.facing); }
     else if (ev === 'flare') this.fireFlare();
     else if (ev === 'heavy' && this.game.shake) this.game.shake(0.1);
+    else if (ev === 'skid') FX.dust(P, b.x + 4 + this.facing * 4, b.y + 18, 3, this.facing);
+    else if (ev === 'brace') { FX.dust(P, b.x + 4 + this.facing * 6, b.y + 18, 2, this.facing); FX.sparks(P, b.x + 4 + this.facing * 6, b.y + 17, this.facing, 4); }
   }
   stepSecondary(dt, scene) {
     const J = this.J = solvePose(this.pose);
@@ -563,7 +604,7 @@ export class Wren {
     // world-space hand + lantern (for hook throw, flare and the light)
     this.handWorld = W(J.hand);
     const lp = W(J.lanPivot), le = this.sec.lantern.end(0, 0);
-    this.lanternWorld = [lp[0] + le[0], lp[1] + le[1] - 0.5];
+    this.lanternWorld = this.pose.lanUp ? [this.handWorld[0], this.handWorld[1] - 3.2] : [lp[0] + le[0], lp[1] + le[1] - 0.5];
   }
 
   // ---------------------------------------------------------------- draw
@@ -574,14 +615,16 @@ export class Wren {
     if (!r || !this.sprite) return;
     const body = this.body;
     const ix = Math.round(this.px + (body.x - this.px) * alpha), iy = Math.round(this.py + (body.y - this.py) * alpha);
-    const wx = ix + 4 - OX, wy = iy + 18 - OY;
+    const jit = this.clip === 'wall' && ((this.ticks >> 2) & 1) ? -this.facing : 0;   // 1 px scrape jitter every 4 ticks
+    const wx = ix + 4 - OX + jit, wy = iy + 18 - OY;
     const flick = this.t;
     const hookOut = this.hook && (this.state === 'hookThrow' || this.state === 'swing');
-    const pc = this.rasterize();
-    updateSet(this.gl, this.set, pc);
+    if (!this.painted) this.repaint(true);
+    if (this.dirty) { this.uploader.upload(this.gl, this.set, this.pc); this.dirty = false; }
     this.ghosts.draw(r);
+    // i-frame blink: full-opacity pale flash (ordered alpha turned her into a dither square inside steam)
     const blinkOut = this.invuln > 0 && !this.isDead && this.state !== 'dash' && ((this.t * 15) | 0) % 2 === 0;
-    r.sprite(this.sprite, wx, wy, { z: 10, emissive: 1.5, occluder: false, tint: blinkOut ? [1, 1, 1, 0.35] : undefined });
+    r.sprite(this.sprite, wx, wy, { z: 10, emissive: blinkOut ? 2.4 : 1.5, occluder: false, tint: blinkOut ? BLINK_TINT : undefined });
     if (hookOut) this.drawHookChain(r, ix - body.x, iy - body.y);
     // lantern = real light: warm, flickering, soft shadows; Flare tweens the radius 70 -> 200
     let R = K.flareR0, I = 0.95;
@@ -595,8 +638,28 @@ export class Wren {
     const fl = 1 - 0.1 * (0.5 + 0.5 * Math.sin(flick * 50.3) * Math.sin(flick * 17.1 + 1.3));
     this._lightR = R;
     const lx = this.lanternWorld[0] + (ix - body.x), ly = this.lanternWorld[1] + (iy - body.y);
-    r.light({ x: lx, y: ly, color: [1, 0.70, 0.42], radius: R * (0.97 + 0.03 * fl), intensity: I * fl, z: 14, halo: 0.4, shadow: true, k: 10, falloff: 2 });
+    r.light({ x: lx, y: ly, color: [1, 0.70, 0.42], radius: R * (0.97 + 0.03 * fl), intensity: I * fl, z: 14, halo: 0.08, shadow: true, k: 10, falloff: 2 });
     if (this.flareT >= 0 && this.flareT < K.flareUp + 0.15) r.light({ x: lx, y: ly - 6, color: [1, 0.92, 0.75], radius: K.flareR1 * 0.6, intensity: 0.8 * (1 - this.flareT / (K.flareUp + 0.15)), z: 40, halo: 0.5, shadow: false });
+  }
+  // Repaint only from update() (never while paused / in hitstop / per draw) and only when something visible
+  // changed: pose frame, facing, strand pixels, lantern/hook pendulum pixel, glow/flicker bucket.
+  repaint(force = false) {
+    if (!this.J) return;
+    const b = this.body, ox = b.x + 4 - OX, oy = b.y + 18 - OY, sec = this.sec, p = this.pose;
+    let h = 17;
+    const mix = (v) => { h = (Math.imul(h, 31) + (v | 0)) | 0; };
+    mix(this.facing); mix(this.frameIdx); mix(CLIP_ID[this.clip] || 0); mix(Math.round(p.fa || 0)); mix(Math.round(p.lean || 0));
+    for (const q of sec.scarf.p) { mix(Math.round(q.x - ox)); mix(Math.round(q.y - oy)); }
+    for (const s of sec.hem) for (const q of s.p) { mix(Math.round(q.x - ox)); mix(Math.round(q.y - oy)); }
+    mix(Math.round(sec.lantern.a * 4)); mix(Math.round(sec.hook.a * 4)); mix(this.blinkEyes() ? 1 : 0);
+    mix(this.flareT >= 0 ? 1 : 0); mix(((this.t * 12) | 0) & 3);                     // lantern flicker at 12 fps
+    if (!force && this.painted && h === this.sig) return;
+    this.sig = h; this.painted = true;
+    this.rasterize(); this.dirty = true;
+  }
+  dispose() {
+    deleteSet(this.gl, this.set); this.set = null; this.sprite = null;
+    this.ghosts.dispose();
   }
   // Paint the rig (current pose + secondary state, sim position) into this.pc.
   rasterize() {
@@ -604,7 +667,7 @@ export class Wren {
     const hookOut = this.hook && (this.state === 'hookThrow' || this.state === 'swing');
     paintWren(pc, this.mat, this.J, this.sec, {
       ox: OX, oy: OY, wox: body.x + 4 - OX, woy: body.y + 18 - OY, facing: this.facing, rimSide: -1, t: this.t,
-      lanternGlow: 1 + (this.flareT >= 0 ? 0.8 : 0), rimGlow: true, noBlade: hookOut, blink: this.blinkEyes(),
+      lanternGlow: 1 + (this.flareT >= 0 ? 0.8 : 0), selfLit: true, noBlade: hookOut, blink: this.blinkEyes(),
     });
     pc.computeNormals(1.3);
     return pc;
@@ -628,4 +691,6 @@ export class Wren {
   }
 }
 
+const BLINK_TINT = [1.9, 1.9, 2.1, 1];
+const CLIP_ID = Object.fromEntries(Object.keys(CLIPS).map((k, i) => [k, i + 1]));
 const NULL_INPUT = { axisX: () => 0, axisY: () => 0, down: () => false, pressed: () => false, released: () => false };

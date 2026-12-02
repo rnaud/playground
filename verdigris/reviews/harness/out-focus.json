@@ -1,0 +1,14 @@
+{
+ "mode": "focus",
+ "at": "2026-12-02T16:08:00.969Z",
+ "focus": {
+  "pausedAfterBlur": true,
+  "framesRenderedWhilePaused": 30,
+  "simAdvanced": 0,
+  "pausedAfterFocus": false,
+  "simAfter1sStall": 0.2
+ },
+ "console": [
+  "log-error: Failed to load resource: the server responded with a status of 404 (File not found)"
+ ]
+}

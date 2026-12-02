@@ -20,14 +20,14 @@ export default {
     '..............................',
     '..............................',
     '..............................',
-    '##############################',
-    '##############################',
+    '#####################....#####',
+    '#####################....#####',
     '~~~~~~~~~~##########~~~~~~~~~~',
     '~~~~~~~~~~##########~~~~~~~~~~',
   ],
   doors: [
     { side: 'L', at: 11, to: 'A1_causeway_bridge', toDoor: 1 },
-    { side: 'R', at: 11, to: 'A3_spire_footing', toDoor: 2 },
+    { side: 'R', at: 11, to: 'A3_spire_footing', toDoor: 3 },
   ],
   spawns: {
     default: [208, 208],
@@ -40,7 +40,7 @@ export default {
   hooks: [],
   markers: [
     { kind: 'lamp', x: 104, y: 208 },
-    { kind: 'lamp', x: 392, y: 208 },
+    { kind: 'lamp', x: 424, y: 208 },
   ],
   meta: {
     purpose: 'save (first Wayflame, hub fast-travel node)',

@@ -305,3 +305,42 @@ document.title) · `?probe=1` (`window.__verdigris` = {game, scene, loadRoom, up
   the camera fraction (no filtering anywhere). The canvas is sized to device pixels and has `image-rendering:
   pixelated`. Softness seen in review shots comes from bloom/god-ray halos (linear, by design) and JPEG previews,
   not from the upscale.
+
+### Camera (R1 gameplay review #7/#8/#9/#12)
+- Lookahead = `clamp(vx*0.4, ±56)` only after |vx| > 60 for 0.25 s in one direction; idle = 0 (no whip on taps or
+  attack turnarounds). The 8 px deadzone applies to the raw player x; the target adds lookahead plus `vx/lambdaX`
+  (cancels the exponential-smoothing lag). Measured: running player settles at screen x 200/480 (40 px ahead);
+  a 4-frame tap moves the camera 0 px.
+- Long falls (vy > 200 for > 0.08 s): player held at 36% of view height + `vy/lambdaFall`, λ 10, so ~170 px
+  (≈0.5 s) below her is visible. Grounded framing keeps the 0.62 anchor.
+- Focus: `camera.update({..., focusX, focusK})` aims at `lerp(player, focus, 0.35)` with both ≥ 48 px inside the
+  view (centre between them if impossible). main.js feeds the live boss with a 0.6 s smoothstep blend in/out.
+  No zoom.
+- `input.releaseAll()`: drops held actions and buffered presses; held keys/buttons need release + re-press.
+- `game.hazardRespawn({damage=false})`: fade 0.12/0.08/0.18, teleport to systems' last safe tile (solid ground one
+  tile beyond both feet edges, no spikes/water), 0.25 s input lock + releaseAll. Until Wren calls it, main.js wraps
+  her instance: `lastSafe` reads systems' safe tile and `hurt(…, {hazard:true})` triggers the systems respawn.
+- Side doors keep simulating through their 0.1 s fade-out (no freeze/pin at the edge; position captured at the cut);
+  vertical doors still freeze. There is no door cooldown.
+
+### Perf / robustness (R1 perf review)
+- Atlas: `trimAtlas()` (engine/pixel.js) frees pages 1+ and their cache entries; main.js calls it on every district
+  change. Page 0 (boot sprites: HUD, font, systems entities, player fx) stays valid. Rule: don't hold a `cached()`
+  sprite across room loads unless it was created at boot; re-fetch via `cached(key)` (cheap map lookup).
+- `Scene.load` calls `dispose()` on every old entity (except `scene.player` / `e.persistent`) and prop; main.js disposes
+  the old player before `newPlayer`. Entities/props owning textures should implement `dispose()`.
+- JFA starts at step 64 (distances clamp to 127, unresolved = 64) and is skipped entirely when no uploaded light has
+  shadows. Composite computes its fbm only inside a halo. Non-finite lights are rejected on upload.
+- Allocation-free hot paths: `PixelCanvas.outline/polygon/toData` (scratch buffers; `toData()` buffers are cached
+  per canvas in `_td`), pooled renderer items (`sprite`/`rect` reuse objects; external code must not keep item
+  references), cached colour parses (`renderer._c`), scene light copies, in-place entity compaction, recycled
+  particles with per-particle tint arrays, allocation-free `Input.update`.
+- `input.releaseAll()`, `loop.dirty`: while `loop.paused` (blur/hidden/context lost) one frame is drawn, then rendering
+  stops until resume (set `loop.dirty = true` to force a redraw).
+- WebGL context loss: `webglcontextlost` is prevented and pauses the loop; on restore `renderer.rebuild()` +
+  `clearCache()` + reload of the current room (new player at the same spot). `render()` no-ops on a lost context.
+- Canvas: integer mode sizes the backbuffer to exactly S*480 x S*270 device px (S = integer fit) and centres it
+  with CSS. `?fill=1` (or `localStorage['verdigris.fill']='1'`) uses the full window with a fractional scale and
+  sharp-bilinear upscale (nearest inside a source pixel, 1-output-px blend at edges).
+- Saves: `loadState` validates every field (maxHp 1..12, hp 1..maxHp, embers 0..1e7, shards 0..3, booleans only in
+  flags/abilities, finite wayflame/lostEmbers coords); the HUD never draws more than 12 flames.

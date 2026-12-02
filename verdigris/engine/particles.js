@@ -13,25 +13,30 @@ export const PRESETS = {
   drip: { life: [0.8, 1.2], size: [1, 2], vx: [0, 0], vy: [10, 30], gravity: 500, drag: 0, color: ['#4a8a84'], emissive: 0.4, fade: false },
 };
 
+const NONE = {}, RO = { emissive: 0, pass: 'world', z: 50 };
+const _cols = new Map();
+const colOf = (h) => { let v = _cols.get(h); if (!v) { v = rgbf(h); _cols.set(h, v); } return v; };
 export class Particles {
   constructor(max = 2048) {
-    this.max = max; this.list = []; this.wind = [0, 0];
+    this.max = max; this.list = []; this.wind = [0, 0]; this.free = []; // dead particle objects are recycled
   }
   // emit(preset|opts, x, y, count, overrides)
-  emit(p, x, y, count = 1, over = {}) {
-    const P = typeof p === 'string' ? { ...PRESETS[p], ...over } : { ...p, ...over };
+  emit(p, x, y, count = 1, over = NONE) {
+    const P = typeof p === 'string' ? (over === NONE || !Object.keys(over).length ? PRESETS[p] : { ...PRESETS[p], ...over }) : (over === NONE ? p : { ...p, ...over });
+    if (!P) return;
     const r = (a) => Array.isArray(a) ? a[0] + Math.random() * (a[1] - a[0]) : a;
     for (let i = 0; i < count && this.list.length < this.max; i++) {
       // colour: '#hex' | ['#hex', ...] (random pick) | [r,g,b] floats 0..1 | [r,g,b] bytes
       const one = Array.isArray(P.color) && typeof P.color[0] === 'number';
       const col = one ? P.color : Array.isArray(P.color) ? P.color[Math.floor(Math.random() * P.color.length)] : P.color;
       const life = r(P.life);
-      this.list.push({
-        x: x + r(P.spread || 0) * (Math.random() * 2 - 1), y: y + r(P.spreadY ?? P.spread ?? 0) * (Math.random() * 2 - 1),
-        vx: r(P.vx), vy: r(P.vy), life, max: life, size: r(P.size), g: P.gravity || 0, drag: P.drag || 0,
-        c: Array.isArray(col) && typeof col[0] === 'number' ? (col.some((v) => v > 1.001) ? col.map((v) => v / 255) : col.slice(0, 3)) : rgbf(col || '#ffffff'), em: P.emissive || 0, fade: P.fade, dither: P.dither, grow: P.grow || 0, flicker: P.flicker || 0,
-        pass: P.pass || 'world', wind: P.wind ?? 0.3, seed: Math.random() * 100,
-      });
+      const q = this.free.pop() || { t: [0, 0, 0, 1] };
+      q.x = x + r(P.spread || 0) * (Math.random() * 2 - 1); q.y = y + r(P.spreadY ?? P.spread ?? 0) * (Math.random() * 2 - 1);
+      q.vx = r(P.vx); q.vy = r(P.vy); q.life = life; q.max = life; q.size = r(P.size); q.g = P.gravity || 0; q.drag = P.drag || 0;
+      q.c = Array.isArray(col) && typeof col[0] === 'number' ? (col.some((v) => v > 1.001) ? col.map((v) => v / 255) : col) : colOf(col || '#ffffff');
+      q.em = P.emissive || 0; q.fade = P.fade; q.dither = P.dither; q.grow = P.grow || 0; q.flicker = P.flicker || 0;
+      q.pass = P.pass || 'world'; q.wind = P.wind ?? 0.3; q.seed = Math.random() * 100;
+      this.list.push(q);
     }
   }
   update(dt, t = 0) {
@@ -39,7 +44,7 @@ export class Particles {
     for (let i = L.length - 1; i >= 0; i--) {
       const p = L[i];
       p.life -= dt;
-      if (p.life <= 0) { L[i] = L[L.length - 1]; L.pop(); continue; }
+      if (p.life <= 0) { L[i] = L[L.length - 1]; L.pop(); if (this.free.length < this.max) this.free.push(p); continue; }
       p.vy += p.g * dt;
       const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy *= k;
       p.x += (p.vx + this.wind[0] * p.wind + Math.sin(t * 2 + p.seed) * 3 * p.wind) * dt;
@@ -54,7 +59,9 @@ export class Particles {
       let em = p.em;
       if (p.flicker) em *= 1 - p.flicker * (0.5 + 0.5 * Math.sin(t * 20 + p.seed * 7));
       if (!p.dither && a < 1) a = a > 0.5 ? 1 : a * 2; // pixel particles: binary-ish alpha via dither in shader
-      r.rect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s, [p.c[0], p.c[1], p.c[2], a], { emissive: em, pass: p.pass, z: 50 });
+      const c = p.t; c[0] = p.c[0]; c[1] = p.c[1]; c[2] = p.c[2]; c[3] = a;
+      RO.emissive = em; RO.pass = p.pass;
+      r.rect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s, c, RO);
     }
   }
 }

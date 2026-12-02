@@ -58,7 +58,7 @@ export class HUD {
   draw(r) {
     const g = this.game, st = g.state;
     // health flames
-    for (let i = 0; i < st.maxHp; i++) {
+    for (let i = 0, n = Math.min(st.maxHp | 0, 12); i < n; i++) {
       const lit = i < st.hp, f = lit ? Math.floor((this.t * 6 + i * 1.7) % 3) : 3;
       const blink = !lit && i === st.hp && this.hurtBlink > 0 && Math.floor(this.hurtBlink * 15) % 2 === 0;
       icon(r, blink ? 0 : f, 6 + i * 10, 5);

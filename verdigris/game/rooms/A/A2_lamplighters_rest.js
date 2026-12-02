@@ -1,24 +1,27 @@
-// A2 Lamplighters' Rest — first Wayflame. A masonry chamber whose gothic opening frames the Spire tower dead
+// A2 Lamplighters' Rest — first Wayflame (+ a 4-tile broken-floor jump over the water before the E exit). A masonry chamber whose gothic opening frames the Spire tower dead
 // centre; the Wayflame altar sits under it between two short reeded columns, a chain pair hangs from the vault,
 // lamps either side relight with the Wayflame (story beat). Low fog over the threshold.
 import base from './A2_lamplighters_rest.base.js';
 import { A_LIGHTS, A_front } from '../../districts/A.js';
-import { lamps, wayflame, motes, FLOOR as F } from './_dress.js';
+import { lamps, wayflame, motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base, env: { water: { y: 240, color: '#0b2723', reflect: 0.4, depth: 0.05, amp: 1.2, highlight: '#4f9a8c' } } };
 room.backdrop = { towersW: [240], holesW: [240], glowW: 250, steamW: [120] };
 room.front = A_front(room);
 room.props = [
   ...wayflame(base),
-  { type: 'A_column', x: 150, y: F, w: 36, h: 180, seed: 17, z: -18, rimSide: 'right' },
-  { type: 'A_column', x: 346, y: F, w: 36, h: 180, seed: 19, z: -18, rimSide: 'left' },
+  { type: 'A_column', x: 162, y: F, w: 34, h: 180, seed: 17, z: -18, rimSide: 'right' },
+  { type: 'A_column', x: 316, y: F, w: 34, h: 180, seed: 19, z: -18, rimSide: 'left' },
   { type: 'A_column', x: 84, y: F, w: 26, h: 170, seed: 21, dark: 0.5, z: -24, rimSide: 'right' },
-  { type: 'A_column', x: 414, y: F, w: 26, h: 170, seed: 23, dark: 0.5, z: -24, rimSide: 'left' },
+  { type: 'A_column', x: 436, y: F, w: 26, h: 170, seed: 23, dark: 0.5, z: -24, rimSide: 'left' },
   { type: 'A_chain', x: 206, y: 46, len: 66, sway: 8 },
   { type: 'A_chain', x: 292, y: 46, len: 84, sway: 10 },
   { type: 'A_chain', x: 236, y: 46, len: 28, sway: 6 },
   { type: 'A_boulders', x: 120, y: F + 1, w: 56, h: 24, seed: 71, count: 6, rmin: 5, rmax: 10, z: -8 },
-  { type: 'A_rubble', x: 372, y: F, w: 30, count: 3, seed: 72 },
+  { type: 'A_rubble', x: 326, y: F, w: 20, count: 2, seed: 72, rmax: 5 },
+  { type: 'A_rubble', x: 410, y: F, w: 18, count: 2, seed: 73, rmax: 5 },
+  // broken floor (x 336-400): snapped chain hanging into the gap
+  { type: 'A_chain', x: 339, y: F + 2, len: 26, sway: 5 },
   { type: 'A_statue', x: 36, y: F, seed: 12, h: 66, z: -6 },
   ...lamps(base),
 ];

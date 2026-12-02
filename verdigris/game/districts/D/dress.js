@@ -84,9 +84,9 @@ function genSlag(o) {
   const W = o.w || 160, H = o.h || 10, pc = new PixelCanvas(W, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const n = valueNoise(x * 0.12, y * 0.4, 7) * 0.6 + valueNoise(x * 0.4, y * 0.9, 9) * 0.4;
-    const crust = n < 0.32 && y > 1;
-    const c = crust ? mixc(hex('#3a1810'), hex('#6a2814'), n * 2) : y === 0 ? hex('#fff0b0') : mixc(hex('#ff6a20'), hex('#ffc060'), clamp((n - 0.3) * 1.6 - y * 0.05));
-    pc.set(x, y, mulc(c, crust ? 1 : 0.6), { h: 0.3, e: crust ? mulc(c, 0.25) : mulc(c, y === 0 ? 2.2 : 1.6) });
+    const crust = n < 0.4 && y > 1, hot = clamp((n - 0.4) * 2.2 - y * 0.04);
+    const c = crust ? mixc(hex('#2a100c'), hex('#5a2012'), n * 2) : y === 0 ? hex('#ffd890') : mixc(hex('#c8361a'), hex('#ff9a3a'), hot);
+    pc.set(x, y, mulc(c, crust ? 1 : 0.6), { h: 0.3, e: crust ? mulc(c, 0.3) : mulc(c, y === 0 ? 1.6 : 0.8 + hot * 0.6) });
   }
   return pc;
 }
@@ -138,21 +138,23 @@ reg('D_bucket', (d) => ({ sprite: cached(`D_bucket:${d.molten ? 1 : 0}`, () => {
 }), z: d.z ?? -2 }));
 
 // Sunset light through a grate: slanted bars of warm light (front pass, alpha-dithered). o: {w, h, bars, slope}
+// slope < 0 slants the bars to the left going down (light from an east grate); x is then the sprite's left edge.
 function genShaft(o) {
-  const W = o.w || 60, H = o.h || 120, slope = o.slope ?? 0.5, bars = o.bars || 4, pc = new PixelCanvas(W + Math.ceil(H * slope), H);
+  const W = o.w || 60, H = o.h || 120, slope = o.slope ?? 0.5, bars = o.bars || 4, xo = slope < 0 ? Math.ceil(-H * slope) : 0, pc = new PixelCanvas(W + Math.ceil(H * Math.abs(slope)), H);
   const c = hex(o.color || '#ffb08a');
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const bw = W / bars, inBar = (x % bw) < bw * 0.55; if (!inBar) continue;
     const fade = (1 - y / H) * (0.7 + 0.3 * valueNoise(x * 0.1, y * 0.03, 3));
-    pc.set(Math.round(x + y * slope), y, mulc(c, 0.5), { h: 0, e: mulc(c, 0.6 * fade) });
-    const i = (Math.round(x + y * slope) + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * clamp(fade * 0.55));
+    pc.set(xo + Math.round(x + y * slope), y, mulc(c, 0.5), { h: 0, e: mulc(c, 0.6 * fade) });
+    const i = (xo + Math.round(x + y * slope) + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * clamp(fade * 0.55));
   }
   return pc;
 }
 reg('D_shaft', (d) => ({ sprite: cached(`D_shaft:${K(d, 'w', 'h', 'bars', 'slope', 'color')}`, () => genShaft(d)), z: d.z ?? 5, anchor: 'tl', pass: 'front', emissive: d.emissive ?? 1 }));
 
 // Furnace interior back wall (D6 arena): firebrick wall with glowing furnace mouths, pour spouts, slag runnels,
-// iron ribs. Large; use as a back-wall piece at parallax ~0.9. o: {w, h, mouths, seed}
+// iron ribs. Large; use as a back-wall piece at parallax ~0.9. o: {w, h, mouths, seed, spouts, ribEvery,
+// heat (mouth glow scale, 1), runnels (false hides the glowing base runnels)}
 function genFurnaceWall(o) {
   const W = o.w || 900, H = o.h || 420, rng = new RNG(o.seed || 3), pc = new PixelCanvas(W, H);
   const brick = makeRamp(['#120808', '#22100e', '#341816', '#4a2220', '#5e2e26', '#74402e'], 9);
@@ -167,13 +169,13 @@ function genFurnaceWall(o) {
   for (const rx of ribs) for (let y = 0; y < H; y++) for (let i = 0; i < 12; i++) put(pc, DP.iron, rx + i, y, backlit((i + 0.5) / 12 * 2 - 1, 1) * 0.9 + (y % 30 < 2 ? 0.2 : 0), { h: 0.9 });
   for (let k = 0; k + 1 < ribs.length; k++) { const a = ribs[k] + 12, b = ribs[k + 1], cx = (a + b) / 2, r = (b - a) / 2; for (let x = a; x < b; x++) { const u = (x - cx) / r, yy = Math.round(40 - Math.sqrt(Math.max(0, 1 - u * u)) * 30); for (let j = 0; j < 6; j++) put(pc, DP.iron, x, yy + j, j === 5 ? 0.65 : 0.3, { h: 0.9 }); } }
   // furnace mouths (glowing arches) with grates
-  const n = o.mouths || 3;
+  const n = o.mouths || 3, heat = o.heat ?? 1;
   for (let k = 0; k < n; k++) {
-    const mw = 70, mh = 64, mx = Math.round((k + 0.5) * W / n - mw / 2), my = H - mh - 30, r = mw / 2;
+    const mw = o.mouthW || 70, mh = o.mouthH || 64, mx = Math.round((k + 0.5) * W / n - mw / 2), my = H - mh - 30, r = mw / 2;
     for (let y = my - 10; y < my + mh + 8; y++) for (let x = mx - 10; x < mx + mw + 10; x++) {
       const dx = x + 0.5 - (mx + r), dy = y + 0.5 - (my + r), inA = y >= my + r ? (x >= mx && x < mx + mw && y < my + mh) : Math.hypot(dx, dy) < r;
       const inF = y >= my + r ? (x >= mx - 8 && x < mx + mw + 8 && y < my + mh + 8) : Math.hypot(dx, dy) < r + 8;
-      if (inA) { const g = clamp(1 - Math.hypot(dx / r, (y - (my + mh)) / mh) * 0.7); const bar = (x - mx) % 9 < 2 && y > my + r; if (bar) put(pc, DP.iron, x, y, 0.3, { h: 0.7 }); else glowPx(pc, x, y, mixc(hex('#ff5a20'), hex('#ffe0a0'), g), 1.2 + g * 1.4); }
+      if (inA) { const g = clamp(1 - Math.hypot(dx / r, (y - (my + mh)) / mh) * 0.7); const bar = (x - mx) % 9 < 2 && y > my + r; if (bar) put(pc, DP.iron, x, y, 0.3, { h: 0.7 }); else glowPx(pc, x, y, mixc(hex('#ff5a20'), hex('#ffe0a0'), g * Math.min(1, heat)), (1.2 + g * 1.4) * heat); }
       else if (inF) put(pc, DP.iron, x, y, 0.35 + (Math.hypot(dx, dy) > r + 6 ? 0.25 : 0) + ((Math.round(Math.atan2(dy, dx) * 5) & 1) ? 0.08 : 0), { h: 0.9 });
     }
   }
@@ -184,12 +186,12 @@ function genFurnaceWall(o) {
     for (let y = sy + 10; y < H - 30; y++) for (let i = 0; i < 3; i++) glowPx(pc, sx + 14 + i + Math.round(Math.sin(y * 0.2) * 0.6), y, i === 1 ? hex('#ffe0a0') : hex('#ff8a30'), 1.8);
   }
   // runnels near the base
-  for (let x = 0; x < W; x++) if (valueNoise(x * 0.05, 1, 5) > 0.55) { const y = H - 26 + Math.round(valueNoise(x * 0.1, 2, 6) * 4); glowPx(pc, x, y, hex('#ff7a30'), 1.3); }
+  if (o.runnels !== false) for (let x = 0; x < W; x++) if (valueNoise(x * 0.05, 1, 5) > 0.55) { const y = H - 26 + Math.round(valueNoise(x * 0.1, 2, 6) * 4); glowPx(pc, x, y, hex('#ff7a30'), 1.3); }
   greeble(pc, 0, 0, W, Math.round(H * 0.4), (o.seed || 3) + 11, { rim: 1, density: 0.6 });
   pc.computeNormals(1);
   return pc;
 }
-reg('D_furnace_wall', (d) => ({ sprite: cached(`D_fwall:${K(d, 'w', 'h', 'mouths', 'seed', 'spouts', 'ribEvery')}`, () => genFurnaceWall(d)), z: d.z ?? -40, anchor: 'tl' }));
+reg('D_furnace_wall', (d) => ({ sprite: cached(`D_fwall:${K(d, 'w', 'h', 'mouths', 'seed', 'spouts', 'ribEvery', 'heat', 'runnels', 'mouthW', 'mouthH')}`, () => genFurnaceWall(d)), z: d.z ?? -40, anchor: 'tl' }));
 
 // Pipe rack: stacked horizontal pipes on brackets with valves (wall dressing). o: {w, n, seed}
 function genPipeRack(o) {

@@ -2,8 +2,9 @@
 // (1440x810 window) on a neutral slate backdrop, for comparison with references/locked/enemy-lineup.png.
 //   lineup.html            enemies (+ Wren stand-in at left)
 //   lineup.html?bosses=1   bosses (each in display mode, scaled 1:1, two screens wide -> &page=0|1)
-//   &lit=0 flat ambient only · &state=<state> force a display pose (e.g. crouch, telegraph)
-import { boot, Q } from './harness.js';
+//   &lit=0 flat ambient only · &state=<state> force a display pose (e.g. crouch, telegraph) · &at=<s> presim
+//   · &frame=<n> lampmoth flap frame · &dbg=1 states in the title
+import { boot, Q, presim } from './harness.js';
 import { ENEMIES, BOSSES } from './index.js';
 
 const W = 30, rows = [];
@@ -27,7 +28,7 @@ const room = {
 const bosses = Q.get('bosses') === '1';
 const game = boot(room, { fixedCam: [240, 135], noPlayer: bosses, spawn: [26, 224] });
 const sc = game.scene, floor = 224, st = Q.get('state');
-const add = (C, x, y, o = {}) => { if (!C) return null; const e = new C(game.gl, x, y, game, { display: true, facing: -1, ...o }); if (st) e.setState(st); sc.addEntity(e); return e; };
+const add = (C, x, y, o = {}) => { if (!C) return null; const e = new C(game.gl, x, y, game, { display: true, facing: -1, ...(Q.has('frame') ? { frame: +Q.get('frame') } : {}), ...o }); if (st) e.setState(st); sc.addEntity(e); return e; };
 if (!bosses) {
   // the real Wren (idle) as the scale bar at x=26. Spacing mirrors the ref lineup.
   game.player.facing = 1;
@@ -39,5 +40,7 @@ if (!bosses) {
   const list = page === 0 ? [['warden', 150], ['matron', 360]] : [['keeper', 110], ['choir', 330]];
   for (const [k, x] of list) add(BOSSES[k], x, floor, {});
 }
+presim(game, +(Q.get('at') || 0.6), false); // deterministic: headless shots don't advance the rAF loop
 game.loop.start();
 document.getElementById('hud').style.display = 'none';
+if (Q.get('dbg')) setInterval(() => { document.title = 'DBG ' + sc.entities.map((e) => `${e.constructor.name}:${e.state}:${(e.st || 0).toFixed(2)}:${(e.t || 0).toFixed(2)}`).join(' '); }, 500);

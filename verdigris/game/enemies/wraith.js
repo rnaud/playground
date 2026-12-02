@@ -4,11 +4,16 @@
 // in lantern light (or always to kind 'flare', which also stuns it). Phases out and re-forms beside the
 // player; claw swipe with a raised-arms + eye-flare telegraph (0.45 s). Ref: enemy-fogwraith.png.
 
-import { Enemy, PAL, EMI, PI, lerp, clamp, lightLevelAt, ditherMask, sstep } from './base.js';
+import { Enemy, PAL, EMI, PI, lerp, clamp, lightLevelAt, ditherMask, sstep, ramp, hex } from './base.js';
+
+const FOG = ramp('#1e423a', '#326a5c', '#4f9480', '#7cc0a8');
+const FOGD = ramp('#142e28', '#22483e', '#326a5c', '#4f9480');
+const SEPF = hex('#0e221e');
+const FL = ramp('#326a5c', '#4f9480', '#7cc0a8', '#a8e4cc');
 
 export class FogWraith extends Enemy {
   constructor(gl, x, y, game, opts = {}) {
-    super(gl, x, y - 4, game, opts, { w: 12, h: 24, cw: 44, ch: 46, coy: 42, hp: 3, embers: 3, kb: 0.8, gravity: 0 });
+    super(gl, x, y - 4, game, opts, { w: 12, h: 30, cw: 52, ch: 56, coy: 50, hp: 3, embers: 3, kb: 0.8, gravity: 0 });
     this.vis = this.display ? 1 : 0.2; this.fade = 1; this.phaseT = 4 + Math.random() * 3; this.bob = Math.random() * 6;
     this.state = 'drift'; this.stun = 0; this.eyeK = 1; this.alwaysRaster = true; this.outlineColor = [8, 26, 22];
   }
@@ -72,56 +77,55 @@ export class FogWraith extends Enemy {
   paint(P) {
     const t = this.q(this.t, 10), s = this.state;
     const raise = s === 'telegraph' ? sstep(0, 0.25, this.st) : 0, swipe = s === 'claw' ? 1 : s === 'recover' ? 1 - sstep(0.2, 0.6, this.st) : 0;
-    const bob = Math.round(Math.sin(this.bob * 1.6) * 1.2);
-    const Y = (y) => y + bob;
-    const R = PAL.fog, e = (c, k = 0.18) => c.map((v) => v * k);
-    const fogo = (k) => ({ tex: [PAL.fog.slice(1), 0.35, 0.5, k], pillow: 0.5 });
-    // tattered tail (behind): a skirt whose teeth sway, trailing back
-    const pts = [[-7, Y(-13)], [6, Y(-13)]];
-    for (let i = 0; i <= 6; i++) {
-      const x = 6 - i * 2.3 - i * 0.5, sway = Math.sin(t * 3.2 + i * 1.3) * 1.3;
-      pts.push([x + sway - 1.2, Y(-1 - (i % 2 ? 4 : 0) - (i === 6 ? 2 : 0))]);
-      if (i < 6) pts.push([x + sway - 2.4, Y(-5 - (i % 2 ? 0 : 2))]);
+    const bob = Math.round(Math.sin(this.bob * 1.6) * 1.2), Y = (y) => y + bob;
+    const F = FOG, FD = FOGD, sw = (i, k = 1) => Math.round(Math.sin(t * 3 + i * 1.7) * k);
+    // tail: 3 tapering tongues trailing back/down (drawn first, behind the robe)
+    for (let i = 0; i < 3; i++) {
+      const x0 = -3 + i * 3, len = 12 - i * 2, tipx = x0 - 6 - i * 2 + sw(i, 1.5);
+      P.poly([[x0 - 2.5, Y(-13)], [x0 + 2.5, Y(-13)], [lerp(x0, tipx, 0.6) + 1, Y(-13 + len * 0.6)], [tipx, Y(-13 + len)], [lerp(x0, tipx, 0.6) - 1.5, Y(-13 + len * 0.55)]], i === 1 ? F : FD, { n: [0, 0.2], bands: 3 });
     }
-    P.poly(pts, R.slice(0, 5), fogo(7));
-    for (let i = 0; i < 3; i++) { const x = -6 - i * 2 + Math.sin(t * 2 + i) * 1.5; P.line(x, Y(-6 + i), x - 3, Y(-1 + i), R[2 + (i & 1)]); }
-    // back arm
-    const sh = [3, Y(-17)];
-    const backHand = [sh[0] - 1 + swipe * 5, Y(-4 - raise * 14)];
-    P.capsule(sh[0] - 3, sh[1], backHand[0], backHand[1], 1.2, 1.0, R.slice(0, 4), {});
-    // robe body
-    P.poly([[-4, Y(-19)], [4, Y(-19)], [6, Y(-13)], [6, Y(-8)], [4, Y(-5)], [1, Y(-7)], [-1, Y(-4)], [-3, Y(-6)], [-6, Y(-4)], [-7, Y(-9)], [-6, Y(-15)]], R, fogo(3));
-    // hood (pointed, tilted back)
-    P.poly([[-5, Y(-34)], [-2, Y(-31)], [3, Y(-28)], [5, Y(-24)], [6, Y(-18)], [-5, Y(-17)], [-6, Y(-23)], [-5.5, Y(-29)]], R, fogo(5));
-    // hollow face + eyes
-    P.disc(2.4, Y(-21.5), 2.4, 3, null, { flat: [4, 14, 12] });
-    const ek = this.eyeK;
-    P.px(1.5, Y(-22), EMI.mint, { e: EMI.mint.map((v) => Math.min(255, v * ek)) });
-    P.px(3.6, Y(-22), EMI.mint, { e: EMI.mint.map((v) => Math.min(255, v * ek)) });
-    // front arm + claws
-    const hand = swipe > 0 ? [12 + swipe * 3, Y(-12)] : [8 - raise * 1, Y(-4 - raise * 17)];
-    const el = [lerp(sh[0], hand[0], 0.5) - 1 + raise * 2, lerp(sh[1], hand[1], 0.5) + 1];
-    P.capsule(sh[0], sh[1], el[0], el[1], 1.4, 1.2, R, {});
-    P.capsule(el[0], el[1], hand[0], hand[1], 1.2, 1.0, R, {});
-    const ang = Math.atan2(hand[1] - el[1], hand[0] - el[0]);
-    for (let k = -1; k <= 1; k++) { const a = ang + k * 0.5; P.line(hand[0], hand[1], hand[0] + Math.cos(a) * 3.4, hand[1] + Math.sin(a) * 3.4, R[4]); }
+    // back arm (long, 2 px tapering to 1 px, 3 claws)
+    const sh = [2, Y(-24)];
+    const arm = (hand, back) => {
+      const rp = back ? FD : FL;
+      const el = [lerp(sh[0] - (back ? 2 : 0), hand[0], 0.5) - 2 + raise * 3, lerp(sh[1], hand[1], 0.5) + (raise ? 0 : 1)];
+      P.capsule(sh[0] - (back ? 2 : 0), sh[1], el[0], el[1], 1.1, 0.9, rp, back ? {} : { sep: SEPF });
+      P.capsule(el[0], el[1], hand[0], hand[1], 0.9, 0.55, rp, back ? {} : { sep: SEPF });
+      const ang = Math.atan2(hand[1] - el[1], hand[0] - el[0]);
+      for (let k = -1; k <= 1; k++) { const a = ang + k * 0.45, a2 = a + 0.5 * Math.sign(k || 1); const mx = hand[0] + Math.cos(a) * 2, my = hand[1] + Math.sin(a) * 2; P.line(hand[0], hand[1], mx, my, rp[3]); P.px(mx + Math.cos(a2), my + Math.sin(a2), rp[2]); }
+    };
+    const handB = swipe > 0 ? [10 + swipe * 2, Y(-14)] : [-1 + raise * 2 + sw(5), Y(-7 - raise * 22)];
+    const handF = swipe > 0 ? [15 + swipe * 3, Y(-17)] : [11 - raise * 3 + sw(6), Y(-8 - raise * 22)];
+    arm(handB, true);
+    // robe: tall, tapering, vertical strands, ragged hem
+    const robe = [[-5, Y(-26)], [5, Y(-25)], [7, Y(-17)], [7, Y(-10)]];
+    for (let i = 0; i <= 6; i++) robe.push([7 - i * 2.2 + sw(i, 0.8), Y(-6 - (i % 2 ? 3 : 0))]);
+    robe.push([-7, Y(-14)], [-6, Y(-21)]);
+    P.poly(robe, F, { pillow: 0.5, bands: 3 });
+    for (let x = -4; x <= 5; x += 2) P.line(x, Y(-22 + (x & 2)), x + sw(x, 0.6), Y(-9 + (x & 2)), x % 4 ? FD[1] : F[1]);
+    // hood: pointed tip drooping back with wisps, hollow black face, 2 mint eyes
+    P.poly([[-2, Y(-37)], [-6, Y(-39) + sw(9)], [-4, Y(-35)], [2, Y(-33)], [5, Y(-29)], [6, Y(-24)], [-5, Y(-22)], [-6, Y(-28)], [-5, Y(-33)]], F, { pillow: 0.6, bands: 3, sep: SEPF });
+    P.px(-8, Y(-38) + sw(9), FD[2]); P.px(-7, Y(-31) + sw(3), FD[2]); P.px(-8, Y(-27) + sw(4), FD[1]);
+    P.poly([[1, Y(-31)], [4, Y(-29)], [5, Y(-25)], [3, Y(-23)], [0, Y(-24)], [-0.5, Y(-28)]], null, { flat: [4, 12, 10], n: [0, 0] });
+    const ek = this.eyeK, eye = EMI.mint.map((v) => Math.min(255, v * 0.8 * ek));
+    P.px(1.5, Y(-27), EMI.mint, { e: eye }); P.px(3.5, Y(-27), EMI.mint, { e: eye });
+    arm(handF, false);
     this._bob = bob;
   }
   post(pc) {
-    // faint fog self-glow + vertical dissolve + light-driven visibility (ordered dither)
+    // light-driven translucency: solid in lantern light, 50 % checker dither outside it, eyes only in the dark;
+    // the tail tongues fade out over their last 10 px
     const v = this.display ? 1 : this.vis * this.fade, coy = this.coy;
-    for (let i = 0, n = pc.w * pc.h; i < n; i++) if (pc.albedo[i * 4 + 3] && !pc.emissive[i * 3 + 1]) {
-      pc.emissive[i * 3] = pc.albedo[i * 4] * 0.1; pc.emissive[i * 3 + 1] = pc.albedo[i * 4 + 1] * 0.16; pc.emissive[i * 3 + 2] = pc.albedo[i * 4 + 2] * 0.14;
-    }
     ditherMask(pc, (x, y) => {
       const i = y * pc.w + x;
-      if (pc.emissive[i * 3 + 1] > 150) return this.fade > 0.05 ? 1 : 0; // eyes stay
-      const tail = clamp((y - (coy - 14)) / 14);
-      return clamp(v * (1 - tail * 0.9) + (v > 0.3 ? 0.08 : 0));
+      if (pc.emissive[i * 3 + 1] > 120) return this.fade > 0.05 ? 1 : 0; // eyes stay
+      const tail = clamp((y - (coy - 10)) / 10);
+      const base = v > 0.75 ? 1 : v > 0.35 ? ((x + y) & 1 ? 1 : 0) : v > 0.15 ? ((x & 1) && (y & 1) ? 1 : 0) : 0;
+      return base * (1 - tail * 0.85);
     });
   }
   drawLights(r) {
     if (this.fade < 0.1) return;
-    this.light(r, 2.5, -22 + (this._bob || 0), [0.6, 1, 0.85], 16 + (this.eyeK - 1) * 14, (0.25 + (this.eyeK - 1) * 0.5) * this.fade, { halo: 0.8, z: 10 });
+    this.light(r, 6, -27 + (this._bob || 0), [0.6, 1, 0.85], 14 + (this.eyeK - 1) * 10, (0.2 + (this.eyeK - 1) * 0.3) * this.fade, { halo: 0.3, z: 10 });
   }
 }

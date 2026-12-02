@@ -30,6 +30,9 @@ export class Loop {
       if (steps >= this.maxSteps) this.acc = 0;
     }
     const t1 = performance.now();
+    // paused (blur/hidden/context lost): render one static frame, then stop drawing until resumed or loop.dirty
+    if (this.paused && (this._pausedDrawn || this.contextLost) && !this.dirty) return;
+    this._pausedDrawn = this.paused; this.dirty = false;
     this.render(this.paused ? 1 : this.acc / this.dt, fdt);
     const t2 = performance.now();
     this.frame++;
