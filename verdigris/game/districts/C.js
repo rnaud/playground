@@ -162,7 +162,7 @@ export const ENV_C = {
 
 // ------------------------------------------------------------------ parallax generators
 // Layer item y is given in layer space: screen Y seen with the camera at the bottom of the room.
-// opts: {bridge (default true), mid (true), near (true: the two brightest smog banks), sy (shift all screen y), plumes (true)}
+// opts: {bridge (default true), mid (true), near (true: the two brightest smog banks; near2:false drops only the nearest), sy (shift all screen y), plumes (true)}
 export function layersC(room, opts = {}) {
   const { W, maxCx, maxCy } = roomSize(room), seed = (opts.seed ?? hashStr(room.id || 'C')) % 9973, rng = new RNG(seed);
   const span = (f) => VIEW_W + maxCx * f, Y = (sy, f) => sy + (opts.sy || 0) + maxCy * f;
@@ -187,7 +187,7 @@ export function layersC(room, opts = {}) {
     L.push({ kind: 'sprites', parallax: f, fog: 0.12, lit: 0.6, items }); }
   if (opts.plumes !== false) for (let x = rng.int(30, 120); x < span(0.5); x += rng.int(150, 260)) L.push(smokeLayer(x, Y(rng.int(80, 110), 0.5), { parallax: 0.5, h: 110, w: 54, seed: x * 3, ramp: ['#0c3c33', '#145046', '#1e6555', '#2c7a66', '#46a088'] }));
   if (opts.near !== false) L.push(smogBank({ parallax: 0.62, y: Y(200, 0.62), h: 60, edge: 10, density: 0.75, maxA: 0.82, top: '#1f705e', bot: '#4fb89f', hi: '#8fe6d0', scale: 0.03, speed: 0.05, seed: 9, floor: 0.3 }));
-  if (opts.near !== false) L.push(smogBank({ parallax: 0.85, y: Y(228, 0.85), h: 40, edge: 8, density: 0.85, maxA: 0.9, top: '#2f8a75', bot: '#6ad8c2', hi: '#b4fbe8', scale: 0.034, speed: 0.07, seed: 11, floor: 0.4 }));
+  if (opts.near !== false && opts.near2 !== false) L.push(smogBank({ parallax: 0.85, y: Y(228, 0.85), h: 40, edge: 8, density: 0.85, maxA: 0.9, top: '#2f8a75', bot: '#6ad8c2', hi: '#b4fbe8', scale: 0.034, speed: 0.07, seed: 11, floor: 0.4 }));
   return L;
 }
 export function fgC(room) {

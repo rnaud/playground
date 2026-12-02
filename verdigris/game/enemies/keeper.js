@@ -150,7 +150,7 @@ export class Keeper extends Boss {
     const FOG = PAL.fog.slice(0, 4);
     for (let k = 0; k < 4; k++) {
       const x0 = 7 - k * 5, sw = Math.round(Math.sin(t * 2.4 + k * 1.7) * 1.5), tipX = x0 - 5 - k * 1.5 + sw, tipY = -1 - (k % 2) * 3;
-      P.poly([[x0 + 2, -16], [x0 - 4, -16], [tipX, tipY]], FOG, { tex: [ROBE, 0.4, 0.3, 4] });
+      P.poly([[x0 + 2, -16], [x0 - 4, -16], [tipX, tipY]], k % 2 ? ROBE.slice(0, 4) : FOG, { tex: [ROBE, 0.4, 0.3, 4] });
     }
     // back arm: gaunt reaching claw
     const bh = [-9 - this.raise * 3, -23 - this.raise * 10];
@@ -164,12 +164,12 @@ export class Keeper extends Boss {
     // hood: peak pulled back, deep cowl forward over the face
     P.poly([[-6, -38], [-5, -46], [-2, -50], [1, -49], [6, -45], [8, -39], [5, -36], [-5, -36]], ROBE, tx(5));
     P.disc(4, -41, 2.8, 3.2, null, { flat: [12, 9, 9] });            // cowl shadow
-    P.rect(4, -43, 3, 4, PAL.skin.slice(0, 3), {});                 // gaunt face (profile)
-    P.px(7, -41, PAL.skin[1]); P.px(4, -43, PAL.skin[0]);            // nose, brow shadow
+    P.rect(4, -44, 3, 5, PAL.skin.slice(1, 4), {});                 // gaunt face (profile)
+    P.px(7, -42, PAL.skin[2]); P.px(7, -41, PAL.skin[1]); P.px(4, -44, PAL.skin[0]); P.px(5, -40, PAL.skin[0]); // nose, brow, cheek hollow
     const ek = this.eyes, ec = EMI.cyanCore.map((v) => Math.min(255, v * 0.55 * ek));
     P.px(6, -42, EMI.cyanCore, { e: ec });
     // long beard: 3 strands, sways
-    for (let k = 0; k < 3; k++) P.line(4 + k, -39, 3 + k * 1.2 + Math.round(Math.sin(t * 2 + k) * 0.6), -30 + (k % 2) * 2, BEARD[1 + k]);
+    for (let k = 0; k < 4; k++) P.line(4 + k, -39, 3 + k + Math.round(Math.sin(t * 2 + k) * 0.6), -27 + (k % 2) * 2 - (k === 3 ? 4 : 0), BEARD[k === 0 ? 1 : 2 + (k % 2)]);
     // front arm + staff + lantern
     P.capsule(4, -36, hand[0], hand[1], 2.2, 1.8, ROBE, { edge: true });
     const [s0x, s0y] = [hand[0] - Math.cos(sa) * 26, hand[1] - Math.sin(sa) * 26];

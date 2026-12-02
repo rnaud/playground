@@ -130,6 +130,16 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   (a box with `weak` truthy wins). The finisher kind is `'finisher'` (was 'heavy'). Light hits no longer recoil Wren;
   only finishers, kills and targets with `cfg.kb === 0` do.
 
+- [enemies -> systems] (R2) Every enemy/boss now has `dispose()` (frees albedo/nrm/emi textures + upload buffers);
+  please call it when a room unloads or an entity is removed. FogWraith minions spawned by the Keeper are scene entities too.
+- [enemies -> player/lead] (R2) Warden HP raised 50 -> 60 because the R2 player DPS is high; feel bots: hug/mash bot
+  takes 13 hits and kills at ~51 s, spacing bot ~54 s. Re-tune once player damage settles. `hit()` accepts a part as an object,
+  an index or a name (`'head'`); only the Warden head carries the weak-point multiplier (x1.5, or x3 while kneeling).
+- [enemies] (R2) Open gaps: the Brute's bellows torso still reads as a blob; the Matron/Choir/Keeper got the shared boss
+  rules (14-hit stagger, deferred phase change, HP clamp at thresholds) but no dedicated hug-bot measurement; room-scale
+  check done in harness with real Wren (Keeper ~50 px, Husk ~35, Brute ~44 vs Wren ~26) - room spawn shots (A2, F4) show no
+  enemy in frame at spawn.
+
 ## CHANGELOG
 - 2026-12-02 lead: created project skeleton, DESIGN.md, tools/hf.mjs, tools/shot.sh, user refs.
 - 2026-12-02 research: wrote docs/research.md (metroidvania design, game-feel numbers, camera, pixel rendering, SDF/JFA deferred lighting pipeline, animation, engine; final 'Recommendations for Verdigris' section with exact constants). No code touched.
@@ -377,3 +387,17 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   (memory cost ~6-8 MB per wide layer x up to 12 layers would eat the atlas savings; needs a design call). GPU timer
   numbers on this shared machine are too noisy to confirm the 4 ms p95 target (same room varies 1.6-5.4 ms between
   runs); re-measure on an idle machine. Note: re-running the harness overwrote reviews/harness/out-{seq,rooms,robust}.json.
+- 2026-12-02 enemies (R2): pixel-art rework of all 10 enemies/bosses vs references/locked: hard 3-5 shade ramps,
+  2x2 clusters, faceted normals, selective outlines, sep lines, no gradients; emissive only on lamps/eyes/cores; hit
+  flash = 2-shade palette swap; 1-2 px material-colour shard debris. Husk bell helmet + porthole + 3-claw arms;
+  Lampmoth furry broad-winged moth (wings never vanish, 5x3 striped abdomen glow); Sentry eye dark at rest; Wraith long
+  arms, dithered translucency, 3-tongue tail; Brute split head/torso/fists/legs, grille-pulse telegraph, fog-crescent
+  shockwaves; Drowned diving suit (portholes, hose, weighted boots); Warden stepped shading, contained flashes,
+  crescents; Matron thick dripping slag stream + splash; Keeper rescaled to ~50 px (2x Wren) with staff-lantern above
+  the head and tapering dithered fog tongues; Choir stone masks with slit eyes/mouth and ribbed bellows pleats.
+  Gameplay (R1-gameplay #1-4, #11, #14, #15): Warden floor sweep, anti-hug stomp, full-width contact box, head-only weak point,
+  head lowered in kneel window, 14-hits/5 s stagger, 60 px/s light knockback, heavy==finisher, phase-1 lantern beam
+  at range, phase change deferred to idle/recover + HP clamp at thresholds (all bosses). Perf (R1-perf #2, #5, #6): dispose(),
+  repaint only on anim-frame change (alwaysRaster dropped; dirty capped at 24 fps), dirty-rect uploads, no per-pixel
+  allocations. Harness uses the real Wren. Shots: before game/enemies/shots/r1/, after game/enemies/shots/
+  (lineup.png, bosses-0.png, bosses-1.png, room-A2.png, room-F4_keeper_arena.png).

@@ -11,7 +11,7 @@ const str = (a, b, sag, o = {}) => ({ type: 'C_stringlights', x: Math.min(a[0], 
 const layers = [
   // Rustfall's sunset glow low on the far east horizon
   smogBank({ parallax: 0.03, y: 150, h: 120, edge: 20, puff: 80, density: 0.55, maxA: 0.6, top: '#3a4a40', bot: '#c0705a', hi: '#ffb08a', scale: 0.015, speed: 0.01, seed: 7, floor: 0.2, x0: 380, x1: 560 }),
-  ...layersC(base, { seed: 505 }),
+  ...layersC(base, { seed: 505, near2: false }),
   // the smog sea right under the play line, brightest in the gaps
   smogBank({ parallax: 0.95, y: 222, h: 36, edge: 12, puff: 50, density: 0.9, maxA: 0.92, top: '#2f8a75', bot: '#6ad8c2', hi: '#c0fff0', scale: 0.03, speed: 0.06, seed: 51, floor: 0.5 }),
   smokeLayer(1250, 120, { parallax: 0.9, h: 120, w: 50, seed: 52, drift: [0.4], ramp: ['#0c3c33', '#145046', '#1e6555', '#2c7a66', '#46a088'] }),

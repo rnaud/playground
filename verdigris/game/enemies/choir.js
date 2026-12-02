@@ -179,7 +179,10 @@ export class ChoirEngine extends Boss {
       P.poly([[cx - w / 2 - 4, bot], [cx - w / 2 - 4, top + w / 2], [cx, top - 3], [cx + w / 2 + 4, top + w / 2], [cx + w / 2 + 4, bot]], VERD, { pillow: 0.6, ...T(i + 30, 0.2) });
       P.poly([[cx - w / 2, bot], [cx - w / 2, top + w / 2 + 2], [cx, top + 2], [cx + w / 2, top + w / 2 + 2], [cx + w / 2, bot]], null, { flat: [10, 8, 6], n: [0, 0] });
       const n = Math.floor((bot - top - 8) / 4.5), sq = this.cracked[i] ? 0 : breathe;
-      for (let k = 0; k < n; k++) { const y = top + 8 + k * (4.5 + sq * 0.4), ww = w / 2 - 1 - (k === 0 ? 3 : 0); P.capsule(cx - ww, y, cx + ww, y, 1.6, 1.6, COIL, {}); }
+      for (let k = 0; k < n; k++) { // ribbed leather pleats: lit top edge, dark crease, mid face
+        const y = Math.round(top + 8 + k * (4.5 + sq * 0.4)), ww = Math.round(w / 2 - 1 - (k === 0 ? 3 : 0) - (k % 2));
+        P.rect(cx - ww, y, ww * 2, 3, COIL.slice(1, 4), { n: [0, -0.3] }); P.line(cx - ww, y, cx + ww - 1, y, COIL[4]); P.line(cx - ww - 1, y + 3, cx + ww, y + 3, COIL[0]);
+      }
       const c = CORES[i], ek = this.cracked[i] ? 0.25 : 0.35 + 0.2 * (0.5 + 0.5 * breathe);
       const cw2 = c.w * 0.3, ch2 = c.h * 0.42; // faceted crystal heart caged in the coils
       P.poly([[cx, c.y + 2 - ch2], [cx + cw2, c.y + 2], [cx, c.y + 2 + ch2], [cx - cw2, c.y + 2]], null, { flat: [40, 150, 160], e: EMI.cyan.map((v) => v * ek * 0.7) });
@@ -198,14 +201,14 @@ export class ChoirEngine extends Boss {
       const low = this.faceCue === 1 && !big && (i < 3 ? 1 : 0), high = this.faceCue === 2 && !big && (i > 3 ? 1 : 0);
       const cue = low || high ? 1.8 : 0;
       const ek = clamp(this.eyes + cue * (Math.floor(this.t * 8) % 2 ? 1 : 0.5), 0, 2.4), ec = EMI.cyan.map((v) => Math.min(255, v * ek * 0.8));
-      const ex = big ? 4 : 2.5, ey = cy - ry * 0.25;
-      P.disc(x - ex, ey, big ? 2 : 1.2, big ? 1.6 : 1, null, { flat: EMI.cyan, e: ec });
-      P.disc(x + ex, ey, big ? 2 : 1.2, big ? 1.6 : 1, null, { flat: EMI.cyan, e: ec });
-      P.line(x - ex - 1.5, ey - 2, x - ex + 1.5, ey - 1, STONE[0]); P.line(x + ex + 1.5, ey - 2, x + ex - 1.5, ey - 1, STONE[0]);
-      const open = big ? 2 + this.sing * 5 : 1.5 + this.sing * 2;
-      const mw = big ? 6 : 3.4, my = cy + ry * 0.35;
-      P.poly([[x - mw, my], [x + mw, my], [x + mw * 0.7, my + open], [x - mw * 0.7, my + open]], null, { flat: [6, 30, 30], e: [10, 60, 60] });
-      for (let k = -mw + 1; k < mw; k += 2) { P.px(x + k, my, EMI.cyan, { e: ec }); P.px(x + k + 1, my + open - 0.5, EMI.cyan, { e: ec }); }
+      // weathered stone mask: straight brow ridge, narrow slit eyes, one thin mouth slit (no teeth)
+      const ex = big ? 4 : 3, ey = Math.round(cy - ry * 0.25), ew = big ? 3 : 2;
+      P.line(x - ex - 2, ey - 2, x + ex + 2, ey - 2, STONE[4]); P.line(x - ex - 2, ey - 1, x + ex + 2, ey - 1, STONE[1]);
+      P.rect(x - ex - ew / 2, ey, ew, 1, null, { flat: EMI.cyan, e: ec }); P.rect(x + ex - ew / 2, ey, ew, 1, null, { flat: EMI.cyan, e: ec });
+      const open = Math.round(big ? 1 + this.sing * 3 : 1 + this.sing * 1.5), mw = big ? 4 : 2, my = Math.round(cy + ry * 0.4);
+      P.rect(x - mw - 1, my - 1, mw * 2 + 2, open + 2, STONE.slice(0, 2), {});
+      P.rect(x - mw, my, mw * 2, open, null, { flat: EMI.cyan.map((v) => v * 0.6), e: ec.map((v) => v * 0.8) });
+      P.px(x - 1, cy + ry * 0.05, STONE[1]); P.px(x - ex - 1, ey + 2, STONE[1]); P.px(x + ex + 1, ey + 3, STONE[1]); // nose shadow + cracks
       P.line(x, cy - ry * 0.1, x, cy + ry * 0.2, STONE[1]);
     });
     // console + keyboard
@@ -225,8 +228,8 @@ export class ChoirEngine extends Boss {
   drawLights(r) {
     if (this.gone) return;
     const e = clamp(this.eyes, 0, 2.4);
-    this.light(r, 0, -52, [0.5, 0.95, 1], 90 + this.sing * 50, 0.3 + e * 0.35, { halo: 0.5 + this.sing * 0.5, z: 40 });
-    this.light(r, 0, -30, [0.5, 0.95, 1], 60, 0.25 * e + 0.1, { halo: 0.3, z: 20 });
-    CORES.forEach((c, i) => this.light(r, c.x, c.y + 2, [0.55, 0.95, 1], 34, this.cracked[i] ? 0.25 : 0.6, { halo: 0.6, z: 20 }));
+    this.light(r, 0, -52, [0.5, 0.95, 1], 70 + this.sing * 30, 0.2 + e * 0.2, { halo: 0.25 + this.sing * 0.25, z: 40 });
+    this.light(r, 0, -30, [0.5, 0.95, 1], 44, 0.15 * e + 0.08, { halo: 0.15, z: 20 });
+    CORES.forEach((c, i) => this.light(r, c.x, c.y + 2, [0.55, 0.95, 1], 26, this.cracked[i] ? 0.18 : 0.4, { halo: 0.3, z: 20 }));
   }
 }

@@ -33,7 +33,7 @@ void main(){
   if (k < -0.25) discard;
   // perf: deep inside the bank the density saturates, so skip the noise there (flat graded colour)
   float puff = 0.6;
-  if (k < 2.4) {
+  if (k < 1.9) {
     vec2 q = vec2(W.x * 0.6, W.y) * uScale;
     float w0 = vnoise(q + vec2(t, uSeed));
     vec2 wp = vec2(w0, 1.0 - w0);
@@ -41,7 +41,7 @@ void main(){
     float n = (vnoise(r0) * 0.667 + vnoise(r0 * 2.03 + 17.1) * 0.333);
     float wv = vnoise(q * 2.4 + wp * 0.9 + vec2(t * 0.3, uSeed));
     wv = wv * wv * (3.0 - 2.0 * wv);
-    puff = mix(0.6, wv * 0.55 + n * 0.65, 1.0 - smoothstep(1.8, 2.4, k));
+    puff = mix(0.6, wv * 0.55 + n * 0.65, 1.0 - smoothstep(1.3, 1.9, k));
   }
   float body = smoothstep(-0.25, 0.6, k);
   float a = body * uDensity * smoothstep(0.2, 0.8, puff + k * 0.3) * 1.25 + uFloor * smoothstep(0.6, 2.0, k);
