@@ -30,6 +30,9 @@ const props = [
   // plug the sky behind the floor-gate pit and the D5 doorway
   { type: 'D_backwall', x: 192, y: 480, w: 64, h: 64, seed: 1815, ribEvery: 0, girder: false, dark: 0.1, z: -45 },
   { type: 'D_backwall', x: 944, y: 432, w: 16, h: 48, seed: 1816, ribEvery: 0, girder: false, dark: 0.1, z: -45 },
+  // distant slag pours between the furnace mouths (thin, dim, fogged: background, not a hazard)
+  { type: 'D_pour', x: 326, y: 196, len: 262, k: 0.6, fog: 0.25 },
+  { type: 'D_pour', x: 640, y: 210, len: 248, k: 0.5, fog: 0.3 },
   // crane rails + trolleys over the arena
   { type: 'D_crane', x: 16, y: 56, w: 928, trolleyX: 300, len: 40, z: -26 },
   { type: 'D_crane', x: 16, y: 230, w: 928, trolleyX: 700, len: 30, z: -27 },

@@ -105,6 +105,7 @@ function scissored(gl, r, x0, y0, x1, y1) {
 // o: {y (layer-space top of bank), h (px to full density), edge (billow amplitude px), parallax, scale, speed, seed,
 //     density, maxA, levels, floor (extra density deep below), top, bot, hi (colours), glow:{x,y,r,strength}, x0, x1}
 export function smogBank(o = {}) {
+  if (!o.legacy) return { kind: 'bank', smog: true, ...o }; // atmosphere pass: engine-native posterised bank (renderer _fogLayer), same options
   const par = o.parallax ?? 0.8, topC = rgbf(o.top || '#14574a'), bot = rgbf(o.bot || '#5cc4ae'), hi = rgbf(o.hi || '#9ff0dc');
   return {
     kind: 'custom', smog: true,
@@ -129,6 +130,7 @@ export function smogBank(o = {}) {
 // o: {x, y (source, layer space), h, w0, w1, parallax, drift:[dx, _] (x offset per height at the top), scale, speed, seed,
 //     density, hard (0 soft .. 1 chunky), levels, maxA, fade, dark, light, hi, ldir:[x, y]}
 export function plume(o = {}) {
+  if (!o.legacy) return { kind: 'plume', smog: true, ...o }; // atmosphere pass: engine-native posterised plume (renderer _plumeLayer), same options
   const par = o.parallax ?? 0.5, dark = rgbf(o.dark || '#0f463b'), light = rgbf(o.light || '#3f927d'), hi = rgbf(o.hi || o.light || '#5cb8a2');
   const H = o.h ?? 110, W1 = o.w1 ?? H * 0.45, W0 = o.w0 ?? Math.max(3, W1 * 0.12);
   return {

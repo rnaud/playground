@@ -32,6 +32,7 @@ import { scanMarkers, sanitizeLegend, buildDoorGraph, wayflameOf, ROOM_ABILITY, 
 const Q = new URLSearchParams(location.search);
 const SHOT = Q.get('shot') === '1';
 const DEBUG = Q.get('debug');
+const GOD = Q.get('god') === '1';
 const VIEWS = [null, 'albedo', 'normal', 'light', 'sdf', 'occ', 'emissive', 'fog', 'bg'];
 
 const canvas = document.getElementById('game');
@@ -190,12 +191,20 @@ function makePlayer(x, y) {
   const setw = (k, v) => { try { p[k] = v; } catch { /* getter-only (Wren maps hp/maxHp onto game.state) */ } };
   setw('hp', st.hp); setw('maxHp', st.maxHp);
   if (!p.abilities) setw('abilities', st.abilities);
-  // Hazards: until Wren calls game.hazardRespawn() herself, route her self-respawn through systems: her lastSafe
-  // reads systems' (>= 1 tile from any lip), and a hazard hit triggers the fade + input-lock respawn.
-  if ('lastSafe' in p && typeof p.hurt === 'function' && !p.usesHazardRespawn) {
-    Object.defineProperty(p, 'lastSafe', { configurable: true, get: () => lastSafe || { x: p.body.x, y: p.body.y }, set: () => {} });
-    const hurt = p.hurt.bind(p);
-    p.hurt = (amt, fromX, o = {}) => { const r = hurt(amt, fromX, o); if (o && o.hazard && !p.isDead) hazardRespawn(false); return r; };
+  // Hazard hooks on the player instance: ?god=1 blocks hazard damage; the frame of the last real hp loss is recorded
+  // so hazardRespawn can flash when a spike hit landed during i-frames (N11). Players that don't call
+  // game.hazardRespawn() themselves (no usesHazardRespawn) also get their self-respawn routed through systems.
+  if (typeof p.hurt === 'function') {
+    const hurt = p.hurt.bind(p), own = !!p.usesHazardRespawn;
+    if (!own && 'lastSafe' in p) Object.defineProperty(p, 'lastSafe', { configurable: true, get: () => lastSafe || { x: p.body.x, y: p.body.y }, set: () => {} });
+    p.hurt = (amt, fromX, o = {}) => {
+      const hz = o && o.hazard;
+      if (hz && GOD) { if (!own) hazardRespawn(false, true); return false; }
+      const before = game.state.hp, r = hurt(amt, fromX, o);
+      if (game.state.hp < before) p._hurtFrame = simFrame;
+      if (hz && !own && !p.isDead) hazardRespawn(false, p._hurtFrame !== simFrame);
+      return r;
+    };
   }
   return p;
 }
@@ -393,8 +402,11 @@ function camTarget(dt = 0) {
   const live = B && !B.gone && !(B.dead && !B.dying) && game.mode !== 'dying';
   bossFocusK = dt ? Math.max(0, Math.min(1, bossFocusK + (live ? dt : -dt) / 0.6)) : (live ? 1 : 0);
   if (live) lastBossX = B.cx ?? (B.body ? B.body.x + B.body.w / 2 : B.x);
+  // far apart (300 -> 400 px): fade the boss framing out so the camera is a plain player follow
+  const far = Math.max(0, Math.min(1, (Math.abs(lastBossX - c.x) - 300) / 100));
+  const fk = bossFocusK * bossFocusK * (3 - 2 * bossFocusK) * (1 - far);
   return { x: c.x, y: c.y, vx: b.vx, vy: b.vy, facing: p.facing || 1, onGround: b.onGround,
-    focusX: bossFocusK > 0 ? lastBossX : undefined, focusK: bossFocusK * bossFocusK * (3 - 2 * bossFocusK) };
+    focusX: bossFocusK > 0 ? lastBossX : undefined, focusK: fk };
 }
 let lastBossX = 0;
 
@@ -552,9 +564,11 @@ function respawnAtWayflame() {
 // Single owner of hazard respawn: fade out, put the player on the last safe tile (>= 1 tile from any drop or
 // hazard), fade in with a 0.25 s input lock that drops held directions. damage=false when the caller (Wren) has
 // already applied the hit. Exposed as game.hazardRespawn({damage}).
-function hazardRespawn(damage = true) {
+function hazardRespawn(damage = true, flashOnly = false) {
   const p = game.player, b = p.body, st = game.state;
   if (game.hazardLock || game.playerDead) return false;
+  if (GOD) damage = false;
+  if (!damage && flashOnly) { audio.sfx('hurt'); game.flash([1, 0.25, 0.2], 3 / 60); game.shake(0.2); }
   if (damage) {
     p.hp = (p.hp ?? st.hp) - 1; st.hp = p.hp;
     audio.sfx('hurt'); game.flash([1, 0.25, 0.2], 3 / 60); game.shake(0.35);
@@ -573,7 +587,7 @@ function hazardRespawn(damage = true) {
   }, 0.08);
   return true;
 }
-game.hazardRespawn = (o = {}) => hazardRespawn(o.damage ?? false);
+game.hazardRespawn = (o = {}) => hazardRespawn(o.damage ?? false, o.flash ?? (!o.damage && !(game.player && game.player._hurtFrame === simFrame)));
 function checkHazards() {
   if (fade || game.playerDead) return;
   const p = game.player, b = p.body, ph = scene.physics;
@@ -647,7 +661,9 @@ canvas.addEventListener('webglcontextrestored', () => {
 
 // ------------------------------------------------------------------ per-step update
 function compact(a, keep) { let k = 0; for (let i = 0; i < a.length; i++) if (keep(a[i])) a[k++] = a[i]; a.length = k; }
+let simFrame = 0;
 function simStep(dt) {
+  simFrame++;
   game.prompt = null; game.atWayflame = null;
   if (hitstopF > 0) { hitstopF--; scene.particles.update(dt, scene.t); return; }
   scene.update(dt);

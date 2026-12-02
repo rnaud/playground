@@ -170,6 +170,13 @@ float bayer4(vec2 fc){ ivec2 p = ivec2(mod(fc, 4.0));
 // Quantise to n levels with ordered dither only in a narrow transition band (clean clusters).
 float qband(float v, float n, float b, vec2 fc){ float f = v * n, i = floor(f), k = clamp((f - i - 0.5 + b) / (2.0 * b), 0.0, 1.0); return (i + step(bayer4(fc), k)) / n; }
 vec3 qband3(vec3 v, float n, float b, vec2 fc){ return vec3(qband(v.r, n, b, fc), qband(v.g, n, b, fc), qband(v.b, n, b, fc)); }
+// Same, but the dithered transition is also limited to ~w px on screen (fwidth): slow gradients (sky, bloom halos, god
+// rays) get flat steps with a 1-2 px dithered seam instead of wide checkerboard zones. Call in uniform control flow.
+float qbandp(float v, float n, float b, float w, vec2 fc){ float f = v * n; float bb = clamp(fwidth(f) * w, 1e-3, b);
+  float i = floor(f), k = clamp((f - i - 0.5 + bb) / (2.0 * bb), 0.0, 1.0); return (i + step(bayer4(fc), k)) / n; }
+vec3 qbandp3(vec3 v, float n, float b, float w, vec2 fc){ return vec3(qbandp(v.r, n, b, w, fc), qbandp(v.g, n, b, w, fc), qbandp(v.b, n, b, w, fc)); }
+// Posterise the intensity of an additive term (bloom, god rays) keeping its hue (per-channel steps would fringe).
+vec3 qbandv(vec3 v, float n, float b, float w, vec2 fc){ float m = max(v.r, max(v.g, v.b)); float q = qbandp(m, n, b, w, fc); return m > 1e-5 ? v * (q / m) : vec3(0.0); }
 float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 `;
 

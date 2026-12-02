@@ -16,8 +16,10 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   A dev server serves the worktree root at http://localhost:8140/ (game at /verdigris/).
 
 ## Phase
-- [x] R0 research · [x] R0 art bible + locked refs · [x] R0 engine core · [~] WORLD.md level design
-- [~] R1 build (systems, player, enemies, district kits A+E, B+F, C+D — see docs/CONTRACTS.md for ownership) · [ ] R1b rooms · [ ] R1 critique · [ ] R2 fixes · [ ] R2 critique · [ ] R3 polish
+- [x] R0 research · [x] R0 art bible + locked refs · [x] R0 engine core · [x] WORLD.md (34 rooms)
+- [x] R1 build (systems, player, enemies, 6 district kits) · [x] R1b world compiler + 34 rooms dressed
+- [x] R1 critique (reviews/R1-gameplay.md, R1-animation.md, R1-perf.md) · [x] R2 fixes (player, enemies, systems camera/perf, smog perf)
+- [~] R2 atmosphere rework (steam/fog banding) · [~] R2 gameplay re-review · [ ] R2 style critique · [ ] R3 polish
 
 ## Open issues
 - systems: (district-B/F) `game/rooms/manifest.js` lost entries twice when builders rewrote it at the same time. I re-added A/C/B/D/F lines. Please append with a fresh read-modify-write (or have the lead own it). My viewer also falls back to importing `rooms/<X>/<name>.js` directly.
@@ -416,3 +418,22 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   Contact sheet: docs/shots/rooms-CD.png. Known gaps: D7 mid section is sparse; D6 boss-arena slag pours were dropped
   (they read as hazards); C/D far skylines repeat on very wide rooms. Systems' `enemies/index.js` had a syntax error
   mid-session (not ours; boss and enemies missing in some shots).
+- 2026-12-02 lead: commits b453d91..3ebf564 checkpoint R0-R2. rooms/index.js: per-district manifests, memoised withDistrict, district import errors logged.
+- 2026-12-02 atmosphere specialist: fog/steam/smoke rework to match ref1/ref3/ref4. engine/renderer.js: new ATMOS_GLSL
+  (union-of-circles lobes, domain-warped billow, sphere-puff clouds with backlit rim crescents, fwidth-limited clustered
+  band dither), FOG_FS (modes band/ground/top/bank, flat alpha bands + colour ramp to a bright core, wavy crest),
+  STEAM_FS (5 flat tone bands, translucent outer bands, core toward src, `mode:'smoke'`), new PLUME_FS + `kind:'plume'`
+  / `kind:'bank'`; layer-anchored patterns + pixel-quantised drift (no shimmer); post/sky/halo quantise with ~1 px
+  dither seams, bloom + god rays posterised by intensity, god-ray jitter removed; optional GPU timing (`atmosTiming`).
+  engine/gl.js: `qbandp/qbandp3/qbandv`. game/districts/C/smog.js: 2-line delegation (smogBank/plume return engine
+  kinds; `legacy:true` keeps the old shaders) — C/D room files untouched. Old `steps: 48` fog now renders 5 bands.
+  Perf: atmosphere <= 0.65 ms/frame in all measured rooms (docs/ENGINE.md). Shots: docs/shots/atmos-before-after.png.
+  Known: E-district light-shaft sprites and some D cloud sprites still use baked alpha dither (district art, not engine);
+  per-pass GPU timer queries are inflated under ANGLE Metal.
+
+- 2026-12-02 district-C/D (R3, reviews/R2-gameplay.md #10): moved the D3 Brute off the drop-hole landing. In `tools/world/rooms.py`
+  (D3 line only) its marker went from tile (25,46) to (18,46): 7 tiles west of the hole edge (x23-28) and 13 from the cling
+  shrine (5,46). Recompiled with `compile.py --check`: verify OK, and only D3_foundry_shaft.base.js changed. D6 has a new
+  `D_pour` prop (D/dress.js): distant slag pours, a crucible lip with a thin dim stream falling to a splash glow. They are
+  fogged and placed between the furnace mouths, behind the arena (z -44). D7's middle section now has a sluice manifold
+  (big wheel, vertical pipe runs, tank, chains, red lamp box, valve). All of it is vertical so nothing reads as a ledge.

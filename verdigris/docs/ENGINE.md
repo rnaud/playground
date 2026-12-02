@@ -180,10 +180,12 @@ export const myRoom = {
         { type: 'tower', x, y, ...propParams }  // any registered prop (bottom-centre anchor)
         // or { sprite, x, y } for a pre-built sprite
     ] },
-    { kind: 'fog', parallax, y, h, mode: 'band'|'ground'|'top', density, color, scale, speed, steps, seed,
-      glow: { x, y, r, strength, color } },
-    { kind: 'steam', parallax, x, y, w, h, src: [x, y], srcR, scale, density, speed, drift: [x, y],
-      light: [x, y], seed, bright, alpha, soft, ramp: [5 colours dark->light] },
+    { kind: 'fog', parallax, y, h, mode: 'band'|'ground'|'top'|'bank', density, color, core, hi, hiK, bands (or steps,
+      clamped 1..6), scale, speed, seed, edge, lobe, floor, maxA, x0, x1, glow: { x, y, r, strength, color } },
+    { kind: 'bank', ...C/smog.js smogBank options (top, bot, hi, edge, puff, levels, floor, maxA, glow, x0, x1) },
+    { kind: 'steam', parallax, x, y, w, h, src: [x, y], srcR, scale, density, speed, drift: [x, y], mode: 'steam'|'smoke',
+      light: [x, y], seed, bright, alpha, soft, glow, bandAlpha: [4], ramp: [5 colours dark->light] },
+    { kind: 'plume', ...C/smog.js plume options (x, y, h, w0, w1, drift, dark, light, hi, ldir, hard, levels, maxA, fade) },
     { kind: 'custom', draw(renderer) {} },
   ],
   front: [ /* same kinds, drawn over the lit playfield */ ],
@@ -344,3 +346,33 @@ document.title) · `?probe=1` (`window.__verdigris` = {game, scene, loadRoom, up
   sharp-bilinear upscale (nearest inside a source pixel, 1-output-px blend at edges).
 - Saves: `loadState` validates every field (maxHp 1..12, hp 1..maxHp, embers 0..1e7, shards 0..3, booleans only in
   flags/abilities, finite wayflame/lostEmbers coords); the HUD never draws more than 12 flames.
+
+### Atmosphere: fog / smog banks / steam / smoke (atmosphere pass, R2)
+All volumetric layers are posterised pixel art (refs: ref1 steam, ref3 smog, ref4 smoke). Code: `ATMOS_GLSL` (exported)
++ `FOG_FS` / `STEAM_FS` / `PLUME_FS` and `_fogLayer` / `_steamLayer` / `_plumeLayer` in engine/renderer.js.
+- Shapes: `lobes()` = union of circles (one per cell, random offset/radius) -> scalloped silhouettes with cusps;
+  `billow2()` = 2 domain-warped lobe octaves (fog); `puff()`/`cloud()` = front-most sphere lobe of 2 octaves (medium
+  puffs riding on big ones) returning (height, rim term). The rim term lights each lobe's light-facing edge as a crescent
+  (backlit puffs) and darkens the far edge, so stacked lobes read like hand-drawn cloud puffs.
+- Banding: density/tone -> a few FLAT bands. `bandi(f, wpx, lp)` dithers only within ~wpx screen px of a band edge
+  (fwidth-limited) with a clustered 2x2-cell Bayer (`cdith`), so there are no checkerboards over large areas.
+  Fog/bank: `bands` (default 5, old `steps` clamped to <= 6) alpha levels saturating at `maxA`; colour ramps `color`
+  (thin outer band) -> `core` (dense; default = colour lightened 30%) with `hi` on the densest band (glowing from below).
+  Steam: 5 tone bands -> `ramp`, outer bands translucent (`bandAlpha`, default [0.6, 0.9, 1, 1]) and blended, core
+  brightest toward `src` (`glow` k, default 0.6). `mode: 'smoke'` = dark default ramp, only light-facing rims catch light.
+  Plume: 2-4 flat alpha levels (`levels`/2.5) x 4 tone bands (dark, mid, light, hi) lit from `ldir`.
+- Bank/ground/top fog have a rounded wavy crest (`edge` px amplitude, `lobe` px width; defaults scale with h).
+- Stability: every pattern is in layer space (`lp` = buffer px - `toBuf(0,0,parallax)`, integers) and drift offsets are
+  rounded to whole pixels on the CPU (`_atmosU`), the warp field drifts at a different rate (slow morph). Measured: 0.02%
+  of steam/fog pixels change between consecutive frames (no shimmer/crawl); camera pans never re-dither.
+- C/smog.js `smogBank()` / `plume()` now return `{kind:'bank'|'plume', ...o}` (pass `legacy: true` for the old
+  district shaders). Same options, so C/D room files are unchanged.
+- Post: bloom, god rays and light halos are posterised by intensity (`qbandv`, keeps hue) into `bloom.steps` (14) /
+  `godrays.steps` (10) / 20 levels; sky, halos and the final `post.levels` quantise use `qbandp` (dither band limited to
+  ~1 px via fwidth, max 0.2 x dither), so slow gradients get flat steps with thin seams. God-ray blur has no per-pixel
+  hash jitter any more (it was noise).
+- Perf: `renderer.atmosTiming = true` -> `renderer.atmosStats` per-pass GPU timer queries (EXT_disjoint_timer_query;
+  under ANGLE Metal per-pass queries inflate numbers ~5x, use `'frame'` for a whole-frame query). Reliable method used:
+  render+readPixels sync loop with vs without atmosphere layers (alternating blocks): A1 0.27-0.45 ms, A2 0.37,
+  A_showcase <= 0.63, C1 0.24, C2 0.37, C_showcase 0.24, D2 0.33, D_showcase 0.29, E1 0.25 (noise ~ +-0.3 ms).
+  Fog skips the noise where it cannot change the band (thin tails discard, saturated cores flat).

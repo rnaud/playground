@@ -62,23 +62,23 @@ r.S(15, 12, 'S'); r.S(6, 12, 'L'); r.S(26, 12, 'L')
 r = room('A3_spire_footing', 'A', 9, 4, 2, 2)
 r.R(0, 0, 59, 2); r.R(0, 0, 0, 33); r.R(59, 0, 59, 33); r.R(0, 30, 59, 33)
 r.door('W', 27); r.door('E', 19)
-r.P(41, 58, 22, '#')                                                    # E ledge to the exit (3-tile jump from the plank at row 21)
+r.P(41, 58, 22, '#')                                                    # E ledge to the exit (2 up + 3 across from the plank at row 24)
 r.R(42, 0, 45, 2, '.'); r.door('N', 42, 4); r.R(42, 1, 45, 2, 'F')     # Spire shaft, fog-veiled
 r.R(41, 3, 41, 4); r.R(46, 3, 46, 4)                                    # shaft lip (cling faces)
 r.P(38, 49, 7, '#')                                                     # plinth balcony (1 thick: no cling)
-for (x0, x1, y) in ((28, 32, 27), (33, 37, 24), (28, 32, 21), (33, 37, 18), (28, 32, 15), (33, 37, 12)):
-    r.P(x0, x1, y)                                                      # scaffold stair
+for i, y in enumerate(range(28, 11, -2)):
+    r.P(*((33, 37) if i % 2 == 0 else (28, 32)), y)                     # scaffold stair: 2-tile rises (R2 N4 margins)
 r.R(1, 12, 8, 13); r.S(4, 11, '?'); r.S(22, 9, 'H'); r.S(15, 9, 'H')    # mural ledge via hooks
 r.R(12, 30, 15, 31, 'F'); r.R(12, 32, 15, 32, '.'); r.door('S', 12, 4)  # veiled stairwell to E3
-r.S(20, 29, 'e'); r.S(48, 29, 'e'); r.S(35, 20, 'm'); r.S(24, 14, 'm')
+r.S(20, 29, 'e'); r.S(48, 29, 'e'); r.S(39, 17, 'm'); r.S(24, 14, 'm')
 r.S(6, 29, 'L'); r.S(54, 29, 'L')
 
 r = room('A4_chain_gallery', 'A', 11, 5, 2, 1)
 r.R(0, 0, 59, 0); r.R(0, 0, 0, 16); r.R(59, 0, 59, 16); r.R(0, 13, 59, 16)
 r.door('W', 2); r.P(1, 5, 5, '#'); r.door('E', 4); r.door('N', 40, 4)     # high W entry ledge; E exit up the climb
 r.P(6, 10, 10); r.P(6, 13, 7); r.P(16, 24, 5, '#'); r.P(31, 43, 5); r.P(40, 43, 2)   # (6-9,7): way back up to the W ledge
-r.R(48, 0, 52, 3); r.S(50, 4, 'c')                                      # hanging counterweight + sentry over the climb
-r.P(40, 43, 10); r.P(46, 49, 7); r.P(54, 58, 7, '#')                    # climb: plank, plank, 4-tile gap to the E ledge
+r.R(26, 0, 29, 2); r.S(27, 3, 'c')                                      # hanging counterweight + sentry, 10 tiles off the climb
+r.P(37, 40, 11); r.P(42, 45, 9); r.P(46, 49, 7); r.P(54, 58, 7, '#')   # climb: 2+2+2 planks, 4-tile gap to the E ledge
 r.S(18, 4, '*'); r.S(28, 12, 'e'); r.S(46, 12, 'e'); r.S(4, 12, 'L'); r.S(56, 12, 'L')
 
 r = room('A5_warden_vestibule', 'A', 13, 5, 1, 1)
@@ -216,7 +216,7 @@ r.door('W', 10); r.door('W', 27)
 r.R(1, 13, 22, 14)                                                      # catwalk; drop hole x=23-28
 r.R(14, 15, 15, 44)                                                     # pillar (crawlspace under it)
 r.R(1, 30, 9, 31)                                                       # D4 door ledge
-r.S(5, 46, 'A'); r.S(25, 46, 'b'); r.S(1, 38, 'c'); r.S(28, 20, 'l'); r.S(1, 20, 'l')
+r.S(5, 46, 'A'); r.S(18, 46, 'b'); r.S(1, 38, 'c'); r.S(28, 20, 'l'); r.S(1, 20, 'l')  # Brute off the drop-hole landing (x23-28), 13 from shrine
 
 r = room('D4_slag_gantries', 'D', 19, 3, 2, 2)
 r.frame(); r.R(0, 30, 59, 33)

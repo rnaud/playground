@@ -249,3 +249,21 @@ function genBackWallD(o) {
   return pc;
 }
 reg('D_backwall', (d) => ({ sprite: cached(`D_backwall:${K(d, 'w', 'h', 'seed', 'stone', 'ribEvery', 'slits', 'windows', 'dark', 'girder', 'girderY', 'greeble')}`, () => genBackWallD(d)), z: d.z ?? -45, anchor: 'tl' }));
+
+// Distant slag pour: a tilted crucible lip at the top and a thin molten stream (1-2 px, wavering) falling to a
+// small splash glow. Background dressing (thin + dim + fogged) so it doesn't read as a hazard. Anchor 'tc'
+// at the lip. o: {len, k (emissive scale, 0.7)}
+function genPour(o) {
+  const len = o.len || 260, k = o.k ?? 0.7, W = 22, pc = new PixelCanvas(W, len + 12), cx = 12;
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 16 - j; i++) put(pc, DP.rust, i + j, j, 0.35 + (j === 0 ? 0.25 : 0), { h: 0.9 });
+  glowPx(pc, cx - 1, 6, DP.orange, 1.4 * k); glowPx(pc, cx, 6, DP.orange, 1.6 * k);
+  for (let y = 7; y < len; y++) {
+    const x = cx + Math.round(Math.sin(y * 0.09 + 1.3) * 0.7 + (y / len) * 1.5), thin = y > len * 0.35;
+    glowPx(pc, x, y, hex('#ffd890'), 1.5 * k);
+    if (!thin || (y & 3) !== 0) glowPx(pc, x + 1, y, hex('#ff8a30'), 1.1 * k);
+  }
+  for (let i = -6; i <= 6; i++) for (let j = 0; j < 3; j++) if (Math.abs(i) + j * 2 < 7) glowPx(pc, cx + 1 + i, len + 6 + j, j ? hex('#ff6a20') : hex('#ffb060'), (1.4 - Math.abs(i) * 0.15) * k);
+  return pc;
+}
+reg('D_pour', (d) => ({ sprite: cached(`D_pour:${K(d, 'len', 'k')}`, () => genPour(d)), z: d.z ?? -44, anchor: 'tc',
+  lights: d.light === false ? [] : [{ x: d.x, y: d.y + (d.len || 260) + 6, color: '#ff7a30', radius: 60, intensity: 0.5, z: 20, halo: 0.4, flicker: 0.1, flickerHz: 2, shadow: false }] }));

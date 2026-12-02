@@ -21,6 +21,15 @@ const props = [
   { type: 'D_chain', x: 130, y: 16, len: 70, seed: 18 },
   { type: 'D_chain', x: 360, y: 16, len: 110, seed: 19, hook: false },
   { type: 'D_bucket', x: 100, y: 480 },
+  // middle section: the sluice manifold on the back wall (vertical runs only, so nothing reads as a ledge)
+  { type: 'D_sluice_wheel', x: 236, y: 330, r: 20, z: -40 },
+  { type: 'D_pipe', x: 214, y: 470, w: 16, h: 360, thick: 10, path: [[8, 0], [8, 360]], rim: 1, flange: 30, rust: 0.3, z: -42 },
+  { type: 'D_pipe', x: 262, y: 300, w: 40, h: 200, thick: 8, path: [[30, 0], [30, 150], [6, 150], [6, 200]], radius: 8, rim: 1, flange: 24, z: -42 },
+  { type: 'D_tank', x: 160, y: 470, w: 34, h: 60, seed: 1903, rim: 1, iron: true, z: -38 },
+  { type: 'D_chain', x: 300, y: 304, len: 60, seed: 20 },
+  { type: 'D_chain', x: 80, y: 384, len: 50, seed: 21, hook: false },
+  { type: 'D_lamp_box', x: 200, y: 250, color: '#ff4030', radius: 50, intensity: 0.6, z: -36 },
+  { type: 'D_valve_wheel', x: 222, y: 400, r: 6 },
   { type: 'D_valve_wheel', x: 140, y: 340, r: 5 },
 ];
 

@@ -46,9 +46,10 @@ ROOMS.feel = {
 const P = () => game.player, B = () => game.player.body;
 let held = {};
 function press(a) { input.pressTime[a] = input.time + DT; input.keys[a] = true; held[a] = true; }
-function hold(a, on = true) { if (on && !input.keys[a]) input.pressTime[a] = input.time + DT; input.keys[a] = on; held[a] = on; }
-function releaseAll() { for (const k in input.keys) input.keys[k] = false; held = {}; }
-function step(n = 1, fn) { for (let i = 0; i < n; i++) { update(DT); fn && fn(i); } }
+let prevHeld = {};   // keys held at the end of the previous frame (so per-frame releaseAll()+hold() doesn't re-press)
+function hold(a, on = true) { if (on && !input.keys[a] && !prevHeld[a]) input.pressTime[a] = input.time + DT; input.keys[a] = on; held[a] = on; }
+function releaseAll() { prevHeld = { ...input.keys }; for (const k in input.keys) input.keys[k] = false; held = {}; }
+function step(n = 1, fn) { for (let i = 0; i < n; i++) { update(DT); prevHeld = {}; fn && fn(i); } }
 function room(id, x, y) { releaseAll(); loadRoom(id, { x, y, newPlayer: true }); game.mode = 'play'; step(20); }
 const st = () => { const b = B(); return { x: b.x, y: b.y, vx: r1(b.vx), vy: r1(b.vy), g: b.onGround ? 1 : 0, s: P().state }; };
 
@@ -482,6 +483,284 @@ tests.bufdbg = () => {
   });
   log(tr.join(' '));
 };
+
+// ================================================================== R2 additions
+// long flat room for camera measurements (no pits)
+{
+  const fr = []; for (let y = 0; y < 17; y++) { let r = ''; for (let x = 0; x < 120; x++) r += (y === 0 || x === 0 || x === 119 || y >= 13) ? '#' : '.'; fr.push(r); }
+  ROOMS.flat = { ...ROOMS.feel, id: 'flat', name: 'Flat Lab', tiles: fr, hooks: [], entities: [], map: { x: 44, y: 44 } };
+}
+tests.camera2 = () => {
+  room('flat', 200, 208); hold('right'); const tr = [];
+  step(240, (i) => { if (i % 10 === 0) tr.push(Math.round(P().center.x - camera.x)); });
+  log('CAM2 run right screen x /10f', tr.join(','));
+  hold('right', false); hold('left'); const tl = [];
+  step(150, (i) => { if (i % 10 === 0) tl.push(Math.round(P().center.x - camera.x)); });
+  log('CAM2 turn+run left screen x /10f', tl.join(','));
+  releaseAll(); step(90); const c0 = camera.x; hold('right'); step(4); hold('right', false); step(60);
+  log('CAM2 4f tap after idle: cam moved', r1(camera.x - c0));
+  // combat jitter: alternate facing every 12 f while attacking
+  releaseAll(); step(60); const c1 = camera.x; let mx = 0;
+  for (let i = 0; i < 120; i++) { if (i % 12 === 0) { releaseAll(); hold(i % 24 ? 'left' : 'right'); press('attack'); } if (i % 12 === 3) releaseAll(); step(1); mx = Math.max(mx, Math.abs(camera.x - c1)); }
+  log('CAM2 turn-attack spam 2s: max cam drift', r1(mx));
+};
+
+// ---------- generic waypoint bot
+// wp: {x,y} stand at feet (x,y) · {hook:true,x,y} hook ring near · {climb:+1|-1, y} wall-climb until feet<y · {exit:'R'|'L'|'U'|'D'}
+function routeBot(plan, opts = {}) {
+  const res = []; let pi = 0, wi = 0, t0 = 0, jumpHold = 0, wpT = 0, hpAt = game.state.hp, deaths = 0, wasDead = false, lastRoom = game.roomId, roomT = 0;
+  const A = game.state.abilities;
+  const MAX = 60 * (opts.secs || 300);
+  for (let i = 0; i < MAX; i++) {
+    if (game.playerDead && !wasDead) { deaths++; res.push(`DIED ${game.roomId} @${B().x},${B().y}`); }
+    wasDead = game.playerDead;
+    if (game.state.hp < (routeBot.lastHp ?? game.state.hp)) { let ne = null, nd = 1e9; for (const e of game.enemies) { const d = Math.hypot(e.cx - P().center.x, e.cy - P().center.y); if (d < nd) { nd = d; ne = e; } } res.push(`HIT ${game.roomId} @${B().x},${B().y} by ${ne ? (ne.kind + ':' + ne.state + ':' + Math.round(nd) + 'px') : 'hazard?'}`); }
+    routeBot.lastHp = game.state.hp;
+    if (game.roomId !== lastRoom) {
+      res.push(`${lastRoom} ${r1((i - roomT) / 60)}s hp-${hpAt - game.state.hp}`); hpAt = game.state.hp; roomT = i; lastRoom = game.roomId;
+      const k = plan.findIndex((p) => p[0] === game.roomId); if (k >= 0) { pi = k; wi = 0; wpT = 0; }
+      if (opts.stopAt && game.roomId === opts.stopAt) break;
+    }
+    if (game.mode === 'textbox' || game.mode === 'cinematic') { releaseAll(); if (game.mode === 'textbox') press('confirm'); step(1); continue; }
+    if (game.playerDead || game.mode !== 'play') { releaseAll(); step(1); continue; }
+    const pl = plan[pi]; if (!pl || pl[0] !== game.roomId) { releaseAll(); step(1); continue; }
+    const wp = pl[1][wi]; const p = P(), b = p.body, c = p.center, feet = b.y + b.h;
+    releaseAll();
+    if (!wp) { step(1); continue; }
+    wpT++;
+    if (opts.trace && i % 4 === 0) res.push(`t${i}:w${wi}:${b.x},${feet}${b.onGround ? 'G' : ''}:${p.state}`);
+    if (wpT > 60 * (wp.t || 10)) { res.push(`STUCK ${game.roomId} wp${wi} ${JSON.stringify(wp)} at ${b.x},${b.y}`); break; }
+    // fight anything adjacent
+    let tgt = null; for (const e of game.enemies) { if (e.dead || e.dying || e.isBoss) continue; if (Math.abs(e.cx - c.x) < 30 && Math.abs(e.cy - c.y) < 30) tgt = e; }
+    if (tgt && !opts.noFight && i % 5 === 0 && b.onGround) { hold(tgt.cx < c.x ? 'left' : 'right'); press('attack'); if (tgt.cy < c.y - 16) hold('up'); step(1); continue; }
+    if (tgt && !opts.noFight && i % 5 === 0 && !b.onGround) { press('attack'); }
+    if (wp.exit) {
+      const d = wp.exit; if (d === 'R') hold('right'); if (d === 'L') hold('left');
+      if (d === 'U') { const dx = (wp.x ?? c.x) - c.x; if (Math.abs(dx) > 3) hold(dx > 0 ? 'right' : 'left'); if (jumpHold > 0) { hold('jump'); jumpHold--; } else if (b.onGround) { press('jump'); jumpHold = 22; } else if (b.vy > 0 && A.updraft && p.airJumps > 0) press('jump'); }
+      if (d === 'D') { const dx = (wp.x ?? c.x) - c.x; if (Math.abs(dx) > 3) hold(dx > 0 ? 'right' : 'left'); else if (b.onGround) { hold('down'); press('jump'); } }
+      if ((d === 'R' || d === 'L') && b.onGround && jumpHold === 0) {
+        const s2 = d === 'R' ? 1 : -1, ax = s2 > 0 ? b.x + b.w + 6 : b.x - 7, ta = scene.map.at(ax, feet + 2), wa = scene.map.at(ax, feet - 4);
+        if (b.onWall === s2 || wa === 1 || !(ta === 1 || ta === 2)) { press('jump'); jumpHold = 22; }
+      }
+      if (jumpHold > 0 && d !== 'U') { hold('jump'); jumpHold--; }
+      step(1); continue;
+    }
+    if (wp.climb) {
+      if (b.onGround && wp.x !== undefined && Math.abs(wp.x - c.x) > 3) { hold(wp.x > c.x ? 'right' : 'left'); step(1); continue; }
+      hold(wp.climb > 0 ? 'right' : 'left');
+      if (jumpHold > 0) { hold('jump'); jumpHold--; }
+      if (b.onGround || p.sliding) { press('jump'); jumpHold = 20; }
+      else if (!b.onGround && !p.sliding && b.vy > 40 && p.wallCoyote > 0) press('jump');
+      if (feet < wp.y) { wi++; wpT = 0; }
+      step(1); continue;
+    }
+    if (wp.hook) {
+      const dx = wp.x - c.x; if (Math.abs(dx) > 6) hold(dx > 0 ? 'right' : 'left');
+      if (p.state === 'swing') { if ((wp.rel === 'R' && b.vx > 150 && c.x > wp.x) || (wp.rel === 'L' && b.vx < -150 && c.x < wp.x) || p.hook?.t > 3) { press('jump'); wi++; wpT = 0; } }
+      else if (b.onGround) { press('jump'); jumpHold = 20; }
+      else if (b.vy > -60) press('special');
+      if (jumpHold > 0) { hold('jump'); jumpHold--; }
+      step(1); continue;
+    }
+    const dx = wp.x - c.x, dy = feet - wp.y; // dy>0: target is higher
+    if (Math.abs(dx) > 3) hold(dx > 0 ? 'right' : 'left');
+    if (jumpHold > 0) { hold('jump'); jumpHold--; }
+    else if (b.onGround && dy > 6 && Math.abs(dx) < (wp.jd || 44)) { press('jump'); jumpHold = 22; }
+    else if (b.onGround && dy < -6 && Math.abs(dx) < 10 && p.standingOnOneway && p.standingOnOneway(scene.physics)) { hold('down'); press('jump'); }
+    else if (!b.onGround && b.vy > 20 && feet > wp.y - 2 && dy > 0 && A.updraft && p.airJumps > 0 && wp.dj !== false) { press('jump'); jumpHold = 18; }
+    if (!b.onGround && b.vy > -50 && Math.abs(dx) > 40 && A.dash && wp.dash && p.dashCd <= 0 && p.airDashes > 0) press('dash');
+    if (b.onGround && Math.abs(dx) < (wp.tol || 10) && Math.abs(dy) < 6) { wi++; wpT = 0; }
+    step(1);
+  }
+  res.push(`end ${game.roomId} t=${r1(game.state.playTime)} hp=${game.state.hp}/${game.state.maxHp} deaths=${deaths}`);
+  return res;
+}
+const T16 = (tx) => tx * 16 + 8, F16 = (ty) => ty * 16; // tile col centre / feet y on top of row ty
+const ROUTES = {
+  A1_causeway_bridge: [{ exit: 'R', t: 30 }],
+  A2_lamplighters_rest: [{ exit: 'R', t: 15 }],
+  A3_spire_footing: [{ x: T16(30), y: F16(27) }, { x: T16(32), y: F16(27), tol: 4 }, { x: T16(35), y: F16(24), jd: 400 }, { x: T16(37), y: F16(24), tol: 4 }, { x: T16(45), y: F16(22), jd: 400 }, { exit: 'R' }],
+  A4_chain_gallery: [{ x: T16(41), y: F16(10) }, { x: T16(43), y: F16(10), tol: 4 }, { x: T16(47), y: F16(7), jd: 400 }, { x: T16(49), y: F16(7), tol: 4 }, { x: T16(56), y: F16(7), jd: 400 }, { exit: 'R' }],
+  A5_warden_vestibule: [{ exit: 'R', t: 15 }],
+  // C route (abilities=all): up from A4 hatch
+  C1_smog_stairs: [{ x: T16(13), y: F16(33), tol: 4 }, { x: T16(16), y: F16(30), jd: 400 }, { x: T16(19), y: F16(30), tol: 4 }, { x: T16(24), y: F16(27), jd: 400 }, { x: T16(22), y: F16(27), tol: 4 }, { x: T16(17), y: F16(24), jd: 400 }, { x: T16(14), y: F16(24), tol: 4 }, { x: T16(8), y: F16(22), jd: 400 }, { x: T16(10), y: F16(22), tol: 4 }, { x: T16(15), y: F16(19), jd: 400 }, { x: T16(18), y: F16(19), tol: 4 }, { x: T16(24), y: F16(16), jd: 400 }, { x: T16(21), y: F16(16), tol: 4 }, { x: T16(16), y: F16(13), jd: 400 }, { x: T16(13), y: F16(13), tol: 4 }, { x: T16(5), y: F16(11), jd: 400, dash: true }, { x: T16(7), y: F16(11), tol: 4 }, { x: T16(12), y: F16(8), jd: 400 }, { x: T16(12), y: F16(5) }, { x: T16(13), y: F16(2) }, { exit: 'U', x: T16(13) }],
+  C2_lantern_rooftops: [{ x: T16(47), y: F16(14) }, { x: T16(52), y: F16(12), jd: 120 }, { x: T16(56), y: F16(12), tol: 4 }, { x: T16(66), y: F16(11), jd: 400, dash: true }, { exit: 'R', t: 40 }],
+  C3_lantern_market: [{ exit: 'R', t: 15 }],
+  C4_belfry_shrine: [{ x: T16(6), y: F16(27) }, { x: T16(9), y: F16(27), tol: 4 }, { x: T16(17), y: F16(24), jd: 400, dash: true }, { x: T16(22), y: F16(24), tol: 4 }, { x: T16(26), y: F16(21), jd: 400 }, { x: T16(24), y: F16(21), tol: 4 }, { x: T16(17), y: F16(19), jd: 400 }, { x: T16(14), y: F16(19), tol: 4 }, { x: T16(13), y: F16(16), jd: 400 }, { x: T16(13), y: F16(13) }, { x: T16(6), y: F16(13), t: 8 }, { exit: 'R', t: 20 }],
+};
+tests.apath = () => {
+  room('A1_causeway_bridge', 72, 208);
+  if (Q.get('mhp')) { game.state.maxHp = +Q.get('mhp'); game.state.hp = game.state.maxHp; }
+  const plan = Object.entries(ROUTES).filter(([k]) => k[0] === 'A');
+  log('APATH', routeBot(plan, { stopAt: 'A6_warden_arena', secs: 300 }).join(' | '));
+};
+tests.cpath = () => {
+  // start in A4 under the C1 hatch with abilities from the URL
+  room('A4_chain_gallery', T16(41), F16(2));
+  if (Q.get('mhp')) { game.state.maxHp = +Q.get('mhp'); game.state.hp = game.state.maxHp; }
+  const plan = [['A4_chain_gallery', [{ exit: 'U', x: T16(41) }]], ...Object.entries(ROUTES).filter(([k]) => k[0] === 'C')];
+  log('CPATH', routeBot(plan, { stopAt: 'C5_bridge_of_strings', secs: 300 }).join(' | '), 'abil', Object.keys(game.state.abilities).filter((k) => game.state.abilities[k]).join('+'));
+};
+tests.d3 = () => {
+  // enter D3 from D2 (top-left door), drop down the right side, grab cling, climb the pillar, exit to D4
+  room('D3_foundry_shaft', 40, 208);
+  if (Q.get('mhp')) { game.state.maxHp = +Q.get('mhp'); game.state.hp = game.state.maxHp; }
+  const plan = [['D3_foundry_shaft', [{ x: T16(25), y: F16(47), t: 12 }, { x: T16(5), y: F16(47), t: 12, tol: 14 }, { climb: 1, x: T16(13) - 2, y: F16(30) - 4, t: 25 }, { x: T16(5), y: F16(30), jd: 70 }, { exit: 'L' }]]];
+  const r = routeBot(plan, { stopAt: 'D4_slag_gantries', secs: 120, trace: !!Q.get('trace') });
+  log('D3', r.join(' | '), 'cling=', game.state.abilities.cling);
+};
+
+// ---------- generic boss bot: walk to the trigger, then mash/space/idle
+tests.boss = () => {
+  const id = Q.get('arena') || 'A6_warden_arena', def = ROOMS[id];
+  const trig = def.bossTrigger || { x: 320, y: def.tiles.length * 16 - 64 };
+  room(id, trig.x - 40, trig.y);
+  game.state.maxHp = +(Q.get('mhp') || 99); game.state.hp = game.state.maxHp;
+  let started = -1;
+  for (let i = 0; i < 400 && started < 0; i++) { releaseAll(); hold(trig.x > P().center.x ? 'right' : 'left'); step(1); if (game.boss) started = i; }
+  releaseAll();
+  const w = game.boss; if (!w) { log('BOSS never started', id, 'player', B().x, B().y, 'arena', JSON.stringify(game.arena)); return; }
+  const ev = []; let prev = '', hp0 = game.state.hp; const dmg = []; let lastWhp = w.hp; const whp = []; let jumpHold = 0, deaths = 0;
+  const mode = Q.get('mode') || 'mash', N = 60 * +(Q.get('secs') || 180);
+  const A = game.state.abilities; let endT = -1;
+  for (let i = 0; i < N; i++) {
+    if (w.dead || w.gone) { endT = i; ev.push(`DEAD@${r1(i / 60)}`); break; }
+    if (game.playerDead) { deaths++; ev.push(`WREN DIED@${r1(i / 60)}`); break; }
+    const p = P(), b = p.body;
+    // target: the weakest exposed hurtbox, else body
+    const hb = (w.hurtBoxes || []); let tg = hb.find((h) => h.weak) || hb[hb.length - 1] || w.body;
+    const tx = tg ? tg.x + tg.w / 2 : w.cx, ty = tg ? tg.y + tg.h / 2 : w.cy;
+    const dx = tx - p.center.x, dy = ty - p.center.y;
+    releaseAll();
+    const threat = (w.hazards || []).some((h) => Math.abs((h.x + (h.w || 14) / 2) - p.center.x) < 44 && Math.abs((h.y + (h.h || 14) / 2) - p.center.y) < 40);
+    if (mode === 'mash') {
+      if (Math.abs(dx) > 18) hold(dx > 0 ? 'right' : 'left');
+      if (i % 4 === 0) { press('attack'); if (dy < -24) hold('up'); }
+      if (dy < -30 && b.onGround && jumpHold === 0) { press('jump'); jumpHold = 22; }
+    } else if (mode === 'space') {
+      const open = ['recover', 'stagger'].includes(w.state) || w.weakOpen;
+      const want = open ? 14 : 90;
+      if (Math.abs(dx) > want + 8) hold(dx > 0 ? 'right' : 'left'); else if (Math.abs(dx) < want - 8) hold(dx > 0 ? 'left' : 'right');
+      if (open && Math.abs(dx) < 30 && i % 4 === 0) { press('attack'); if (dy < -24) hold('up'); }
+      if (open && dy < -30 && b.onGround && jumpHold === 0) { press('jump'); jumpHold = 22; }
+    }
+    if (jumpHold > 0) { hold('jump'); jumpHold--; } else if (threat && b.onGround && mode !== 'idle') { press('jump'); jumpHold = 20; }
+    else if (threat && !b.onGround && A.updraft && p.airJumps > 0 && b.vy > 0 && mode !== 'idle') press('jump');
+    step(1);
+    if (w.state !== prev) { ev.push(`${r1(i / 60)}:${w.state}`); prev = w.state; }
+    if (game.state.hp < hp0) { dmg.push(`${r1(i / 60)}(${w.state})`); hp0 = game.state.hp; }
+    if (w.hp !== lastWhp) { whp.push(`${r1(i / 60)}:${r1(w.hp)}`); lastWhp = w.hp; }
+  }
+  log('BOSS', id, w.name || w.kind, 'maxHp', w.maxHp, 'mode', mode, 'kill', endT >= 0 ? r1(endT / 60) + 's' : 'NO', 'hpLeft', r1(w.hp), 'dmgTaken', dmg.length);
+  log('STATES', ev.slice(0, 80).join(' '));
+  log('HP', whp.slice(0, 40).join(' '), whp.length > 40 ? '...' : '');
+  log('DMG', dmg.join(' '));
+  log('FLAGS', JSON.stringify(game.state.flags), 'arena', JSON.stringify(game.arena && { started: game.arena.started, done: game.arena.done }));
+};
+
+// ---------- full loop: rest at A5, die in A6 with embers, respawn, recover embers; then fast travel
+tests.loop = () => {
+  room('A5_warden_vestibule', 200, 208);
+  const wf = ROOMS.A5_warden_vestibule.wayflame || {}; const out2 = [];
+  // walk to the wayflame and press up
+  for (let i = 0; i < 300 && !game.state.lit.has('A5_warden_vestibule'); i++) { releaseAll(); const dx = (wf.x ?? 248) - P().center.x; if (Math.abs(dx) > 4) hold(dx > 0 ? 'right' : 'left'); else press('up'); step(1); }
+  step(60); out2.push(`lit A5=${game.state.lit.has('A5_warden_vestibule')} wayflame=${JSON.stringify(game.state.wayflame)}`);
+  game.state.embers = 77;
+  room('A6_warden_arena', 340, 208); // trigger -> boss
+  let t = 0; while (!game.playerDead && t < 60 * 120) { releaseAll(); step(1); t++; }
+  out2.push(`died after ${r1(t / 60)}s idle in A6; lostEmbers=${JSON.stringify(game.state.lostEmbers)} embers=${game.state.embers}`);
+  let ctrl = -1; for (let i = 0; i < 600; i++) { releaseAll(); step(1); if (ctrl < 0 && game.mode === 'play' && !game.playerDead && renderer.fade === 0) { ctrl = i; break; } }
+  out2.push(`respawn control after ${r1(ctrl / 60)}s in ${game.roomId} at ${B().x},${B().y} hp=${game.state.hp}/${game.state.maxHp}`);
+  // run back into A6 and pick up the embers (boss wakes again: arena)
+  let got = false, tt = 0, startEm = game.state.embers;
+  for (let i = 0; i < 60 * 40 && !got; i++) {
+    releaseAll(); const le = game.state.lostEmbers;
+    if (game.roomId !== 'A6_warden_arena') hold('right'); else if (le) hold(le.x > P().center.x ? 'right' : 'left');
+    if (B().onWall && B().onGround) press('jump');
+    step(1); tt = i; if (!game.state.lostEmbers && game.state.embers > startEm) got = true;
+    if (game.playerDead) { out2.push(`died again during runback at ${r1(i / 60)}s`); break; }
+  }
+  step(180);
+  out2.push(`runback+recover: ${got ? 'OK' : 'FAIL'} in ${r1(tt / 60)}s embers=${game.state.embers} room=${game.roomId}`);
+  log('LOOP', out2.join(' | '));
+};
+tests.pitdbg = () => {
+  room('A1_causeway_bridge', 72, 208); const tr = []; let was = false;
+  step(1);
+  for (let i = 0; i < 600; i++) { releaseAll(); hold('right'); step(1); const b = B(); if (i % 6 === 0 || game.playerDead !== was) tr.push(`${i}:${b.x},${b.y}:hp${game.state.hp}:${game.mode}:d${game.playerDead ? 1 : 0}:f${r1(renderer.fade)}`); was = game.playerDead; if (game.roomId !== 'A1_causeway_bridge') break; }
+  log(tr.slice(40, 100).join(' '));
+};
+tests.c1dbg = () => {
+  room('C1_smog_stairs', T16(12), F16(33)); const tr = [];
+  for (let i = 0; i < 90; i++) { releaseAll(); if (i < 30) hold('right'); if (i === 30) press('jump'); if (i > 30 && i < 52) hold('jump'); step(1); const b = B(); if (i % 3 === 0) tr.push(`${i}:${b.x},${b.y + b.h}:g${b.onGround ? 1 : 0}:vy${r1(b.vy)}`); }
+  log('C1 entry feet trace', tr.join(' '), 'map at feet', scene.map.at(B().x + 4, B().y + 19), 'ph', scene.map.ph);
+};
+tests.jdbg = () => {
+  const [rm, x, y, dir, holdF, runF] = (Q.get('args') || 'A3_spire_footing,516,432,1,40,0').split(',');
+  room(rm, +x, +y); const tr = [];
+  for (let i = 0; i < 70; i++) { releaseAll(); if (i >= +runF) hold(+dir > 0 ? 'right' : 'left'); if (i === +runF) press('jump'); else if (i > +runF && i < +runF + +holdF) hold('jump'); step(1); const b = B(); if (i % 2 === 0) tr.push(`${b.x},${b.y + b.h}${b.onGround ? 'G' : ''}`); }
+  log('JDBG', rm, tr.join(' '));
+};
+tests.a3dbg = () => {
+  room('A3_spire_footing', 40, 480);
+  log(routeBot([['A3_spire_footing', ROUTES.A3_spire_footing]], { stopAt: 'A4_chain_gallery', secs: 20, trace: true }).join(' '));
+};
+tests.misc2 = () => {
+  // dash-jump: dash on ground, press jump 5 f into the dash
+  room('feel', 100, 208); press('dash'); let j = -1; step(5); press('jump'); step(30, (i) => { if (j < 0 && B().vy < -200) j = i; }); hold('jump', false);
+  log('DASHJUMP: jump fired', j >= 0 ? `at +${j}f` : 'NO', 'x', B().x);
+  // ledge nudge: fall past the pit's far edge (x=608) missing by 1..4 px
+  const res = [];
+  for (const miss of [1, 2, 3, 4, 5]) { room('feel', 560, 150); const b = B(); b.x = 608 - b.w - 0 + 0 - miss + b.w - b.w; b.x = 608 - b.w + 0 - miss + 0; b.x = 600 - miss; b.vx = 0; b.vy = 50; P().airT = 1; let landed = null; step(40, () => { if (B().onGround && !landed) landed = `${B().x},${B().y + 18}`; }); res.push(`miss${miss}:${landed}`); }
+  log('LEDGE nudge (body right edge short of the ledge by k px)', res.join(' '));
+  // min hop
+  room('feel', 100, 208); press('jump'); hold('jump', false); let mn = 0; const y0 = B().y; step(40, () => { mn = Math.max(mn, y0 - B().y); }); log('MIN HOP px', mn);
+};
+tests.wweak = () => {
+  room('A6_warden_arena', 324, 208); step(5);
+  const w = game.boss; if (!w) { log('no boss'); return; }
+  w.opts.force = 'slam'; const ev = []; let prev = null;
+  for (let i = 0; i < 60 * 8; i++) {
+    releaseAll(); B().x = 560; step(1);
+    const head = w.hurtBoxes.find((h) => h.part === 'head') || {};
+    const key = `${w.state}:${head.weak ? 'W' : '-'}:${head.y}-${head.y + head.h}`;
+    if (key !== prev) { ev.push(`${r1(i / 60)}:${key}`); prev = key; }
+  }
+  log('WARDEN slam cycle head box (y range, W=weak)', ev.join(' '));
+  log('Wren upslash top from floor', 208 - 51 - 36, 'from perch', 160 - 51 - 36);
+  // camera zone: Wren far left, boss at its spot
+  w.opts.force = null; B().x = 60; for (let i = 0; i < 120; i++) { releaseAll(); B().x = 60; step(1); }
+  log('BOSS CAM: wren x', B().x, 'boss cx', Math.round(w.cx), 'cam x', r1(camera.x), 'boss on-screen x', Math.round(w.cx - camera.x), 'wren screen x', Math.round(P().center.x - camera.x));
+};
+tests.nudge = () => {
+  // body right edge 1-3 px short of the pit's far ledge (x=608, top y=208); fall from various heights (vy at the lip varies)
+  let ok = 0, n = 0; const det = [];
+  for (const miss of [1, 2, 3]) for (let h = 0; h < 12; h++) {
+    room('feel', 560, 100); const b = B(); b.x = 600 - miss; b.y = 120 + h * 3; b.vx = 0; b.vy = 80; P().airT = 1; b.onGround = false;
+    let res = 'pit'; step(40, () => { if (B().onGround && res === 'pit') res = B().y + 18 === 208 ? 'ledge' : 'pit'; });
+    n++; if (res === 'ledge') ok++; if (h < 3) det.push(`m${miss}h${h}:${res}`);
+  }
+  log('LEDGE NUDGE success', ok, '/', n, det.join(' '));
+};
+tests.bosscam = () => {
+  room('A6_warden_arena', 324, 208); step(5); const w = game.boss; const tr = [];
+  for (let i = 0; i < 300; i++) { releaseAll(); hold('left'); step(1); if (i % 30 === 0) tr.push(`wren${Math.round(P().center.x - camera.x)}/boss${Math.round(w.cx - camera.x)}`); }
+  log('BOSSCAM walking left to the wall (screen x, view 0..480)', tr.join(' '));
+};
+tests.travel = () => {
+  game.state.lit.add('A2_lamplighters_rest'); game.state.lit.add('C3_lantern_market');
+  room('C3_lantern_market', 100, 208);
+  const wf = ROOMS.C3_lantern_market.wayflame; const o = [];
+  for (let i = 0; i < 300; i++) { releaseAll(); const dx = wf.x - P().center.x; if (Math.abs(dx) > 3) hold(dx > 0 ? 'right' : 'left'); else { step(1); break; } step(1); }
+  releaseAll(); step(5); press('map'); step(2); o.push(`mode=${game.mode} atWayflame=${!!game.atWayflame}`);
+  // choose A2 (cycle until selected) then confirm
+  let sel = null;
+  for (let k = 0; k < +(Q.get('n') || 1); k++) { press('right'); step(2); releaseAll(); step(1); }
+  press('jump'); let t = -1; for (let i = 0; i < 200; i++) { releaseAll(); step(1); if (game.roomId !== 'C3_lantern_market' && game.mode === 'play' && renderer.fade === 0) { t = i; break; } }
+  o.push(`after confirm: room=${game.roomId} mode=${game.mode} t=${r1(t / 60)}s pos=${B().x},${B().y}`);
+  log('TRAVEL', o.join(' | '));
+};
+
 const name = Q.get('test') || 'jump';
 try { (tests[name] || (() => log('no test', name)))(); } catch (e) { log('HARNESS ERROR', String(e.stack || e)); }
 document.getElementById('out').textContent = out.join('\n');

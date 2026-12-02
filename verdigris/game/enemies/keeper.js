@@ -23,10 +23,11 @@ export class Keeper extends Boss {
     this.moves = [
       { name: 'beam', w: 3, when: (P) => P.adx > 40 },
       { name: 'teleport', w: 2, when: (P) => true },
-      { name: 'sweep', w: 3, when: (P) => P.adx < 46 && P.ady < 40 },
+      { name: 'sweep', w: 3, when: (P) => P.adx < 46 && P.ady < 50 },
+      { name: 'pulse', w: 5, when: (P) => P.adx < 56 && this.hugT > 0.6 },   // anti-hug: fog burst + floor rings
       { name: 'summon', w: 1.4, phase: 2, when: () => this.minions.filter((m) => !m.dead).length < 2 },
     ];
-    this.introDur = 2; this.facing = opts.facing ?? -1; this.corona = 0;
+    this.introDur = 2; this.facing = opts.facing ?? -1; this.corona = 0; this.hugT = 0;
   }
   introUpdate() { this.fade = sstep(0, 1.2, this.st); this.lamp = sstep(0.8, 1.8, this.st); }
   onPhase(p) { if (p === 3) this.setDark(true); }
@@ -59,6 +60,7 @@ export class Keeper extends Boss {
     if (this.state === 'stagger') { this.fade = Math.random() < 0.2 ? 0.6 : 1; this.lamp = 0.3; }
     this.minions = this.minions.filter((m) => !m.dead);
     this.corona += dt;
+    this.hugT = P && P.adx < 56 && P.ady < 60 ? this.hugT + dt : Math.max(0, this.hugT - dt * 2);
     const Pp = this.particles;
     if (Pp && this.fade > 0.3 && Math.random() < dt * 10) Pp.emit('steam', this.cx + (Math.random() - 0.5) * 16, this.feetY - 2, 1, { color: ['#1e423a', '#326a5c', '#4f9480'], vy: [-6, 6], vx: [-14, 14], size: [3, 5], life: [0.8, 1.4], pass: 'world', dither: true });
   }
@@ -68,8 +70,9 @@ export class Keeper extends Boss {
     if (m === 'teleport') this.sfx('keeper_fade', 'dash');
     if (m === 'sweep') this.sfx('keeper_staff', 'door');
     if (m === 'summon') this.sfx('keeper_call', 'door');
+    if (m === 'pulse') this.sfx('keeper_charge', 'door');
   }
-  cancelMove() { this.beams = null; this.fade = 1; }
+  cancelMove() { this.beams = null; this.fade = 1; this.burstT = 0; }
   updateMove(dt, scene, P) {
     const st = this.st, sp = this.speedMul, m = this.mv;
     this.idleMove(dt, P, true);
@@ -87,18 +90,28 @@ export class Keeper extends Boss {
         this.lamp = 2.4;
       } else { this.beams = null; this.endMove(0.9, 0.5); }
     } else if (this.state === 'teleport') {
-      if (st < 0.5) { this.fade = 1 - st / 0.5; if (!m.dest) m.dest = this.pickDest(P, scene); }
+      if (st < 0.5) { this.fade = 1 - st / 0.5; if (!m.dest && st > 0.4) m.dest = this.pickDest(P, scene); }
       else if (st < 1.0) {
-        this.fade = 0;
+        this.fade = 0; if (!m.dest) m.dest = this.pickDest(P, scene);
         if (this.particles && Math.random() < dt * 30) this.particles.emit('steam', m.dest[0] + (Math.random() - 0.5) * 20, m.dest[1] - Math.random() * 40, 1, { color: ['#326a5c', '#4f9480', '#7cc0a8'], vx: [-20, 20], vy: [-20, 10], pass: 'world' });
         if (!m.moved && st > 0.75) { m.moved = true; const b = this.body; b.x = Math.round(m.dest[0] - b.w / 2); b.y = Math.round(m.dest[1] - b.h); this.prev.x = b.x; this.prev.y = b.y; this.hover = m.dest[1]; if (P) this.facing = Math.sign(P.x - this.cx) || 1; }
       } else if (st < 1.5) { this.fade = (st - 1.0) / 0.5; }
-      else { this.fade = 1; this.endMove(0.3, 0.2); }
+      else { this.fade = 1; if (P) { this.facing = P.side; m.aim = [P.x, P.y]; } this.endMove(0.3, 0.15); }
     } else if (this.state === 'sweep') {
       const t1 = 0.45 / sp;
       if (st < t1) { this.swingA = -sstep(0, 1, st / t1); this.eyes = 2.2; }
       else if (st < t1 + 0.2) { if (st - dt < t1) this.sfx('keeper_swing', 'slash'); this.swingA = lerp(-1, 1.2, (st - t1) / 0.2); }
       else this.endMove(0.7, 0.5);
+    } else if (this.state === 'pulse') { // 0.5 s: robe gathers, eyes + lantern flicker -> fog burst (shove) + 2 floor rings
+      const t1 = 0.5 / sp;
+      if (st < t1) { this.raise = sstep(0, t1, st) * 0.5; this.eyes = 2.4; this.lamp = 0.6 + (Math.floor(st * 16) % 2) * 0.8;
+        if (this.particles && Math.random() < dt * 40) { const a = Math.random() * PI * 2; this.particles.emit('steam', this.cx + Math.cos(a) * 30, this.feetY - 16 + Math.sin(a) * 18, 1, { color: ['#326a5c', '#7cc0a8'], vx: [-Math.cos(a) * 60, -Math.cos(a) * 40], vy: [-Math.sin(a) * 40, -Math.sin(a) * 20], pass: 'world' }); } }
+      else if (!m.hit) {
+        m.hit = true; this.sfx('keeper_burst', 'slash'); this.burstT = 0.18; this.hugT = 0;
+        const fy = this.hover + 8; for (const d of [-1, 1]) this.shockwave(this.cx + d * 10, fy, d, 170, { h: 12, life: 0.9, pcolor: ['#326a5c', '#7cc0a8'] });
+        this.particles && this.particles.emit('steam', this.cx, this.feetY - 10, 24, { spread: 26, color: ['#326a5c', '#4f9480', '#7cc0a8'], pass: 'world' });
+      } else if (st > t1 + 0.9) this.endMove(0.5, 0.4);
+      if (this.burstT > 0) this.burstT -= dt;
     } else if (this.state === 'summon') {
       this.raise = Math.min(1, this.raise + dt * 4); this.lamp = this.dark ? 0.8 : 1.8; this.eyes = 2;
       if (st > 0.7 / sp && !m.hit) {
@@ -135,7 +148,8 @@ export class Keeper extends Boss {
       const n = Math.ceil(Math.hypot(bm.x1 - bm.x0, bm.y1 - bm.y0) / 10);
       for (let i = 1; i <= n; i++) { const f = i / n; out.push({ x: lerp(bm.x0, bm.x1, f) - 5, y: lerp(bm.y0, bm.y1, f) - 5, w: 10, h: 10, damage: 1, kind: 'beam' }); }
     }
-    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body; out.push({ x: this.facing > 0 ? b.x + b.w - 4 : b.x - 28, y: b.y + 4, w: 32, h: 32, damage: 1, kind: 'staff' }); }
+    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body, fy = this.hover + 8; out.push({ x: this.facing > 0 ? b.x + b.w - 8 : b.x - 28, y: b.y + 4, w: 36, h: fy - b.y - 4, damage: 1, kind: 'staff' }); }
+    if (this.burstT > 0) { const b = this.body, fy = this.hover + 8; out.push({ x: b.x - 26, y: b.y - 4, w: b.w + 52, h: fy - b.y + 4, damage: 1, kind: 'burst' }); }
     if (this.tangible) { const b = this.body; out.push({ x: b.x + 3, y: b.y + 6, w: b.w - 6, h: b.h - 16, damage: 1, kind: 'contact' }); }
     return out;
   }

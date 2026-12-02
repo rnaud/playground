@@ -19,7 +19,7 @@ import { Afterimages, FX, sfx, RectUploader, deleteSet } from './fx.js';
 // research §8.2 / §8.3 constants (px, px/s, px/s², s)
 export const K = {
   run: 120, accel: 1500, decel: 2400, air: 0.7, jump: 289, gRise: 800, gFall: 1280, apexHang: 0.5, apexVy: 40,
-  cut: 0.45, maxFall: 330, fastFall: 420, coyote: 7 / 60 /* = 6 airborne frames: first airborne tick already decrements */, buffer: 7 / 60, actBuffer: 6 / 60, corner: 4,
+  cut: 0.38, maxFall: 330, fastFall: 420, coyote: 7 / 60 /* = 6 airborne frames: first airborne tick already decrements */, buffer: 7 / 60, actBuffer: 6 / 60, corner: 4,
   dashV: 400, dashT: 0.16, dashCd: 0.25, dashExit: 120, dashIframes: 4 / 60, dashFreeze: 2, ledgePop: 4,
   wallSlide: 60, wallStick: 0.1, wjX: 150, wjXn: 90, wjY: 270, wjLock: 0.15, wallCoyote: 0.1,
   updraft: 250, pogo: 260, recoil: 80, recoilT: 5 / 60,
@@ -27,7 +27,7 @@ export const K = {
   releaseBoost: 1.05, releaseUp: 60,
   hurtKx: 160, hurtKy: 140, hurtLock: 0.2, iframes: 1.0, hurtStop: 10,
   flareR0: 70, flareR1: 200, flareUp: 0.25, flareHold: 1.5, flareDown: 0.6, flareCd: 3, flareDmg: 2, flareStun: 1.5,
-  attackDmg: 1, chainAfterActive: 4 / 60, comboCd: 12 / 60, lunge: 80, lungeT: 3 / 60, hurtDrag: 0.97, minJumpT: 4 / 60, ledgeNudge: 3,
+  attackDmg: 1, chainAfterActive: 4 / 60, comboCd: 12 / 60, lunge: 80, lungeT: 3 / 60, hurtDrag: 0.97, minJumpT: 4 / 60, minJumpFresh: 2 / 60, ledgeNudge: 3,
   inputLockRespawn: 0.25,
 };
 const CW = 80, CH = 72, OX = 40, OY = 54;    // rig canvas and feet position inside it
@@ -124,6 +124,7 @@ export class Wren {
     this.ghosts.update(dt);
     if (this.forced) { this.animateForced(dt); return; }
 
+    this.jAge = inp.pressTime && inp.pressTime.jump !== undefined ? inp.time - inp.pressTime.jump : 1e9;
     const locked = this.hurtT > 0 || this.isDead || !!this.cutscene || this.inputLock > 0;
     let ax = locked ? 0 : inp.axisX();
     const ay = locked ? 0 : inp.axisY();
@@ -219,7 +220,7 @@ export class Wren {
         FX.ring(P, b.x + 4, b.y + 18, ['#c3fddc', '#8fd6b8', '#fff0c0'], 12, 80);
       }
     }
-    if (this.jumpHeld && !inp.down('jump') && b.vy < 0 && this.jumpT >= K.minJumpT) { b.vy *= K.cut; this.jumpHeld = false; }
+    if (this.jumpHeld && !inp.down('jump') && b.vy < 0 && this.jumpT >= (this.minJT ?? K.minJumpT)) { b.vy *= K.cut; this.jumpHeld = false; }
     if (b.vy >= 0) this.jumpHeld = false;
 
     // attack start / chain
@@ -246,6 +247,24 @@ export class Wren {
   moveAndCollide(dt, ph) {
     const b = this.body, P = this.particles;
     const vy0 = b.vy, vx0 = b.vx, wasGround = b.onGround;
+    // landing-edge forgiveness, tested BEFORE moving: if this step's fall would carry her bottom past a ledge
+    // top that she misses by <= 3 px horizontally, shift onto it (real falls only; never against vx).
+    if (!b.onGround && b.vy > 0 && this.airT > 10 / 60) {
+      const ny = b.y + Math.max(1, b.vy * dt + 1), pb = b.y + b.h;
+      if (!ph.blocked(b, b.x, ny, 1, pb)) {
+        let done = false;
+        for (let d = 1; d <= K.ledgeNudge + 1 && !done; d++)   /* miss by 3 px -> shift 4 so 1 px of boot is on the lip */ for (const sx of [1, -1]) {
+          if (b.vx * sx < -1) continue;
+          const nx = b.x + sx * d;
+          if (!ph.blocked(b, nx, b.y, 0, 0) && ph.blocked(b, nx, ny, 1, pb)) { b.x = nx; done = true; break; }
+        }
+      }
+      // hugging a wall with the bottom <= 3 px under its top: pop up onto the ledge
+      const wd = b.onWall || 0;
+      if (wd && b.vy > -40) for (let k = 1; k <= K.ledgeNudge; k++) {
+        if (!ph.blocked(b, b.x, b.y - k, -1, 0) && !ph.blocked(b, b.x + wd, b.y - k, 0, 0) && ph.blocked(b, b.x + wd, b.y - k + 1, 1, b.y + b.h - k)) { b.y -= k; b.x += wd; b.vy = 0; break; }
+      }
+    }
     ph.moveBody(b, dt);
     // ceiling corner correction (4 px)
     if (b.hitCeiling && vy0 < 0) {
@@ -256,15 +275,6 @@ export class Wren {
       }
     }
     if (!b.onGround) this.airT += dt; else this.airT = 0;
-    // landing-edge forgiveness: nudge onto a ledge missed by <= 3 px (only real falls, never pulling back
-    // towards a ledge she just walked/jumped off: nudge must not oppose the horizontal velocity)
-    if (!b.onGround && b.vy > 60 && vy0 > 0 && this.airT > 10 / 60) {
-      for (let d = 1; d <= K.ledgeNudge && !b.onGround; d++) for (const s of [1, -1]) {
-        if (b.vx * s < -1) continue;
-        const nx = b.x + s * d;
-        if (!ph.blocked(b, nx, b.y, 0, 0) && ph.blocked(b, nx, b.y + 1, 1, b.y + b.h) && !ph.blocked(b, b.x, b.y + 1, 1, b.y + b.h)) { b.x = nx; break; }
-      }
-    }
     if (b.onGround) {
       this.coyote = K.coyote; this.airDashes = 1; this.airJumps = 1; this.lastWall = 0;
       if (!wasGround) this.onLand(vy0, vx0);
@@ -290,7 +300,11 @@ export class Wren {
   doJump(v, clip) {
     const b = this.body;
     const inp = this.game.input || NULL_INPUT;
-    b.vy = v; this.coyote = 0; this.jumpHeld = inp.down('jump'); b.onGround = false; this.jumpT = 0;   // buffered tap already released -> full jump
+    // fresh press (this frame): variable jump, cuttable after 2 f even if released inside the frame.
+    // buffered press still held: cuttable after 4 f. Buffered press already released before take-off: full jump.
+    const fresh = this.jAge <= (inp.lastDt || 1 / 60) + 1e-6;
+    b.vy = v; this.coyote = 0; b.onGround = false; this.jumpT = 0;
+    this.jumpHeld = fresh || inp.down('jump'); this.minJT = fresh ? K.minJumpFresh : K.minJumpT;
     sfx(this.game.audio, 'jump');
     FX.dust(this.particles, b.x + 4, b.y + 18, 3);
     this.setClip(clip, true);

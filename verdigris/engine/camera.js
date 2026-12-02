@@ -49,8 +49,11 @@ export class Camera {
     if (fk > 0 && tg.focusX !== undefined) {
       let bx = tg.x + (tg.focusX - tg.x) * o.focusMix - this.w / 2;
       const lo = Math.max(tg.x, tg.focusX) + o.focusMargin - this.w, hi = Math.min(tg.x, tg.focusX) - o.focusMargin;
-      bx = lo <= hi ? Math.max(lo, Math.min(hi, bx)) : (tg.x + tg.focusX) / 2 - this.w / 2;
+      // the player always wins: if both can't fit, keep her >= focusMargin inside and lean toward the boss
+      const plo = tg.x + o.focusMargin - this.w, phi = tg.x - o.focusMargin;
+      bx = lo <= hi ? Math.max(lo, Math.min(hi, bx)) : Math.max(plo, Math.min(phi, bx));
       tx += (bx - tx) * fk;
+      tx = Math.max(tg.x + o.focusMargin - this.w, Math.min(tg.x - o.focusMargin, tx));
     }
     this.tx = tx;
     // --- vertical: platform snap when grounded; long falls frame the landing below

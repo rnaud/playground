@@ -69,7 +69,7 @@ export default {
   legend: { '#': 1, '=': 2, '^': 3, '~': 5, B: 0, H: 0 },
   entities: [
     { kind: 'sentry', x: 24, y: 616, opts: { mount: 'wall' } },
-    { kind: 'brute', x: 408, y: 752 },
+    { kind: 'brute', x: 296, y: 752 },
   ],
   pickups: [
     { kind: 'ability', id: 'cling', x: 88, y: 752 },
