@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261202b';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261202b';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261202b';
+} from '../world.js?v=20261202c';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261202c';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261202c';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from '../pixel.js?v=20261202b';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from '../pixel.js?v=20261202c';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;

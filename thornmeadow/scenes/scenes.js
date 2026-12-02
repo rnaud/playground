@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   LOOK, U, leafGeometry, leafMaterial, pineGeometry, trunkGeometry, rockGeometry, tuftGeometry, patch, halo, hash2, vnoise, fbm, rng,
-} from '../world.js?v=20261202b';
-import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202b';
-import { SCENES, ORDER } from './defs.js?v=20261202b';
+} from '../world.js?v=20261202c';
+import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202c';
+import { SCENES, ORDER } from './defs.js?v=20261202c';
 
 export const IW = 1456, IH = 816;
 const Q = new URLSearchParams(location.search);
@@ -422,7 +422,8 @@ function streakTexture(pal) {
   const key = JSON.stringify(pal); if (streakCache.has(key)) return streakCache.get(key);
   const N = 32, cv = document.createElement('canvas'); cv.width = cv.height = N; const ctx = cv.getContext('2d'), im = ctx.createImageData(N, N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const l = 0.45 + (hash2(Math.floor(x / 2), 3) - 0.5) * 0.6 + (hash2(Math.floor(x / 2), Math.floor(y / 5)) - 0.5) * 0.3 + (y % 11 === 0 && hash2(x >> 2, y) > 0.5 ? -0.4 : 0);
+    const cx = Math.floor((x + Math.floor(hash2(Math.floor(y / 6), 7) * 3)) / 5);   // blocky fused columns, broken by cross-cracks
+    const l = 0.5 + (hash2(cx, 3) - 0.5) * 0.5 + (hash2(cx, Math.floor(y / 7)) - 0.5) * 0.35 + (vnoise(x * 0.15, y * 0.15) - 0.5) * 0.3 - ((x + Math.floor(hash2(Math.floor(y / 6), 7) * 3)) % 5 === 0 ? 0.35 : 0) - (y % 9 === 0 && hash2(cx, y) > 0.6 ? 0.3 : 0);
     const c = pal[clamp(Math.floor(l * pal.length), 0, pal.length - 1)], o = (y * N + x) * 4;
     im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255;
   }
@@ -441,6 +442,61 @@ function column({ x, y, r = 2, h = 2, rp, hp, sidePal = [[14, 22, 34], [24, 34, 
   const sideM = patch(new THREE.MeshLambertMaterial({ map: side, flatShading: true })), topM = patch(new THREE.MeshLambertMaterial({ map: top }));
   const m = new THREE.Mesh(geo, [sideM, topM, topM]); m.position.y = h / 2; m.rotation.y = rot; m.castShadow = m.receiveShadow = true;
   const g = new THREE.Group(); g.add(m); return at(g, x, y);
+}
+// a basalt plateau: a footprint (ground px) extruded hp px tall on screen. The edge is cut into narrow facets
+// pushed in and out, so the cliff reads as fused columns; streaked sides, a cobbled top like the floor round it.
+function mesa({ pts, hp, h, facet = 0.42, jag = 0.14, sidePal = [[22, 24, 30], [36, 38, 44], [54, 52, 56], [76, 70, 68], [102, 90, 82]],
+  topPal = [[33, 60, 76], [43, 62, 75], [59, 82, 94], [80, 96, 102]], joint = [9, 18, 28], tile = 1.7, seed = 1 }) {
+  if (hp) h = hp * K / VK;
+  let W0 = pts.map(([px, py]) => { const p = G(px, py, 0); return [p.x, p.z]; });
+  let area = 0; W0.forEach(([ax, az], i) => { const [bx, bz] = W0[(i + 1) % W0.length]; area += ax * bz - bx * az; });
+  if (area < 0) W0 = W0.reverse();   // counter-clockwise in x / z, so (dz, -dx) points out
+  const ring = [];
+  W0.forEach(([ax, az], i) => {
+    const [bx, bz] = W0[(i + 1) % W0.length], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / facet)), ox = (bz - az) / L, oz = -(bx - ax) / L;
+    for (let k = 0; k < n; k++) { const t = k / n, o = (hash2(i * 31 + k, seed) - 0.5) * 2 * jag; ring.push([ax + (bx - ax) * t + ox * o, az + (bz - az) * t + oz * o, h * (1 + (hash2(k, i + seed * 5) - 0.5) * 0.06)]); }
+  });
+  const pos = [], uv = [], N = ring.length; let cum = 0;
+  for (let i = 0; i < N; i++) {
+    const [ax, az, ah] = ring[i], [bx, bz, bh] = ring[(i + 1) % N], L = Math.hypot(bx - ax, bz - az);
+    const q = [[ax, -0.1, az, cum, 0], [bx, -0.1, bz, cum + L, 0], [bx, bh, bz, cum + L, bh], [ax, ah, az, cum, ah]];
+    for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+    cum += L;
+  }
+  const sideCount = pos.length / 3;
+  const tris = THREE.ShapeUtils.triangulateShape(ring.map(([rx, rz]) => new THREE.Vector2(rx, rz)), []);
+  for (const tr of tris) for (const k of [tr[0], tr[2], tr[1]]) { const [rx, rz, rh] = ring[k]; pos.push(rx, rh, rz); uv.push(rx / tile, rz / tile); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.addGroup(0, sideCount, 0); geo.addGroup(sideCount, pos.length / 3 - sideCount, 1); geo.computeVertexNormals();
+  const side = streakTexture(sidePal).clone(); side.needsUpdate = true;
+  const top = flagstones(topPal, joint).clone(); top.needsUpdate = true;
+  const m = new THREE.Mesh(geo, [patch(new THREE.MeshLambertMaterial({ map: side, flatShading: true })), patch(new THREE.MeshLambertMaterial({ map: top, side: THREE.DoubleSide }))]);
+  m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+}
+// a crag: a wall of tall rock slabs, each in two or three steps that lean back as they rise, snow on every ledge.
+// blocks: [x, y, wp, hp] — ground point, width and screen height in reference px.
+function crag({ blocks, pal = [[66, 70, 86], [82, 84, 100], [98, 96, 110], [114, 110, 122]], snow = [196, 216, 228], depth = [0.7, 1.3], seed = 1 }) {
+  const R = rng(seed), rocks = [], caps = [];
+  for (const [x, y, wp, hp] of blocks) {
+    const base = G(x, y, 0), w = wp * K, H = hp * K / VK, d = depth[0] + R() * (depth[1] - depth[0]), rot = (R() - 0.5) * 0.6, steps = 2 + Math.floor(R() * 3), zj = (R() - 0.5) * 0.4;
+    let v = 0;
+    for (let s = 0; s < steps; s++) {
+      const sh = s === steps - 1 ? H - v : H / steps * (0.7 + R() * 0.6), back = s * 0.3 * d, ww = w * (1 - s * 0.08) * (0.9 + R() * 0.2), dd = d - back;
+      const c = new THREE.Vector3(base.x, v + sh / 2, base.z - d / 2 - back / 2 + zj);
+      rocks.push([c, rot, ww, sh, dd, R()]);
+      if (s < steps - 1 || hp < 200) caps.push([new THREE.Vector3(c.x, v + sh + 0.07, c.z + 0.04), rot, ww * (0.85 + R() * 0.17), 0.15, dd * 0.95]);
+      v += sh;
+    }
+  }
+  const g = new THREE.Group(), pc = pal.map(rgb), sc = rgb(snow);
+  const mk = (list, colorFn) => {
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), patch(new THREE.MeshLambertMaterial({ color: 0xffffff })), list.length);
+    list.forEach((s, i) => { _q.setFromEuler(_e.set(0, s[1], 0)); im.setMatrixAt(i, _m4.compose(s[0], _q, _s.set(s[2], s[3], s[4]))); im.setColorAt(i, colorFn(s)); });
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(im);
+  };
+  mk(rocks, (s) => pc[Math.min(pc.length - 1, Math.floor(s[5] * pc.length))]);
+  mk(caps, () => sc);
+  scene.add(g); return g;
 }
 // dressed stone blocks with mortar joints, for ruins; texture tiles in world units so blocks stay one size
 const brickCache = new Map();
@@ -579,7 +635,7 @@ function cave({ x, y, s = 1, rot = 0, stone = [120, 110, 100], wood = [110, 70, 
 const t = {
   IW, IH, PX, W, H, K, VK, G, rgb, ...shapes, ...colors, fill, glow, scatter, slabs, cobbles, water, hp,
   tree, pine, rock, tufts, cloud, gnarl, hero: (o) => actor(makeHero, o), dog: (o) => actor(makeDog, o), hermit: (o) => actor(makeHermit, o),
-  fire, tent, torii, lamp, crystal, mushroom, fern, column, block, ruin, peak, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
+  fire, tent, torii, lamp, crystal, mushroom, fern, column, mesa, crag, block, ruin, peak, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
   light(x, y, h, c, power, dist = 8, decay = 1.6) { const l = new THREE.PointLight(rgb(c), power, dist, decay); l.position.copy(G(x, y, h)); scene.add(l); lights.push(l); return l; },
 };
 D.build(t);
