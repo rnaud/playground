@@ -15,7 +15,7 @@ export const DISTRICT_NAME = { A: 'THE CAUSEWAY', B: 'RELIQUARY GATE', C: 'LANTE
 export function buildWorldMap(rooms) {
   const cells = {};
   for (const id in rooms) {
-    const r = rooms[id]; if (!r.map) continue;
+    const r = rooms[id]; if (!r.map || r.debug) continue;
     const tw = Math.max(...r.tiles.map((s) => s.length)), th = r.tiles.length;
     const w = Math.max(1, Math.round(tw * 16 / 480)), h = Math.max(1, Math.round(th * 16 / 272));
     const doors = (r.doors || []).map((d) => {
@@ -78,10 +78,22 @@ export function drawMinimap(r, g, x, y) {
 }
 
 export class MapScreen {
-  constructor(game) { this.game = game; this.panX = 0; this.panY = 0; this.t = 0; }
-  open() { this.panX = 0; this.panY = 0; this.t = 0; }
+  constructor(game) { this.game = game; this.panX = 0; this.panY = 0; this.t = 0; this.travel = null; }
+  // travel: list of {room, name} destinations (lit Wayflames) or null when fast travel is unavailable here
+  open(travel = null) {
+    this.panX = 0; this.panY = 0; this.t = 0; this.travel = travel && travel.length > 1 ? travel : null;
+    this.sel = this.travel ? Math.max(0, this.travel.findIndex((d) => d.room === this.game.roomId)) : 0;
+  }
+  // returns the chosen destination room id on confirm (travel mode), else null
   update(dt, input) {
     this.t += dt;
+    if (this.travel) {
+      const n = this.travel.length;
+      if (input.pressed('right') || input.pressed('down')) this.sel = (this.sel + 1) % n;
+      if (input.pressed('left') || input.pressed('up')) this.sel = (this.sel + n - 1) % n;
+      if (input.pressed('jump') || input.pressed('confirm')) { const d = this.travel[this.sel]; return d.room === this.game.roomId ? 'close' : d.room; }
+      return null;
+    }
     const s = 6 * dt; // cells / s
     this.panX += input.axisX() * s; this.panY += input.axisY() * s;
   }
@@ -93,7 +105,9 @@ export class MapScreen {
     if (cur) drawText(r, (DISTRICT_NAME[cur.district] || '') + '  -  ' + cur.name.toUpperCase(), 452, 24, { color: C('#7fa89c'), align: 'right' });
     const cw = 16, ch = 9, clip = [18, 36, 444, 200];
     const pp = cur ? playerCellPos(g, cur) : { fx: 0, fy: 0 };
-    const ox = (cur ? cur.x + pp.fx : 0) + this.panX - (clip[2] / cw) / 2, oy = (cur ? cur.y + pp.fy : 0) + this.panY - (clip[3] / ch) / 2;
+    const tsel = this.travel && cells[this.travel[this.sel].room];
+    const fcx = tsel ? tsel.x + tsel.w / 2 : (cur ? cur.x + pp.fx : 0), fcy = tsel ? tsel.y + tsel.h / 2 : (cur ? cur.y + pp.fy : 0);
+    const ox = fcx + this.panX - (clip[2] / cw) / 2, oy = fcy + this.panY - (clip[3] / ch) / 2;
     let n = 0;
     for (const id of g.state.visited) {
       const c = cells[id]; if (!c) continue; n++;
@@ -104,7 +118,19 @@ export class MapScreen {
       r.uiRect(px - 1, py - 1, 3, 3, C('#ffb050'), { z: 3 });
     }
     if (!n) drawText(r, 'NO ROOMS CHARTED', 240, 130, { align: 'center', color: C('#7fa89c') });
-    drawText(r, 'ARROWS PAN    M / ESC CLOSE', 240, 242, { align: 'center', color: C('#7fa89c'), shadow: null });
+    if (this.travel) {
+      for (const d of this.travel) {
+        const c = cells[d.room]; if (!c) continue;
+        const on = d === this.travel[this.sel];
+        const px = Math.round(clip[0] + (c.x + c.w / 2 - ox) * cw), py = Math.round(clip[1] + (c.y + c.h / 2 - oy) * ch);
+        if (px < clip[0] || py < clip[1] || px > clip[0] + clip[2] || py > clip[1] + clip[3]) continue;
+        if (on) { const k = Math.floor(this.t * 4) % 2; r.uiRect(px - 4 - k, py - 4 - k, 9 + 2 * k, 9 + 2 * k, C('#ffd27a'), { z: 4 }); r.uiRect(px - 3 - k, py - 3 - k, 7 + 2 * k, 7 + 2 * k, C('#0a1414'), { z: 4.1 }); }
+        r.uiRect(px - 1, py - 2, 3, 4, C(on ? '#fff0b0' : '#ff9a40'), { z: 4.2 });
+      }
+      const d = this.travel[this.sel];
+      drawText(r, 'TRAVEL TO: ' + d.name.toUpperCase(), 240, 212, { align: 'center', color: C('#ffd27a') });
+      drawText(r, 'ARROWS CHOOSE    JUMP TRAVEL    M CLOSE', 240, 242, { align: 'center', color: C('#7fa89c'), shadow: null });
+    } else drawText(r, 'ARROWS PAN    M / ESC CLOSE', 240, 242, { align: 'center', color: C('#7fa89c'), shadow: null });
     // legend
     let lx = 28;
     for (const k of Object.keys(DISTRICT_COL)) {

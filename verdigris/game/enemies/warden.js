@@ -11,7 +11,7 @@
 // Phases at 66% / 33% (roar beat). Stagger after 10 hits in 6 s (kneels, lamp flickers).
 
 import { Boss } from './boss.js';
-import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ramp } from './base.js';
+import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ramp, safeLight } from './base.js';
 import { VerletChain } from '../../engine/anim.js';
 
 const SH = [30, -92];                       // hammer shoulder (local)
@@ -244,8 +244,8 @@ export class Warden extends Boss {
     if (this.beamOn) {
       const [x0, y0] = this.w(hx + 4, hy), tx = this.beamX, ty = this.feetY - 2;
       const dx = tx - x0, dy = ty - y0, d = Math.hypot(dx, dy);
-      r.light({ x: x0, y: y0, color: [0.7, 1, 1], radius: d + 40, intensity: 1.0, z: 30, type: 'spot', dir: [dx / d, dy / d], cone: 0.1, halo: 0.08, shadow: false });
-      r.light({ x: tx, y: ty - 4, color: [0.7, 1, 1], radius: 34, intensity: 0.9, z: 10, halo: 0.3 });
+      safeLight(r, { x: x0, y: y0, color: [0.7, 1, 1], radius: d + 40, intensity: 1.0, z: 30, type: 'spot', dir: [dx / d, dy / d], cone: 0.1, halo: 0.08, shadow: false });
+      safeLight(r, { x: tx, y: ty - 4, color: [0.7, 1, 1], radius: 34, intensity: 0.9, z: 10, halo: 0.3 });
     }
   }
   drawExtra(r) {

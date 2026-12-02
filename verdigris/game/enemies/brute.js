@@ -4,7 +4,7 @@
 // shockwaves run along the floor both ways (jump them) -> 1.2 s slumped recovery (punish window).
 // Vent: bellows inflate 0.55 s -> scalding steam burst around it. Ref: references/locked/enemy-bellowsbrute.png.
 
-import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, clamp } from './base.js';
+import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, clamp, safeLight } from './base.js';
 import { T } from '../../engine/physics.js';
 
 export class BellowsBrute extends Enemy {
@@ -148,7 +148,7 @@ export class BellowsBrute extends Enemy {
     const { lean, crouch } = this.pose(), g = this.grill;
     this.light(r, 10 + lean, -32 + crouch, [1, 0.5, 0.22], 46 + (g - 1) * 24, 0.9 * g, { halo: 0.6, z: 18, shadow: true });
     this.light(r, 7 + lean, -55 + crouch, [1, 0.55, 0.25], 18, 0.5 * g, { halo: 0.5, z: 10 });
-    for (const w of this.waves) r.light({ x: w.x, y: w.y + 6, color: [0.8, 0.95, 0.9], radius: 20, intensity: 0.35, z: 8, halo: 0.4 });
+    for (const w of this.waves) safeLight(r, { x: w.x, y: w.y + 6, color: [0.8, 0.95, 0.9], radius: 20, intensity: 0.35, z: 8, halo: 0.4 });
   }
   drawExtra(r) {
     for (const w of this.waves) { // dithered steam crescent

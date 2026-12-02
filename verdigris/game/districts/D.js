@@ -6,14 +6,23 @@ import { T } from '../../engine/physics.js';
 import { hex, mixc, mulc, rampAt, hash2, valueNoise, hashStr, RNG } from '../../engine/pixel.js';
 import { DP } from './D/props.js';
 import { roomSize, VIEW_W } from './C.js';
+import { smogBank, plume } from './C/smog.js';
+import './D/dress.js';
 
-// Black smoke column (animated steam volume) rising from (x, y), lit from the sunset behind.
+// Black smoke column rising from (x, y), lit by the sunset behind (soft alpha plume with chunky puff edges, C/smog.js).
+// o: {w, h, parallax, drift:[dx], seed, ramp (5 colours dark->light), density, alpha, hard}
 export function blackSmoke(x, y, o = {}) {
-  const w = o.w || 60, h = o.h || 150, f = o.parallax ?? 0.5;
-  return { kind: 'steam', parallax: f, x: x - w * 0.4, y: y - h, w, h, src: [x, y], srcR: o.srcR || h * 0.85, scale: o.scale || 16,
-    density: o.density ?? 1.05, speed: o.speed ?? 0.2, drift: o.drift || [-0.45, 0.9], light: o.light || [0.5, 0.6], seed: o.seed || 1,
-    bright: o.bright ?? 1, soft: 0.12, alpha: o.alpha ?? 1, ramp: o.ramp || DP.smoke };
+  const ramp = o.ramp || DP.smoke;
+  return plume({ x, y, h: o.h || 150, w1: (o.w || 60) * 0.7, w0: o.w0, parallax: o.parallax ?? 0.5, drift: [o.drift ? o.drift[0] : -0.45, 0],
+    seed: o.seed || 1, scale: o.scale || 15, speed: o.speed ?? 0.22, density: (o.density ?? 1.05) * (o.alpha ?? 1), hard: o.hard ?? 0.55,
+    dark: ramp[0], light: ramp[3], hi: ramp[4], ldir: o.ldir || [0.8, 0.4], levels: 7, maxA: o.maxA ?? 0.95, fade: o.fade ?? 0.5 });
 }
+// Sunset haze bank (pink-violet) for D rooms.
+export function haze(o = {}) {
+  return smogBank({ edge: 10, puff: 60, density: 0.55, maxA: 0.7, top: '#9a5a6c', bot: '#e08a8c', hi: '#ffb89a', scale: 0.02, speed: 0.03, floor: 0.25, ...o });
+}
+// Rim + lamp response for near parallax layers (engine lit-layer option): sunset from the upper right / behind.
+export const D_RIM = { color: '#ffb08a', dir: [0.75, -0.65], k: 0.35 };
 
 // ------------------------------------------------------------------ tile style
 // D_iron: riveted dark iron plates with rust streaks and a sunset-lit grating lip. Rows >= st.stoneRow (or
@@ -33,9 +42,28 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
         let v, ramp = iron;
         if (isStone) {
           ramp = stone;
-          const bh = 7, row = Math.floor(wy / bh), ry = wy - row * bh, bw = 13 + (row % 3 === 1 ? 4 : 0), off = (row & 1) * 6, bx = Math.floor((wx + off) / bw), rx = (wx + off) - bx * bw;
-          v = 0.4 + (hash2(bx, row, seed) - 0.5) * 0.25 + (valueNoise(wx * 0.4, wy * 0.4, seed) - 0.5) * 0.14;
-          if (ry === 0 || rx === 0) v = 0.08; else if (ry === 1) v += 0.16; else if (rx === 1) v += 0.06; else if (ry === bh - 1) v -= 0.12;
+          // ashlar courses of varied height, blocks of varied width, chipped arrises, rust-stained blocks,
+          // a projecting cornice course every 64 px (dentils + under-shadow)
+          const band = Math.floor(wy / 64), by = wy - band * 64;
+          if (by < 6 && depth >= 1) { // cornice
+            v = by === 0 ? 0.78 : by === 1 ? 0.6 : by === 4 ? 0.12 : by === 5 ? 0.05 : 0.42 + ((wx % 6) < 3 && by >= 2 && by <= 3 ? -0.18 : 0);
+          } else {
+            const rowH = [7, 9, 7, 6, 8][((band * 5 + Math.floor((by) / 8)) % 5 + 5) % 5];
+            const row = Math.floor(wy / 8), ry = wy - row * 8, off = Math.floor(hash2(row, 1, seed) * 20);
+            const bwid = 10 + Math.floor(hash2(Math.floor((wx + off) / 16), row, seed + 1) * 3) * 4, bx = Math.floor((wx + off) / bwid), rx = (wx + off) - bx * bwid;
+            const r = hash2(bx, row, seed);
+            v = 0.42 + (r - 0.5) * 0.3 + (valueNoise(wx * 0.4, wy * 0.4, seed) - 0.5) * 0.12;
+            if (ry === 0 || rx === 0) v = 0.08; else if (ry === 1) v += 0.16; else if (rx === 1) v += 0.07; else if (ry === 7) v -= 0.14; else if (rx === bwid - 1) v -= 0.08;
+            if (r > 0.86 && ry > 1) v -= 0.14;                                     // dark weathered block
+            if ((ry === 1 && rx === 1 || ry === 6 && rx === bwid - 2) && hash2(bx, row, seed + 4) < 0.4) v = 0.08; // chipped corner
+            if (r < 0.035 && ry > 1 && rx > 1) { ramp = rust; v = 0.26 + (ry / 8) * 0.08; }   // rust-stained block
+            if (rowH === 6 && hash2(wx >> 2, row, seed + 9) < 0.04) v -= 0.25;          // crack
+          }
+          // iron pipes bolted onto deep stone walls
+          const pcol = Math.floor(wx / 96), pxl = wx - pcol * 96 - Math.floor(hash2(pcol, 2, seed) * 70) - 10;
+          if (depth >= 2 && hash2(pcol, 3, seed) < 0.45 && pxl >= 0 && pxl < 4) {
+            ramp = iron; v = [0.55, 0.42, 0.3, 0.12][pxl] + ((wy % 24) < 2 ? 0.25 : 0);
+          }
         } else {
           const ph = 8, pw = 16, row = Math.floor(wy / ph), ry = wy - row * ph, off = (row & 1) * 8, bx = Math.floor((wx + off) / pw), rx = (wx + off) - bx * pw;
           v = 0.3 + (hash2(bx, row, seed) - 0.5) * 0.12 + (valueNoise(wx * 0.15, wy * 0.3, seed) - 0.5) * 0.1;
@@ -91,39 +119,51 @@ export const ENV_D = {
 };
 
 // ------------------------------------------------------------------ parallax generators
-function layersD(room) {
-  const { maxCx, maxCy } = roomSize(room), seed = hashStr(room.id || 'D') % 9973, rng = new RNG(seed);
-  const span = (f) => VIEW_W + maxCx * f, Y = (sy, f) => sy + maxCy * f;
+// opts: {stacks (true), machines (true), sy (shift screen y), seed}
+export function layersD(room, opts = {}) {
+  const { maxCx, maxCy } = roomSize(room), seed = (opts.seed ?? hashStr(room.id || 'D')) % 9973, rng = new RNG(seed);
+  const span = (f) => VIEW_W + maxCx * f, Y = (sy, f) => sy + (opts.sy || 0) + maxCy * f;
   const L = [];
   { const f = 0.02, items = []; for (let x = rng.int(0, 60); x < span(f); x += rng.int(110, 200)) items.push({ type: 'D_cloud', x, y: Y(rng.int(50, 140), f), w: rng.int(90, 180), h: rng.int(26, 44), seed: seed + x });
     L.push({ kind: 'sprites', parallax: f, fog: 0.1, items }); }
   { const f = 0.04, items = []; for (let x = 0; x < span(f) + 300; x += 300) items.push({ type: 'D_refinery', x: x + 150, y: Y(228, f), w: 300, h: 110, seed: seed + x, base: 0.55 });
     L.push({ kind: 'sprites', parallax: f, fog: 0.35, items }); }
-  L.push({ kind: 'fog', parallax: 0.06, y: Y(205, 0.06), h: 50, density: 0.5, color: '#f08a98', scale: 0.014, speed: 0.02, steps: 6, seed: 3 });
+  L.push(haze({ parallax: 0.06, y: Y(200, 0.06), h: 60, density: 0.45, maxA: 0.55, top: '#c86a78', bot: '#f29a98', hi: '#ffc0a0', seed: 3 }));
   { const f = 0.1, items = []; for (let x = 0; x < span(f) + 300; x += 260) items.push({ type: 'D_refinery', x: x + 130, y: Y(236, f), w: 280, h: 140, seed: seed * 3 + x, base: 0.3 });
     L.push({ kind: 'sprites', parallax: f, fog: 0.28, items }); }
-  for (let x = rng.int(40, 140); x < span(0.12); x += rng.int(140, 260)) L.push(blackSmoke(x, Y(rng.int(120, 160), 0.12), { parallax: 0.12, w: 50, h: 120, seed: x, alpha: 1, ramp: ['#4a3040', '#5a3a4a', '#6c4656', '#7e5262', '#985e6c'] }));
-  L.push({ kind: 'fog', parallax: 0.16, y: Y(200, 0.16), h: 70, mode: 'ground', density: 0.45, color: '#c86a7a', scale: 0.018, speed: 0.03, steps: 6, seed: 5 });
-  { const f = 0.3, items = []; for (let x = 20; x < span(f); x += rng.int(90, 160)) {
+  for (let x = rng.int(40, 140); x < span(0.12); x += rng.int(140, 260)) L.push(blackSmoke(x, Y(rng.int(120, 160), 0.12), { parallax: 0.12, w: 54, h: 130, seed: x, alpha: 0.8, hard: 0.35, ramp: ['#5a3a4a', '#6c4656', '#7e5262', '#985e6c', '#b87478'] }));
+  L.push(haze({ parallax: 0.16, y: Y(196, 0.16), h: 70, density: 0.5, maxA: 0.6, top: '#a8606e', bot: '#d87c88', seed: 5 }));
+  if (opts.stacks !== false) { const f = 0.3, items = []; for (let x = 20; x < span(f); x += rng.int(90, 160)) {
       items.push({ type: 'D_stack', x, y: Y(250, f), w: rng.int(10, 18), h: rng.int(140, 230), seed: seed + x, rim: 0, ribbed: rng.chance(0.4) });
       items.push({ type: 'D_boiler', x: x + rng.int(30, 60), y: Y(250, f), w: rng.int(50, 80), h: rng.int(70, 110), seed: seed + x * 3, rim: 0 });
     }
-    L.push({ kind: 'sprites', parallax: f, fog: 0.3, tint: [0.85, 0.8, 0.9, 1], items }); }
-  for (let x = rng.int(20, 90); x < span(0.32); x += rng.int(160, 280)) L.push(blackSmoke(x, Y(rng.int(40, 90), 0.32), { parallax: 0.32, w: 70, h: 120, seed: x * 7 }));
-  L.push({ kind: 'fog', parallax: 0.4, y: Y(210, 0.4), h: 60, mode: 'ground', density: 0.5, color: '#9a6a84', scale: 0.022, speed: 0.04, steps: 6, seed: 7 });
-  { const f = 0.55, items = []; for (let x = 0; x < span(f); x += rng.int(150, 230)) {
+    L.push({ kind: 'sprites', parallax: f, fog: 0.3, tint: [0.85, 0.8, 0.9, 1], rim: { ...D_RIM, k: 0.3 }, items }); }
+  for (let x = rng.int(20, 90); x < span(0.32); x += rng.int(160, 280)) L.push(blackSmoke(x, Y(rng.int(40, 90), 0.32), { parallax: 0.32, w: 74, h: 130, seed: x * 7 }));
+  L.push(haze({ parallax: 0.4, y: Y(212, 0.4), h: 56, density: 0.5, maxA: 0.6, top: '#8a5a72', bot: '#b87486', seed: 7 }));
+  if (opts.machines !== false) { const f = 0.55, items = []; for (let x = 0; x < span(f); x += rng.int(150, 230)) {
       items.push({ type: 'D_machine', x: x + 40, y: Y(262, f), w: rng.int(60, 100), h: rng.int(40, 80), seed: seed + x * 5, rim: 1 });
       items.push({ type: 'D_boiler', x: x + 70, y: Y(262, f), w: rng.int(60, 90), h: rng.int(80, 120), seed: seed + x * 11, rim: 1 });
     }
-    L.push({ kind: 'sprites', parallax: f, fog: 0.1, items }); }
-  L.push({ kind: 'fog', parallax: 0.7, y: Y(222, 0.7), h: 50, mode: 'ground', density: 0.55, color: '#8a6680', scale: 0.025, speed: 0.05, steps: 6, seed: 9 });
+    L.push({ kind: 'sprites', parallax: f, fog: 0.1, lit: 0.4, rim: D_RIM, items }); }
+  L.push(haze({ parallax: 0.7, y: Y(226, 0.7), h: 44, density: 0.5, maxA: 0.6, top: '#7a5470', bot: '#a86a80', hi: '#e89a90', seed: 9 }));
   return L;
 }
-function fgD(room) {
+export function fgD(room) {
   const { maxCx, maxCy } = roomSize(room), f = 1.3, items = [], rng = new RNG(7);
   for (let x = rng.int(40, 200); x < VIEW_W + maxCx * f; x += rng.int(260, 420))
     items.push({ type: 'D_pipe', x, y: 272 + maxCy * f + 6, w: 70, h: 40, thick: 12, path: [[0, 34], [24, 34], [24, 6], [70, 6]], rim: 1, tint: [0.18, 0.13, 0.17, 1] });
   return [{ kind: 'sprites', parallax: f, items }];
+}
+
+// Room dressing basics: marker lamps (lamp posts / caged red wall lamps) + hook ring visuals.
+export function dMarkers(base, o = {}) {
+  const props = [];
+  for (const m of base.markers || []) {
+    if (m.kind === 'walllamp') props.push({ type: 'D_walllamp', x: m.x, y: m.y, side: m.wall, ...(o.walllamp || {}) });
+    else if (m.kind === 'lamp') props.push({ type: 'D_lamppost', x: m.x, y: m.y, ...(o.lamp || {}) });
+  }
+  for (const h of base.hooks || []) props.push({ type: 'C_hook_ring', x: h.x, y: h.y - 10 });
+  return props;
 }
 
 export const district = {

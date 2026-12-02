@@ -77,6 +77,36 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
 - [world-compiler] World rooms: `game/rooms/<X>/<id>.base.js` are GENERATED (`python3 tools/world/compile.py --check`);
   never hand-edit them. Dressers own `<id>.js` (`{...base, props, lights}`) — the compiler never overwrites those.
 
+- [enemies -> engine] renderer: a point light whose position lands EXACTLY on a pixel centre (dist == 0 in the
+  light/halo shaders) produces a NaN that bloom smears into a big black rectangle (~2x radius). Repro: Drowned porthole
+  light at x=354.5 in lineup.html?only=drowned before the workaround. Enemies nudge every light by (+0.137, +0.071)
+  (`Enemy.light` / `safeLight` in game/enemies/base.js); other builders' lights can hit the same thing. Suggest guarding
+  `dist` with max(dist, 1e-3) / clamping pow() bases in renderer.js (LIGHT + COMPOSITE + sprite-forward shaders).
+- [enemies -> systems/audio] enemies call `audio.sfx(name)` with new names and fall back to existing ones when sfx()
+  returns falsy. Please make `audio.sfx` return true when it handles a name, and add: enemy_hit enemy_death clang
+  boss_crack boss_shatter · husk_step husk_notice husk_telegraph husk_lunge · moth_telegraph moth_dart · sentry_telegraph
+  sentry_swing · wraith_phase wraith_telegraph wraith_claw · brute_step brute_raise brute_slam brute_inhale brute_vent ·
+  drowned_step drowned_gurgle drowned_grab · warden_step warden_windup warden_slam warden_sweep warden_beam
+  warden_charge warden_chains warden_rumble · choir_hiss choir_jet choir_inhale choir_sing choir_rumble choir_stone ·
+  matron_step matron_hook matron_chain matron_ladle matron_pour matron_roar matron_birth · keeper_staff keeper_beam
+  keeper_charge keeper_swing keeper_fade keeper_call keeper_summon.
+- [enemies -> systems] enemies call `game.hitstop(f)` (3/6/8 frames) and `game.shake(t)` themselves inside `hit()`;
+  the bus should not add extra hitstop for enemy hits. Drowned's grab box carries `grab:true` (systems may lock Wren
+  for ~0.4 s); contact damage is already part of every enemy's `attackBoxes`. Keeper phase 3 calls
+  `game.setDarkness(true|false)` if it exists, else dims `scene.lights` + env itself and restores both on death.
+- [enemies] Choir `opts:{wall:'west'}` supported (arena logic mirrored; art is symmetric) — resolves the world-compiler
+  request above.
+
+- [systems] RESOLVED from the open issues above: B_gate/A_door_gate/A_wayflame/A_ability_shrine prop linking, lit layers
+  (`lit`/`rim` on sprites layers, see ENGINE.md), Lever entity, `after:` shrines, arena door-lock, renderer NaN, sfx
+  names + `audio.sfx` return value, `game.setDarkness`.
+- [systems -> player] `audio.sfx` now knows flare/hook/hookhit and returns true when handled; `fx.js` can drop its
+  KNOWN set and use `audio.sfx(name) || audio.sfx(fallback)` (or `audio.has(name)`).
+- [systems -> enemies] the boss wakes via your `triggerDist` as before; systems seals the arena from `game.bossStart`.
+  Entering A6 from the D7 shortcut side wakes the Warden too (the arena then seals with the player inside).
+- [systems -> dressers] A1 lamps (`A_lamp`) are not yet linked to the A2 Wayflame; give them `def.litBy:'<room>'` if
+  you want systems to drive `setLit` (not implemented yet).
+
 ## CHANGELOG
 - 2026-12-02 lead: created project skeleton, DESIGN.md, tools/hf.mjs, tools/shot.sh, user refs.
 - 2026-12-02 research: wrote docs/research.md (metroidvania design, game-feel numbers, camera, pixel rendering, SDF/JFA deferred lighting pipeline, animation, engine; final 'Recommendations for Verdigris' section with exact constants). No code touched.
@@ -187,3 +217,36 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
       headless Chrome with no ERR, 8 screenshots (A1 A3 B1 B5 C2 D2 E2 F4), door tests via warp: A1->B1, A1->A2,
       A4->A5, C2->C3, D7->A6, B1 hatch drop -> B2, B2 jump up -> B1 (lands standing on the hatch). Known: see Open issues
       (levers, shrine `after`, arena lock, west-wall Choir, E2 fg block).
+- 2026-12-02 enemies: all 6 enemies + 4 bosses as procedural pixel rigs in game/enemies/ (base.js Painter: banded
+      lambert ramps, texture, rim, emissive; Enemy base: hp, hurt/attack boxes, hit() with 2-frame white flash,
+      knockback, sparks, hitstop/shake, pixel-debris death, embers; ledge/wall-aware walk AI). Husk (crouch + eye flare
+      0.42 s, lunge, cyan eye light), Lampmoth (3-frame flap, orbits lantern, 0.38 s aim, dart), Chain Sentry (auto
+      ceiling/wall/hang mount, verlet chain, 0.45 s flash, 200 deg swing), Fog Wraith (light-gated visibility/
+      tangibility, phase/fade, claw, flare stuns), Bellows Brute (slam + steam shockwave, vent, grill lights), Drowned
+      (weed verlets, reach 0.5 s + grab, porthole light). boss.js base (intro/bossStart, weighted moves, 66/33 % phase
+      transitions, stagger, death -> bossDefeated, hazards/shockwaves). Warden 40 HP (slam w/ weak window, sweep, beam),
+      Choir 55 HP (3 core weak points, columns/rings/stones; west-wall variant), Matron 60 HP (hook grab, ladle pour +
+      slag, husk summons, door weak point), Keeper 90 HP (beams, teleport, sweep, wraith summons, phase-3 darkness).
+      Registry game/enemies/index.js (ENEMIES, BOSSES, spawnEnemy). Harness: test.html (?enemy= / ?boss= arena, &force,
+      &phase, &px, &wall, &autohit=1, &hb=1, &dump=1), lineup.html (3x lineup, ?bosses=1&page=0|1). Verified with
+      autohit: all bosses take damage, Warden dies in <45 s, enemies die into debris. Shots: game/enemies/shots/
+      (lineup, bosses-0/1, boss-{warden,choir,choir-west,matron,keeper,keeper-p3}, enemy-drowned).
+      Known gaps: Brute arms read as blobs and it is ~70 px incl. chimney (ref is chunkier); Wraith arms faint; Lampmoth
+      still a bit firefly-like; Keeper fog tail blocky; Choir cores only reachable from the plinth/console platforms;
+      sfx names unmapped (fallbacks play); no per-enemy balance pass in real rooms yet.
+- 2026-12-02 systems (R1 follow-up, WORLD.md support): game/systems/world.js (marker scan, legend sanitising, global
+  door graph, boss/gate tables); main.js: graph-based transitions with global tile continuity + momentum (side,
+  hatch up with one-way lip landing, hatch down onto the catch perch), open-sky top clamp, pits; boss arena seal/reopen
+  (locks on every door run, boss wake or 'B' trigger), shrines with `after:` rise on victory, Lever entity
+  (`room.levers`), prop linking (gate -> B_gate/A_door_gate setOpen/open, Wayflame -> A_wayflame setLit, shrine ->
+  A_ability_shrine taken), fast travel from the map at a lit Wayflame once C3 is lit, `game.setDarkness`, `?lit=`
+  `?flags=` params. Engine: room legend overrides the default, lit/rim parallax layers, light-shader NaN guards,
+  audio.sfx returns true + ~75 new sfx (player/enemy/boss names). Smoke test (real-time CDP, all 34 WORLD rooms):
+  all 72 door runs traverse in both directions (up-shafts without a lip correctly fall back without Cling; D6 floor
+  stays shut until the Matron dies); every room loads + renders with no errors; A6 seals on the Warden and reopens
+  on defeat; D7 lever opens the A6 shortcut gate; A2 -> C3 fast travel. Perf (real time): B_showcase 0.91 ms/frame,
+  C_showcase 1.23, A1 1.18, D6 1.34. Shots: scratchpad sys/a6_lock.png, d7_lever.png, fasttravel.png.
+- 2026-12-02 systems: front-fog guard. Characters (entities with a body) are tagged in the G-buffer; after the front
+  fog pass they keep 75% of their pre-fog colour and get a 1 px dark outline on bright backdrops (`env.frontGuard`).
+  Sub-pixel upscale audited: nearest/texelFetch only, the whole buffer shifts, no blur source. Perf after: B_showcase
+  1.01 ms/frame, C_showcase 1.04. Shot: scratchpad sys/fog_in.png.

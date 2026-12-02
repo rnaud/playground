@@ -45,7 +45,7 @@ const OUTLINE = hex('#08080b');
 // top-left key light, banded + Bayer-dithered through a dark->light ramp; normals are written
 // so the engine's dynamic lights shade the rig too.
 export class Painter {
-  constructor(pc) { this.pc = pc; this.ox = 0; this.oy = 0; this.f = 1; this.L = LIGHT_TL; this.k = 0.72; }
+  constructor(pc) { this.pc = pc; this.ox = 0; this.oy = 0; this.f = 1; this.L = LIGHT_TL; this.k = 0.8; this.bands = 4; }
   begin(ox, oy, flip) { this.ox = ox; this.oy = oy; this.f = flip ? -1 : 1; return this; }
   X(x) { return Math.round(this.ox + this.f * x); }
   Y(y) { return Math.round(this.oy + y); }
@@ -57,15 +57,15 @@ export class Painter {
     const v = lambert(nx * this.f, ny, nz, this.L);
     let t = clamp((o && o.bias || 0) + 0.12 + v * 0.95);
     let r = rmp;
-    if (o && o.tex) { // mottled secondary material (rust patches, spots)
+    if (o && o.tex) { // secondary material clusters (rust patches, spots) - coarse 2x2 cells, no speckle
       const [r2, amt, sc, seed] = o.tex;
-      const n = valueNoise((this.lx(px)) * sc, (this.ly(py)) * sc, seed || 7);
+      const n = valueNoise(Math.floor(this.lx(px) / 2) * 2 * sc, Math.floor(this.ly(py) / 2) * 2 * sc, seed || 7);
       if (n > 1 - amt) r = r2;
     }
-    return rampAt(r, t, px, py);
+    return band(r, t, (o && o.bands) || this.bands);
   }
   put(px, py, c, nx, ny, o) {
-    const l = Math.hypot(nx, ny); if (l > 0.94) { nx *= 0.94 / l; ny *= 0.94 / l; } // keep nz real in the shader
+    [nx, ny] = facet(nx, ny);
     const opt = { n: [nx * this.f, ny], h: o && o.h != null ? o.h : 0.8 };
     if (o && o.e) opt.e = o.e; else { const k = (o && o.k) || this.k; c = [c[0] * k, c[1] * k, c[2] * k]; }
     this.pc.set(px, py, c, opt);
@@ -135,6 +135,19 @@ export class Painter {
     if (r >= 0.9) this.disc(x, y, Math.max(0.6, r - 0.6), Math.max(0.6, r - 0.6), null, { flat: core, e: cc, h: 1 });
     else this.px(x, y, core, { e: cc });
   }
+}
+
+// Pick one of `bands` shades spread over the ramp (hard clusters, no dither).
+export function band(r, t, bands = 4) {
+  const n = r.length, b = Math.min(bands, n);
+  const k = Math.min(b - 1, Math.floor(clamp(t) * b));
+  return r[Math.round(k * (n - 1) / Math.max(1, b - 1))];
+}
+// Snap a normal to 8 directions x 2 tilts (flat / bevel / rim) -> stepped engine lighting.
+export function facet(nx, ny) {
+  const l = Math.hypot(nx, ny); if (l < 0.25) return [0, 0];
+  const a = Math.round(Math.atan2(ny, nx) / (PI / 4)) * (PI / 4), m = l < 0.62 ? 0.45 : 0.8;
+  return [Math.cos(a) * m, Math.sin(a) * m];
 }
 
 // 2-bone IK (local coords). Returns elbow point. bend = +1/-1 picks the elbow side.
@@ -263,7 +276,7 @@ export class Enemy {
     if (!this.cfg.boss) this.dead = true;
   }
   // break the last raster into pixel debris (physical particles in their own colours)
-  shatter(stride = this.cfg.debrisStride || (this.cw * this.ch > 9000 ? 2 : 1), max = 900) {
+  shatter(stride = 1, max = this.cfg.boss ? 260 : 70) {
     const P = this.particles; if (!P) return;
     const pc = this.pc, wx = this.drawX ?? (this.cx - this.cox), wy = this.drawY ?? (this.feetY - this.coy);
     const cxl = this.cx - wx, cyl = this.cy - wy;
@@ -271,11 +284,10 @@ export class Enemy {
     for (let y = 0; y < pc.h; y += stride) for (let x = 0; x < pc.w; x += stride) {
       const i = y * pc.w + x; if (!pc.albedo[i * 4 + 3]) continue;
       if (Math.random() > keep) continue;
-      const e = pc.emissive[i * 3] + pc.emissive[i * 3 + 1] + pc.emissive[i * 3 + 2];
       const c = '#' + [0, 1, 2].map((k) => pc.albedo[i * 4 + k].toString(16).padStart(2, '0')).join('');
       const dx = x - cxl, dy = y - cyl, d = Math.hypot(dx, dy) || 1;
       const sp = 30 + Math.random() * 90;
-      P.emit({ life: [0.7, 1.6], size: stride, vx: dx / d * sp + (Math.random() - 0.5) * 30, vy: dy / d * sp - 60 - Math.random() * 90, gravity: 420, drag: 0.8, color: c, emissive: e > 60 ? 2 : 0, fade: true, wind: 0.05 }, wx + x, wy + y, 1);
+      P.emit({ life: [0.6, 1.3], size: Math.random() < 0.35 ? 2 : 1, vx: dx / d * sp + (Math.random() - 0.5) * 30, vy: dy / d * sp - 60 - Math.random() * 90, gravity: 460, drag: 0.6, color: c, emissive: 0, fade: true, wind: 0.02 }, wx + x, wy + y, 1);
       count++;
     }
     P.emit('ember', this.cx, this.cy, 6 + (this.cfg.boss ? 20 : 0), { spread: this.body.w / 2 });
@@ -312,13 +324,13 @@ export class Enemy {
         const pc = this.pc; pc.clear();
         this.painter.begin(this.cox, this.coy, this.facing < 0);
         this.paint(this.painter, pc, wx, wy);
-        pc.outline(this.outlineColor || OUTLINE);
+        selOutline(pc, this.outlineColor || OUTLINE);
         if (this.post) this.post(pc);
         if (this.flash > 0) whiten(pc);
         pc.computeNormals(1);
         updateSet(this.gl, this.set, pc);
       }
-      r.sprite(this.sprite, wx, wy, { z: this.z, emissive: this.emissiveMul ?? 1.6, occluder: false, tint: this.tint });
+      r.sprite(this.sprite, wx, wy, { z: this.z, emissive: this.emissiveMul ?? 1.0, occluder: false, tint: this.tint });
     }
     this.drawLights && this.drawLights(r, wx, wy, fx, fy);
     this.drawExtra && this.drawExtra(r, alpha);
@@ -329,7 +341,10 @@ export class Enemy {
   // local -> world from the live body (sim-time, not interpolated)
   wb(lx, ly) { return [this.cx + (this.facing < 0 ? -lx : lx), this.feetY + ly]; }
   light(r, lx, ly, color, radius, intensity, o = {}) {
-    const [x, y] = this.w(lx, ly);
+    let [x, y] = this.w(lx, ly);
+    // engine workaround: a light exactly on a pixel centre (dist == 0) yields a NaN that bloom smears
+    // into a big black rectangle (see STATUS open issues) -> nudge off the half-pixel grid.
+    x += 0.137; y += 0.071;
     r.light({ x, y, color: typeof color === 'string' ? rgbf(color) : color.length === 3 && color[0] > 1.5 ? color.map((v) => v / 255) : color, radius, intensity, z: o.z ?? 20, halo: o.halo ?? 0.6, shadow: o.shadow ?? false, k: o.k ?? 8, falloff: o.falloff, type: o.type, dir: o.dir, cone: o.cone, range: o.range });
   }
   debugBoxes(r) {
@@ -338,9 +353,32 @@ export class Enemy {
   }
 }
 
+// Hit flash = palette swap to two light shades (no emissive -> no bloom ball).
+const FL_HI = hex('#e8f0f0'), FL_LO = hex('#98a6aa');
 export function whiten(pc) {
   const A = pc.albedo, E = pc.emissive;
-  for (let i = 0, n = pc.w * pc.h; i < n; i++) if (A[i * 4 + 3]) { A[i * 4] = 250; A[i * 4 + 1] = 250; A[i * 4 + 2] = 244; E[i * 3] = Math.max(E[i * 3], 90); E[i * 3 + 1] = Math.max(E[i * 3 + 1], 90); E[i * 3 + 2] = Math.max(E[i * 3 + 2], 86); }
+  for (let i = 0, n = pc.w * pc.h; i < n; i++) if (A[i * 4 + 3]) {
+    const lum = A[i * 4] * 0.3 + A[i * 4 + 1] * 0.59 + A[i * 4 + 2] * 0.11, c = lum > 40 ? FL_HI : FL_LO;
+    A[i * 4] = c[0]; A[i * 4 + 1] = c[1]; A[i * 4 + 2] = c[2]; E[i * 3] = E[i * 3 + 1] = E[i * 3 + 2] = 0;
+  }
+}
+// Selective outline: dark outline on the shadow side (below / right of the light), a darkened copy of the
+// neighbour on the lit side (top / left) so silhouettes stay crisp without a uniform black line.
+export function selOutline(pc, dark = OUTLINE) {
+  const w = pc.w, h = pc.h, A = pc.albedo, add = [];
+  const op = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A[(y * w + x) * 4 + 3];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (A[(y * w + x) * 4 + 3]) continue;
+    // neighbour below/right of this empty pixel = the empty pixel sits on the lit (top/left) side
+    let lit = null;
+    if (op(x, y + 1)) lit = [x, y + 1]; else if (op(x + 1, y)) lit = [x + 1, y];
+    const shadow = op(x, y - 1) || op(x - 1, y);
+    if (!lit && !shadow) continue;
+    if (shadow || !lit) { add.push(x, y, dark); continue; }
+    const j = (lit[1] * w + lit[0]) * 4;
+    add.push(x, y, [A[j] * 0.42 + dark[0] * 0.3, A[j + 1] * 0.42 + dark[1] * 0.3, A[j + 2] * 0.42 + dark[2] * 0.3]);
+  }
+  for (let i = 0; i < add.length; i += 3) pc.set(add[i], add[i + 1], add[i + 2], { h: 0.1 });
 }
 
 // Dither-erase pixels of a canvas: keep where keep(x,y) returns true (ordered transparency in-sprite).
@@ -368,3 +406,6 @@ export function lightLevelAt(scene, x, y, player) {
 }
 
 export { mixc, hex, rgbf, clamp, valueNoise, bayer };
+
+// r.light() with the half-pixel nudge (engine NaN workaround, see Enemy.light).
+export function safeLight(r, o) { o.x = (o.x ?? 0) + 0.137; o.y = (o.y ?? 0) + 0.071; r.light(o); }

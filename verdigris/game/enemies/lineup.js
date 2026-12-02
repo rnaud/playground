@@ -29,11 +29,11 @@ const game = boot(room, { fixedCam: [240, 135], noPlayer: bosses, spawn: [26, 22
 const sc = game.scene, floor = 224, st = Q.get('state');
 const add = (C, x, y, o = {}) => { if (!C) return null; const e = new C(game.gl, x, y, game, { display: true, facing: -1, ...o }); if (st) e.setState(st); sc.addEntity(e); return e; };
 if (!bosses) {
-  // Wren stand-in at x=26 (placeholder player, idle). Spacing mirrors the ref lineup.
+  // the real Wren (idle) as the scale bar at x=26. Spacing mirrors the ref lineup.
   game.player.facing = 1;
   const slots = [['husk', 62], ['lampmoth', 108], ['sentry', 160], ['wraith', 214], ['brute', 290], ['drowned', 368]];
   const only = Q.get('only'); for (const [k, x] of slots) if (!only || only.split(',').includes(k)) add(ENEMIES[k], x, k === 'lampmoth' ? floor - 22 : k === 'sentry' ? floor - 64 : floor, k === 'sentry' ? { anchorLen: 0 } : {});
-  game.player.update = function (dt, s) { this.anim.update(dt); this.rig.solve(); this.lanternPhase += dt; };
+  if (!game.isWren) game.player.update = function (dt, s) { this.anim.update(dt); this.rig.solve(); this.lanternPhase += dt; };
 } else {
   const page = +(Q.get('page') || 0);
   const list = page === 0 ? [['warden', 150], ['matron', 360]] : [['keeper', 110], ['choir', 330]];
@@ -41,7 +41,3 @@ if (!bosses) {
 }
 game.loop.start();
 document.getElementById('hud').style.display = 'none';
-if (Q.get('dbg')) setTimeout(() => {
-  const out = sc.entities.map((e) => { let nan = 0; if (e.pc) { for (const v of e.pc.normal) if (Number.isNaN(v)) nan++; for (const v of e.pc.height) if (Number.isNaN(v)) nan++; let mx = 0, bad = []; for (let i = 0; i < e.pc.w * e.pc.h; i++) { if (!e.pc.albedo[i * 4 + 3]) continue; const l = Math.hypot(e.pc.normal[i * 2], e.pc.normal[i * 2 + 1]); if (l > mx) mx = l; if (l > 0.99 && bad.length < 5) bad.push([i % e.pc.w, Math.floor(i / e.pc.w), e.pc.hasN[i]]); } nan = [nan, mx.toFixed(2), bad]; } return [e.constructor.name, e.drawX, e.drawY, nan, e.body.x, e.body.y, e.weeds ? e.weeds[0].c.pts[1].x : '']; });
-  document.title = 'DBG ' + JSON.stringify(out) + JSON.stringify(game.renderer.lights);
-}, 1500);

@@ -22,6 +22,7 @@ import {
 import { Atlas, setAtlas, rgbf } from './pixel.js';
 
 const MAX_LIGHTS = 64;
+const ENTITY = 16; // quad flag: character pixel (G-buffer albedo alpha 0.75)
 
 // ------------------------------------------------------------------ shaders
 const HEAD = `#version 300 es
@@ -43,7 +44,7 @@ void main(){
   if ((fl & 2) != 0) n.y = 1.0 - n.y;
   vec3 em = e * vParam.x;
   if ((fl & 8) != 0) em += vColor.rgb * vParam.x;
-  oAlb = vec4(a.rgb, 1.0);
+  oAlb = vec4(a.rgb, (fl & 16) != 0 ? 0.75 : 1.0); // 0.75 = character pixel (front-fog guard)
   oNrm = vec4(n.rgb, vParam.w > 1.5 ? 1.0 : n.a * vParam.w);
   oEmi = vec4(em, vParam.y);
 }`;
@@ -87,8 +88,8 @@ void main(){
     vec4 la = L[i*4], lb = L[i*4+1], lc = L[i*4+2], ld = L[i*4+3];
     if (int(lc.x + 0.5) == 2) continue;
     vec2 dv = la.xy - p; float dist = length(dv); if (dist > la.z) continue;
-    float q = dist / la.z; float att = pow(1.0 - q * q, ld.w);
-    float ndl = clamp(dot(normalize(vec3(n, 0.6)), normalize(vec3(dv, lb.w))) * 0.6 + 0.4, 0.0, 1.0);
+    float q = dist / la.z; float att = pow(max(1.0 - q * q, 1e-6), ld.w);
+    float ndl = clamp(dot(normalize(vec3(n, 0.6)), normalize(vec3(dv, max(lb.w, 1e-3)))) * 0.6 + 0.4, 0.0, 1.0);
     acc += lb.rgb * la.w * att * ndl;
   }
   vec3 rd = vec3(normalize(uRimDir * vec2(1.0, -1.0) + 1e-5), 0.0);
@@ -224,17 +225,17 @@ void main(){
     int type = int(c.x + 0.5);
     vec3 Lv; float att = 1.0, sh = 1.0;
     if (type == 2) { // directional
-      vec2 dir = normalize(c.yz);
-      Lv = normalize(vec3(dir, b.w));
+      vec2 dir = normalize(c.yz + vec2(0.0, 1e-5));
+      Lv = normalize(vec3(dir, max(b.w, 1e-3)));
       if (d.x > 0.5) sh = shadow(p, dir, a.z, d.y);
     } else {
       vec2 dv = a.xy - p; float dist = length(dv);
       if (dist > a.z) continue;
-      float q = dist / a.z; att = pow(1.0 - q * q, d.w);
-      if (type == 1) { float cs = dot(-dv / max(dist, 0.001), normalize(c.yz)); att *= smoothstep(c.w, c.w + 0.12, cs); }
+      float q = dist / a.z; att = pow(max(1.0 - q * q, 1e-6), d.w);
+      if (type == 1) { float cs = dot(-dv / max(dist, 0.001), normalize(c.yz + vec2(0.0, 1e-5))); att *= smoothstep(c.w, c.w + 0.12, cs); }
       if (att <= 0.001) continue;
-      Lv = normalize(vec3(dv, b.w));
-      if (d.x > 0.5) sh = shadow(p, dv / max(dist, 0.001), dist - 1.0, d.y);
+      Lv = normalize(vec3(dv, max(b.w, 1e-3))); // guard: light exactly on a pixel centre with z=0 -> NaN
+      if (d.x > 0.5 && dist > 1.0) sh = shadow(p, dv / max(dist, 0.001), dist - 1.0, d.y);
     }
     float ndl = type == 2 ? max(dot(N, Lv), 0.0) : clamp(dot(N, Lv) * 0.85 + 0.15, 0.0, 1.0);
     acc += b.rgb * a.w * att * ndl * sh;
@@ -270,7 +271,7 @@ void main(){
     if (d.z <= 0.0 || L[i*4+2].x > 1.5) continue;
     float r = a.z * 0.75; float dist = length(a.xy - p);
     if (dist > r) continue;
-    float h = pow(1.0 - dist / r, 2.2) * d.z * a.w * fn;
+    float h = pow(max(1.0 - dist / r, 0.0), 2.2) * d.z * a.w * fn;
     halo += L[i*4+1].rgb * h;
   }
   halo *= uHalo;
@@ -350,6 +351,23 @@ void main(){
   o = vec4(c, 1.0);
 }`;
 
+// Front-fog guard: characters keep >= 75% of their pre-front colour; on bright backdrops they get a 1 px dark
+// outline (the "dark figure against glowing fog" read).
+const COPY_FS = HEAD + `
+uniform sampler2D uSrc; out vec4 o;
+void main(){ o = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }`;
+const ENTFOG_FS = HEAD + `
+uniform sampler2D uPre, uPost, uAlb; uniform float uKeep, uOutline; out vec4 o;
+bool ent(ivec2 q){ float a = texelFetch(uAlb, q, 0).a; return a > 0.6 && a < 0.9; }
+void main(){
+  ivec2 ip = ivec2(gl_FragCoord.xy);
+  vec3 post = texelFetch(uPost, ip, 0).rgb, pre = texelFetch(uPre, ip, 0).rgb;
+  if (ent(ip)) { o = vec4(mix(post, pre, uKeep), 1.0); return; }
+  if (uOutline > 0.0 && (ent(ip + ivec2(1, 0)) || ent(ip - ivec2(1, 0)) || ent(ip + ivec2(0, 1)) || ent(ip - ivec2(0, 1)))
+      && dot(post, vec3(0.299, 0.587, 0.114)) > 0.45) { o = vec4(mix(post, vec3(0.0235, 0.0235, 0.035), uOutline), 1.0); return; }
+  o = vec4(post, 1.0);
+}`;
+
 const UPSCALE_FS = HEAD + `
 uniform sampler2D uTex, uUi; uniform vec2 uCanvas, uOffset, uFrac, uView, uBuf; uniform float uScale; uniform int uMode, uHasUi;
 out vec4 o;
@@ -386,7 +404,7 @@ export class Renderer {
       steam: P(STEAM_FS, 'steam'), seed: P(JFA_SEED_FS, 'jfaSeed'), step: P(JFA_STEP_FS, 'jfaStep'), dist: P(JFA_DIST_FS, 'jfaDist'),
       light: P(LIGHT_FS, 'light'), comp: P(COMPOSITE_FS, 'composite'), water: P(WATER_FS, 'water'),
       godMask: P(GOD_MASK_FS, 'godMask'), godBlur: P(GOD_BLUR_FS, 'godBlur'), bright: P(BRIGHT_FS, 'bright'), blur: P(BLUR_FS, 'blur'),
-      post: P(POST_FS, 'post'), up: P(UPSCALE_FS, 'upscale'),
+      post: P(POST_FS, 'post'), up: P(UPSCALE_FS, 'upscale'), copy: P(COPY_FS, 'copy'), entfog: P(ENTFOG_FS, 'entfog'),
     };
     this.p.light.block('Lights', 0); this.p.comp.block('Lights', 0); this.p.fwdLit.block('Lights', 0);
     this.ubo = gl.createBuffer();
@@ -436,7 +454,7 @@ export class Renderer {
     const [bx, by] = this.toBuf(x, y, par, o.parallaxY ?? par);
     const w = o.w ?? spr.w, h = o.h ?? spr.h;
     if (bx + w < 0 || by + h < 0 || bx > this.W || by > this.H) return;
-    const flags = (o.flipX ? FLIP_X : 0) | (o.flipY ? 2 : 0) | (o.flags || 0);
+    const flags = (o.flipX ? FLIP_X : 0) | (o.flipY ? 2 : 0) | (o.flags || 0) | (this.entityMask && pass === 'world' ? ENTITY : 0);
     const item = { set: spr.set, x: bx, y: by, w, h, u0: spr.x + (o.sx || 0), v0: spr.y + (o.sy || 0), u1: spr.x + (o.sx || 0) + (o.sw ?? spr.w), v1: spr.y + (o.sy || 0) + (o.sh ?? spr.h), tint: o.tint || ONE, emis: o.emissive ?? 1, fog: o.fog || 0, flags, occ: o.occluder === true ? 2 : o.occluder === false ? 0 : 1, z: o.z || 0, i: 0 };
     const list = pass === 'front' ? this.front : pass === 'fg' ? this.fg : this.world;
     item.i = list.length; list.push(item);
@@ -446,7 +464,7 @@ export class Renderer {
     const par = o.parallax ?? 1, pass = o.pass || 'world';
     const [bx, by] = this.toBuf(x, y, par);
     const c = color.length === 3 ? [color[0], color[1], color[2], o.alpha ?? 1] : color;
-    const item = { set: this.white, x: bx, y: by, w, h, u0: 0, v0: 0, u1: 1, v1: 1, tint: c, emis: o.emissive ?? 0, fog: o.fog || 0, flags: SOLID | (o.emissive ? EMIT_SOLID : 0), occ: o.occluder ? 2 : 0, z: o.z || 0, i: 0 };
+    const item = { set: this.white, x: bx, y: by, w, h, u0: 0, v0: 0, u1: 1, v1: 1, tint: c, emis: o.emissive ?? 0, fog: o.fog || 0, flags: SOLID | (o.emissive ? EMIT_SOLID : 0) | (this.entityMask && pass === 'world' ? ENTITY : 0), occ: o.occluder ? 2 : 0, z: o.z || 0, i: 0 };
     const list = pass === 'front' ? this.front : pass === 'fg' ? this.fg : this.world;
     item.i = list.length; list.push(item);
   }
@@ -503,18 +521,29 @@ export class Renderer {
       .tex('uLight', t.light.tex, 3).tex('uBg', t.hdrA.tex, 4);
     drawFullscreen(gl);
 
-    // 6. front layers + front items
+    // 6. front layers + front items (pre-front scene kept in jfaB, free after the SDF pass)
+    const guard = env.front.length > 0 || this.front.length > 0;
+    if (guard) { t.jfaB.bind(); gl.disable(gl.BLEND); this.p.copy.use().tex('uSrc', t.hdrB.tex, 0); drawFullscreen(gl); t.hdrB.bind(); }
     for (const L of env.front) this._layer(L);
     this._drawItems(this.front, this.p.fwd, { ...this._fog, uBright: 1 });
+    // 6b. front-fog guard over characters -> jfaA (becomes the scene for water/god rays)
+    let scene = t.hdrB;
+    if (guard) {
+      t.jfaA.bind(); gl.disable(gl.BLEND);
+      const fg = env.frontGuard || {};
+      this.p.entfog.use().set({ uKeep: fg.keep ?? 0.75, uOutline: fg.outline ?? 0.85 })
+        .tex('uPre', t.jfaB.tex, 0).tex('uPost', t.hdrB.tex, 1).tex('uAlb', t.gbuf.textures[0], 2);
+      drawFullscreen(gl); scene = t.jfaA;
+    }
 
     // 7. water
     t.hdrA.bind(); gl.disable(gl.BLEND);
     if (env.water) {
       const w = env.water, wy = this.toBuf(0, w.y)[1];
       this.p.water.use().set({ uRes: [W, H], uY: wy, uTime: this.time, uReflect: w.reflect ?? 0.5, uDepth: w.depth ?? 0.04,
-        uAmp: w.amp ?? 1.2, uColor: rgbf(w.color || '#0c1a1c'), uHi: rgbf(w.highlight || '#4a8a84') }).tex('uScene', t.hdrB.tex, 0);
+        uAmp: w.amp ?? 1.2, uColor: rgbf(w.color || '#0c1a1c'), uHi: rgbf(w.highlight || '#4a8a84') }).tex('uScene', scene.tex, 0);
     } else {
-      this.p.water.use().set({ uRes: [W, H], uY: 1e5 }).tex('uScene', t.hdrB.tex, 0);
+      this.p.water.use().set({ uRes: [W, H], uY: 1e5 }).tex('uScene', scene.tex, 0);
     }
     drawFullscreen(gl);
 

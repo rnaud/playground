@@ -7,7 +7,7 @@ const base = { env: testroom.env, layers: testroom.layers, fg: testroom.fg, fron
 const W = '#'.repeat(30), E = '#' + '.'.repeat(28) + '#';
 
 export const sys_a = {
-  ...base, id: 'sys_a', name: 'Systems Test Hall', district: 'A', map: { x: 0, y: 0 },
+  ...base, id: 'sys_a', name: 'Systems Test Hall', district: 'A', map: { x: 0, y: -10 }, debug: true,
   tiles: [W, E, E, E, E, E, E, E, E, E,
     '#...............====.........#',
     '#.............................',
@@ -32,7 +32,7 @@ const floorB = '#'.repeat(40) + '...' + '#'.repeat(17);
 // sys_b exercises lit parallax layers (renderer: per-layer lit/rim)
 const litLayers = (testroom.layers || []).map((L) => L.kind === 'sprites' ? { ...L, lit: 1.2, rim: { color: '#ffb36b', dir: [-0.6, -0.8], k: 0.35 } } : L);
 export const sys_b = {
-  ...base, layers: litLayers, id: 'sys_b', name: 'Gate Gallery', district: 'A', map: { x: 1, y: 0 },
+  ...base, layers: litLayers, id: 'sys_b', name: 'Gate Gallery', district: 'A', map: { x: 1, y: -10 }, debug: true,
   tiles: [Wb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb,
     '.' + '.'.repeat(58) + '#', '.' + '.'.repeat(58) + '#', '.' + '.'.repeat(58) + '#',
     floorB, floorB, floorB],
@@ -52,7 +52,7 @@ export const sys_b = {
 
 const Ec = '#' + '.'.repeat(28) + '#';
 export const sys_c = {
-  ...base, id: 'sys_c', name: 'Undercroft', district: 'A', map: { x: 2, y: 1 },
+  ...base, id: 'sys_c', name: 'Undercroft', district: 'A', map: { x: 2, y: -9 }, debug: true,
   tiles: ['#############...##############',
     Ec,
     '#............====............#',

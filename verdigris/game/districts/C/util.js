@@ -1,5 +1,10 @@
 // Shared painting helpers for district kits C and D (owner: district-C/D builder).
 import { hex, mixc, mulc, rampAt, clamp, lerp } from '../../../engine/pixel.js';
+import { registerProp } from '../../../engine/scene.js';
+// registerProp with def-level fog / tint / occluder passthrough (depth cueing for back-wall pieces).
+export function reg(name, f) {
+  registerProp(name, (d, s) => { const p = f(d, s); if (d.fog !== undefined) p.fog = d.fog; if (d.tint) p.tint = d.tint; if (d.occluder !== undefined) p.occluder = d.occluder; return p; });
+}
 
 // Catenary-ish sag curve between two points; returns integer points every `step` px of x.
 export function sagPoints(x0, y0, x1, y1, sag, step = 1) {

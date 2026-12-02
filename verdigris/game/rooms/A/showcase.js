@@ -38,18 +38,18 @@ export default {
     // overhead arch spanning the fog hole
     { type: 'A_arch', x: X(282), y: -14, w: 420, h: 58, apex: 14, thick: 15, seed: 81, z: -30 },
     // left mass
-    { type: 'A_boulders', x: X(100), y: 210, w: 90, h: 158, shape: 'cliffL', seed: 51, count: 60, rmin: 7, rmax: 18, z: -26 },
+    { type: 'A_boulders', x: X(100), y: 210, w: 90, h: 158, shape: 'cliffL', seed: 51, count: 34, rmin: 9, rmax: 24, wide: 1.6, z: -26 },
     { type: 'A_column', x: X(192), y: 208, w: 28, h: 230, seed: 9, dark: 0.55, z: -27, rimSide: 'right' },
     { type: 'A_column', x: X(150), y: 208, w: 54, h: 228, capY: 30, seed: 5, z: -22, rimSide: 'right' },
     { type: 'A_column', x: X(26), y: 208, w: 62, h: 300, seed: 41, balconyY: 128, dark: 0.55, z: -16, rimSide: 'right' },
     { type: 'A_boulders', x: X(170), y: 209, w: 80, h: 34, seed: 52, count: 9, rmin: 5, rmax: 11, z: -10 },
-    { type: 'A_lamp', x: X(92), y: 208, h: 46 },
+    { type: 'A_lamp', x: X(92), y: 208, h: 46, lit: true },
     // right mass
     { type: 'A_column', x: X(452), y: 208, w: 58, h: 236, capY: 50, seed: 7, z: -24, rimSide: 'left' },
     { type: 'A_facade', x: X(520), y: 208, w: 90, h: 300, seed: 43, cornice: 150, z: -18, rimSide: 'left' },
-    { type: 'A_boulders', x: X(402), y: 210, w: 128, h: 130, shape: 'outcrop', seed: 55, count: 70, rmin: 8, rmax: 22, z: -12 },
+    { type: 'A_boulders', x: X(402), y: 210, w: 128, h: 130, shape: 'outcrop', seed: 55, count: 38, rmin: 10, rmax: 28, wide: 1.7, z: -12 },
     { type: 'A_boulders', x: X(360), y: 209, w: 60, h: 22, seed: 56, count: 6, rmin: 4, rmax: 9, z: -9 },
-    { type: 'A_lamp', x: X(430), y: 208, h: 46 },
+    { type: 'A_lamp', x: X(430), y: 208, h: 46, lit: true },
     // chains
     { type: 'A_chain', x: X(214), y: -8, len: 212, sway: 14 },
     { type: 'A_chain', x: X(352), y: 94, len: 112, sway: 8 },

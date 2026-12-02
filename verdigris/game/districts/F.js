@@ -7,6 +7,7 @@ import { registerTileStyle } from '../../engine/scene.js';
 import { T } from '../../engine/physics.js';
 import { bricks, rampAt, hash2, fbm, mixc, hex } from '../../engine/pixel.js';
 import { FPAL } from './F/props.js';
+import './F/extra.js';
 
 // ------------------------------------------------------------------ environment presets
 const common = { water: null, wallPenetration: 6, lightBands: 7 };
@@ -25,6 +26,14 @@ export const ENVS = {
     godrays: null, bloom: { threshold: 0.72, strength: 0.5 },
     grade: { lift: [0.02, 0.01, 0.02], gamma: [1, 1, 1], gain: [1.03, 0.99, 0.97], saturation: 1.05, contrast: 1.05, exposure: 1 },
     post: { levels: 48, dither: 0.5, vignette: 0.32 }, halo: 0.6 },
+  // tower interior (F1): verdigris copper hollow, cool teal below, sunset slits warming toward the top
+  interior: { ...common,
+    ambient: { sky: '#ffb08a', ground: '#2f6a5a', strength: 0.5 },
+    sky: { stops: ['#3a1a20', '#1a2a2a', '#0a1414'], glow: null, steps: 32 },
+    fogColor: { top: '#3a2a2c', bottom: '#1a3a36' },
+    godrays: null, bloom: { threshold: 0.66, strength: 0.65 },
+    grade: { lift: [0.012, 0.016, 0.018], gamma: [1, 1, 1], gain: [1.03, 1.0, 0.97], saturation: 1.0, contrast: 1.08, exposure: 1 },
+    post: { levels: 44, dither: 0.5, vignette: 0.5 }, halo: 0.7 },
   heartDark: { ...common,
     ambient: { sky: '#8a6a78', ground: '#1e2426', strength: 0.4 },
     sky: { stops: ['#0c070a', '#241216', '#4a2420'], glow: { x: 0.5, y: 0.3, r: 0.5, color: '#6a2a20', strength: 0.3 }, steps: 32 },
@@ -114,6 +123,10 @@ export function layers(room) {
     L.push({ kind: 'fog', parallax: 0.2, y: yb(0.2, -100), h: 100, mode: 'ground', density: 0.55, color: '#4f8c84', scale: 0.02, speed: 0.05, steps: 40, seed: 7 });
     L.push({ kind: 'sprites', parallax: 0.4, fog: 0.15, tint: [0.6, 0.7, 0.7, 1], items: spread(W, 0.4, 200).map((x, i) => ({ type: 'F_spire_rib', x: x + 100, y: yb(0.4, 20), w: 30, h: Math.round(270 + (H - 270) * 0.4 + 30), seed: 141 + i, bend: 12 })) });
     L.push({ kind: 'fog', parallax: 0.55, y: yb(0.55, -80), h: 70, mode: 'ground', density: 0.6, color: '#5d9c92', scale: 0.03, speed: 0.08, steps: 40, seed: 5 });
+  } else if (zone === 'interior') {   // hollow tower: copper inner wall far, spiral ribs, chains
+    L.push({ kind: 'sprites', parallax: 0.2, fog: 0.15, lit: 1.2, items: spread(W, 0.2, 240).flatMap((x, i) => Array.from({ length: Math.ceil((270 + (H - 270) * 0.2 + 60) / 300) }, (_, r) => ({ type: 'F_innerwall', x: x + 120, y: 300 * (r + 1), w: 240, h: 300, seed: 301 + i * 7 + r, dark: 0.55, ribs: [30, 150], anchor: 'bc' }))) });
+    L.push({ kind: 'sprites', parallax: 0.45, fog: 0.05, lit: 1.6, tint: [0.55, 0.6, 0.6, 1], items: spread(W, 0.45, 160).map((x, i) => ({ type: 'F_spire_rib', x: x + 80, y: yb(0.45, 30), w: 30, h: Math.round(270 + (H - 270) * 0.45 + 60), seed: 341 + i, bend: 22 })) });
+    L.push({ kind: 'fog', parallax: 0.5, y: yb(0.5, -80), h: 80, mode: 'ground', density: 0.5, color: '#2a5a52', scale: 0.03, speed: 0.04, steps: 6, seed: 17 });
   } else { // heart chamber interior: huge iron ribs, glimpses of dusk
     L.push({ kind: 'sprites', parallax: 0.05, items: spread(W, 0.05, 320).map((x, i) => ({ type: 'F_skyclouds', x: x + 160, y: yb(0.05, -120), w: 320, h: 130, seed: 211 + i, count: 10 })) });
     L.push({ kind: 'sprites', parallax: 0.3, tint: [0.35, 0.3, 0.32, 1], items: spread(W, 0.3, 90).map((x, i) => ({ type: 'F_spire_rib', x: x + 45, y: yb(0.3, 30), w: 34, h: Math.round(300 + (H - 270) * 0.3), seed: 221 + i, bend: 16 })) });

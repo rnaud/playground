@@ -11,6 +11,7 @@ import { Scene } from '../../engine/scene.js';
 import { overlap } from '../../engine/physics.js';
 import '../props.js';
 import { PlaceholderPlayer } from '../placeholder-player.js';
+import { Wren } from '../player/wren.js';
 
 export const Q = new URLSearchParams(location.search);
 
@@ -83,9 +84,14 @@ export function boot(room, { onFrame, fixedCam, noPlayer, spawn } = {}) {
     debugBoxes: Q.get('hb') === '1',
   };
   const sp = spawn || scene.spawns.default;
+  // the REAL Wren is the default player / scale bar; the stick TestPlayer is kept for ?autohit=1 and ?wren=0
+  const useWren = !Q.get('autohit') && Q.get('wren') !== '0';
   if (!noPlayer) {
-    game.player = scene.player = scene.addEntity(new TestPlayer(renderer.gl, sp[0], sp[1], game));
+    const P = useWren ? new Wren(renderer.gl, sp[0], sp[1], game) : new TestPlayer(renderer.gl, sp[0], sp[1], game);
+    if (useWren && Q.get('god') === '1') { const h = P.hurt.bind(P); P.hurt = (a, x, o) => { const r = h(0, x, o); return r; }; }
+    game.player = scene.player = scene.addEntity(P);
   }
+  game.isWren = useWren;
   camera.setBounds(scene.bounds.x, scene.bounds.y, scene.bounds.w, scene.bounds.h);
   const camTarget = () => fixedCam ? { x: fixedCam[0], y: fixedCam[1], vx: 0, vy: 0, facing: 1, onGround: true }
     : { ...game.player.center, vx: game.player.body.vx, vy: game.player.body.vy, facing: game.player.facing, onGround: game.player.body.onGround };
@@ -95,7 +101,8 @@ export function boot(room, { onFrame, fixedCam, noPlayer, spawn } = {}) {
   const hitLog = new Map();
   function combat() {
     const p = game.player; if (!p) return;
-    const atk = p.attackBoxes;
+    if (p.isDead && p.deathT > 1.5 && p.respawn) { p.respawn(sp[0], sp[1]); game.state.hp = game.state.maxHp; }
+    const atk = game.isWren ? [] : p.attackBoxes; // Wren resolves her own hits
     for (const e of scene.entities) {
       if (e === p || !e.hurtBoxes) continue;
       if (atk.length && !e.dying) {
@@ -107,7 +114,7 @@ export function boot(room, { onFrame, fixedCam, noPlayer, spawn } = {}) {
       }
       if (e.attackBoxes && p.hurt) {
         const hb = p.hurtBox;
-        for (const a of e.attackBoxes) if (overlap(a, hb)) { p.hurt(a.damage || 1, a.x + a.w / 2); break; }
+        for (const a of e.attackBoxes) if (overlap(a, hb)) { p.hurt(a.damage || 1, a.x + a.w / 2, {}); break; }
       }
     }
   }

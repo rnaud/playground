@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>feel harness</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
+  #hud { display: none; } #err { display: none; }
+  #out { position: fixed; left: 0; top: 0; color: #fff; font: 10px monospace; white-space: pre; z-index: 5; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"></div>
+<div id="err"></div>
+<pre id="out"></pre>
+<script type="module" src="feel.js"></script>
+</body>
+</html>

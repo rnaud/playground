@@ -40,6 +40,7 @@ function layers(room) {
   const { W, H } = dims(room), rng = new RNG(hashStr(room.id || 'E') + 3);
   const bd = room.backdrop || {}, vcx = room.view?.cx ?? 0;
   const span = (f) => (W - 480) * f + 480, hz = (f, sy) => (H - 270) * f + sy, sx = (X, f) => X + vcx * f;
+  const wl = (wx, f) => { const c = Math.max(0, Math.min(W - 480, wx - 240)); return wx - c + c * f; };
   const spread = (f, step, jit, fn) => { const it = []; for (let x = -rng.int(0, step); x < span(f) + step; x += step + rng.int(-jit, jit)) it.push(fn(x)); return it; };
   const out = [];
   // 1. far ruins in murk
@@ -51,12 +52,12 @@ function layers(room) {
   // 3. mid ruins
   out.push({ kind: 'sprites', parallax: 0.18, fog: 0.4, tint: [0.75, 0.9, 0.9, 1], items: spread(0.18, 120, 40, (x) => rng.chance(0.5) ? ({ type: 'E_tower', x, y: hz(0.18, 268), w: rng.int(80, 120), h: rng.int(220, 280), seed: rng.int(1, 6) }) : ({ type: 'E_ruin', x, y: hz(0.18, 262), w: rng.int(80, 150), h: rng.int(140, 210), seed: rng.int(10, 20) })) });
   // 4. slanted light shafts from the surface (alpha-dithered, emissive)
-  const shafts = bd.shafts ? bd.shafts.map((X) => sx(X, 0.25)) : spread(0.25, 70, 30, (x) => x);
+  const shafts = bd.shaftsW ? bd.shaftsW.map((x) => wl(x, 0.25)) : bd.shafts ? bd.shafts.map((X) => sx(X, 0.25)) : spread(0.25, 70, 30, (x) => x);
   out.push({ kind: 'sprites', parallax: 0.25, fog: 0, items: shafts.map((x, i) => ({ type: 'E_shaft', x, y: (H - 270) * 0.25 - 4, w: rng.int(18, 40), h: rng.int(170, 230), slant: 0.2 + rng.range(0, 0.25), alpha: rng.range(0.16, 0.28), seed: i, anchor: 'tc' })) });
   out.push({ kind: 'fog', parallax: 0.3, parallaxY: 0.3, y: hz(0.3, 150), h: 120, mode: 'ground', density: 0.55, color: '#082c38', scale: 0.022, speed: 0.04, steps: 48, seed: 9,
-    glow: { x: sx(bd.glowX ?? 240, 0.3), y: hz(0.3, 60), r: 220, strength: 0.4, color: '#2a8a80' } });
+    glow: { x: bd.glowW !== undefined ? wl(bd.glowW, 0.3) : sx(bd.glowX ?? 240, 0.3), y: hz(0.3, 60), r: 220, strength: 0.4, color: '#2a8a80' } });
   // 5. sunken machinery: big gears and broken arches, dark teal
-  const gears = bd.gears ? bd.gears.map(([X, Y, r]) => ({ x: sx(X, 0.45), y: hz(0.45, Y), r })) : spread(0.45, 200, 60, (x) => ({ x, y: hz(0.45, rng.int(150, 190)), r: rng.int(28, 52) }));
+  const gears = bd.gearsW ? bd.gearsW.map(([x, Y, r]) => ({ x: wl(x, 0.45), y: hz(0.45, Y), r })) : bd.gears ? bd.gears.map(([X, Y, r]) => ({ x: sx(X, 0.45), y: hz(0.45, Y), r })) : spread(0.45, 200, 60, (x) => ({ x, y: hz(0.45, rng.int(150, 190)), r: rng.int(28, 52) }));
   out.push({ kind: 'sprites', parallax: 0.45, fog: 0.28, tint: [0.6, 0.78, 0.78, 1], items: gears.map((g, i) => ({ type: 'E_gear', x: g.x, y: g.y, r: g.r, seed: 20 + i, broken: i % 2 ? 0.18 : 0 })) });
   out.push({ kind: 'fog', parallax: 0.6, parallaxY: 0.6, y: hz(0.6, 185), h: 40, mode: 'ground', density: 0.5, color: '#0a3440', scale: 0.03, speed: 0.06, steps: 48, seed: 5 });
   return out;
@@ -66,8 +67,9 @@ function fg(room) {
   const { W, H } = dims(room), rng = new RNG(hashStr(room.id || 'E') + 77), f = 1.3;
   const items = [];
   for (let x = -rng.int(0, 100); x < (W - 480) * f + 560; x += rng.int(110, 190)) {
-    items.push({ type: 'A_foliage', x, y: (H - 270) * f + 282 + rng.int(0, 8), w: rng.int(120, 200), h: rng.int(30, 56), seed: rng.int(100, 130), color: '#010809', rim: '#0c2a22' });
-    if (rng.chance(0.6)) items.push({ type: 'E_kelpfg', x: x + rng.int(20, 80), y: (H - 270) * f + 276, h: rng.int(50, 90), seed: rng.int(1, 40) });
+    items.push({ type: 'A_foliage', x, y: (H - 270) * f + 282 + rng.int(0, 8), w: rng.int(120, 200), h: rng.int(24, 40), seed: rng.int(100, 130), color: '#010809', rim: '#0c2a22' });
+    // kept low (<= screen y ~236) so the fg never hides the play plane (floor at screen ~208)
+    if (rng.chance(0.6)) items.push({ type: 'E_kelpfg', x: x + rng.int(20, 80), y: (H - 270) * f + 290, h: rng.int(36, 52), seed: rng.int(1, 40) });
   }
   return [{ kind: 'sprites', parallax: f, items }];
 }

@@ -8,10 +8,11 @@
 //             either at floor level (stay down) or jump height (jump); faces light low/high to tell which.
 //   stones  : (phase 2+) dust trickles 0.6 s -> masonry falls from the vault.
 // Phase 2/3 crack a bellows (steam leak), patterns speed up, rings come in pairs in phase 3.
-//   (x, y) = bottom-centre; put it against the right wall of a wide arena with a ceiling.
+//   (x, y) = bottom-centre; put it against the right wall of a wide arena with a ceiling
+//   (opts.wall = 'west' mirrors the arena logic for a machine on the LEFT wall: open floor to the east).
 
 import { Boss } from './boss.js';
-import { PAL, EMI, PI, sstep, lerp, clamp, ramp } from './base.js';
+import { PAL, EMI, PI, sstep, lerp, clamp, ramp, safeLight } from './base.js';
 
 const VERD = PAL.verd, STONE = ramp('#0c1210', '#16201c', '#22302a', '#30423a', '#42584c', '#587060');
 const COIL = ramp('#1a0e08', '#341c10', '#52301a', '#704424', '#8e5c34');
@@ -20,6 +21,7 @@ const CORES = [{ x: 0, y: -96, w: 26, h: 24 }, { x: -48, y: -90, w: 20, h: 20 },
 export class ChoirEngine extends Boss {
   constructor(gl, x, y, game, opts = {}) {
     super(gl, x, y, game, opts, { id: 'choir', name: 'The Choir Engine', w: 220, h: 160, cw: 244, ch: 184, cox: 122, coy: 178, hp: 55, embers: 45, gravity: 0, fps: 10, debrisStride: 2, contact: 0 });
+    this.side = opts.wall === 'west' ? -1 : 1; // +1: machine on east wall, arena to the west
     this.facing = 1; this.sing = 0; this.eyes = this.display ? 1 : 0.2; this.breath = 0; this.cracked = [false, false, false]; this.faceCue = 0;
     this.moves = [
       { name: 'columns', w: 3 },
@@ -34,10 +36,11 @@ export class ChoirEngine extends Boss {
     const fx = this.cx, fy = this.feetY;
     ph.addPlatform({ x: fx - 108, y: fy - 14, w: 216, h: 6, oneway: true });   // plinth step
     ph.addPlatform({ x: fx - 46, y: fy - 40, w: 92, h: 6, oneway: true });    // keyboard console top
-    const up = ph.raycast(fx - 140, fy - 30, 0, -1, 400);
+    const sd = this.side;
+    const up = ph.raycast(fx - sd * 140, fy - 30, 0, -1, 400);
     this.ceilY = up.hit ? up.y : fy - 250;
-    const left = ph.raycast(fx - 120, fy - 30, -1, 0, 900);
-    this.arenaL = left.hit ? left.x + 8 : fx - 460;
+    const far = ph.raycast(fx - sd * 120, fy - 30, -sd, 0, 900);
+    this.arenaFar = far.hit ? far.x + sd * 8 : fx - sd * 460; // far edge of the open floor
   }
   introUpdate() { this.eyes = sstep(0.3, 1.6, this.st); }
   idleMove(dt) {
@@ -52,7 +55,8 @@ export class ChoirEngine extends Boss {
   }
   onPhase(p) { this.cracked[p === 2 ? 1 : 2] = true; this.game.shake && this.game.shake(0.6); const P = this.particles; if (P) { const i = p === 2 ? 1 : 2, [x, y] = this.wb(CORES[i].x, CORES[i].y); P.emit('spark', x, y, 20); P.emit('steam', x, y, 16, { spread: 10 }); } }
   get slots() { // steam column x positions across the open floor
-    const L = this.arenaL ?? (this.cx - 460), R = this.cx - 116, n = Math.max(4, Math.floor((R - L) / 34));
+    const sd = this.side, A = this.arenaFar ?? (this.cx - sd * 460), B = this.cx - sd * 116;
+    const L = Math.min(A, B), R = Math.max(A, B), n = Math.max(4, Math.floor((R - L) / 34));
     const out = []; for (let i = 0; i < n; i++) out.push(L + 14 + i * (R - L - 28) / (n - 1)); return out;
   }
   startMove(m, P) {
@@ -71,7 +75,8 @@ export class ChoirEngine extends Boss {
       this.gapLow = Math.random() < 0.5; this.faceCue = this.gapLow ? 1 : 2;
     } else if (m === 'stones') {
       this.sfx('choir_rumble', 'door'); this.game.shake && this.game.shake(0.3);
-      const xs = [], px = P ? P.x : this.cx - 200; for (let i = 0; i < 3 + this.phase; i++) xs.push(clamp(px + (i - 1.5) * 38 + (Math.random() - 0.5) * 16, (this.arenaL ?? 0) + 10, this.cx - 112));
+      const sd = this.side, A = (this.arenaFar ?? this.cx - sd * 460) + sd * 10, B = this.cx - sd * 112;
+      const xs = [], px = P ? P.x : this.cx - sd * 200; for (let i = 0; i < 3 + this.phase; i++) xs.push(clamp(px + (i - 1.5) * 38 + (Math.random() - 0.5) * 16, Math.min(A, B), Math.max(A, B)));
       xs.forEach((x, i) => this.stone(x, i * 0.18));
       this.mvEnd = 2.2;
     }
@@ -109,18 +114,18 @@ export class ChoirEngine extends Boss {
         r.rect(x - w / 2, top + 6, w, bot - top - 6, [0.82, 0.96, 0.92, 0.55 * a], { pass: 'front', z: 60, emissive: 0.5 });
         r.rect(x - 3, top + 6, 6, bot - top - 6, [0.95, 1, 1, 0.8 * a], { pass: 'front', z: 61, emissive: 0.9 });
       },
-      light(r) { const tt = this.t - delay; if (tt > 0.6 && tt < 1.3) r.light({ x, y: (top + bot) / 2, color: [0.7, 1, 0.95], radius: 60, intensity: 0.5, z: 20, halo: 0.6 }); },
+      light(r) { const tt = this.t - delay; if (tt > 0.6 && tt < 1.3) safeLight(r, { x, y: (top + bot) / 2, color: [0.7, 1, 0.95], radius: 60, intensity: 0.5, z: 20, halo: 0.6 }); },
     });
   }
   ring(gapLow) {
-    const self = this, [cx, cy] = this.wb(0, -54), floor = this.feetY, N = 28;
+    const self = this, [cx, cy] = this.wb(0, -54), floor = this.feetY, N = 28, sd = this.side;
     const gap = gapLow ? [floor - 26, floor + 4] : [floor - 78, floor - 38];
     this.addHazard({ x: cx, y: cy, w: 0, h: 0, life: 3.2, kind: 'ring', damage: 1, R: 10,
       update(dt, h) { h.R += dt * 110 * self.speedMul; },
       boxes(h) {
         const out = [];
         for (let i = 0; i < N; i++) {
-          const a = PI * 0.5 + (i / (N - 1)) * PI, x = cx + Math.cos(a) * h.R, y = cy + Math.sin(a) * h.R * 0.9;
+          const a = PI * 0.5 + (i / (N - 1)) * PI, x = cx + sd * Math.cos(a) * h.R, y = cy + Math.sin(a) * h.R * 0.9;
           if (y > gap[0] && y < gap[1]) continue; if (y > floor + 2) continue;
           out.push({ x: x - 5, y: y - 5, w: 10, h: 10, damage: 1, kind: 'ring' });
         }
@@ -129,7 +134,7 @@ export class ChoirEngine extends Boss {
       draw(r, h) {
         const n = Math.ceil(h.R * PI / 3), a0 = clamp(h.life / 0.6);
         for (let i = 0; i <= n; i++) {
-          const a = PI * 0.5 + (i / n) * PI, x = cx + Math.cos(a) * h.R, y = cy + Math.sin(a) * h.R * 0.9;
+          const a = PI * 0.5 + (i / n) * PI, x = cx + sd * Math.cos(a) * h.R, y = cy + Math.sin(a) * h.R * 0.9;
           if ((y > gap[0] && y < gap[1]) || y > floor) continue;
           r.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 3, [0.55, 1, 0.95, 0.85 * a0], { pass: 'front', z: 62, emissive: 1.6 });
         }

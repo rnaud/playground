@@ -4,6 +4,7 @@
 // HUD, map, title / pause / death screens.
 //
 // URL params: ?room=<id> ?x=&y= spawn  ?shot=1 (no HUD/title)  ?debug=1|albedo|normal|light|sdf|fog|emissive|occ|bg
+//   ?lit=all|A2_x,C3_y (lit Wayflames)  ?flags=warden,shortcut_A6
 //   ?bench=N  ?autoplay=1  ?abilities=all|dash,hook  ?title=1 (force title)  ?map=1 / ?pause=1 (open at start)
 //   ?fresh=1 (ignore + clear localStorage save)  ?hp=N  ?embers=N
 
@@ -18,13 +19,14 @@ import './props.js';
 import { testroom } from './testroom.js';
 import { TEST_ROOMS } from './systems/test/rooms.js';
 import { newState, loadState, saveState, hasSave, clearSave, ABILITIES, ABILITY_INFO } from './systems/state.js';
-import { Wayflame, AbilityShrine, HeartShard, LoreTablet, EmberCache, LostEmbers, Ember, HookRing, Gate } from './systems/entities.js';
+import { Wayflame, AbilityShrine, HeartShard, LoreTablet, EmberCache, LostEmbers, Ember, HookRing, Gate, Lever } from './systems/entities.js';
 import { CombatBus } from './systems/combat.js';
 import { HUD } from './systems/hud.js';
 import { MapScreen, buildWorldMap, DISTRICT_NAME } from './systems/map.js';
 import { TitleScreen, PauseMenu } from './systems/screens.js';
 import { drawText } from './systems/font.js';
 import { FallbackPlayer, DummyEnemy } from './systems/fallback.js';
+import { scanMarkers, sanitizeLegend, buildDoorGraph, wayflameOf, ROOM_ABILITY, BOSS_ROOM, BOSS_KINDS, GATE_FLAG, FAST_TRAVEL_ROOM, CELL_W, CELL_H } from './systems/world.js';
 
 const Q = new URLSearchParams(location.search);
 const SHOT = Q.get('shot') === '1';
@@ -81,13 +83,26 @@ const game = {
     for (let i = 0; i < count; i++) { const v = base + (rem-- > 0 ? 1 : 0); scene.addEntity(new Ember(game, x, y, v)); }
   },
   addEmbers(v) { game.state.embers += v; if (scene.t - lastEmberSfx > 0.12) { lastEmberSfx = scene.t; audio.sfx('step'); } },
-  bossStart(b) { game.boss = b; if (!b.maxHp) b.hp0 = b.hp; },
+  bossStart(b) { game.boss = b; if (!b.maxHp) b.hp0 = b.hp; if (game.arena && !game.arena.started) lockArena(); },
   bossDefeated(id) {
     const st = game.state; if (st.flags[id] && st.flags['boss:' + id]) return;
     st.flags[id] = true; st.flags['boss:' + id] = true;
+    if (game.arena && game.arena.kind === id) game.arena.done = true;
+    if (game.darkness) game.setDarkness(false);
     if (game.boss && (game.boss.bossId === id || game.boss.id === id || game.boss.dead || game.boss.dying || game.boss.hp <= 0)) game.boss = null;
     game.hud.showToast('THE FLAME REMEMBERS');
     game.save();
+  },
+  // Keeper phase 3: kill env + room lights (Wren's lantern stays); scene.load restores everything on room change.
+  setDarkness(on) {
+    if (on && !game.darkness) {
+      game.darkness = { env: scene.env, lights: scene.lights.map((l) => l.base) };
+      const e = scene.env || {};
+      renderer.setEnvironment({ ...e, ambient: { ...(e.ambient || {}), strength: 0.025 }, sky: { ...(e.sky || {}), stops: ['#010102', '#020304', '#030506'], glow: null }, layers: [], front: [], godrays: null });
+      scene.lights.forEach((l) => { l.base *= 0.03; });
+    } else if (!on && game.darkness) {
+      renderer.setEnvironment(game.darkness.env); scene.lights.forEach((l, i) => { l.base = game.darkness.lights[i]; }); game.darkness = null;
+    }
   },
   grantAbility(name, at) {
     if (!ABILITIES.includes(name)) return;
@@ -106,7 +121,7 @@ const game = {
     const st = game.state;
     st.hp = st.maxHp; if (game.player) { try { game.player.hp = st.maxHp; } catch { /* getter */ } if (game.player.kneel) game.player.kneel(); }
     st.wayflame = { room: game.roomId, x: wf.x + 14, y: wf.y };
-    game.save(); game.hud.showToast(st.lit.size > 0 ? 'THE WAYFLAME BURNS - PROGRESS SAVED' : 'SAVED');
+    game.save(); game.hud.showToast(st.lit.has(FAST_TRAVEL_ROOM) && st.lit.size > 1 ? 'SAVED - M TO TRAVEL' : 'THE WAYFLAME BURNS - PROGRESS SAVED');
   },
   collectHeartShard() {
     const st = game.state; st.heartShards++; audio.sfx('pickup'); game.flash([1, 0.6, 0.3], 0.1);
@@ -130,6 +145,7 @@ const game = {
   save() { if (!SHOT) saveState(game.state); },
   loadRoom: (id, entry) => loadRoom(id, entry),
 };
+const DOOR_GRAPH = buildDoorGraph(ROOMS);
 const hexf = (h) => { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 game.hud = new HUD(game);
 const combat = new CombatBus(game);
@@ -145,6 +161,8 @@ function applyUrlState(st) {
   if (ab) for (const a of (ab === 'all' ? ABILITIES : ab.split(','))) if (ABILITIES.includes(a)) st.abilities[a] = true;
   if (Q.has('hp')) st.hp = Math.min(st.maxHp, +Q.get('hp'));
   if (Q.has('embers')) st.embers = +Q.get('embers');
+  if (Q.has('lit')) for (const id of (Q.get('lit') === 'all' ? Object.keys(ROOMS).filter((r) => wayflameOf(ROOMS[r])) : Q.get('lit').split(','))) if (ROOMS[id]) st.lit.add(id);
+  if (Q.has('flags')) for (const f of Q.get('flags').split(',')) st.flags[f] = true;
   if (Q.has('room') && ROOMS[Q.get('room')] && (!st.wayflame || !st.lit.size)) st.wayflame = { room: Q.get('room'), x: null, y: null };
 }
 
@@ -189,18 +207,25 @@ function teleported(p) {
 }
 
 // ------------------------------------------------------------------ rooms
+// Room content comes from room data first; WORLD.md tile markers fill whatever category the room file omits.
 function loadRoom(id, entry = {}) {
   const t0 = performance.now();
   const raw = ROOMS[id] || ROOMS[startRoomId()] || testroom;
-  const def = withDistrict(raw);
+  let def = withDistrict(raw);
+  const legend = sanitizeLegend(def);
+  if (legend) def = { ...def, legend, legendMerge: false };
+  const mk = scanMarkers(raw);
+  if (!def.spawns && mk.spawn) def = { ...def, spawns: { default: mk.spawn } };
   // embers still flying toward the player are banked before the old room is dropped
   for (const e of scene.entities || []) if (e instanceof Ember && !e.dead && game.player && !game.playerDead) game.state.embers += e.value;
+  game.darkness = null;
   scene.load(def);
   const rid = game.roomId = def.id || id;
   const st = game.state;
-  game.enemies = []; game.boss = null; game.prompt = null; combat.reset();
-  game.hooks = (def.hooks || []).map((h) => ({ x: h.x, y: h.y }));
+  game.enemies = []; game.boss = null; game.prompt = null; game.arena = null; combat.reset();
+  game.hooks = (def.hooks || mk.hooks).map((h) => ({ x: h.x, y: h.y }));
   scene.hooks = game.hooks;
+  game.links = DOOR_GRAPH[rid] || [];
   // --- player
   if (!entry.noPlayer) {
     let fx, fy;
@@ -209,35 +234,60 @@ function loadRoom(id, entry = {}) {
     if (!game.player || entry.newPlayer) game.player = makePlayer(fx, fy);
     setPlayerPos(game.player, fx, fy);
     if (entry.door) placeAtDoor(entry.door, entry.carry);
+    if (entry.global) placeGlobal(entry.global);
     scene.player = game.player;
     scene.addEntity(adapt(game.player));
     lastSafe = { x: game.player.body.x, y: game.player.body.y };
   } else { scene.player = null; }
+  // --- boss arena (WORLD 'B' trigger or room.boss)
+  const bossInfo = BOSS_ROOM[rid] ? { ...BOSS_ROOM[rid], ...(def.boss || {}) } : def.boss || null;
+  const trig = def.bossTrigger || mk.boss;
+  const bossDone = bossInfo && (st.flags[bossInfo.kind] || st.flags['boss:' + bossInfo.kind]);
+  if (bossInfo && trig && !bossDone) game.arena = { ...bossInfo, trigX: trig.x, trigY: trig.y, started: false };
   // --- wayflame
-  if (def.wayflame) scene.addEntity(new Wayflame(game, def.wayflame.x, def.wayflame.y, rid));
-  // --- pickups
-  (def.pickups || []).forEach((pk, i) => {
+  const wf = def.wayflame || mk.wayflame;
+  if (wf) scene.addEntity(new Wayflame(game, wf.x, wf.y, rid));
+  // --- pickups (data, or markers: A shrine, * shard, ? lore)
+  let pickups = def.pickups;
+  if (!pickups) {
+    pickups = [];
+    mk.shrines.forEach((a, i) => pickups.push({ kind: 'ability', id: ROOM_ABILITY[rid] || 'dash', x: a.x, y: a.y }));
+    mk.hearts.forEach((h, i) => pickups.push({ kind: 'heart', id: `s${i}`, x: h.x, y: h.y }));
+    mk.lore.forEach((l, i) => pickups.push({ kind: 'lore', id: (def.lore && def.lore[i] && def.lore[i].id) || `${rid}:${i}`, x: l.x, y: l.y, ...(def.lore && def.lore[i] || {}) }));
+  }
+  pickups.forEach((pk, i) => {
     const key = `${rid}:${pk.kind}:${pk.id ?? i}`;
     if (pk.kind !== 'lore' && pk.kind !== 'ability' && st.collected.has(key)) return;
     const E = { ability: AbilityShrine, heart: HeartShard, lore: LoreTablet, embers: EmberCache }[pk.kind];
-    if (E) scene.addEntity(new E(game, pk, key));
+    if (!E) return;
+    // boss-room shrines rise only after the boss falls
+    const opts = pk.kind === 'ability' && bossInfo && !pk.hiddenFlag ? { ...pk, hiddenFlag: 'boss:' + bossInfo.kind } : pk;
+    scene.addEntity(new E(game, opts, key));
   });
   if (st.lostEmbers && st.lostEmbers.room === rid) scene.addEntity(new LostEmbers(game, st.lostEmbers.x, st.lostEmbers.y, st.lostEmbers.n));
+  // --- levers ('!'): set flag lever:<room>
+  for (const lv of def.levers || mk.levers) scene.addEntity(new Lever(game, lv.x, lv.y, lv.flag || 'lever:' + rid));
   // --- gates (after the player so their push-out runs on the post-move position)
-  (def.gates || []).forEach((g, i) => scene.addEntity(new Gate(game, g, scene, `${rid}:${i}`)));
-  for (const h of game.hooks) scene.addEntity(new HookRing(game, h.x, h.y));
-  // --- enemies + bosses
-  for (const en of def.entities || []) {
-    const isBoss = !!BOSSES[en.kind];
-    if (isBoss && (st.flags[en.kind] || st.flags['boss:' + en.kind] || (en.opts && en.opts.flag && st.flags[en.opts.flag]))) continue;
-    const C = BOSSES[en.kind] || ENEMIES[en.kind] || DummyEnemy;
-    try {
-      const e = new C(renderer.gl, en.x, en.y, game, { ...(en.opts || {}), kind: en.kind });
-      if (isBoss) { e.isBoss = true; e.bossId = en.kind; }
-      if (!e.kind) e.kind = en.kind;
-      game.enemies.push(e); scene.addEntity(adapt(e));
-    } catch (err) { console.error(`enemy ${en.kind}:`, err); }
+  let gates = def.gates;
+  if (!gates) {
+    gates = [];
+    mk.gates.forEach((g, i) => gates.push({ ...g, id: `${rid}:G${i}`, need: 'flag:' + (GATE_FLAG[rid] || ('gate:' + rid)) }));
+    mk.veils.forEach((g, i) => gates.push({ ...g, id: `${rid}:F${i}`, need: 'flare' }));
   }
+  gates.forEach((g, i) => scene.addEntity(new Gate(game, g, scene, g.id || `${rid}:${i}`)));
+  for (const h of game.hooks) scene.addEntity(new HookRing(game, h.x, h.y));
+  // --- enemies (bosses in arenas wait for the trigger)
+  for (const en of def.entities || mk.enemies) {
+    const isBoss = !!BOSSES[en.kind] || BOSS_KINDS.has(en.kind);
+    if (isBoss) {
+      if (st.flags[en.kind] || st.flags['boss:' + en.kind] || (en.opts && en.opts.flag && st.flags[en.opts.flag])) continue;
+      // real bosses wait dormant (their own intro + triggerDist); fallback dummies spawn on the trigger
+      if (game.arena && !BOSSES[en.kind]) { game.arena.spawn = en; continue; }
+    }
+    const e = spawnEnemy(en, isBoss);
+    if (e && isBoss && game.arena) game.arena.bossEnt = e;
+  }
+  linkProps();
   // --- camera
   camera.setBounds(scene.bounds.x, scene.bounds.y, scene.bounds.w, scene.bounds.h);
   if (game.player) camera.snap(camTarget());
@@ -249,6 +299,78 @@ function loadRoom(id, entry = {}) {
   if (!entry.noPlayer) game.save();
   scene.loadMs = performance.now() - t0;
   doorCooldown = 0.25;
+}
+function spawnEnemy(en, isBoss) {
+  const C = BOSSES[en.kind] || ENEMIES[en.kind] || DummyEnemy;
+  try {
+    const opts = { ...(en.opts || {}), kind: en.kind };
+    if (C === DummyEnemy && isBoss) Object.assign(opts, { boss: true, hp: en.hp || 30, title: en.title || en.kind, flag: en.kind });
+    const e = new C(renderer.gl, en.x, en.y, game, opts);
+    if (isBoss) { e.isBoss = true; e.bossId = en.kind; if (!e.title && en.title) e.title = en.title; }
+    if (!e.kind) e.kind = en.kind;
+    game.enemies.push(e); scene.addEntity(adapt(e));
+    return e;
+  } catch (err) { console.error(`enemy ${en.kind}:`, err); return null; }
+}
+// Boss arena: crossing the 'B' trigger (or the boss waking on its own) seals every door run of the room;
+// bossDefeated sets flags['boss:<kind>'] which the lock gates watch, so the doors reopen on victory.
+function updateArena() {
+  const A = game.arena; if (!A || A.started || !game.player) return;
+  const c = game.player.center;
+  if (Math.abs(c.x - A.trigX) > 10 || Math.abs(c.y - (A.trigY - 9)) > 64) return;
+  if (A.bossEnt && A.bossEnt.start) { A.bossEnt.start(); if (!A.started) lockArena(); return; }
+  lockArena();
+  const sp = A.spawn || { kind: A.kind, x: A.tx * 16 + 8, y: floorBelow(A.tx, Math.floor(A.trigY / 16) - 1), title: A.title, hp: A.hp };
+  const e = spawnEnemy({ ...sp, title: sp.title || A.title, hp: sp.hp || A.hp }, true);
+  if (e) { A.bossEnt = e; game.boss = e; if (!e.maxHp) e.hp0 = e.hp; }
+}
+function lockArena() {
+  const A = game.arena; if (!A || A.started) return;
+  A.started = true;
+  const m = scene.map, need = 'flag:boss:' + A.kind;
+  for (const L of game.links.length ? game.links : edgeRuns()) {
+    if (L.side === 'D') continue; // floors are left alone (pits stay pits)
+    const r = L.side === 'L' ? { x: 0, y: L.a * 16, w: 16, h: (L.b - L.a + 1) * 16 } : L.side === 'R' ? { x: m.pw - 16, y: L.a * 16, w: 16, h: (L.b - L.a + 1) * 16 }
+      : { x: L.a * 16, y: 0, w: (L.b - L.a + 1) * 16, h: 16 };
+    const pb = game.player && game.player.body;
+    if (pb && pb.x < r.x + r.w && pb.x + pb.w > r.x && pb.y < r.y + r.h && pb.y + pb.h > r.y) { // never seal the player inside the bars
+      if (L.side === 'L') pb.x = r.x + r.w + 1; else if (L.side === 'R') pb.x = r.x - pb.w - 1; else pb.y = r.y + r.h + 1;
+    }
+    const g = new Gate(game, { ...r, need, lock: true }, scene, `${game.roomId}:lock:${L.side}${L.a}`);
+    g.anim = 1; scene.addEntity(g);
+  }
+  audio.sfx('door'); game.shake(0.35);
+}
+// Hook systems entities to dresser props that draw them (gates -> B_gate/A_door_gate, wayflame -> A_wayflame,
+// shrine -> A_ability_shrine). Match by def.gate / def.id, else nearest within 64 px.
+function linkProps() {
+  const props = scene.props || [];
+  const find = (re, x, y, id) => {
+    let best = null, bd = 64;
+    for (const pr of props) {
+      const d0 = pr.def || {}, ty = d0.type || pr.type || ''; if (!re.test(ty) || pr._linked) continue;
+      if (id && (d0.gate === id || d0.id === id)) return pr;
+      const dd = Math.hypot((d0.x ?? pr.x) - x, (d0.y ?? pr.y) - y); if (dd < bd) { bd = dd; best = pr; }
+    }
+    return best;
+  };
+  for (const e of scene.entities) {
+    let pr = null;
+    if (e instanceof Gate && e.kind === 'flag') pr = find(/gate/i, e.x + e.w / 2, e.y + e.h, e.key);
+    else if (e instanceof Wayflame) pr = find(/wayflame/i, e.x, e.y);
+    else if (e instanceof AbilityShrine) pr = find(/shrine/i, e.x, e.y);
+    if (!pr) continue;
+    pr._linked = true; e.prop = pr;
+    if (e instanceof Gate && e.open && pr.setOpen) pr.setOpen(1);
+  }
+}
+function floorBelow(tx, ty) { const m = scene.map; for (let y = Math.max(0, ty); y < m.h; y++) if (m.get(tx, y) === T.SOLID || m.get(tx, y) === T.ONEWAY) return y * 16; return m.ph - 16; }
+// Open runs on the room edges (rooms without a door graph): used for arena locks.
+function edgeRuns() {
+  const m = scene.map, out = [];
+  const scan = (side, n, f) => { let a = -1; for (let k = 0; k <= n; k++) { const o = k < n && f(k) !== T.SOLID; if (o && a < 0) a = k; if (!o && a >= 0) { out.push({ side, a, b: k - 1 }); a = -1; } } };
+  scan('L', m.h, (k) => m.t[k * m.w]); scan('R', m.h, (k) => m.t[k * m.w + m.w - 1]);
+  return out;
 }
 function camTarget() {
   const p = game.player, c = p.center, b = p.body;
@@ -289,31 +411,86 @@ function placeAtDoor(d, carry = {}) {
 }
 
 const OPP = { L: 'R', R: 'L', U: 'D', D: 'U' };
+// Door graph run on `side` containing tile `k` (±1 tile tolerance).
+function runAt(side, k) { return game.links.find((L) => L.side === side && k >= L.a - 1 && k <= L.b + 1) || null; }
+// Room changes happen only through door spans. WORLD rooms use the global door graph (tile continuity across the
+// cell grid, momentum kept); rooms without map placement fall back to room.doors. Elsewhere: side walls clamp,
+// open-sky tops clamp, bottoms are pits.
 function checkDoors() {
-  if (doorCooldown > 0 || fade) return false;
+  if (fade || game.arenaLocked()) return blockEdges(); // arrivals sit 2 px inside the edge, so no cooldown is needed
   const p = game.player, b = p.body, m = scene.map;
   const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
   const side = cx < 0 ? 'L' : cx > m.pw ? 'R' : cy < 0 ? 'U' : b.y > m.ph ? 'D' : null;
   if (!side) return false;
-  const doors = (scene.def.doors || []).filter((d) => d.side === side);
   const along = side === 'L' || side === 'R' ? Math.floor(cy / 16) : Math.floor(cx / 16);
-  let door = null, best = 1e9;
-  for (const d of doors) { const k = Math.abs(d.at - along); if (k < best) { best = k; door = d; } }
-  if (!door || !ROOMS[door.to]) {
-    if (side === 'L') { b.x = -b.w / 2; b.vx = Math.max(0, b.vx); }
-    if (side === 'R') { b.x = m.pw - b.w / 2; b.vx = Math.min(0, b.vx); }
-    if (door && !ROOMS[door.to]) console.warn('door to missing room', door.to);
-    return false;
+  const run = runAt(side, along);
+  if (run && ROOMS[run.to]) {
+    const from = ROOMS[game.roomId], to = ROOMS[run.to];
+    const gx = from.map.x * CELL_W + b.x, gy = from.map.y * CELL_H + b.y;
+    const carry = { gx, gy, vx: b.vx, vy: b.vy, side, from: game.roomId };
+    audio.sfx('door');
+    startFade(0.1, 0.16, () => loadRoom(run.to, { global: carry }), 0);
+    return true;
   }
+  const doors = (scene.def.doors || []).filter((d) => d.side === side && ROOMS[d.to]);
+  let door = null, best = game.links.length ? 2 : 1e9;
+  for (const d of doors) { const k = Math.abs(d.at - along); if (k < best) { best = k; door = d; } }
+  if (!door) { blockEdges(side); return false; }
   const tgt = ROOMS[door.to], from = game.roomId;
   const td = (tgt.doors || [])[door.toDoor] || (tgt.doors || []).find((d) => d.to === from && d.side === OPP[side]) || (tgt.doors || []).find((d) => d.to === from);
   const carry = { airborne: !b.onGround, dy: cy - (door.at * 16 + 8), dx: cx - (door.at * 16 + 8) };
   audio.sfx('door');
-  startFade(0.12, 0.18, () => {
-    if (td) loadRoom(door.to, { door: td, carry });
-    else loadRoom(door.to, {});
-  }, 0);
+  startFade(0.12, 0.18, () => { if (td) loadRoom(door.to, { door: td, carry }); else loadRoom(door.to, {}); }, 0);
   return true;
+}
+// Keep the player inside walls / under open sky. Bottom edges are left to the pit check.
+function blockEdges(side) {
+  const p = game.player; if (!p) return false;
+  const b = p.body, m = scene.map, cx = b.x + b.w / 2;
+  if (cx < 0 && (!side || side === 'L')) { b.x = -b.w / 2; b.vx = Math.max(0, b.vx); }
+  if (cx > m.pw && (!side || side === 'R')) { b.x = m.pw - b.w / 2; b.vx = Math.min(0, b.vx); }
+  if (b.y < -40 && (!side || side === 'U')) { b.y = -40; b.vy = Math.max(0, b.vy); }
+  return false;
+}
+// Place the player arriving through the door graph: global tile continuity, clamped into the matching run.
+function placeGlobal(c) {
+  const p = game.player, b = p.body, m = scene.map, d = scene.def;
+  let x = c.gx - d.map.x * CELL_W, y = c.gy - d.map.y * CELL_H;
+  const back = OPP[c.side];
+  const run = game.links.find((L) => L.side === back && L.to === c.from) || game.links.find((L) => L.side === back);
+  if (c.side === 'L' || c.side === 'R') {
+    x = c.side === 'L' ? m.pw - b.w - 2 : 2;
+    if (run) y = Math.max(run.a * 16 + 1, Math.min((run.b + 1) * 16 - b.h - 1, y));
+    b.vx = c.vx; b.vy = c.vy;
+  } else {
+    if (run) x = Math.max(run.a * 16 + 1, Math.min((run.b + 1) * 16 - b.w - 1, x));
+    if (c.side === 'U') { y = m.ph - b.h - 2; b.vy = Math.min(c.vy, -260); } // rise above the one-way lip and land on it
+    else { y = 1; b.vy = Math.max(c.vy, 30); b.dropThrough = 0; } // land on the catch perch below the hatch
+    b.vx = c.vx;
+  }
+  b.x = Math.round(x); b.y = Math.round(y); b.rx = b.ry = 0;
+  if (p.prev && 'x' in p.prev) { p.prev.x = b.x; p.prev.y = b.y; }
+  teleported(p);
+}
+// True while a boss arena is sealed (no room changes).
+game.arenaLocked = () => !!(game.arena && game.arena.started && !game.arena.done);
+
+// ------------------------------------------------------------------ fast travel
+// Unlocked once the C3 Lantern Market Wayflame is lit; usable from the map while standing at any lit Wayflame.
+function travelList() {
+  const st = game.state;
+  if (!st.lit.has(FAST_TRAVEL_ROOM) || game.arenaLocked() || !game.atWayflame || !st.lit.has(game.roomId)) return null;
+  return [...st.lit].filter((id) => ROOMS[id] && wayflameOf(ROOMS[id])).map((id) => ({ room: id, name: ROOMS[id].name || id }))
+    .sort((a, b) => (ROOMS[a.room].map?.x ?? 0) - (ROOMS[b.room].map?.x ?? 0) || (ROOMS[a.room].map?.y ?? 0) - (ROOMS[b.room].map?.y ?? 0));
+}
+function fastTravel(id) {
+  const wf = wayflameOf(ROOMS[id]);
+  audio.sfx('pickup'); game.mode = 'play-frozen';
+  startFade(0.5, 0.5, () => {
+    loadRoom(id, { x: wf.x + 14, y: wf.y });
+    game.state.wayflame = { room: id, x: wf.x + 14, y: wf.y };
+    game.mode = 'play'; game.save();
+  }, 0.3, [0.06, 0.04, 0.02]);
 }
 
 // ------------------------------------------------------------------ fades / death / hazards
@@ -361,8 +538,9 @@ function hazardRespawn() {
 function checkHazards() {
   if (fade || game.playerDead) return;
   const p = game.player, b = p.body, ph = scene.physics;
+  if (p.lastSafe && p.hurt) { lastSafe = p.lastSafe; return; } // Wren resolves spikes/water/pits herself (doors fire first: y > ph vs ph+32)
   const hz = ph.hazardAt(b);
-  const pit = b.y > scene.map.ph + 8 && !(scene.def.doors || []).some((d) => d.side === 'D');
+  const pit = b.y > scene.map.ph + 8 && !runAt('D', Math.floor((b.x + b.w / 2) / 16)) && !(scene.def.doors || []).some((d) => d.side === 'D' && Math.abs(d.at - (b.x + b.w / 2) / 16) < 3);
   if (hz === 'spike' || hz === 'water' || pit) { hazardRespawn(); return; }
   // remember last safe ground: standing on solid tiles (not a moving platform) with no spikes adjacent
   if (b.onGround && !b.platform) {
@@ -410,13 +588,14 @@ window.addEventListener('resize', resize); resize();
 
 // ------------------------------------------------------------------ per-step update
 function simStep(dt) {
-  game.prompt = null;
+  game.prompt = null; game.atWayflame = null;
   if (hitstopF > 0) { hitstopF--; scene.particles.update(dt, scene.t); return; }
   scene.update(dt);
   game.enemies = game.enemies.filter((e) => !e.dead || (e.cfg && e.cfg.boss && e.dying && !e.gone));
   if (game.player && !game.playerDead) {
     combat.step(game.enemies);
     if (typeof game.player.hp === 'number' && !game.playerDead) { game.state.hp = Math.min(game.player.hp, game.state.maxHp); if (game.state.hp <= 0) die(); }
+    updateArena();
     if (!game.playerDead && !checkDoors()) checkHazards();
   }
   for (const f of game.flareEvents) f.t -= dt;
@@ -454,8 +633,10 @@ function update(dt) {
     }
     case 'play-frozen': return;
     case 'map': {
-      mapScreen.update(dt, input);
-      if (input.pressed('map') || input.pressed('pause') || input.pressed('confirm')) game.mode = 'play';
+      if (fade) return;
+      const dest = mapScreen.update(dt, input);
+      if (dest && dest !== 'close') fastTravel(dest);
+      else if (dest === 'close' || input.pressed('map') || input.pressed('pause') || (!mapScreen.travel && input.pressed('confirm'))) game.mode = 'play';
       return;
     }
     case 'textbox': {
@@ -486,7 +667,7 @@ function update(dt) {
   }
   // ---- play
   if (!fade && input.pressed('pause')) { game.mode = 'pause'; pause.open(); return; }
-  if (!fade && input.pressed('map')) { game.mode = 'map'; mapScreen.open(); return; }
+  if (!fade && input.pressed('map')) { game.mode = 'map'; mapScreen.open(travelList()); return; }
   if (fadeBlocksSim()) { scene.particles.update(dt, scene.t); return; }
   simStep(dt);
   if (game.player) camera.update(camTarget(), dt);

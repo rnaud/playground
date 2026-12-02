@@ -126,12 +126,16 @@ export function boulderPile(o = {}) {
   }
   rocks.sort((p, q) => p.y - q.y);
   const L = o.light;
-  if (o.backing !== false) { // dark rock mass filling the envelope so stacked boulders never float
+  if (o.backing !== false) { // dark rock mass under/between the boulders so stacked boulders never float
     for (let y = 0; y < H; y++) { const v = 1 - y / H, [a, b] = span(Math.min(1, v * 1.02)); const m = 0.06 * W;
-      for (let x = Math.floor(W * a + m); x < Math.ceil(W * b - m); x++) { const n = fbm(x * 0.12, y * 0.12, 3, 5); if (y < H * 0.08 && n < 0.5) continue;
-        pc.set(x, y, rampAt(o.ramp, 0.1 + n * 0.16, x, y), { h: 0.4, n: [0, 0] }); } }
+      for (let x = Math.floor(W * a + m); x < Math.ceil(W * b - m); x++) {
+        let near = false;
+        for (const k of rocks) { const dx = (x - k.x) / (k.r * 1.5), dy = (y - k.y) / (k.r * 1.1); if (dx * dx + dy * dy < 1) { near = true; break; } }
+        if (!near || y < H * 0.12) continue;
+        const n = fbm(x * 0.12, y * 0.12, 3, 5);
+        pc.set(x, y, rampAt(o.ramp, 0.06 + n * 0.12, x, y), { h: 0.4, n: [0, 0.3] }); } }
   }
-  for (const k of rocks) rock(pc, k.x, k.y, k.r * rng.range(1.05, o.wide ?? 1.45), k.r * rng.range(0.62, 0.9), { ramp: o.ramp, seed: k.s, slab: o.slab ?? 2.4, light: L, flatBottom: true, ao: 0.55, crack: 0.34, facets: o.facets });
+  for (const k of rocks) rock(pc, k.x, k.y, k.r * rng.range(1.05, o.wide ?? 1.45), k.r * rng.range(0.62, 0.9), { ramp: o.ramp, seed: k.s, slab: o.slab ?? 2.4, light: L, flatBottom: true, ao: o.ao ?? 0.75, crack: 0.3, facets: o.facets });
   pc.outline(null, 0.3);
   return pc;
 }

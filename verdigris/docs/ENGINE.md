@@ -246,3 +246,62 @@ See `game/placeholder-player.js` (temporary): 11-bone rig, idle/run/jump/fall cl
 - Particle `color` may be '#hex', ['#hex', ...] or one [r,g,b] (floats 0..1 or bytes).
 - Game-side font: `game/systems/font.js` `drawText(r, text, x, y, {color, scale, align, shadow})`.
 
+- Room `legend` fully replaces DEFAULT_LEGEND (`legendMerge: true` to merge). systems additionally forces every WORLD
+  marker letter (`D H S A B P e m c w b d L l * ? ! G F`) to EMPTY (`sanitizeLegend` in game/systems/world.js), so
+  only `# = ^ ~` (and whatever else the room maps) collide.
+- Lit parallax layers: a `sprites` layer may set `lit: k` (0..1, dynamic point lights tint it, screen-space falloff +
+  soft N.L from the sprite normals, banded) and/or `rim: {color, dir:[x,y], k}` (directional rim on normal-facing
+  pixels). Uses the `fwdLit` program and the same Lights UBO (uploaded before the background pass). Cost: one extra
+  loop over lights per layer pixel; unlit layers are unchanged.
+- Light shader guards: `normalize(vec3(dv, max(z, 1e-3)))`, `pow(max(base, eps), k)` and no shadow march at dist<1,
+  so a light exactly on a pixel centre no longer produces NaN (the old black bloom rectangle). `safeLight` nudges in
+  enemies are now unnecessary (harmless if kept).
+- `audio.sfx(name)` returns true if `name` is a known sound (also before unlock / while muted), false otherwise, so
+  callers can fall back. `Audio.SFX_NAMES` lists all names (core, player flare/hook/hookhit/lever, generic enemy, every
+  enemy/boss name requested in STATUS, plus `<boss>_roar|_stagger|_death`). Same-name repeats within 30 ms are dropped.
+
+### World graph / room flow (game/systems/world.js + main.js)
+- Rooms with `map:{x,y}` are placed on the global cell grid (cell = 30x17 tiles). `buildDoorGraph(ROOMS)` finds door
+  runs: edge tiles open on both sides of a room boundary (solid and water edges never count). All 72 runs of the 34
+  WORLD rooms match their `doors` lists.
+- Room changes only happen inside a run (±1 tile). Arrival keeps global tile continuity and velocity: side doors
+  place 2 px inside the edge; going up places the player above the target's bottom row with vy <= -260 so she clears
+  the one-way lip and lands on it; going down places her at y=1 with `dropThrough` cleared so the catch perch holds.
+  Elsewhere: side walls clamp, tops clamp at y=-40 (open sky A1/C2/C5/D1/F2), bottoms are pits (Wren's own respawn).
+  Rooms without `map` still use legacy `room.doors` {side, at, to, toDoor}.
+- Boss arenas (`BOSS_ROOM` table + room `bossTrigger`/'B'): the arena seals (lock portcullis on every L/R/U run)
+  when the boss wakes (`game.bossStart`) or the player crosses the trigger; no transitions while sealed.
+  `game.bossDefeated(id)` sets `flags[id]` and `flags['boss:'+id]`, which opens the locks and flag gates (e.g. D6
+  floor `flag:matron`) and raises shrines carrying `after:'flag:x'` / `hiddenFlag`.
+- Levers (`room.levers` [{x,y,flag}] or '!' markers): Up pulls, sets `flags[flag]`, saves.
+- Prop linking: flag gates link to the nearest `*gate*` prop (match `def.gate`/`def.id` first, else within 64 px) and
+  call `setOpen(1)` / drive `prop.open`; Wayflames link to `*wayflame*` props (`setLit`), ability shrines to `*shrine*`
+  props (`taken`). Linked entities stop drawing their own placeholder art.
+- Fast travel: once `C3_lantern_market`'s Wayflame is lit, opening the map (M) while standing at a lit Wayflame lists
+  all lit Wayflames (arrows choose, Jump travels). Disabled while an arena is sealed.
+- `game.setDarkness(on)` (Keeper phase 3): ambient 0.025, black sky, no layers, room lights x0.03; restored on
+  `setDarkness(false)`, boss defeat or any room load.
+
+### Measuring performance (real time)
+Headless `--virtual-time-budget` freezes `performance.now()`, so `?bench` reads 0 there. Use
+`node tools/cdp-eval.mjs "http://localhost:8140/verdigris/?room=<id>&bench=300&title=0" 9000` (real-time headless
+Chrome over CDP; prints `document.title`). M-series laptop, 1440x810, 300 frames (render+update CPU time per frame):
+B_showcase 0.91 ms (41 draws, 12 lights), C_showcase 1.23 ms (52 draws, 10 lights), A1_causeway_bridge 1.18 ms,
+D6_foundry_matron 1.34 ms. The live loop holds 60 fps everywhere tested.
+
+### Debug URL params (systems)
+`?room=<id>&x=&y=` start position · `?abilities=all|dash,hook` · `?lit=all|ids` · `?flags=a,b` · `?hp=` `?embers=` ·
+`?god=1` · `?title=0|1` · `?warp=T&script=right@0-2,jump@0.5-0.7` (synchronous sim for headless shots; result in
+document.title) · `?probe=1` (`window.__verdigris` = {game, scene, loadRoom, update, render, ...}) · `?bench=N`.
+
+### Front-fog guard and pixel crispness (R1 animation review)
+- Entities with a physics `body` (Wren, enemies) are drawn with `renderer.entityMask = true` (set by `Scene.draw`;
+  opt out with `e.noEntityMask`), which tags their G-buffer pixels (albedo alpha 0.75, quad flag 16). After the front
+  layers, pass 6b (`entfog`) restores 75% of the pre-front colour on those pixels and draws a 1 px #060609 outline
+  around them where the fogged backdrop luminance is > 0.45. Tune per room: `env.frontGuard = {keep: 0.75, outline:
+  0.85}` (keep 0 = old behaviour). Cost: one copy + one fullscreen pass at 482x272, only when front layers/items exist.
+- Crispness audit: every quad lands on integer buffer pixels (`toBuf` rounds against floor(cam)); all G-buffer/scene
+  targets and atlases are NEAREST; the upscale uses `texelFetch` with an integer scale and shifts the whole buffer by
+  the camera fraction (no filtering anywhere). The canvas is sized to device pixels and has `image-rendering:
+  pixelated`. Softness seen in review shots comes from bloom/god-ray halos (linear, by design) and JPEG previews,
+  not from the upscale.

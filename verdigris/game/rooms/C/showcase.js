@@ -1,6 +1,6 @@
 // C_showcase — recreates references/user/ref3-lantern-city.png (owner: district-C builder).
 // Composition laid out for the camera at x=0: X = screen x (at(X, f) converts to layer space).
-import { smokeLayer } from '../../districts/C.js';
+import { smokeLayer, smogBank } from '../../districts/C.js';
 
 const S0 = 0;
 const at = (X, f) => X + S0 * f;
@@ -81,13 +81,12 @@ export default {
     { kind: 'fog', parallax: 0.66, y: 196, h: 64, mode: 'ground', density: 0.75, color: '#449d88', scale: 0.024, speed: 0.05, steps: 6, seed: 9,
       glow: { x: at(300, 0.66), y: 236, r: 240, strength: 0.6, color: '#4fc0a6' } },
     { kind: 'fog', parallax: 0.8, y: 214, h: 36, mode: 'ground', density: 1.0, color: '#3fa08a', scale: 0.03, speed: 0.06, steps: 5, seed: 19 },
-    { kind: 'steam', parallax: 0.85, x: at(236, 0.85), y: 188, w: 250, h: 66, src: [at(400, 0.85), 250], srcR: 200, scale: 34, density: 1.15, speed: 0.05,
-      drift: [-0.4, 0.15], light: [0.1, 1], seed: 21, bright: 1.0, soft: 0.3, ramp: SMOG },
+    smogBank({ parallax: 0.85, y: 200, h: 46, edge: 12, density: 0.9, maxA: 0.92, top: '#2a7a66', bot: '#6fd9c3', hi: '#c0fff0', scale: 0.03, speed: 0.06, seed: 21, floor: 0.5,
+      glow: { x: at(330, 0.85), y: 236, r: 170, strength: 0.35 } }),
   ],
   front: [
-    { kind: 'steam', parallax: 1, x: at(-10, 1), y: 206, w: 250, h: 46, src: [at(110, 1), 252], srcR: 170, scale: 30, density: 1.0, speed: 0.06,
-      drift: [-0.5, 0.1], light: [0.1, 1], seed: 5, bright: 0.95, soft: 0.3, ramp: SMOG },
-    { kind: 'fog', parallax: 1, y: 226, h: 22, mode: 'ground', density: 0.5, color: '#4fb39c', scale: 0.03, speed: 0.08, steps: 5, seed: 13 },
+    smogBank({ parallax: 1, y: 214, h: 34, edge: 10, density: 0.8, maxA: 0.85, top: '#2f8572', bot: '#6ad8c2', hi: '#b4fbe8', scale: 0.035, speed: 0.08, seed: 5, floor: 0.4, x0: -20, x1: 250 }),
+    smogBank({ parallax: 1, y: 232, h: 20, edge: 5, density: 0.45, maxA: 0.6, top: '#3a9a84', bot: '#62d5c0', hi: '#a0f0dc', scale: 0.05, speed: 0.1, seed: 13 }),
   ],
   fg: [
     { kind: 'sprites', parallax: 1.15, items: [

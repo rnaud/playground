@@ -157,55 +157,80 @@ export function genHeartTower(o = {}) {
 }
 const lerp2 = (a, b, t) => a + (b - a) * clamp(t, 0, 1);
 
-// ------------------------------------------------------------------ F_farspire: gothic needle-cluster spire
+// ------------------------------------------------------------------ F_farspire: tiered gothic needle spire
+// Stack of setback tiers (ribbed bodies with lit slit windows and a flared skirt), balcony rails, pinnacle
+// needles crowning every tier corner, flying buttresses from the pinnacles down to the tier below,
+// scaffold poles + ties, and a crocketed central needle with an antenna. o: {w, h, seed, tiers, ramp}.
 export function genFarSpire(o = {}) {
   const W = o.w || 80, H = o.h || 200, seed = o.seed || 11, rng = new RNG(seed), ramp = o.ramp || FPAL.spire;
   const pc = new PixelCanvas(W, H), cx = W / 2;
   const L = normalize3([-0.6, -0.4, 0.7]);
-  const col = (x, y, u, extra = 0) => { const c = cyl(u, L); let t = 0.15 + c.b * 0.5 + extra + (fbm(x * 0.2, y * 0.08, 2, seed) - 0.5) * 0.15; if (u < -0.75) t += 0.2; return rampAt(ramp, t, x, y); };
-  const bodyRect = (x0, y0, w, h, flare = 0) => {
-    for (let y = y0; y < y0 + h && y < H; y++) {
-      const f = (y - y0) / h, ww = w + flare * f * f;
-      for (let x = Math.floor(cx + x0 - ww / 2); x < cx + x0 + ww / 2; x++) {
-        const u = (x + 0.5 - cx - x0) / (ww / 2); let extra = 0;
-        if (Math.floor((x - cx - x0 + ww) / 3) % 2 === 0) extra -= 0.08;           // vertical ribbing
-        if (y % 9 === 0) extra -= 0.1;
-        if (hash2(x >> 1, y >> 2, seed) < 0.008) { pc.set(x, y, FPAL.rust[3], { e: mulc(FPAL.rust[3], 0.6) }); continue; }  // lit windows
-        pc.set(x, y, col(x, y, u, extra));
+  const tone = (x, y, u, extra = 0) => { const c = cyl(clamp(u, -0.99, 0.99), L); let t = 0.14 + c.b * 0.5 + extra + (fbm(x * 0.2, y * 0.08, 2, seed) - 0.5) * 0.14; if (u > 0.78) t += 0.16; return rampAt(ramp, t, x, y); };
+  const put = (x, y, c) => pc.set(x, y, c);
+  const nT = o.tiers || (H > 150 ? 4 : 3);
+  const needleH = Math.round(H * 0.2), bodyTop = needleH;
+  // tier geometry bottom -> top
+  const tiers = [];
+  let yb = H;
+  for (let i = 0; i < nT; i++) {
+    const f = i / nT, w = W * (0.66 - f * 0.48) , h = Math.round((H - bodyTop) * (i === 0 ? 0.36 : (0.64 / (nT - 1))));
+    tiers.push({ w: Math.max(4, w), y0: Math.max(bodyTop, yb - h), y1: yb, flare: i === 0 ? W * 0.32 : W * 0.06 });
+    yb -= h;
+  }
+  // scaffold poles + ties behind everything (thin dark lines)
+  for (let k = 0; k < 4 + Math.round(W / 20); k++) {
+    const x = Math.round(cx + rng.range(-0.48, 0.48) * W), y0 = rng.int(bodyTop + 10, H * 0.7);
+    for (let y = y0; y < H; y++) put(x, y, ramp[2]);
+    for (let y = y0; y < H; y += rng.int(8, 14)) for (let dx = -rng.int(2, 6); dx <= rng.int(2, 6); dx++) put(x + dx, y, ramp[2]);
+  }
+  for (const [ti, T] of tiers.entries()) {
+    for (let y = T.y0; y < T.y1; y++) {
+      const f = (y - T.y0) / Math.max(1, T.y1 - T.y0), ww = T.w + T.flare * Math.pow(f, 2.2);
+      for (let x = Math.floor(cx - ww / 2); x < cx + ww / 2; x++) {
+        const u = (x + 0.5 - cx) / (ww / 2); let extra = 0;
+        const rib = Math.floor((x - cx + ww) / 3) % 2 === 0; if (rib) extra -= 0.07;
+        if ((y - T.y0) % 8 === 0) extra -= 0.1;
+        if (Math.abs(u) > 0.92) extra -= 0.12;
+        // lit slit windows (rows near each tier top)
+        if (!rib && (y - T.y0) % 16 > 3 && (y - T.y0) % 16 < 8 && hash2(x >> 1, (y - T.y0) >> 4, seed + ti) < 0.06) { put(x, y, FPAL.rust[3]); pc.setEmissive(x, y, mulc(FPAL.rust[3], 0.7)); continue; }
+        put(x, y, tone(x, y, u, extra));
       }
     }
-  };
-  const needle = (x0, yb, w, h) => {
-    for (let y = yb - h; y < yb; y++) {
-      const f = (y - (yb - h)) / h, ww = Math.max(1, w * f);
-      for (let x = Math.floor(cx + x0 - ww / 2); x < cx + x0 + ww / 2; x++) pc.set(x, y, col(x, y, (x + 0.5 - cx - x0) / (ww / 2 + 0.01)));
-      if ((y - yb) % 6 === 0 && ww > 2) { pc.set(Math.floor(cx + x0 - ww / 2) - 1, y, col(0, y, -0.9)); pc.set(Math.ceil(cx + x0 + ww / 2), y, col(0, y, 0.9)); } // crockets
+    // balcony slab + rail at the tier top
+    const by = T.y0, bw = T.w / 2 + 3;
+    for (let x = Math.round(cx - bw); x < cx + bw; x++) { put(x, by, tone(x, by, (x - cx) / bw, 0.32)); put(x, by + 1, tone(x, by, (x - cx) / bw, -0.12)); if ((x & 3) === 0) for (let j = 1; j < 4; j++) put(x, by - j, ramp[3]); }
+    for (let x = Math.round(cx - bw); x < cx + bw; x++) put(x, by - 4, ramp[3]);
+    // corner pinnacles + flying buttresses down to the tier below
+    const ph = Math.round(Math.min(H * 0.14, 10 + T.w * 0.35));
+    for (const s of [-1, 1]) {
+      const px = cx + s * (T.w / 2 + 1);
+      needle(px, by, Math.max(2, T.w * 0.08), ph);
+      if (T.w > 14) needle(cx + s * T.w * 0.22, by, Math.max(2, T.w * 0.06), Math.round(ph * 0.7));
+      const lower = tiers[ti - 1];
+      if (lower) {
+        const x0 = px, y0 = by + 3, x1 = cx + s * (lower.w / 2 + 2), y1 = lower.y0 - 2, n = Math.max(2, Math.abs(y1 - y0));
+        for (let i = 0; i <= n; i++) { const t = i / n, x = Math.round(x0 + (x1 - x0) * t + s * Math.sin(t * Math.PI) * 3), y = Math.round(y0 + (y1 - y0) * t); put(x, y, tone(x, y, s * 0.9, 0.18)); put(x, y + 1, tone(x, y, s * 0.5, -0.1)); }
+        needle(x1, lower.y0, 2, Math.round(ph * 0.6));
+      }
     }
-  };
-  const tiers = o.tiers || [[0.62, 0.62, 0.18], [0.38, 0.4, 0.1], [0.2, 0.26, 0.06]]; // [yFrac top, width frac, flare]
-  for (const [yf, wf, fl] of tiers.slice().reverse()) {}
-  bodyRect(0, Math.round(H * 0.6), W * 0.62, H - Math.round(H * 0.6), W * 0.36);
-  // skirt balcony
-  for (let x = Math.round(cx - W * 0.36); x < cx + W * 0.36; x++) { pc.set(x, Math.round(H * 0.6), col(x, 0, 0, 0.3)); pc.set(x, Math.round(H * 0.6) + 1, col(x, 0, 0, -0.1)); if (x % 4 === 0) for (let j = 1; j < 5; j++) pc.set(x, Math.round(H * 0.6) - j, col(x, 0, 0, 0.05)); }
-  bodyRect(0, Math.round(H * 0.34), W * 0.44, Math.round(H * 0.26), W * 0.12);
-  bodyRect(0, Math.round(H * 0.2), W * 0.26, Math.round(H * 0.14), W * 0.06);
-  needle(0, Math.round(H * 0.2), Math.max(3, W * 0.12), Math.round(H * 0.14));
-  for (const s of [-1, 1]) {
-    needle(s * W * 0.2, Math.round(H * 0.6), Math.max(2, W * 0.06), Math.round(H * 0.16));
-    needle(s * W * 0.32, Math.round(H * 0.62), Math.max(2, W * 0.05), Math.round(H * 0.1));
-    needle(s * W * 0.12, Math.round(H * 0.36), Math.max(2, W * 0.06), Math.round(H * 0.12));
-    needle(s * W * 0.08, Math.round(H * 0.2), 2, Math.round(H * 0.08));
   }
-  // scaffolding lines
-  for (let k = 0; k < 6; k++) { const y = rng.int(H * 0.3, H * 0.95), x0 = rng.int(0, W / 2), x1 = rng.int(W / 2, W); for (let x = x0; x < x1; x++) if (!pc.alpha(x, y)) pc.set(x, y, ramp[2]); }
-  for (let k = 0; k < 8; k++) { const x = rng.int(4, W - 4), y0 = rng.int(H * 0.4, H * 0.8); for (let y = y0; y < y0 + rng.int(8, 30) && y < H; y++) if (!pc.alpha(x, y)) pc.set(x, y, ramp[2]); }
-  // exterior pipes and frame members hugging the body (cluttered industrial look)
-  for (let k = 0; k < Math.round(W / 5); k++) {
-    const x = Math.round(cx + rng.range(-0.42, 0.42) * W), y0 = rng.int(H * 0.25, H * 0.8), len = rng.int(H * 0.1, H * 0.35);
-    for (let y = y0; y < Math.min(H, y0 + len); y++) { pc.set(x, y, col(x, y, (x - cx) / (W * 0.5), 0.15)); if ((y - y0) % 7 === 0) { pc.set(x - 1, y, col(x, y, -0.5, 0.2)); pc.set(x + 1, y, col(x, y, 0.5, -0.1)); } }
+  // crowning needle with crockets + antenna
+  const top = tiers[tiers.length - 1];
+  needle(cx, top.y0, Math.max(3, top.w * 0.6), top.y0 - 2);
+  for (let y = 0; y < Math.round(needleH * 0.35); y++) put(Math.round(cx), y, ramp[4]);
+  function needle(x0, yb2, w, h) {
+    for (let y = yb2 - h; y < yb2; y++) {
+      const f = (y - (yb2 - h)) / h, ww = Math.max(1, w * f);
+      for (let x = Math.floor(x0 - ww / 2); x < x0 + ww / 2; x++) put(x, y, tone(x, y, (x + 0.5 - x0) / (ww / 2 + 0.01)));
+      if ((y - yb2) % 5 === 0 && ww > 2) { put(Math.floor(x0 - ww / 2) - 1, y, tone(0, y, -0.9)); put(Math.ceil(x0 + ww / 2), y, tone(0, y, 0.9)); }
+    }
   }
-  for (const yf of [0.45, 0.7, 0.85]) { const y = Math.round(H * yf), hw = W * (0.2 + yf * 0.25); for (let x = Math.round(cx - hw); x < cx + hw; x++) { pc.set(x, y, col(x, y, (x - cx) / hw, 0.25)); if (x % 3 === 0) pc.set(x, y - 1, col(x, y, 0, 0.05)); } }
-  rustify(pc, rng, W * H * 0.06, W, H);
+  // exterior pipes / frame members hugging the lower body
+  for (let k = 0; k < Math.round(W / 6); k++) {
+    const x = Math.round(cx + rng.range(-0.4, 0.4) * W), y0 = rng.int(H * 0.45, H * 0.85), len = rng.int(H * 0.08, H * 0.25);
+    for (let y = y0; y < Math.min(H, y0 + len); y++) if (pc.alpha(x, y)) { put(x, y, tone(x, y, (x - cx) / (W * 0.5), 0.14)); if ((y - y0) % 7 === 0) put(x + 1, y, tone(x, y, 0.5, -0.1)); }
+  }
+  rustify(pc, rng, W * H * 0.05, W, H);
   return pc;
 }
 
@@ -332,8 +357,8 @@ registerProp('F_heartlamp', (d) => {
       ? [{ x: d.x, y: cy, color: '#ffc070', radius: d.radius || 280, intensity: d.intensity ?? 1.3, z: 60, halo: 0.35, k: 12, flicker: 0.06, flickerHz: 2 }]
       : [{ x: d.x, y: cy, color: '#ff8a3a', radius: d.radius || 70, intensity: d.intensity ?? 0.8, z: 20, halo: 0.6, shadow: false, flicker: 0.2, flickerHz: 1.5 }] };
 });
-registerProp('F_tower', (d) => ({ sprite: cached(key('F_tower', d, ['w', 'h', 'seed', 'waist']), () => genHeartTower(d)), z: d.z ?? -20 }));
-registerProp('F_farspire', (d) => ({ sprite: cached(key('F_farspire', d, ['w', 'h', 'seed']), () => genFarSpire(d)) }));
+registerProp('F_tower', (d) => ({ sprite: cached(key('F_tower', d, ['w', 'h', 'seed', 'waist']), () => genHeartTower(d)), z: d.z ?? -20, fog: d.fog || 0 }));
+registerProp('F_farspire', (d) => ({ sprite: cached(key('F_farspire2', d, ['w', 'h', 'seed', 'tiers']), () => genFarSpire(d)) }));
 registerProp('F_skyline', (d) => ({ sprite: cached(key('F_skyline', d, ['w', 'h', 'seed', 'color']), () => genSkyline(d)) }));
 registerProp('F_cloudsea', (d) => ({ sprite: cached(key('F_cloudsea', d, ['w', 'h', 'seed', 'low', 'rmin', 'rmax', 'depth', 'spread']), () => genCloudSea({ ...d, tones: d.low ? FPAL.cloudLow : FPAL.cloud })) }));
 registerProp('F_skyclouds', (d) => ({ sprite: cached(key('F_skyclouds', d, ['w', 'h', 'seed', 'count']), () => genSkyClouds(d)) }));

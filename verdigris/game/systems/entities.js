@@ -133,9 +133,11 @@ export class Wayflame {
     this.t += dt;
     const g = this.game, p = g.player;
     if (this.lit) this.glow = Math.min(1, this.glow + dt / 0.8);
-    if (this.lit && Math.random() < dt * 14) scene.particles.emit('ember', this.x + (Math.random() * 6 - 3), this.y - 20, 1);
+    if (this.prop && this.prop.setLit && !!this.prop.lit !== this.lit) this.prop.setLit(this.lit);
+    if (this.lit && !this.prop && Math.random() < dt * 14) scene.particles.emit('ember', this.x + (Math.random() * 6 - 3), this.y - 20, 1);
     if (!p || g.mode !== 'play') return;
     if (near(p, this.x, this.y - 14, 18, 26)) {
+      g.atWayflame = this;
       g.prompt = { x: this.x, y: this.y - 50, text: this.lit ? 'REST' : 'LIGHT' };
       if (g.input.pressed('up', 0.1)) this.interact(scene);
     }
@@ -146,6 +148,7 @@ export class Wayflame {
     g.restAt(this);
   }
   draw(r) {
+    if (this.prop) return; // a dresser prop (e.g. A_wayflame) draws it
     const s = this.spr, bx = this.x - 18, by = this.y - 46;
     r.sprite(s, bx, by, { z: -6, occluder: false });
     const fl = 0.85 + 0.15 * valueNoise(this.t * 9, 1, 4);
@@ -172,14 +175,26 @@ class Pickup {
 }
 
 export class AbilityShrine extends Pickup {
-  constructor(game, def, key) { super(game, def, key); this.kind = def.id; this.spr = cached('sys:shrine:' + this.kind, () => genShrine(this.kind)); this.relic = cached('sys:relic:' + this.kind, () => genRelic(this.kind)); this.taken = game.state.abilities[this.kind]; }
+  constructor(game, def, key) {
+    super(game, def, key); this.kind = def.id; this.spr = cached('sys:shrine:' + this.kind, () => genShrine(this.kind)); this.relic = cached('sys:relic:' + this.kind, () => genRelic(this.kind)); this.taken = game.state.abilities[this.kind];
+    // boss-room shrines: hidden until the flag is set (def.hiddenFlag or WORLD's after:'flag:x'), then rise
+    this.hideFlag = def.hiddenFlag || (def.after ? String(def.after).replace(/^flag:/, '') : null);
+    this.rise = this.hidden ? 0 : 1;
+  }
+  get hidden() { return !!(this.hideFlag && !this.game.state.flags[this.hideFlag]); }
   update(dt, scene) {
     this.t += dt; const g = this.game, p = g.player;
+    if (this.prop) this.prop.taken = this.taken || this.hidden;
+    if (this.hidden) return;
+    if (this.rise < 1) { this.rise = Math.min(1, this.rise + dt / 1.4); if (Math.random() < 0.5) scene.particles.emit('ember', this.x + Math.random() * 24 - 12, this.y - 2, 1, { vy: [-60, -20] }); if (this.rise < 1) return; }
     if (this.taken || !p || g.mode !== 'play') return;
     if (Math.random() < dt * 6) scene.particles.emit('mote', this.x + Math.random() * 12 - 6, this.y - 18, 1, { color: [RELIC[this.kind]?.col || '#7ff2ff'] });
     if (near(p, this.x, this.y - 18, 14, 24)) { this.taken = true; this.game.state.collected.add(this.key); g.grantAbility(this.kind, { x: this.x, y: this.y - 20 }); }
   }
   draw(r) {
+    if (this.hidden || this.prop) return;
+    const sink = Math.round((1 - this.rise) * 40);
+    if (sink > 0) { if (sink < 40) r.sprite(this.spr, this.x - 15, this.y - 40 + sink, { z: -6, occluder: false, sh: 40 - sink, h: 40 - sink }); return; }
     r.sprite(this.spr, this.x - 15, this.y - 40, { z: -6, occluder: false });
     const col = hex(RELIC[this.kind]?.col || '#7ff2ff').map((v) => v / 255);
     if (!this.taken) {
@@ -304,12 +319,15 @@ export class Gate {
     if (this.solid) { const i = scene.physics.platforms.indexOf(this.solid); if (i >= 0) scene.physics.platforms.splice(i, 1); this.solid = null; }
     if (this.kind === 'veil') { this.game.state.flags['veil:' + this.key] = true; this.game.save(); }
     this.game.audio.sfx('door'); this.game.shake(0.15);
+    if (this.prop && this.prop.setOpen) this.prop.setOpen(1);
   }
   // Called by main after the player moved (prev = body x before the step).
   update(dt, scene) {
     this.t += dt;
     const g = this.game, p = g.player;
     if (this.open) this.anim = Math.min(1, this.anim + dt / (this.kind === 'veil' ? 0.9 : 0.6));
+    if (this.def.lock && !this.open) this.anim = Math.max(0, this.anim - dt / 0.35); // arena lock slams down
+    if (this.prop && !this.prop.setOpen && 'open' in this.prop) this.prop.open = this.anim;
     if (!this.open) {
       if (this.kind === 'flag' || this.kind === 'seal') { if (this.isOpen()) this.setOpen(scene); }
       else if (this.kind === 'veil') {
@@ -359,9 +377,39 @@ export class Gate {
         r.rect(this.x + x, this.y + y, 3, 3, edge ? [1, 0.6, 0.25, 1] : [0.5, 0.72, 0.68, 0.55 + n * 0.4], { pass: 'front', z: 3, emissive: edge ? 3 : 0.1 });
       }
     } else {
+      if (this.prop) return; // dresser portcullis (B_gate / A_door_gate) draws it
       const lift = Math.round(this.anim * (this.h - 4));
       if (lift < this.h - 4) r.sprite(this.spr, this.x, this.y, { z: 1, occluder: true, sh: this.h - lift, h: this.h - lift, sy: lift });
     }
+  }
+}
+// Lever ('!'): Up pulls it, sets state.flags[flag] (opens the matching flag gate, here or in another room).
+export class Lever {
+  constructor(game, x, y, flag) {
+    this.game = game; this.x = x; this.y = y; this.flag = flag; this.t = 0;
+    this.on = !!game.state.flags[flag]; this.a = this.on ? 1 : 0;
+  }
+  update(dt, scene) {
+    this.t += dt; const g = this.game, p = g.player;
+    this.a += ((this.on ? 1 : 0) - this.a) * Math.min(1, dt * 14);
+    if (this.on || !p || g.mode !== 'play') return;
+    if (near(p, this.x, this.y - 12, 14, 22)) {
+      g.prompt = { x: this.x, y: this.y - 40, text: 'PULL' };
+      if (g.input.pressed('up', 0.1)) {
+        this.on = true; g.state.flags[this.flag] = true; g.save();
+        g.audio.sfx('lever'); g.shake(0.25); scene.particles.emit('spark', this.x, this.y - 18, 14, { vy: [-120, -20] });
+        g.hud.showToast('SOMEWHERE, A GATE GRINDS OPEN');
+      }
+    }
+  }
+  draw(r) {
+    const x = this.x, y = this.y;
+    r.rect(x - 6, y - 4, 12, 4, [0.24, 0.2, 0.17], { z: 1 });
+    r.rect(x - 4, y - 7, 8, 3, [0.35, 0.29, 0.22], { z: 1 });
+    // handle: rotates from left-up to right-up as it's pulled (drawn as 2 px steps)
+    const ang = -2.3 + this.a * 1.6;
+    for (let i = 0; i < 9; i++) r.rect(Math.round(x + Math.cos(ang) * i) - 1, Math.round(y - 6 + Math.sin(ang) * i) - 1, 2, 2, i > 6 ? [0.9, 0.62, 0.3] : [0.45, 0.38, 0.3], { z: 1.1, emissive: i > 6 ? 0.6 : 0 });
+    if (!this.on) r.light({ x, y: y - 14, color: [1, 0.6, 0.3], radius: 22, intensity: 0.35, z: 10, shadow: false });
   }
 }
 export function isDashing(p) { return !!(p.dashing || p.isDashing || p.state === 'dash' || (p.dashT > 0)); }

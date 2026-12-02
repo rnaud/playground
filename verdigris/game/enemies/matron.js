@@ -9,7 +9,7 @@
 // Walks toward the player on its girder legs. Phases at 66/33 %. Ref: boss-foundry-matron.png.
 
 import { Boss } from './boss.js';
-import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ramp } from './base.js';
+import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ramp, safeLight } from './base.js';
 import { Husk } from './husk.js';
 
 const IRON = ramp('#0c0a0c', '#181418', '#241e24', '#322a30', '#443a40', '#5a4e52', '#76666a');
@@ -119,7 +119,7 @@ export class FoundryMatron extends Boss {
         const a = clamp(h.life / 0.8);
         for (let i = 0; i < 36; i += 2) { const hh = 2 + ((i * 7 + Math.floor(h.t * 8)) % 3 === 0 ? 1 : 0); r.rect(Math.round(h.x + i), fy - hh, 2, hh, [1, 0.5 + 0.2 * ((i / 2) % 2), 0.15, 1], { z: 9, emissive: 2.2 * a }); }
       },
-      light(r, h) { r.light({ x: h.x + 18, y: fy - 4, color: [1, 0.5, 0.2], radius: 50, intensity: 0.9 * clamp(h.life / 0.8), z: 10, halo: 0.5 }); },
+      light(r, h) { safeLight(r, { x: h.x + 18, y: fy - 4, color: [1, 0.5, 0.2], radius: 50, intensity: 0.9 * clamp(h.life / 0.8), z: 10, halo: 0.5 }); },
       update(dt, h) { if (self.particles && Math.random() < dt * 6) self.particles.emit('ember', h.x + Math.random() * 36, fy - 4, 1); },
     });
   }
@@ -222,7 +222,7 @@ export class FoundryMatron extends Boss {
     const [dx, dy] = this._door || [16, -84], g = this.belly;
     this.light(r, dx + 10, dy, [1, 0.5, 0.2], 110 + this.door * 50, 0.6 + g * 0.5, { halo: 0.6, z: 30, shadow: true });
     this.light(r, 0, -138, [1, 0.55, 0.25], 60, 0.7, { halo: 0.7, z: 20 });
-    if (this.pouring && this.mv && this.mv.px != null) r.light({ x: this.mv.px, y: this.feetY - 30, color: [1, 0.55, 0.2], radius: 70, intensity: 1.2, z: 14, halo: 0.8 });
+    if (this.pouring && this.mv && this.mv.px != null) safeLight(r, { x: this.mv.px, y: this.feetY - 30, color: [1, 0.55, 0.2], radius: 70, intensity: 1.2, z: 14, halo: 0.8 });
   }
   drawExtra(r) {
     super.drawExtra(r);

@@ -19,19 +19,21 @@ export function genColumn(o = {}) {
   const w = o.w || 52, H = o.h || 280, seed = o.seed || 5, rng = new RNG(seed);
   const over = o.over ?? R(w * 0.2) + 3, W = w + over * 2, cx = W / 2;
   const pc = new PixelCanvas(W, H), ramp = o.ramp || APAL.stone, L = o.light || L_KEY;
-  const F = o.flutes ?? Math.max(7, R(w / 3.1));
+  const F = o.flutes ?? Math.max(7, R(w / 3.3));
   const arcK = (yy, bw) => (o.arc ?? 0.075) * bw * clamp(((o.eye ?? H + 30) - yy) / H, 0.15, 1.3);
   const capH = o.capital === false ? 0 : (o.capH ?? R(w * 0.75));
   const baseH = o.base === false ? 0 : (o.baseH ?? R(w * 0.5));
   const capY = o.capY || 0;
   // segment plan for the shaft region
   const segs = o.segs || (() => {
+    // ref1: long reeded shafts, a few heavy tiers (cornice + panelled drum + torus), thin fillet rings rarely
     const out = []; let left = H - capH - baseH - capY;
-    const pat = ['shaft', 'ring2', 'shaft', 'cornice', 'shaft', 'ring2', 'shaft', 'ring', 'band', 'ring', 'shaft', 'ring2'];
+    const pat = ['shaft', 'tier', 'shaft', 'ring', 'shaft', 'tier', 'shaft', 'ring2'];
     let i = 0;
     while (left > 0) {
       const k = pat[i % pat.length];
-      const hh = k === 'shaft' ? rng.int(R(w * 1.0), R(w * 2.0)) : k === 'ring' ? rng.int(5, 8) : k === 'ring2' ? 4 : k === 'cornice' ? rng.int(10, 14) : rng.int(12, 16);
+      const hh = k === 'shaft' ? (i === 0 ? rng.int(R(w * 0.7), R(w * 1.3)) : rng.int(R(w * 1.6), R(w * 2.6))) : k === 'ring' ? rng.int(5, 7) : k === 'ring2' ? 3 : rng.int(22, 30);
+      if (k === 'tier' && left < 34) { out.push(['shaft', left]); break; }
       out.push([k, Math.min(hh, left)]); left -= hh; i++;
     }
     return out;
@@ -50,22 +52,22 @@ export function genColumn(o = {}) {
   }
   // capital: layered cornice (ref1: deep overhanging rings with dentils and a ribbed frieze)
   if (capH) {
-    const prof = [[2, w / 2 + over - 1, 'fillet'], [3, w / 2 + over, 'plain'], [3, w / 2 + over - 1, 'dentil'], [2, w / 2 + over - 2, 'fillet'],
-      [R(capH * 0.22), w / 2 + over - 3, 'frieze'], [3, w / 2 + over - 2, 'torus'], [2, w / 2 + over - 4, 'fillet'], [R(capH * 0.16), w / 2 + 3, 'frieze'], [3, w / 2 + 4, 'torus'], [2, w / 2 + 2, 'scotia']];
+    const prof = [[2, w / 2 + over - 1, 'fillet'], [5, w / 2 + over, 'plain'], [4, w / 2 + over - 1, 'dentil'],
+      [R(capH * 0.3), w / 2 + over - 3, 'frieze'], [5, w / 2 + over - 2, 'torus'], [R(capH * 0.14), w / 2 + 3, 'plain'], [3, w / 2 + 2, 'scotia']];
     let used = prof.reduce((a, p) => a + p[0], 0);
     if (used < capH) prof.splice(4, 0, [capH - used, w / 2 + over - 3, 'plain']);
     if (capY) shaft(0, capY);
     y = moldings(pc, cx, capY, prof, { L, ramp, amb, arc: arcK(0, W), arcRef: W, seed, dentils: R(w * 0.9), ribs: R(w * 0.6) });
   }
   function shaft(y0, hh) {
-    const dh = rng.int(11, 15), off = rng.int(0, dh);
+    const dh = rng.int(9, 13), off = rng.int(0, dh);
     drum(pc, { cx, y: y0, h: hh, w0: w, L, ramp, amb, gain: 0.95, arc: arcK(y0, w), seed: seed + y0, noise: 0.2,
       mod(c) {
         const ph = c.ang * F, fr = ph - Math.floor(ph);
         const ppf = Math.max(1, (w / F) * 1.57 * Math.sqrt(Math.max(0.03, 1 - c.u * c.u)));
         const px = Math.floor(fr * ppf), last = Math.floor(ppf) - 1;
         const s0 = cylShade(c.u, L);
-        c.t = amb + Math.pow(s0.b, 1.1) * 0.98 + (fbm(c.x * 0.12, c.y * 0.035, 2, seed) - 0.5) * 0.22;
+        c.t = amb + Math.pow(s0.b, o.pow ?? 1.3) * 1.0 + (fbm(c.x * 0.12, c.y * 0.035, 2, seed) - 0.5) * 0.2;
         if (o.blocks) { // ashlar drums instead of reeding (E columns)
           const ly0 = c.j - arcOff(c.u, arcK(y0, w)) + off, course = Math.floor(ly0 / o.blocks), lyc = ly0 - course * o.blocks;
           const bph = c.ang * R(F * 0.5) + (course & 1) * 0.5, bfr = bph - Math.floor(bph), bpp = Math.max(1, ppf * 2);
@@ -75,12 +77,17 @@ export function genColumn(o = {}) {
           if (hash2(c.x, c.y, seed) < 0.05) c.t -= 0.15;
           return;
         }
-        if (px === 0) { c.t = c.t * 0.3 - 0.03; c.nx = clamp(c.nx - 0.3, -0.99, 0.99); }
-        else if (px === 1 && ppf > 2.5) { c.t += c.u < 0.35 ? 0.2 : 0.05; c.nx = clamp(c.nx - 0.35, -0.99, 0.99); }
-        else if (px >= last && ppf > 3) { c.t -= 0.12; c.nx = clamp(c.nx + 0.35, -0.99, 0.99); }
-        const ly = c.j - arcOff(c.u, arcK(y0, w)) + off;
-        if (ly % (dh * 2) === 0) c.t -= 0.1;
-        if (hash2(c.x, c.y, seed) < 0.04) c.t -= 0.15;
+        // bundled reeds (ref1): each reed is its own little cylinder with staggered masonry joints
+        const reed = Math.floor(ph), ur = (fr - 0.5) * 2;
+        const nx = clamp(c.u * 0.5 + ur * 0.62, -0.99, 0.99), rs = cylShade(nx, L);
+        c.nx = nx;
+        c.t = amb * 2 + 0.04 + Math.pow(rs.b, 1.1) * 0.95 + (fbm(c.x * 0.12, c.y * 0.035, 2, seed) - 0.5) * 0.18;
+        if (Math.abs(c.u) > 0.35) c.t -= (Math.abs(c.u) - 0.35) * (c.u > 0 ? 0.55 : 0.2);
+        if (px === 0 && ppf > 1.6) { c.t = c.t * 0.35; }
+        const ly = c.j - arcOff(c.u, arcK(y0, w)) + off + R(hash2(reed, 1, seed) * dh);
+        const lj = ((ly % dh) + dh) % dh;
+        if (lj === 0) c.t -= 0.16; else if (lj === 1) c.t += 0.05;
+        if (hash2(c.x, c.y, seed) < 0.04) c.t -= 0.12;
         if (Math.abs(c.u) > 0.88) c.t -= (Math.abs(c.u) - 0.88) * 1.5;
       } });
   }
@@ -106,6 +113,11 @@ export function genColumn(o = {}) {
     else if (k === 'band') band(y, hh);
     else if (k === 'ring2') moldings(pc, cx, y, [[1, w / 2 + 1, 'fillet'], [2, w / 2 + 2, 'plain'], [1, w / 2 + 1, 'fillet']], { L, ramp, amb, arc: arcK(y, w + 4), arcRef: w + 4, seed });
     else if (k === 'cornice') moldings(pc, cx, y, [[2, w / 2 + 3, 'fillet'], [3, w / 2 + 5, 'plain'], [Math.max(2, hh - 9), w / 2 + 4, 'dentil'], [2, w / 2 + 3, 'torus'], [2, w / 2 + 1, 'scotia']], { L, ramp, amb, arc: arcK(y, w + 10), arcRef: w + 10, seed, dentils: R(w * 0.8) });
+    else if (k === 'tier') { // heavy tier: projecting cornice w/ dentils, ribbed frieze, panelled drum, torus
+      const yb = moldings(pc, cx, y, [[2, w / 2 + over - 1, 'fillet'], [3, w / 2 + over, 'plain'], [3, w / 2 + over - 1, 'dentil'], [2, w / 2 + over - 3, 'fillet'], [5, w / 2 + over - 4, 'frieze']], { L, ramp, amb, arc: arcK(y, W), arcRef: W, seed: seed + y, dentils: R(w * 0.9), ribs: R(w * 0.7) });
+      const bh = Math.max(4, hh - (yb - y) - 4); band(yb, bh);
+      moldings(pc, cx, yb + bh, [[3, w / 2 + 3, 'torus'], [1, w / 2 + 1, 'fillet']], { L, ramp, amb, arc: arcK(yb + bh, w + 6), arcRef: w + 6, seed });
+    }
     else if (k === 'ring') moldings(pc, cx, y, [[1, w / 2 + 2, 'fillet'], [Math.max(2, hh - 3), w / 2 + 3, 'torus'], [2, w / 2 + 1, 'fillet']], { L, ramp, amb, arc: arcK(y, w + 6), arcRef: w + 6, seed });
     y += hh;
   }
@@ -215,17 +227,19 @@ export function genFacade(o = {}) {
 // keel into the fog, side turrets, service pipes. Lit by the cold fog from the right.
 export function genTower(o = {}) {
   const W = o.w || 210, H = o.h || 360, seed = o.seed || 4, rng = new RNG(seed);
-  const pc = new PixelCanvas(W, H), ramp = o.ramp || APAL.teal, L = o.light || L_FOG, cx = W / 2;
+  const pc = new PixelCanvas(W, H), ramp = o.ramp || APAL.tealTower, L = o.light || normalize3([0.5, -0.7, 0.5]), cx = W / 2;
   const k = W / (o.slim || o.plan ? 210 : 150);
   const arcK = (bw) => (o.arc ?? 0.07) * bw;
   // sections: [height, w0, w1, kind] (scaled to W); fills H top->bottom (last section stretches)
   const plan = o.plan || (o.slim ? [
     [40, 50, 54, 'ribs'], [5, 64, 64, 'cornice'], [40, 60, 60, 'windows'], [6, 76, 76, 'railing'], [50, 70, 70, 'louvers'], [6, 84, 84, 'cornice'],
     [40, 80, 80, 'colonnade'], [6, 88, 88, 'cornice'], [60, 78, 60, 'taper'], [40, 60, 52, 'ribs'],
-  ] : [ // ref1 centre tower, widths for W=150
-    [50, 53, 55, 'ribs'], [3, 60, 60, 'cornice'], [16, 58, 58, 'windows'], [4, 64, 64, 'railing'], [16, 61, 61, 'louvers'], [4, 68, 68, 'cornice'],
-    [18, 66, 90, 'skirt'], [5, 98, 98, 'cornice'], [13, 98, 98, 'colonnade'], [5, 104, 104, 'railing'], [4, 102, 102, 'cornice'],
-    [24, 92, 90, 'panels'], [5, 96, 96, 'cornice'], [10, 86, 84, 'ribs'], [40, 80, 46, 'taper'], [4, 50, 50, 'cornice'], [26, 44, 30, 'taper'],
+  ] : [ // ref1 centre tower, widths for W=150: needle, windowed upper drum, bell shoulder, wide colonnade balcony, stepped keel
+    [20, 30, 34, 'ribs'], [3, 40, 40, 'cornice'], [10, 38, 38, 'windows'], [3, 44, 44, 'railing'], [6, 42, 50, 'skirt'], [3, 54, 54, 'cornice'],
+    [22, 54, 54, 'windows'], [4, 60, 60, 'cornice'], [3, 58, 58, 'railing'], [10, 58, 84, 'skirt'], [5, 92, 92, 'cornice'], [4, 96, 96, 'railing'],
+    [16, 90, 90, 'colonnade'], [5, 98, 98, 'cornice'], [3, 94, 94, 'railing'], [14, 88, 86, 'panels'], [5, 92, 92, 'cornice'], [10, 84, 82, 'ribs'],
+    [4, 86, 86, 'cornice'], [14, 80, 68, 'taper'], [4, 72, 72, 'cornice'], [12, 66, 54, 'taper'], [3, 56, 56, 'cornice'], [12, 52, 40, 'taper'],
+    [3, 42, 42, 'cornice'], [14, 38, 22, 'taper'],
   ]);
   const tot = plan.reduce((a, p) => a + p[0], 0), sy = H / tot;
   let y = 0;
@@ -236,7 +250,7 @@ export function genTower(o = {}) {
       drum(pc, { cx, y, h: hh, w0: w0 - 6 * k, L, ramp, amb: 0.02, gain: 0.25, arc: arcK(w0), seed });
     }
     drum(pc, { cx, y, h: hh, w0, w1, L, ramp, amb: 0.03, gain: 1.0, arc: arcK(Math.max(w0, w1)), seed: seed + y, noise: 0.16,
-      ease: kind === 'skirt' ? (f) => Math.sqrt(f) : null,
+      ease: kind === 'skirt' ? (f) => Math.pow(f, 0.8) : null,
       ny: (j, h) => kind === 'cornice' ? (j === 0 ? -0.7 : j === h - 1 ? 0.6 : 0) : kind === 'skirt' ? -0.5 : 0,
       mod(c) {
         const j = c.j, h = c.h;
@@ -255,12 +269,12 @@ export function genTower(o = {}) {
           const m = j % 4; c.t += m === 0 ? 0.2 : m === 3 ? -0.24 : -0.04;
           const ph = c.ang * 8, fr = ph - Math.floor(ph); if (fr < 0.08) c.t -= 0.3; else if (fr < 0.14) c.t += 0.1;
         } else if (kind === 'cornice') {
-          if (j === 0) c.t += 0.34; else if (j === 1) c.t += 0.12; else if (j === h - 1) c.t -= 0.4;
+          if (j === 0) c.t += 0.5; else if (j === 1) c.t += 0.18; else if (j === h - 1) c.t -= 0.45;
           else if (h > 4 && j === h - 3) { const kk = Math.floor(c.ang * c.w * 0.45); if (kk & 1) c.t -= 0.28; }
         } else if (kind === 'skirt') {
-          const ph = c.ang * 24, fr = ph - Math.floor(ph); if (fr < 0.14) c.t -= 0.12;
-          if (j % 6 === 0) c.t += 0.14; if (j % 6 === 5) c.t -= 0.1;
-          c.t += 0.06;
+          const ph = c.ang * 28, fr = ph - Math.floor(ph); if (fr < 0.16) c.t -= 0.16; else if (fr < 0.3) c.t += 0.05;
+          const m = j % 5; if (m === 0) c.t += 0.3; else if (m === 1) c.t += 0.08; else if (m === 4) c.t -= 0.24;
+          c.t += 0.04;
         } else if (kind === 'colonnade') {
           const ph = c.ang * 18, fr = ph - Math.floor(ph), kk = Math.floor(ph);
           if (j < 4) c.t += j === 0 ? 0.3 : j === 3 ? -0.3 : 0.06;
@@ -306,9 +320,9 @@ export function genTower(o = {}) {
     turret(cx - 62 * k, R(H * 0.4), 8 * k, R(H * 0.16)); turret(cx + 62 * k, R(H * 0.38), 8 * k, R(H * 0.13));
   }
   // service pipes
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (o.pipes ?? 2); i++) {
     const px = R(cx + rng.range(-0.9, 0.9) * 32 * k), py = rng.int(0, R(H * 0.5)), len = rng.int(R(H * 0.15), R(H * 0.45));
-    pipe(pc, px, py, len, Math.max(2, R(3 * k)), { ramp: APAL.teal.slice(2, 12), flange: 16, light: L });
+    pipe(pc, px, py, len, Math.max(2, R(2 * k)), { ramp: APAL.teal.slice(1, 10), flange: 16, light: L });
   }
   // antenna
   for (let j = 0; j < 10; j++) { pc.set(R(cx), j, rampAt(ramp, 0.45, 0, 0)); if (j % 4 === 0) pc.set(R(cx) - 1, j, rampAt(ramp, 0.3, 0, 0)); }
@@ -714,11 +728,19 @@ registerProp('A_lamp', (d) => {
   const p = {
     sprite: d.lit ? sOn : sOff, z: d.z ?? 2, lit: !!d.lit,
     setLit(v) { this.lit = !!v; this.sprite = v ? sOn : sOff; },
+    // def.litBy: room id whose Wayflame relights this lamp (WORLD: A lamps stay cold until A2 is lit).
+    // Without a game state (district viewer) or with ?lamps=1 the lamp is lit.
+    update(dt, t, scene) {
+      if (!d.litBy) return;
+      const st = scene && scene.player && scene.player.game && scene.player.game.state;
+      const v = !st || !st.lit || st.lit.has(d.litBy) || /[?&]lamps=1/.test(globalThis.location?.search || '');
+      if (v !== this.lit) this.setLit(v);
+    },
     draw(r, t) {
       r.sprite(this.sprite, this.x, this.y, { z: this.z, parallax: this.parallax, flipX: d.flipX });
       if (this.lit) {
         const fl = 1 - 0.12 * (0.5 + 0.5 * Math.sin(t * 9 + d.x) * Math.sin(t * 5.3));
-        r.light({ x: d.x, y: this.y + R(h * 0.34) - 6, color: [1, 0.74, 0.42], radius: d.radius || 110, intensity: (d.intensity ?? 1.4) * fl, z: 18, halo: d.halo ?? 0.8, k: 12, parallax: this.parallax });
+        r.light({ x: d.x, y: this.y + R(h * 0.34) - 6, color: [1, 0.74, 0.42], radius: d.radius || 92, intensity: (d.intensity ?? 0.85) * fl, z: 18, halo: d.halo ?? 0.6, k: 12, parallax: this.parallax });
       }
     },
   };
@@ -730,7 +752,7 @@ registerProp('A_lamp', (d) => {
 let _links = new Map();
 function links(pal) {
   const k = pal.join(',');
-  if (!_links.has(k)) { const f = linkFrames(pal, 8); _links.set(k, { face: f.face.map((pc, i) => cached(`A_link:${k}:f${i}`, () => pc)), side: f.side.map((pc, i) => cached(`A_link:${k}:s${i}`, () => pc)) }); }
+  if (!_links.has(k)) { const f = linkFrames(pal, 8, 1.25); _links.set(k, { face: f.face.map((pc, i) => cached(`A_link:${k}:f${i}`, () => pc)), side: f.side.map((pc, i) => cached(`A_link:${k}:s${i}`, () => pc)) }); }
   return _links.get(k);
 }
 export function chainProp(d, defPal) {
@@ -743,7 +765,7 @@ export function chainProp(d, defPal) {
     chain: ch,
     update(dt, t) { ch.update(dt, [Math.sin(t * 0.55 + d.x * 0.1) * (d.sway ?? 22), 0], t); },
     draw(r) {
-      const pts = ch.sample(d.spacing || 3.6);
+      const pts = ch.sample(d.spacing || 4.4);
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
         let a = p.ang - Math.PI / 2; // 0 = hanging straight down
@@ -755,7 +777,7 @@ export function chainProp(d, defPal) {
     },
   };
 }
-registerProp('A_chain', (d) => chainProp(d, ['#050605', '#2a241d', '#6e5c46', '#16130f']));
+registerProp('A_chain', (d) => chainProp(d, ['#070605', '#3a2f24', '#8e7656', '#211a13']));
 
 // Wayflame: visual prop with `lit` state (systems toggle via prop.setLit(true)); warm light when lit.
 registerProp('A_wayflame', (d) => {
@@ -811,3 +833,56 @@ registerProp('A_door_gate', (d) => {
     },
   };
 });
+
+// ------------------------------------------------------------------ hanging banner (A5 vestibule, A6 nave)
+// Tattered cloth on an iron rod: dark teal or oxblood field, faded flame emblem, frayed hem. Anchor top-centre.
+export function genBanner(o = {}) {
+  const w = o.w || 18, h = o.h || 56, W = w + 6, H = h + 4, seed = o.seed || 7, rng = new RNG(seed), pc = new PixelCanvas(W, H);
+  const field = makeRamp(o.color === 'red' ? ['#0c0404', '#1e0a08', '#34120c', '#4e1c12', '#6a2a18'] : ['#030a0a', '#08171a', '#0f2628', '#183638', '#24484a'], 8);
+  const trim = APAL.cap, emb = hex(o.emblem || '#b8924c');
+  for (let x = 0; x < W; x++) { pc.set(x, 0, rampAt(APAL.iron, 0.6, x, 0), { h: 0.9, n: [0, -0.7] }); pc.set(x, 1, rampAt(APAL.iron, 0.3, x, 1), { h: 0.9 }); }
+  const fray = []; for (let x = 0; x < w; x++) fray.push(R(hash2(x, 1, seed) * 7 + (x % 5 === 2 ? 3 : 0)));
+  for (let x = 0; x < w; x++) {
+    const hh = h - fray[x];
+    for (let y = 2; y < hh; y++) {
+      const fold = Math.sin((x + 0.5) / w * Math.PI * 2.5 + seed) * 0.5 + 0.5; // cloth folds
+      let t = 0.25 + fold * 0.45 + (fbm(x * 0.3, y * 0.08, 2, seed) - 0.5) * 0.2 - (y / h) * 0.15;
+      let col = rampAt(field, t, x, y);
+      if (x === 1 || x === w - 2) col = rampAt(trim, 0.35 + fold * 0.3, x, y);
+      if (y >= 4 && y < 6) col = rampAt(trim, 0.4 + fold * 0.25, x, y);
+      // emblem: flame in a ring
+      const ex = x - w / 2 + 0.5, ey = y - h * 0.38, d = Math.hypot(ex, ey * 0.9);
+      if (Math.abs(d - w * 0.3) < 0.8 || (Math.abs(ex) < 2.2 - (ey + 3) * 0.35 && ey > -4 && ey < 3)) col = mixc(col, emb, 0.55 + fold * 0.2).map(R);
+      if (hash2(x, y, seed + 3) < 0.03) continue; // moth holes
+      pc.set(x + 3, y, col, { h: 0.5 + fold * 0.2, n: [Math.cos((x + 0.5) / w * Math.PI * 2.5 + seed) * 0.5, 0] });
+    }
+  }
+  pc.outline(null, 0.3);
+  return pc;
+}
+registerProp('A_banner', (d) => ({ sprite: cached(key('A_banner', d, ['w', 'h', 'seed', 'color', 'emblem']), () => genBanner(d)), z: d.z ?? -14, anchor: 'tc' }));
+
+// ------------------------------------------------------------------ rose window (A6 nave): stone tracery over glowing fog glass
+export function genRoseWindow(o = {}) {
+  const r = o.r || 64, S = r * 2 + 8, c = S / 2, seed = o.seed || 3, pc = new PixelCanvas(S, S), ramp = APAL.stoneDark;
+  const glass = [hex('#24584f'), hex('#3f8a7a'), hex('#7fd8c0'), hex('#c3fddc')];
+  const petals = o.petals || 12;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (d > r + 3) continue;
+    const u = d / r, pa = ((a / (Math.PI * 2)) * petals % 1 + 1) % 1;
+    let stone = d > r - 3 || d < r * 0.16 || Math.abs(d - r * 0.42) < 1.3 || Math.abs(d - r * 0.72) < 1.1;
+    if (u > 0.42 && u < 0.97 && (pa < 0.07 || pa > 0.93)) stone = true;                  // radial mullions
+    if (u > 0.16 && u < 0.42 && ((pa * 2) % 1 < 0.12)) stone = true;                      // inner spokes
+    const lobe = Math.hypot(u - 0.84, (pa - 0.5) * 0.9); if (u > 0.72 && lobe < 0.12 && lobe > 0.08) stone = true; // trefoil lobes
+    if (stone) {
+      const t = 0.45 + (-dx * 0.5 - dy * 0.7) / (d + 1) * 0.25 + (fbm(x * 0.2, y * 0.2, 2, seed) - 0.5) * 0.25 + (d > r - 3 ? (d > r - 1 ? -0.2 : 0.15) : 0);
+      pc.set(x, y, rampAt(ramp, t, x, y), { h: 0.9, n: [dx / (d + 1) * 0.5, dy / (d + 1) * 0.5] });
+    } else {
+      const g = 1 - u * 0.8 + (fbm(x * 0.1, y * 0.1, 2, seed + 4) - 0.5) * 0.4, k = clamp(Math.floor(g * 3.2 + (bayerV(x, y) - 0.5) * 0.6), 0, 3);
+      pc.set(x, y, mulc(glass[k], 0.55), { h: 0.1, n: [0, 0], e: mulc(glass[k], 0.55 + k * 0.12) });
+    }
+  }
+  return pc;
+}
+const bayerV = (x, y) => [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)] / 16;
+registerProp('A_rosewindow', (d) => ({ sprite: cached(key('A_rose', d, ['r', 'seed', 'petals']), () => genRoseWindow(d)), z: d.z ?? -36, occluder: false }));

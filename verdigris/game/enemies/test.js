@@ -2,7 +2,7 @@
 //   test.html?enemy=husk|lampmoth|sentry|wraith|brute|drowned  [&n=3] [&dx=90]
 //   test.html?boss=warden|choir|matron|keeper   (generated wide flat arena)
 //   &at=<sec> pre-simulate then freeze (deterministic screenshots) · &god=1 player invulnerable
-//   &hb=1 show hurt/attack boxes · &force=<move> boss move override · &phase=2|3 start phase · &px=<x> player x
+//   &wall=west (choir on the left wall) · &hb=1 show hurt/attack boxes · &force=<move> boss move override · &phase=2|3 start phase · &px=<x> player x
 // Controls: arrows/WASD move, Z/Space jump, X attack.
 import { boot, presim, Q } from './harness.js';
 import { testroom } from '../testroom.js';
@@ -69,9 +69,10 @@ const opts = {};
 if (Q.has('force')) opts.force = Q.get('force');
 if (Q.has('phase')) opts.phase = +Q.get('phase');
 if (Q.has('facing')) opts.facing = +Q.get('facing');
+if (Q.has('wall')) opts.wall = Q.get('wall'); // choir: &wall=west
 if (bossKind) {
   const C = BOSSES[bossKind];
-  const x = bossKind === 'choir' ? 826 : 620;
+  const x = bossKind === 'choir' ? (opts.wall === 'west' ? 134 : 826) : 620;
   sc.addEntity(new C(game.gl, x, 208, game, { ...opts, autoStart: true }));
 } else {
   const C = ENEMIES[enemyKind], n = +(Q.get('n') || 1), dx = +(Q.get('dx') || 90);

@@ -121,7 +121,9 @@ export class Scene {
       if (l.flicker) I *= 1 - l.flicker * (0.5 + 0.5 * (valueNoise(t * (l.flickerHz || 8), l.x * 0.1, 3) * 1.2 - 0.1));
       r.light({ ...l, intensity: I });
     }
-    for (const e of this.entities) e.draw && e.draw(r, alpha, this);
+    // characters (anything with a physics body) are tagged in the G-buffer so front fog can't wipe their silhouette
+    for (const e of this.entities) { if (!e.draw) continue; r.entityMask = !!(e.body && !e.noEntityMask); e.draw(r, alpha, this); }
+    r.entityMask = false;
     this.particles.draw(r, t);
   }
 }

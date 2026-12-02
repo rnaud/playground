@@ -49,7 +49,7 @@ const RAD = Math.PI / 180;
 const dirDown = (deg) => [Math.sin(deg * RAD), Math.cos(deg * RAD)];
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
 
-const THIGH = 4, SHIN = 4, UPPER = 3, FORE = 3;
+const THIGH = 4, SHIN = 4, UPPER = 3.6, FORE = 3.4;
 export const HEM = [ // torso-frame anchors (a fwd, b up from hip), strand length, segments
   { a: 4.4, b: 2.4, len: 5.0 }, { a: 2.2, b: 2.0, len: 6.0 }, { a: 0, b: 1.8, len: 5.4 },
   { a: -2.4, b: 2.0, len: 6.4 }, { a: -4.6, b: 2.4, len: 7.0 },
@@ -111,7 +111,7 @@ export function solvePose(pose) {
   if (!hand) { elbow = add(S, dirDown(p.fa), UPPER); hand = add(elbow, dirDown(p.fa + p.ff), FORE); }
   let arm2 = null;
   if (p.ba !== undefined) { const e = add(S2, dirDown(p.ba), UPPER); arm2 = { s: S2, e, h: add(e, dirDown(p.ba + (p.bf || 0)), FORE) }; }
-  const lanPivot = p.lanHand ? add(hand, [0, 0.5]) : T(2.2, 2.2);
+  const lanPivot = p.lanGround !== undefined ? [p.x + p.lanGround, -3.4 + dy * 0] : p.lanHand ? add(hand, [0, 0.5]) : T(2.2, 2.2 + (p.lanY || 0));
   const J = { p, hip, neck, legF, legB, hood, face, eyeA, eyeB, hoodFold, scarfBand, scarfKnot, scarfAnchor, cloakFront, cloakBack, hem,
     belt, S, elbow, hand, arm2, bladeAt, lanPivot, T, Hd };
   // squash & stretch about the feet (applied to every point)
@@ -167,7 +167,7 @@ class Pendulum { // angle phi from straight down (world, + = towards +x)
 
 export class WrenSecondary {
   constructor() {
-    this.scarf = new Strand(7, 1.6, 0, 0);
+    this.scarf = new Strand(9, 1.6, 0, 0);
     this.hem = HEM.map((h) => new Strand(HEM_SEGS + 1, h.len / HEM_SEGS, 0, 0));
     this.lantern = new Pendulum(2.6);
     this.hook = new Pendulum(3.2);
@@ -186,11 +186,11 @@ export class WrenSecondary {
     this.scarf.step(dt, sa[0], sa[1], restDir(-14 - p.scarfUp), 16, 160 / (1 + speed / 50), 0.9, [wind[0] * 0.9, wind[1] * 0.9 - 30], this.t, 1.3, 0.12);
     J.hem.forEach((h, i) => {
       const a = W(h.anchor);
-      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.4);
+      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5);
       this.hem[i].step(dt, a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack - p.lean * 0.4), 70 + p.flare * 90, 160, 0.84, [wind[0] * 0.7, wind[1] * 0.6], this.t, i * 2.1, 0.07);
     });
     const lp = W(J.lanPivot);
-    this.lantern.step(dt, lp[0], lp[1], (p.lan * RAD) * facing, p.lanHand ? 80 : 26, 4);
+    this.lantern.step(dt, lp[0], lp[1], (p.lan * RAD) * facing, p.lanHand || p.lanGround !== undefined ? 80 : 26, 4);
     const hp = W(J.hand);
     this.hook.step(dt, hp[0], hp[1], 0.25 * facing, 18, 3);
   }

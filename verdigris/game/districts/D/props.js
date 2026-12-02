@@ -5,7 +5,7 @@
 
 import { PixelCanvas, RNG, makeRamp, hex, mixc, mulc, rampAt, bayer, clamp, lerp, hash2, valueNoise, fbm, cached } from '../../../engine/pixel.js';
 import { registerProp } from '../../../engine/scene.js';
-import { cyl, put, glowPx } from '../C/util.js';
+import { cyl, put, glowPx, reg } from '../C/util.js';
 
 // ------------------------------------------------------------------ palette (ART.md §2D)
 export const DP = {
@@ -64,6 +64,49 @@ export function greeble(pc, x0, y0, x1, y1, seed, o = {}) {
     for (let x = rx0; x < rx1; x++) { P(x, ry, 0.6); P(x, ry + 1, 0.2); if ((x - rx0) % 3 === 0) { P(x, ry - 1, 0.45); P(x, ry - 2, 0.45); } P(x, ry - 3, 0.55); }
   }
 }
+// Dense ref4 machinery detail on top of greeble(): stacked horizontal pipe bundles with flange bands and valve
+// wheels, catwalk ledges with railings + ladders, hanging cable loops, rivet rows and small red status lamps.
+export function denseGreeble(pc, x0, y0, x1, y1, seed, o = {}) {
+  const rng = new RNG(seed * 7 + 3), ramp = o.ramp || DP.iron, side = o.rim ?? 1, dens = o.density ?? 1;
+  const ok = (x, y) => pc.alpha(x, y) > 0;
+  const P = (x, y, t, n) => { if (ok(x, y)) put(pc, ramp, x, y, t, { h: 0.95, n }); };
+  const W = x1 - x0, Hh = y1 - y0;
+  for (let k = 0; k < Math.max(1, Math.round(Hh / 40 * dens)); k++) { // pipe bundles
+    const by = rng.int(y0 + 2, Math.max(y0 + 3, y1 - 14)), n = rng.int(2, 4), bx0 = rng.int(x0, x0 + W * 0.4), bx1 = Math.min(x1, bx0 + rng.int(Math.round(W * 0.3), W));
+    let yy = by;
+    for (let q = 0; q < n; q++) {
+      const th = rng.int(2, 4);
+      for (let x = bx0; x < bx1; x++) for (let j = 0; j < th; j++) {
+        const u = (j + 0.5) / th * 2 - 1, fl = (x - bx0) % 18 < 2;
+        P(x, yy + j, 0.3 + (u < 0 ? 0.25 * -u : 0) - (u > 0.5 ? 0.12 : 0) + (fl ? 0.2 : 0) + (j === 0 ? 0.12 : 0), [0, u * 0.8]);
+      }
+      if (rng.chance(0.5)) { // valve wheel on top
+        const vx = rng.int(bx0 + 3, Math.max(bx0 + 4, bx1 - 4)), vy = yy - 3;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const d = Math.hypot(dx, dy); if ((d > 1.4 && d < 2.6) || (d < 0.8) || (dx === 0 || dy === 0) && d < 2) put(pc, DP.rust, vx + dx, vy + dy, 0.5 + (dx + dy < 0 ? 0.25 : 0), { h: 1 }); }
+        put(pc, ramp, vx, vy + 3, 0.4, { h: 1 });
+      }
+      yy += th + rng.int(0, 2);
+    }
+  }
+  for (let k = 0; k < Math.round(Hh / 55 * dens); k++) { // catwalk with railing, ladder and hanging cables
+    const cy = rng.int(y0 + 8, Math.max(y0 + 9, y1 - 6)), cx0 = rng.int(x0, Math.max(x0 + 1, x1 - 20)), cx1 = Math.min(x1, cx0 + rng.int(16, 60));
+    for (let x = cx0; x < cx1; x++) {
+      P(x, cy, 0.75); P(x, cy + 1, (x & 1) ? 0.15 : 0.45); P(x, cy + 2, 0.2);
+      P(x, cy - 5, 0.6); if ((x - cx0) % 4 === 0) for (let j = 1; j < 5; j++) P(x, cy - j, 0.42); else if ((x - cx0) % 4 === 2) P(x, cy - 2, 0.3);
+    }
+    if (rng.chance(0.7)) { const lx = rng.int(cx0, Math.max(cx0 + 1, cx1 - 5)), ln = rng.int(10, 34); for (let y = cy + 3; y < Math.min(y1, cy + ln); y++) { P(lx, y, 0.5); P(lx + 3, y, 0.35); if (y % 3 === 0) { P(lx + 1, y, 0.55); P(lx + 2, y, 0.5); } } }
+    for (let c = 0, nc = rng.int(0, 3); c < nc; c++) { // cable loops drooping under the catwalk
+      const ax = rng.int(cx0, cx1 - 1), bx = Math.min(cx1 - 1, ax + rng.int(6, 20)), sag = rng.int(3, 10);
+      for (let x = ax; x <= bx; x++) { const tt = (x - ax) / Math.max(1, bx - ax); P(x, cy + 3 + Math.round(sag * 4 * tt * (1 - tt)), 0.12); }
+    }
+    if (rng.chance(0.6)) { const lx = rng.int(cx0 + 1, cx1 - 2); if (ok(lx, cy - 7)) glowPx(pc, lx, cy - 7, DP.red, 1.9); }
+  }
+  for (let k = 0; k < Math.round(W * Hh / 900 * dens); k++) { // rivet rows
+    const ry = rng.int(y0, y1 - 1), rx = rng.int(x0, x1 - 12);
+    for (let x = rx; x < rx + rng.int(8, 30) && x < x1; x += 3) if (ok(x, ry)) { put(pc, ramp, x, ry, 0.72, { h: 1 }); if (ok(x, ry + 1)) put(pc, ramp, x, ry + 1, 0.12, { h: 0.8 }); }
+  }
+  for (let k = 0; k < Math.round(W * Hh / 2200 * dens) + 1; k++) { const lx = rng.int(x0 + 1, x1 - 2), ly = rng.int(y0 + 1, y1 - 2); if (ok(lx, ly) && ok(lx + 1, ly)) { glowPx(pc, lx, ly, DP.red, 1.8); put(pc, ramp, lx + 1, ly, 0.6, { h: 1 }); } }
+}
 const rivetRow = (pc, x0, x1, y, ramp, t, step = 4) => { for (let x = x0 + 2; x < x1 - 1; x += step) put(pc, ramp, x, y, t, { h: 1 }); };
 
 // ------------------------------------------------------------------ boiler
@@ -95,7 +138,7 @@ export function genBoiler(o = {}) {
   // dome rim ledge with railing
   for (let x = 0; x < W; x++) { put(pc, ramp, x, domeH, 0.7); put(pc, ramp, x, domeH + 1, 0.45); put(pc, ramp, x, domeH + 2, 0.2); }
   if (o.rail !== false) for (let x = 1; x < W - 1; x++) { if (pc.alpha(x, domeH - 5)) continue; put(pc, ramp, x, domeH - 4, 0.6, { h: 0.95 }); if (x % 3 === 0) for (let j = 1; j < 4; j++) put(pc, ramp, x, domeH - j, 0.45, { h: 0.95 }); }
-  if (o.greeble !== false) greeble(pc, 2, domeH + 4, W - 2, H, seed + 5, { rim: side, density: o.detail ?? 1 });
+  if (o.greeble !== false) { greeble(pc, 2, domeH + 4, W - 2, H, seed + 5, { rim: side, density: o.detail ?? 1 }); denseGreeble(pc, 2, domeH + 6, W - 2, H - 2, seed + 6, { rim: side, density: o.detail ?? 1 }); }
   for (const b of bands) for (let x = 3; x < W - 3; x += 4) put(pc, ramp, x, b + 1, 0.6, { h: 1 });
   // hatch on top
   const hx = Math.round(cx) - 4; for (let j = 0; j < 4; j++) for (let i = 0; i < 9; i++) put(pc, ramp, hx + i, j - 1 + 1, j === 0 ? 0.6 : 0.3, { h: 0.9 });
@@ -142,7 +185,7 @@ export function genStack(o = {}) {
     }
   }
   for (let x = Math.floor(cx - W / 2); x < cx + W / 2; x++) if (Math.abs(x + 0.5 - cx) < W / 2 - 2) pc.set(x, 0, ramp[0]);
-  if (o.greeble) greeble(pc, 2, Math.round(H * 0.5), W + 2, H, seed + 5, { rim: side, density: 0.7 });
+  if (o.greeble) { greeble(pc, 2, Math.round(H * 0.5), W + 2, H, seed + 5, { rim: side, density: 0.7 }); denseGreeble(pc, 2, Math.round(H * 0.45), W + 2, H, seed + 6, { rim: side, density: 0.6 }); }
   if (o.ladder ?? true) { const lx = Math.round(cx + (side >= 0 ? -1 : 1) * W * 0.3); for (let y = 10; y < H; y++) { put(pc, ramp, lx, y, 0.45); if (y % 3 === 0) put(pc, ramp, lx + 1, y, 0.5); put(pc, ramp, lx + 2, y, 0.35); } }
   if (o.lamp) glowPx(pc, Math.round(cx), 4, DP.red, 2);
   rimify(pc, side, { strength: o.rimK ?? 1 });
@@ -313,6 +356,7 @@ export function genMachine(o = {}) {
     for (let x = 0; x < W; x++) for (let j = 0; j < pw; j++) put(pc, ramp, x, py + j, backlit(0, 0) + (j === 0 ? 0.35 : 0.05) + (x % 20 < 2 ? 0.15 : 0), { h: 0.9 });
   }
   greeble(pc, 0, 2, W, H, seed + 9, { rim: side, density: o.detail ?? 1.2 });
+  denseGreeble(pc, 0, 3, W, H - 1, seed + 10, { rim: side, density: o.detail ?? 1.2 });
   for (let k = 0; k < (o.lamps ?? rng.int(0, 3)); k++) { const lx = rng.int(2, W - 3), ly = rng.int(2, H - 3); glowPx(pc, lx, ly, DP.red, 1.8); }
   if (rng.chance(0.6)) { const gx = rng.int(4, W - 8), gy = rng.int(4, H - 8); for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const d = Math.hypot(x, y); if (d <= 3.3) put(pc, ramp, gx + x, gy + y, d > 2.3 ? 0.6 : d < 0.8 ? 0.1 : 0.45, { h: 0.9 }); } pc.line(gx, gy, gx + 2, gy - 1, ramp[0]); }
   rimify(pc, side, { depth: 1, strength: 0.7 });
@@ -333,10 +377,21 @@ export function genFortressWall(o = {}) {
       const ly = y; t = 0.45 + (ly === 0 ? 0.3 : 0) + (ly === 1 ? 0.12 : 0) + (ly === corn - 3 ? 0.2 : 0) + (ly >= corn - 2 ? -0.25 : 0) + ((x % 10 === 0 && ly > 3 && ly < corn - 3) ? -0.25 : 0);
       t += (hash2(x >> 3, ly >> 2, seed) - 0.5) * 0.1;
     } else {
-      const bh = 9, row = Math.floor((y - corn) / bh), ry = (y - corn) - row * bh, bw = 15 + (row % 3 === 0 ? 4 : 0), off = (row % 2) * 7, bx = Math.floor((x + off) / bw), rx = (x + off) - bx * bw;
-      t = 0.5 + (hash2(bx, row, seed) - 0.5) * 0.22 + (valueNoise(x * 0.3, y * 0.3, seed) - 0.5) * 0.1;
-      if (ry === 0 || rx === 0) t = 0.08; else if (ry === 1) t += 0.14; else if (rx === 1) t += 0.08; else if (ry === bh - 1) t -= 0.1;
-      if (hash2(bx, row, seed + 7) < 0.12 && ry > 2 && rx > 3) t -= 0.12; // stained block
+      const yy = y - corn, mid = o.midCornice ?? Math.round((H - corn) * 0.42);
+      if (yy >= mid && yy < mid + 6) { // secondary string-course cornice with dentils
+        const ly = yy - mid; t = ly === 0 ? 0.78 : ly === 1 ? 0.55 : ly === 4 ? 0.14 : ly === 5 ? 0.06 : 0.42 + ((x % 5) < 2 ? -0.2 : 0);
+      } else {
+        const rows = [9, 7, 10, 8, 9, 7], acc = (r) => { let a = 0; for (let i = 0; i < r; i++) a += rows[i % rows.length]; return a; };
+        let row = Math.floor(yy / 8.33), ry = yy - acc(row); while (ry < 0) { row--; ry = yy - acc(row); } while (ry >= rows[row % rows.length]) { ry -= rows[row % rows.length]; row++; }
+        const bh = rows[row % rows.length], off = Math.floor(hash2(row, 2, seed) * 17);
+        const bw = 11 + Math.floor(hash2(Math.floor((x + off) / 18), row, seed + 1) * 3) * 4, bx = Math.floor((x + off) / bw), rx = (x + off) - bx * bw;
+        const r = hash2(bx, row, seed);
+        t = 0.5 + (r - 0.5) * 0.28 + (valueNoise(x * 0.3, y * 0.3, seed) - 0.5) * 0.1;
+        if (ry === 0 || rx === 0) t = 0.08; else if (ry === 1) t += 0.15; else if (rx === 1) t += 0.08; else if (ry === bh - 1) t -= 0.12; else if (rx === bw - 1) t -= 0.07;
+        if (r > 0.88 && ry > 2 && rx > 3) t -= 0.14;                     // stained block
+        if ((ry === 1 && rx === 1) && hash2(bx, row, seed + 5) < 0.35) t = 0.1; // chipped arris
+        if (r < 0.07 && ry > 1) t += 0.12;                                 // newer replacement block
+      }
       t -= (y / H) * 0.08;
     }
     put(pc, ramp, x, y, t, { h: 0.6 });
@@ -365,6 +420,16 @@ export function genFortressWall(o = {}) {
   const pipeX = side < 0 ? 2 : W - 8;
   for (let y = corn; y < H; y++) { for (let i = 0; i < 3; i++) put(pc, DP.iron, pipeX + i, y, backlit((i + 0.5) / 3 * 2 - 1, side) + (y % 24 < 2 ? 0.2 : 0), { h: 0.9 }); }
   for (let y = corn + 10; y < H - 20; y++) { put(pc, DP.iron, pipeX + 5, y, 0.4); put(pc, DP.iron, pipeX + 9, y, 0.35); if (y % 3 === 0) for (let i = 6; i < 9; i++) put(pc, DP.iron, pipeX + i, y, 0.5); }
+  // corbels under the main cornice
+  for (let x = 4; x < W - 4; x += 12) for (let j = 0; j < 5; j++) for (let i = 0; i < 4 - (j >> 1); i++) put(pc, ramp, x + i, corn + j, (i === 0 ? 0.65 : 0.38) - j * 0.05, { h: 0.9 });
+  // horizontal pipe along the string course with a valve wheel + rust streaks below its flanges
+  const mid = corn + (o.midCornice ?? Math.round((H - corn) * 0.42)), hpY = mid + 8;
+  for (let x = 0; x < W; x++) { if (dX - 8 < x && x < dX + dW + 8) continue; for (let j = 0; j < 3; j++) put(pc, DP.iron, x, hpY + j, (j === 0 ? 0.62 : j === 1 ? 0.4 : 0.18) + (x % 20 < 2 ? 0.2 : 0), { h: 0.95 }); if (x % 20 === 0) for (let j = 3; j < 3 + rng.int(4, 14); j++) pc.tint(x, hpY + j, 0.8); }
+  { const vx = Math.min(dX - 14, Math.round(W * 0.25)), vy = hpY - 3; if (vx > 6) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const d = Math.hypot(dx, dy); if ((d > 2 && d < 3.4) || d < 1 || ((dx === 0 || dy === 0) && d < 3)) put(pc, DP.rust, vx + dx, vy + dy, 0.55 + (dx + dy < 0 ? 0.25 : 0), { h: 1 }); } }
+  // second, thinner downpipe + small red lamp beside the door
+  const p2 = side < 0 ? W - 6 : 4;
+  for (let y = corn + 2; y < H; y++) for (let i = 0; i < 2; i++) put(pc, DP.iron, p2 + i, y, (i === 0 ? 0.5 : 0.25) + (y % 30 < 2 ? 0.2 : 0), { h: 0.95 });
+  { const lx = dX - 5, ly = dY + 6; if (lx > 2) { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) put(pc, DP.iron, lx + i, ly + j, 0.5, { h: 0.95 }); glowPx(pc, lx, ly, DP.red, 2); } }
   rimify(pc, side, { depth: 2, top: 0.8 });
   pc.computeNormals(1);
   return pc;
@@ -406,22 +471,22 @@ export function genCloud(o = {}) {
 
 // ------------------------------------------------------------------ registration
 const K = (d, ...ks) => ks.map((k) => JSON.stringify(d[k] ?? null)).join(':');
-registerProp('D_boiler', (d) => ({ sprite: cached(`D_boiler:${K(d, 'w', 'h', 'seed', 'rim', 'domeH', 'lamps', 'rimK', 'greeble', 'detail', 'rail')}`, () => genBoiler(d)), z: d.z ?? -20 }));
-registerProp('D_stack', (d) => ({ sprite: cached(`D_stack:${K(d, 'w', 'h', 'seed', 'rim', 'ribbed', 'rust', 'bandStep', 'ladder', 'lamp', 'rimK', 'taper', 'greeble')}`, () => genStack(d)), z: d.z ?? -24 }));
-registerProp('D_pipe', (d) => ({ sprite: cached(`D_pipe:${K(d, 'w', 'h', 'path', 'thick', 'radius', 'flange', 'rim', 'rust')}`, () => genPipe(d)), z: d.z ?? -12 }));
-registerProp('D_gantry', (d) => ({ sprite: cached(`D_gantry:${K(d, 'w', 'h', 'depth', 'slope', 'seed', 'chains', 'legs', 'rim', 'y0', 'cell', 'boxes')}`, () => genGantry(d)), z: d.z ?? -8, anchor: d.anchor || 'tl' }));
-registerProp('D_valve_wheel', (d) => ({ sprite: cached(`D_valve:${d.r || 6}`, () => genValveWheel(d)), z: d.z ?? -4 }));
-registerProp('D_lamp_box', (d) => ({ sprite: cached(`D_lampbox:${d.color || ''}`, () => genLampBox(d)), z: d.z ?? -4,
+reg('D_boiler', (d) => ({ sprite: cached(`D_boiler:${K(d, 'w', 'h', 'seed', 'rim', 'domeH', 'lamps', 'rimK', 'greeble', 'detail', 'rail')}`, () => genBoiler(d)), z: d.z ?? -20 }));
+reg('D_stack', (d) => ({ sprite: cached(`D_stack:${K(d, 'w', 'h', 'seed', 'rim', 'ribbed', 'rust', 'bandStep', 'ladder', 'lamp', 'rimK', 'taper', 'greeble')}`, () => genStack(d)), z: d.z ?? -24 }));
+reg('D_pipe', (d) => ({ sprite: cached(`D_pipe:${K(d, 'w', 'h', 'path', 'thick', 'radius', 'flange', 'rim', 'rust')}`, () => genPipe(d)), z: d.z ?? -12 }));
+reg('D_gantry', (d) => ({ sprite: cached(`D_gantry:${K(d, 'w', 'h', 'depth', 'slope', 'seed', 'chains', 'legs', 'rim', 'y0', 'cell', 'boxes')}`, () => genGantry(d)), z: d.z ?? -8, anchor: d.anchor || 'tl' }));
+reg('D_valve_wheel', (d) => ({ sprite: cached(`D_valve:${d.r || 6}`, () => genValveWheel(d)), z: d.z ?? -4 }));
+reg('D_lamp_box', (d) => ({ sprite: cached(`D_lampbox:${d.color || ''}`, () => genLampBox(d)), z: d.z ?? -4,
   lights: d.light === false ? [] : [{ x: d.x, y: d.y - 10, color: d.color || '#ffb070', radius: d.radius || 56, intensity: d.intensity ?? 1.0, z: 14, halo: 0.5, flicker: 0.08, flickerHz: 3, k: 10 }] }));
-registerProp('D_furnace_door', (d) => ({ sprite: cached(`D_furnace:${d.w || 40}:${d.h || 56}`, () => genFurnaceDoor(d)), z: d.z ?? -10,
+reg('D_furnace_door', (d) => ({ sprite: cached(`D_furnace:${d.w || 40}:${d.h || 56}`, () => genFurnaceDoor(d)), z: d.z ?? -10,
   lights: d.light === false ? [] : [{ x: d.x, y: d.y - 8, color: '#ff8a40', radius: d.radius || 70, intensity: 1.1, z: 10, halo: 0.6, flicker: 0.15, flickerHz: 6, k: 8 }] }));
-registerProp('D_tank', (d) => ({ sprite: cached(`D_tank:${K(d, 'w', 'h', 'seed', 'rim', 'dark', 'iron')}`, () => genTank(d)), z: d.z ?? -18 }));
-registerProp('D_machine', (d) => ({ sprite: cached(`D_machine:${K(d, 'w', 'h', 'seed', 'rim', 'lamps', 'detail')}`, () => genMachine(d)), z: d.z ?? -14 }));
-registerProp('D_fortress_wall', (d) => ({ sprite: cached(`D_wall:${K(d, 'w', 'h', 'seed', 'doorX', 'doorW', 'doorH', 'rim', 'cornice')}`, () => genFortressWall(d)), z: d.z ?? -16 }));
-registerProp('D_refinery', (d) => ({ sprite: cached(`D_refinery:${K(d, 'w', 'h', 'seed', 'base')}`, () => genRefinery(d)), z: d.z ?? -40 }));
-registerProp('D_cloud', (d) => ({ sprite: cached(`D_cloud:${K(d, 'w', 'h', 'seed', 'puffs', 'bright', 'ramp')}`, () => genCloud(d)), z: d.z ?? -50 }));
+reg('D_tank', (d) => ({ sprite: cached(`D_tank:${K(d, 'w', 'h', 'seed', 'rim', 'dark', 'iron')}`, () => genTank(d)), z: d.z ?? -18 }));
+reg('D_machine', (d) => ({ sprite: cached(`D_machine:${K(d, 'w', 'h', 'seed', 'rim', 'lamps', 'detail')}`, () => genMachine(d)), z: d.z ?? -14 }));
+reg('D_fortress_wall', (d) => ({ sprite: cached(`D_wall:${K(d, 'w', 'h', 'seed', 'doorX', 'doorW', 'doorH', 'rim', 'cornice', 'midCornice')}`, () => genFortressWall(d)), z: d.z ?? -16 }));
+reg('D_refinery', (d) => ({ sprite: cached(`D_refinery:${K(d, 'w', 'h', 'seed', 'base')}`, () => genRefinery(d)), z: d.z ?? -40 }));
+reg('D_cloud', (d) => ({ sprite: cached(`D_cloud:${K(d, 'w', 'h', 'seed', 'puffs', 'bright', 'ramp')}`, () => genCloud(d)), z: d.z ?? -50 }));
 // Small low sun disc (use in a far layer, parallax ~0.01).
-registerProp('D_sun', (d) => ({ sprite: cached(`D_sun:${d.r || 4}`, () => {
+reg('D_sun', (d) => ({ sprite: cached(`D_sun:${d.r || 4}`, () => {
   const r = d.r || 4, pc = new PixelCanvas(r * 2 + 1, r * 2 + 1);
   pc.circle(r + 0.5, r + 0.5, r + 0.4, (x, y, u, v) => { const k = 1 - Math.hypot(u, v); const c = mixc(hex('#ffb07a'), hex('#fff0d8'), Math.min(1, k * 1.6)); return c; }, (x, y, u, v) => ({ e: mulc(mixc(hex('#ffb07a'), hex('#fff0d8'), 0.5), 1.2) }));
   return pc;

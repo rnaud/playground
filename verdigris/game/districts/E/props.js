@@ -29,8 +29,8 @@ export function genEColumn(o = {}) {
       const rng = new RNG((o.seed || 1) + 300);
       for (let x = 0; x < pc.w; x++) for (let y = 1; y < pc.h - 2; y++) {
         const i = y * pc.w + x; if (!pc.albedo[i * 4 + 3]) continue;
-        if (pc.normal[i * 2 + 1] > 0.45 && rng.chance(0.08)) {
-          const len = rng.int(4, 22); let xx = x;
+        if (pc.normal[i * 2 + 1] > 0.45 && rng.chance(0.1)) {
+          const len = rng.chance(0.25) ? rng.int(24, 48) : rng.int(4, 20); let xx = x;
           for (let k = 1; k < len; k++) { if (rng.chance(0.25)) xx += rng.chance(0.5) ? 1 : -1; pc.set(xx, y + k, EPAL.algae[k < 4 ? 3 : k < 10 ? 2 : 1], { h: 0.8 }); }
         }
         if (rng.chance(0.006)) { pc.set(x, y, EPAL.shell[1]); pc.set(x + 1, y, EPAL.shell[0]); pc.set(x, y + 1, EPAL.shell[2]); }
@@ -97,6 +97,27 @@ export function genKelp(frame, o = {}) {
       if (k % 5 === 2 && v > 0.15) { const side = (k / 5 & 1) ? 1 : -1; for (let l = 1; l <= 3; l++) pc.set(R(x) + side * l, y - (l >> 1), col[Math.min(col.length - 1, 2 + (l === 1 ? 1 : 0))], { h: 0.6 }); }
       px = x; py = y;
     }
+  }
+  pc.computeNormals(0.8);
+  return pc;
+}
+
+// ------------------------------------------------------------------ hanging vine / weed curtain (from a ceiling or ledge)
+// o: {len, strands, seed, leaf}; frame 0..3 = slow sway. Anchor top-centre.
+export function genVine(frame, o = {}) {
+  const H = o.len || 90, n = o.strands || 3, seed = o.seed || 3, rng = new RNG(seed), W = 28, pc = new PixelCanvas(W, H);
+  const col = EPAL.algae, leafC = [hex('#1f4826'), hex('#2e5e2e'), hex('#3f7434')];
+  for (let s = 0; s < n; s++) {
+    const x0 = W / 2 + rng.range(-5, 5), len = s === 0 ? H - 1 : rng.range(H * 0.35, H * 0.9), ph = rng.range(0, 6), amp = rng.range(1.5, 4);
+    for (let k = 0; k < len; k++) {
+      const v = k / H, x = x0 + Math.sin(v * 4 + ph + frame * 1.57) * amp * v + Math.sin(v * 11 + ph) * 0.6;
+      pc.set(R(x), k, col[k % 7 < 2 ? 2 : 1], { h: 0.6, n: [0, 0] });
+      if (k % 4 === (s & 3) && rng.chance(o.leaf ?? 0.75)) {
+        const side = rng.chance(0.5) ? 1 : -1, ll = rng.int(2, 4);
+        for (let l = 1; l <= ll; l++) pc.set(R(x) + side * l, k + (l >> 1), leafC[l === 1 ? 2 : rng.int(0, 1)], { h: 0.7, n: [side * 0.5, -0.4] });
+      }
+    }
+    if (rng.chance(0.4)) { const tx = R(x0), ty = R(len); pc.set(tx, ty, EPAL.bio, { e: mulc(EPAL.bio, 1.6), h: 0.7 }); }
   }
   pc.computeNormals(0.8);
   return pc;
@@ -264,6 +285,11 @@ registerProp('E_surface', (d) => {
   const frames = [0, 1, 2, 3, 4, 5, 6, 7].map((f) => cached(key('E_surf', d, ['w', 'h', 'seed']) + ':' + f, () => genSurface(f, d)));
   return { sprite: frames[0], x: d.x, y: d.y, z: d.z ?? -100, draw(r, t) { r.sprite(frames[Math.floor(t * 6) % 8], this.x, this.y, { z: this.z, pass: 'front', parallax: this.parallax, emissive: 1 }); } };
 });
+registerProp('E_vine', (d) => {
+  const frames = [0, 1, 2, 3].map((f) => cached(key('E_vine', d, ['len', 'strands', 'seed', 'leaf']) + ':' + f, () => genVine(f, d)));
+  const off = R(hash2(d.x | 0, 5, 2) * 4);
+  return { sprite: frames[0], z: d.z ?? -12, anchor: 'tc', draw(r, t) { r.sprite(frames[(Math.floor(t * 1.6) + off) % 4], this.x, this.y, { z: this.z, parallax: this.parallax, tint: d.tint }); } };
+});
 registerProp('E_kelpfg', (d) => ({ sprite: cached(key('E_kelpfg', d, ['h', 'seed']), () => genKelp(1, { h: d.h || 70, w: 30, strands: 5, seed: d.seed, colors: ['#010605', '#03100c', '#061a14', '#0a2a1e', '#12382a'].map(hex) })), z: 20 }));
 // Sunken tower (bg): the Causeway tower generator in drowned blues, broken top, hanging weed strands.
 registerProp('E_tower', (d) => ({ sprite: cached(key('E_tower', d, ['w', 'h', 'seed']), () => {
@@ -273,3 +299,28 @@ registerProp('E_tower', (d) => ({ sprite: cached(key('E_tower', d, ['w', 'h', 's
   for (let y = 0; y < cut + 6; y++) for (let x = 0; x < pc.w; x++) if (y < cut || hash2(x >> 1, y, 3) < (cut + 6 - y) / 8) pc.erase(x, y);
   for (let k = 0; k < pc.w / 3; k++) { const x = rng.int(0, pc.w - 1); let y = cut + rng.int(0, pc.h * 0.7); if (!pc.alpha(x, y)) continue; const len = rng.int(5, 26); for (let j = 0; j < len; j++) pc.set(x + R(Math.sin(j * 0.35 + k) * 1.2), y + j, j < 3 ? [24, 60, 50] : [12, 40, 36]); }
   return pc; }), z: d.z ?? -40 }));
+
+// ------------------------------------------------------------------ pump gauge (E5): brass ring, glowing biolum face, needle
+export function genGauge(o = {}) {
+  const r = o.r || 6, S = r * 2 + 3, c = S / 2, pc = new PixelCanvas(S, S), brass = makeRamp(['#1a1408', '#3e3018', '#6e5428', '#a07c3c', '#d0a85a'], 8), face = EPAL.bio;
+  const na = o.angle ?? -0.6;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy); if (d > r + 1) continue;
+    if (d > r - 1) pc.set(x, y, rampAt(brass, 0.5 + (-dx - dy) / (d + 1) * 0.4, x, y), { h: 0.9, n: [dx / (d + 1) * 0.7, dy / (d + 1) * 0.7] });
+    else {
+      const along = dx * Math.cos(na) + dy * Math.sin(na), across = -dx * Math.sin(na) + dy * Math.cos(na);
+      const needle = along > -1 && along < r - 1.5 && Math.abs(across) < 0.6;
+      const tick = d > r - 2.2 && (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 2 === 0);
+      if (needle || tick) pc.set(x, y, hex('#1a2a26'), { h: 0.5 });
+      else pc.set(x, y, mulc(face, 0.5), { h: 0.3, e: mulc(face, 0.9 - d / r * 0.4) });
+    }
+  }
+  return pc;
+}
+registerProp('E_gauge', (d) => {
+  const s = cached(`E_gauge:${d.r || 6}:${d.angle ?? ''}`, () => genGauge(d));
+  return { sprite: s, z: d.z ?? -4, draw(r, t) {
+    r.sprite(s, this.x, this.y, { z: this.z, emissive: 1 + 0.2 * Math.sin(t * 2.3 + d.x) });
+    r.light({ x: d.x, y: this.y + s.h / 2, color: [0.55, 1, 0.92], radius: d.radius || 46, intensity: d.intensity ?? 0.5, z: 10, halo: 0.6, k: 10, shadow: false });
+  } };
+});

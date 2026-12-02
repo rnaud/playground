@@ -5,7 +5,7 @@
 
 import { PixelCanvas, RNG, makeRamp, hex, mixc, mulc, rampAt, bayer, clamp, lerp, hash2, valueNoise, fbm, cached } from '../../../engine/pixel.js';
 import { registerProp } from '../../../engine/scene.js';
-import { wire, cyl, put, glowPx } from './util.js';
+import { wire, cyl, put, glowPx, reg } from './util.js';
 
 // ------------------------------------------------------------------ palette (ART.md §2C)
 export const CP = {
@@ -138,7 +138,7 @@ export function genBuilding(o = {}) {
     for (let fy = tr.y0 + 3; fy + wh + 1 < tr.y1 - 1; fy += fh) for (let b = 0; b < nb; b++) {
       if (blankEvery && b % blankEvery === blankEvery - 1) continue;
       const wx = tr.x0 + 1 + b * bay + Math.floor((bay - ww) / 2) + 1;
-      const run = Math.floor((b + hash2(fy, 7, seed) * 3) / 3), r = hash2(run + tr.x0, fy, seed) * 0.75 + hash2(b, fy, seed + 2) * 0.25;
+      const run = Math.floor((b + hash2(fy, 7, seed) * 3) / 3), r = valueNoise(b * 0.45 + seed % 7, fy * 0.09, seed) * 0.55 + hash2(run + tr.x0, fy, seed) * 0.25 + hash2(b, fy, seed + 2) * 0.2;
       const kind = r < lit ? (hash2(run, fy, seed + 9) < green ? 'green' : 'warm') : null;
       smallWindow(pc, wx, fy, ww, wh, kind, 0.85 + hash2(b, fy, 4) * 0.4);
       if (style === 'arch' && ww >= 2) { put(pc, ramp, wx, fy, 0.34 + tone); put(pc, ramp, wx + ww - 1, fy, 0.34 + tone); put(pc, ramp, wx - 1, fy - 1, 0.55 + tone); put(pc, ramp, wx + ww, fy - 1, 0.55 + tone); for (let q = 0; q < ww; q++) put(pc, ramp, wx + q, fy - 2, 0.6 + tone); }
@@ -242,6 +242,56 @@ export function genBuilding(o = {}) {
     const t0 = tiers[0], sx = rng.int(t0.x0 + 2, Math.max(t0.x0 + 2, t0.x1 - 12)), sw = rng.int(6, 12), sy0 = rng.int(t0.y0, t0.y0 + (t0.y1 - t0.y0) / 2), sy1 = Math.min(H - 1, sy0 + rng.int(14, 40));
     for (let y = sy0; y <= sy1; y++) { put(pc, CP.iron, sx, y, 0.6, { h: 0.95 }); put(pc, CP.iron, sx + sw, y, 0.5, { h: 0.95 }); }
     for (let y = sy0; y <= sy1; y += 6) { for (let i = 0; i <= sw; i++) put(pc, CP.iron, sx + i, y, 0.7, { h: 0.95 }); pc.line(sx, y, sx + sw, Math.min(sy1, y + 6), CP.iron[3], { h: 0.95 }); }
+  }
+  // ornate clutter (ref3): pinnacled tier corners, rose window, external pipe runs with elbows, neon signs,
+  // lit doorways on balconies, sagging cables across the facade
+  const orn = o.ornate ?? 1;
+  if (orn > 0) {
+    for (let i = 0; i < nT; i++) { // pinnacles with finials on every tier corner
+      const t2 = tiers[i];
+      for (const px of [t2.x0, t2.x1 - 1]) {
+        const ph = 5 + Math.floor(hash2(px, i, seed) * 8);
+        for (let j = 1; j <= ph; j++) { const wd = j < ph - 2 ? 1 : 0; for (let q = -wd; q <= wd; q++) put(pc, ramp, px + q, t2.y0 - j, (q < 0 ? 0.62 : q > 0 ? 0.2 : 0.42) + tone, { h: 0.95 }); }
+        put(pc, ramp, px, t2.y0 - ph - 1, 0.85 + tone, { h: 1 });
+        if (ph > 8) { put(pc, ramp, px - 2, t2.y0 - ph + 3, 0.5 + tone); put(pc, ramp, px + 2, t2.y0 - ph + 3, 0.35 + tone); }
+      }
+    }
+    if ((tr.x1 - tr.x0) > 22 && rng.chance(0.45 * orn) && roof !== 'flat') { // rose window under the gable / on the top tier
+      const rr = Math.min(6, Math.floor((tr.x1 - tr.x0) / 6)), rcx = Math.floor(cx), rcy = tr.y0 + rr + 3;
+      const lit = rng.chance(0.6), g = rng.chance(0.5) ? CP.green : CP.warm;
+      for (let y = -rr - 1; y <= rr + 1; y++) for (let x = -rr - 1; x <= rr + 1; x++) {
+        const d = Math.hypot(x, y), a = Math.atan2(y, x);
+        if (d > rr + 1.2) continue;
+        if (d > rr - 0.3) put(pc, ramp, rcx + x, rcy + y, x + y < 0 ? 0.75 : 0.3, { h: 0.9 });
+        else if (Math.abs(((a / (Math.PI / 4)) % 1 + 1) % 1 - 0.5) > 0.4 || d < 1.3 || Math.abs(d - rr * 0.55) < 0.5) put(pc, ramp, rcx + x, rcy + y, 0.25, { h: 0.8 });
+        else if (lit) glowPx(pc, rcx + x, rcy + y, d < rr * 0.5 ? mixc(g, [255, 250, 220], 0.4) : g, 1.1);
+        else pc.set(rcx + x, rcy + y, ramp[0], { h: 0.2 });
+      }
+    }
+    const t0 = tiers[0], fw = t0.x1 - t0.x0;
+    for (let k = 0, n = Math.round(rng.int(1, 3) * orn); k < n && fw > 10; k++) { // external pipe runs with elbows + brackets
+      let px = rng.int(t0.x0 + 2, t0.x1 - 3), py = rng.int(t0.y0, Math.max(t0.y0 + 1, H - 30));
+      const pw = rng.chance(0.4) ? 2 : 1;
+      const seg2 = rng.int(2, 4);
+      for (let sgi = 0; sgi < seg2; sgi++) {
+        if (sgi % 2 === 0) { const ln = rng.int(8, 40); for (let y = py; y < Math.min(H, py + ln); y++) for (let q = 0; q < pw; q++) put(pc, CP.iron, px + q, y, (q === 0 ? 0.7 : 0.4) + ((y - py) % 9 === 0 ? 0.2 : 0), { h: 0.95 }); py = Math.min(H - 1, py + ln); }
+        else { const ln = rng.int(-18, 18); const a = Math.min(px, px + ln), b = Math.max(px, px + ln); for (let x = a; x <= b; x++) for (let q = 0; q < pw; q++) put(pc, CP.iron, x, py + q, q === 0 ? 0.75 : 0.35, { h: 0.95 }); px = clamp(px + ln, 1, W - 3); }
+      }
+    }
+    for (let k = 0, n = (o.signs ?? (rng.chance(0.4 * orn) ? 1 : 0)); k < n; k++) { // neon sign on a bracket
+      const vert = rng.chance(0.6), sw = vert ? 4 : rng.int(8, 14), shh = vert ? rng.int(10, 18) : 5;
+      const sx = rng.chance(0.5) ? t0.x0 - (vert ? 2 : 0) : t0.x1 - sw + (vert ? 2 : 0), sy = rng.int(t0.y0 + 4, Math.max(t0.y0 + 5, H - shh - 8));
+      const col = [CP.red, CP.teal, CP.warm, CP.green][rng.int(0, 3)];
+      for (let y = 0; y < shh; y++) for (let x = 0; x < sw; x++) {
+        const edge = x === 0 || y === 0 || x === sw - 1 || y === shh - 1;
+        if (edge) put(pc, CP.iron, sx + x, sy + y, 0.6, { h: 0.95 });
+        else { const on = hash2(x >> (vert ? 0 : 1), y >> (vert ? 1 : 0), seed + k) < 0.6; pc.set(sx + x, sy + y, mulc(col, on ? 0.55 : 0.12), { h: 0.9, e: mulc(col, on ? 1.3 : 0.1) }); }
+      }
+    }
+    for (let k = 0, n = Math.round(rng.int(0, 3) * orn); k < n; k++) { // sagging cables across the facade
+      const y0c = rng.int(Math.round(H * 0.2), H - 6), y1c = clamp(y0c + rng.int(-10, 10), 2, H - 3);
+      wire(pc, 0, y0c, W - 1, y1c, rng.int(2, 7), { color: '#010806', bulb: rng.chance(0.4) ? '#ffd890' : null, every: 5, glow: 1.3 });
+    }
   }
   pc.meta = { chimneys: chim, roofTop: ry1 - roofH };
   pc.computeNormals(1);
@@ -506,26 +556,26 @@ export function genRailing(o = {}) {
 
 // ------------------------------------------------------------------ registration
 const K = (d, ...ks) => ks.map((k) => d[k]).join(':');
-registerProp('C_building', (d) => ({ sprite: cached(`C_building:${K(d, 'w', 'h', 'seed', 'roof', 'tiers', 'floorH', 'bay', 'lit', 'green', 'arched', 'archW', 'archH', 'archY', 'turret', 'tone', 'chimneys', 'antenna', 'archGlow')}`, () => genBuilding(d)), z: d.z ?? -20 }));
-registerProp('C_cluster', (d) => ({ sprite: cached(`C_cluster:${K(d, 'w', 'h', 'seed', 'count', 'minH', 'maxH', 'minW', 'maxW', 'lit', 'floorH', 'tone', 'spires', 'arched', 'bay', 'scaffold')}:${d.ramp ? 'r' : ''}`, () => genCluster(d)), z: d.z ?? -30 }));
-registerProp('C_scaffold', (d) => ({ sprite: cached(`C_scaffold:${K(d, 'w', 'h', 'seed', 'tone', 'lit')}`, () => genScaffold(d)), z: d.z ?? -28 }));
-registerProp('C_tower', (d) => ({ sprite: cached(`C_tower:${K(d, 'w', 'h', 'seed', 'steps', 'lit')}`, () => genTower(d)), z: d.z ?? -40 }));
-registerProp('C_bridge', (d) => ({ sprite: cached(`C_bridge:${K(d, 'w', 'h', 'deck', 'span', 'colW', 'seed', 'lamps', 'strings', 'rise', 'lampEvery', 'offset', 'girder', 'sag')}`, () => genBridge(d)), z: d.z ?? -25 }));
-registerProp('C_stringlights', (d) => ({ sprite: cached(`C_strings:${K(d, 'w', 'dy', 'sag', 'every', 'color')}`, () => genStringLights(d)), z: d.z ?? -5, anchor: d.anchor || 'tl' }));
-registerProp('C_streetlamp', (d) => {
+reg('C_building', (d) => ({ sprite: cached(`C_building:${K(d, 'w', 'h', 'seed', 'roof', 'tiers', 'floorH', 'bay', 'lit', 'green', 'arched', 'archW', 'archH', 'archY', 'turret', 'tone', 'chimneys', 'antenna', 'archGlow', 'ornate', 'signs', 'clutter', 'oriels', 'pipes', 'winStyle')}`, () => genBuilding(d)), z: d.z ?? -20 }));
+reg('C_cluster', (d) => ({ sprite: cached(`C_cluster:${K(d, 'w', 'h', 'seed', 'count', 'minH', 'maxH', 'minW', 'maxW', 'lit', 'floorH', 'tone', 'spires', 'arched', 'bay', 'scaffold')}:${d.ramp ? 'r' : ''}`, () => genCluster(d)), z: d.z ?? -30 }));
+reg('C_scaffold', (d) => ({ sprite: cached(`C_scaffold:${K(d, 'w', 'h', 'seed', 'tone', 'lit')}`, () => genScaffold(d)), z: d.z ?? -28 }));
+reg('C_tower', (d) => ({ sprite: cached(`C_tower:${K(d, 'w', 'h', 'seed', 'steps', 'lit')}`, () => genTower(d)), z: d.z ?? -40 }));
+reg('C_bridge', (d) => ({ sprite: cached(`C_bridge:${K(d, 'w', 'h', 'deck', 'span', 'colW', 'seed', 'lamps', 'strings', 'rise', 'lampEvery', 'offset', 'girder', 'sag')}`, () => genBridge(d)), z: d.z ?? -25 }));
+reg('C_stringlights', (d) => ({ sprite: cached(`C_strings:${K(d, 'w', 'dy', 'sag', 'every', 'color')}`, () => genStringLights(d)), z: d.z ?? -5, anchor: d.anchor || 'tl' }));
+reg('C_streetlamp', (d) => {
   const h = d.h || 30;
   return { sprite: cached(`C_lamp:${h}`, () => genStreetLamp(d)), z: d.z ?? -6,
     lights: d.light === false ? [] : [{ x: d.x, y: d.y - h - 3, color: d.color || '#ffc878', radius: d.radius || 64, intensity: d.intensity ?? 1.1, z: 18, halo: d.halo ?? 0.55, flicker: 0.06, flickerHz: 5, shadow: true, k: 10 }] };
 });
-registerProp('C_window_lit', (d) => ({ sprite: cached(`C_window:${K(d, 'w', 'h', 'glow', 'arched')}`, () => {
+reg('C_window_lit', (d) => ({ sprite: cached(`C_window:${K(d, 'w', 'h', 'glow', 'arched')}`, () => {
   const w = d.w || 7, h = d.h || 20, pc = new PixelCanvas(w + 2, h + Math.round(w * 0.6) + 2);
   if (d.arched !== false) lancet(pc, 1, Math.round(w * 0.6) + 1, w, h, { glow: d.glow || '#b4e09a' });
   else smallWindow(pc, 1, 1, w, h, d.glow === 'green' ? 'green' : 'warm');
   return pc;
 }), z: d.z ?? -18, lights: d.light ? [{ x: d.x, y: d.y - (d.h || 20) / 2, color: d.lightColor || '#b4e09a', radius: d.radius || 48, intensity: 0.6, z: 20, halo: 0.3, shadow: false }] : [] }));
-registerProp('C_hook_ring', (d) => ({ sprite: cached('C_hook_ring', genHookRing), z: d.z ?? 2, anchor: 'tc',
+reg('C_hook_ring', (d) => ({ sprite: cached('C_hook_ring', genHookRing), z: d.z ?? 2, anchor: 'tc',
   lights: d.light === false ? [] : [{ x: d.x, y: d.y + 10, color: '#ffd890', radius: 22, intensity: 0.5, z: 12, halo: 0.25, shadow: false }] }));
-registerProp('C_chimney', (d) => ({ sprite: cached(`C_chimney:${d.w || 8}:${d.h || 30}`, () => genChimney(d)), z: d.z ?? -22 }));
-registerProp('C_chimney_smoke', (d) => ({ sprite: cached(`C_chimney:${d.w || 8}:${d.h || 30}`, () => genChimney(d)), z: d.z ?? -22 })); // smoke: use smokeLayer() from C.js
-registerProp('C_pier', (d) => ({ sprite: cached(`C_pier:${K(d, 'w', 'h', 'seed', 'base', 'color')}`, () => genPier(d)), z: d.z ?? 20 }));
-registerProp('C_railing', (d) => ({ sprite: cached(`C_rail:${d.w || 48}:${d.h || 9}`, () => genRailing(d)), z: d.z ?? 4 }));
+reg('C_chimney', (d) => ({ sprite: cached(`C_chimney:${d.w || 8}:${d.h || 30}`, () => genChimney(d)), z: d.z ?? -22 }));
+reg('C_chimney_smoke', (d) => ({ sprite: cached(`C_chimney:${d.w || 8}:${d.h || 30}`, () => genChimney(d)), z: d.z ?? -22 })); // smoke: use smokeLayer() from C.js
+reg('C_pier', (d) => ({ sprite: cached(`C_pier:${K(d, 'w', 'h', 'seed', 'base', 'color')}`, () => genPier(d)), z: d.z ?? 20 }));
+reg('C_railing', (d) => ({ sprite: cached(`C_rail:${d.w || 48}:${d.h || 9}`, () => genRailing(d)), z: d.z ?? 4 }));

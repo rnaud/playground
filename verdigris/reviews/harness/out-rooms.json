@@ -1,0 +1,7806 @@
+{
+ "mode": "rooms",
+ "at": "2026-12-02T15:57:20.836Z",
+ "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+ "rooms": [
+  {
+   "id": "testroom",
+   "navMs": 164,
+   "shaderMs": 27,
+   "programs": 18,
+   "bootMs": 464,
+   "texMBBoot": 61.1,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.8,
+    "p95": 4.5,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.46,
+     "p95": 2.41,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 131,
+   "lights": 8,
+   "2560x1440": {
+    "total": 2.7,
+    "p95": 4.2,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.63,
+     "p95": 8.33,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "testroom",
+   "loadMs": 101.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 386045,
+   "chunks": 4,
+   "props": 17,
+   "sceneLights": 7,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 16,
+   "layers": 12,
+   "mapPx": "960x272",
+   "liveTex": 54,
+   "texMB": 61.11,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 10.24,
+    "heapEndMB": 10.24,
+    "heapAfterGcMB": 10.24,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 27,
+    "room": "testroom",
+    "sampledAllocKBPerFrame": 174.3,
+    "topAlloc": [
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "12.6KB/f update engine/anim.js:164",
+     "12.3KB/f sprite engine/renderer.js:434",
+     "11.3KB/f hypot :0",
+     "8.6KB/f stroke player/rig.js:217",
+     "7.9KB/f sample engine/anim.js:194",
+     "7KB/f sort :0",
+     "6.8KB/f put player/rig.js:210",
+     "6.5KB/f _layer engine/renderer.js:601",
+     "4.2KB/f computeNormals engine/pixel.js:210",
+     "3.2KB/f draw engine/scene.js:112"
+    ],
+    "passes": {
+     "total": 4.8,
+     "passes": [
+      [
+       "fwd>hdrA",
+       0.76
+      ],
+      [
+       "mrt>gbuf",
+       0.58
+      ],
+      [
+       "step>jfaB",
+       0.36
+      ],
+      [
+       "fog>hdrA",
+       0.34
+      ],
+      [
+       "up>canvas",
+       0.34
+      ],
+      [
+       "step>jfaA",
+       0.3
+      ],
+      [
+       "fwd>ui",
+       0.27
+      ],
+      [
+       "sky>hdrA",
+       0.21
+      ],
+      [
+       "comp>hdrB",
+       0.17
+      ],
+      [
+       "fog>hdrB",
+       0.17
+      ],
+      [
+       "steam>hdrB",
+       0.15
+      ],
+      [
+       "water>hdrA",
+       0.15
+      ],
+      [
+       "light>light",
+       0.13
+      ],
+      [
+       "godBlur>god",
+       0.13
+      ],
+      [
+       "steam>hdrA",
+       0.12
+      ],
+      [
+       "godMask>godMask",
+       0.12
+      ],
+      [
+       "bright>b1",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "blur>b2t",
+       0.07
+      ],
+      [
+       "blur>b2",
+       0.06
+      ],
+      [
+       "blur>b3t",
+       0.06
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 3.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "sys_a",
+   "navMs": 120,
+   "shaderMs": 32,
+   "programs": 18,
+   "bootMs": 421,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.5,
+    "p95": 3.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.48,
+     "p95": 2.89,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 41,
+   "lights": 7,
+   "2560x1440": {
+    "total": 2.5,
+    "p95": 3.3,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.36,
+     "p95": 7.58,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "sys_a",
+   "loadMs": 50.8,
+   "atlasPages": 1,
+   "atlasUsedPx": 248044,
+   "chunks": 4,
+   "props": 1,
+   "sceneLights": 3,
+   "entities": 6,
+   "enemies": 1,
+   "particles": 7,
+   "layers": 12,
+   "mapPx": "480x272",
+   "liveTex": 57,
+   "texMB": 59.82,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 15.81,
+    "heapEndMB": 15.81,
+    "heapAfterGcMB": 15.81,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.2,
+    "texSubCallsPerFrame": 3.57,
+    "particles": 46,
+    "room": "sys_b",
+    "sampledAllocKBPerFrame": 269.5,
+    "topAlloc": [
+     "36.9KB/f outline engine/pixel.js:181",
+     "18.9KB/f rect engine/renderer.js:445",
+     "18.7KB/f polygon engine/pixel.js:162",
+     "18.5KB/f paintWren player/rig.js:206",
+     "15.7KB/f capsule enemies/base.js:74",
+     "9.6KB/f hypot :0",
+     "9.1KB/f draw systems/entities.js:352",
+     "8.3KB/f put enemies/base.js:67",
+     "8KB/f sort :0",
+     "6.7KB/f put player/rig.js:210",
+     "6.6KB/f stroke player/rig.js:217",
+     "6.5KB/f _layer engine/renderer.js:601"
+    ],
+    "passes": {
+     "total": 10.24,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.79
+      ],
+      [
+       "fwd>hdrA",
+       1.73
+      ],
+      [
+       "fog>hdrA",
+       0.97
+      ],
+      [
+       "step>jfaB",
+       0.75
+      ],
+      [
+       "step>jfaA",
+       0.6
+      ],
+      [
+       "fwd>ui",
+       0.43
+      ],
+      [
+       "up>canvas",
+       0.41
+      ],
+      [
+       "sky>hdrA",
+       0.34
+      ],
+      [
+       "fog>hdrB",
+       0.25
+      ],
+      [
+       "water>hdrA",
+       0.25
+      ],
+      [
+       "godBlur>god",
+       0.25
+      ],
+      [
+       "steam>hdrA",
+       0.24
+      ],
+      [
+       "comp>hdrB",
+       0.24
+      ],
+      [
+       "godMask>godMask",
+       0.24
+      ],
+      [
+       "steam>hdrB",
+       0.22
+      ],
+      [
+       "light>light",
+       0.21
+      ],
+      [
+       "bright>b1",
+       0.2
+      ],
+      [
+       "blur>b2t",
+       0.19
+      ],
+      [
+       "blur>b2",
+       0.18
+      ],
+      [
+       "dist>sdf",
+       0.17
+      ],
+      [
+       "blur>b3t",
+       0.17
+      ],
+      [
+       "blur>b3",
+       0.16
+      ],
+      [
+       "post>final",
+       0.15
+      ],
+      [
+       "seed>jfaA",
+       0.1
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 7.5
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "sys_b",
+   "navMs": 121,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 420,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.8,
+    "p95": 4.6,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.41,
+     "p95": 5.32,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 49,
+   "quads": 1097,
+   "lights": 7,
+   "2560x1440": {
+    "total": 2.9,
+    "p95": 3.8,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.78,
+     "p95": 5.87,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "sys_b",
+   "loadMs": 52,
+   "atlasPages": 1,
+   "atlasUsedPx": 249640,
+   "chunks": 8,
+   "props": 2,
+   "sceneLights": 4,
+   "entities": 8,
+   "enemies": 1,
+   "particles": 79,
+   "layers": 12,
+   "mapPx": "960x272",
+   "liveTex": 69,
+   "texMB": 61.31,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 18.37,
+    "heapEndMB": 18.37,
+    "heapAfterGcMB": 18.37,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.7,
+    "texSubCallsPerFrame": 3.63,
+    "particles": 60,
+    "room": "sys_b",
+    "sampledAllocKBPerFrame": 523.9,
+    "topAlloc": [
+     "128.6KB/f rect engine/renderer.js:445",
+     "92.3KB/f draw systems/entities.js:352",
+     "40.8KB/f outline engine/pixel.js:181",
+     "22.6KB/f valueNoise engine/pixel.js:33",
+     "18.3KB/f capsule enemies/base.js:74",
+     "18KB/f paintWren player/rig.js:206",
+     "17.5KB/f polygon engine/pixel.js:162",
+     "12.4KB/f bricks engine/pixel.js:253",
+     "11.5KB/f fbm engine/pixel.js:39",
+     "11.4KB/f hypot :0",
+     "10.2KB/f sort :0",
+     "9.3KB/f set engine/pixel.js:112"
+    ],
+    "passes": {
+     "total": 7.12,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.48
+      ],
+      [
+       "fwdLit>hdrA",
+       1.14
+      ],
+      [
+       "fog>hdrA",
+       0.83
+      ],
+      [
+       "step>jfaB",
+       0.42
+      ],
+      [
+       "up>canvas",
+       0.37
+      ],
+      [
+       "sky>hdrA",
+       0.35
+      ],
+      [
+       "step>jfaA",
+       0.31
+      ],
+      [
+       "fwd>hdrB",
+       0.29
+      ],
+      [
+       "fwd>ui",
+       0.26
+      ],
+      [
+       "fwd>hdrA",
+       0.21
+      ],
+      [
+       "steam>hdrA",
+       0.19
+      ],
+      [
+       "comp>hdrB",
+       0.15
+      ],
+      [
+       "light>light",
+       0.13
+      ],
+      [
+       "fog>hdrB",
+       0.13
+      ],
+      [
+       "steam>hdrB",
+       0.12
+      ],
+      [
+       "dist>sdf",
+       0.11
+      ],
+      [
+       "godBlur>god",
+       0.1
+      ],
+      [
+       "water>hdrA",
+       0.08
+      ],
+      [
+       "godMask>godMask",
+       0.08
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "post>final",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "blur>b3t",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 11.5
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "sys_c",
+   "navMs": 113,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 412,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.6,
+    "p95": 3.8,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.71,
+     "p95": 3.27,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 48,
+   "quads": 76,
+   "lights": 6,
+   "2560x1440": {
+    "total": 2.8,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.56,
+     "p95": 4.8,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "sys_c",
+   "loadMs": 45.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 245896,
+   "chunks": 4,
+   "props": 1,
+   "sceneLights": 3,
+   "entities": 3,
+   "enemies": 1,
+   "particles": 10,
+   "layers": 12,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 26.35,
+    "heapEndMB": 26.35,
+    "heapAfterGcMB": 26.35,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 12,
+    "room": "sys_c",
+    "sampledAllocKBPerFrame": 149.4,
+    "topAlloc": [
+     "18.5KB/f paintWren player/rig.js:206",
+     "18.5KB/f polygon engine/pixel.js:162",
+     "7.9KB/f sort :0",
+     "7.2KB/f put player/rig.js:210",
+     "6.7KB/f stroke player/rig.js:217",
+     "6.4KB/f _layer engine/renderer.js:601",
+     "5.3KB/f uiSprite engine/renderer.js:455",
+     "4.5KB/f computeNormals engine/pixel.js:210",
+     "4.3KB/f disc player/rig.js:216",
+     "4.2KB/f hypot :0",
+     "3.9KB/f rect engine/renderer.js:445",
+     "2.8KB/f set engine/pixel.js:112"
+    ],
+    "passes": {
+     "total": 6.23,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.08
+      ],
+      [
+       "mrt>gbuf",
+       0.88
+      ],
+      [
+       "fog>hdrA",
+       0.76
+      ],
+      [
+       "fwd>ui",
+       0.62
+      ],
+      [
+       "step>jfaB",
+       0.42
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "step>jfaA",
+       0.33
+      ],
+      [
+       "sky>hdrA",
+       0.25
+      ],
+      [
+       "steam>hdrA",
+       0.19
+      ],
+      [
+       "comp>hdrB",
+       0.15
+      ],
+      [
+       "fog>hdrB",
+       0.15
+      ],
+      [
+       "water>hdrA",
+       0.13
+      ],
+      [
+       "light>light",
+       0.12
+      ],
+      [
+       "steam>hdrB",
+       0.12
+      ],
+      [
+       "godBlur>god",
+       0.12
+      ],
+      [
+       "dist>sdf",
+       0.11
+      ],
+      [
+       "godMask>godMask",
+       0.11
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b3t",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 14.5
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A_showcase",
+   "navMs": 554,
+   "shaderMs": 48,
+   "programs": 18,
+   "bootMs": 844,
+   "texMBBoot": 61.1,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.8,
+    "p95": 5.9,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.39,
+     "p95": 2.38,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 44,
+   "quads": 203,
+   "lights": 6,
+   "2560x1440": {
+    "total": 4,
+    "p95": 6.1,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.65,
+     "p95": 8.87,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A_showcase",
+   "loadMs": 256.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 1032084,
+   "chunks": 4,
+   "props": 24,
+   "sceneLights": 4,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 21,
+   "layers": 12,
+   "mapPx": "960x272",
+   "liveTex": 54,
+   "texMB": 61.11,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 31.85,
+    "heapEndMB": 31.85,
+    "heapAfterGcMB": 31.85,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 27,
+    "room": "A_showcase",
+    "sampledAllocKBPerFrame": 207.1,
+    "topAlloc": [
+     "20.7KB/f update engine/anim.js:164",
+     "18.5KB/f paintWren player/rig.js:206",
+     "17.2KB/f polygon engine/pixel.js:162",
+     "16.9KB/f draw A/props.js:759",
+     "16.8KB/f sprite engine/renderer.js:434",
+     "15.5KB/f hypot :0",
+     "10.6KB/f _layer engine/renderer.js:601",
+     "8.5KB/f stroke player/rig.js:217",
+     "7.2KB/f sort :0",
+     "6.8KB/f put player/rig.js:210",
+     "4.4KB/f computeNormals engine/pixel.js:210",
+     "4KB/f rect engine/renderer.js:445"
+    ],
+    "passes": {
+     "total": 4.77,
+     "passes": [
+      [
+       "fwd>hdrA",
+       0.82
+      ],
+      [
+       "mrt>gbuf",
+       0.75
+      ],
+      [
+       "fog>hdrA",
+       0.41
+      ],
+      [
+       "up>canvas",
+       0.34
+      ],
+      [
+       "step>jfaB",
+       0.31
+      ],
+      [
+       "steam>hdrA",
+       0.27
+      ],
+      [
+       "step>jfaA",
+       0.25
+      ],
+      [
+       "fwd>ui",
+       0.24
+      ],
+      [
+       "sky>hdrA",
+       0.2
+      ],
+      [
+       "fwdLit>hdrA",
+       0.18
+      ],
+      [
+       "comp>hdrB",
+       0.16
+      ],
+      [
+       "water>hdrA",
+       0.13
+      ],
+      [
+       "godMask>godMask",
+       0.12
+      ],
+      [
+       "godBlur>god",
+       0.12
+      ],
+      [
+       "light>light",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.07
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.05
+      ],
+      [
+       "blur>b2",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 18.3
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "F_showcase",
+   "navMs": 167,
+   "shaderMs": 27,
+   "programs": 18,
+   "bootMs": 467,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.8,
+    "p95": 4.1,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.8,
+     "p95": 2.77,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 40,
+   "quads": 44,
+   "lights": 4,
+   "2560x1440": {
+    "total": 3,
+    "p95": 4.1,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.94,
+     "p95": 6.86,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F_showcase",
+   "loadMs": 98.1,
+   "atlasPages": 1,
+   "atlasUsedPx": 530917,
+   "chunks": 2,
+   "props": 5,
+   "sceneLights": 3,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 4,
+   "layers": 10,
+   "mapPx": "576x272",
+   "liveTex": 48,
+   "texMB": 59.8,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 36.83,
+    "heapEndMB": 36.83,
+    "heapAfterGcMB": 36.83,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 10,
+    "room": "F_showcase",
+    "sampledAllocKBPerFrame": 125.2,
+    "topAlloc": [
+     "18.5KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "8.4KB/f stroke player/rig.js:217",
+     "6.4KB/f sort :0",
+     "6KB/f put player/rig.js:210",
+     "4.3KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3.6KB/f _layer engine/renderer.js:601",
+     "2.8KB/f solvePose player/rig.js:73",
+     "2.4KB/f rect engine/renderer.js:445",
+     "2.4KB/f disc player/rig.js:216",
+     "2KB/f L player/rig.js:208"
+    ],
+    "passes": {
+     "total": 5.87,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.9
+      ],
+      [
+       "mrt>gbuf",
+       0.55
+      ],
+      [
+       "step>jfaB",
+       0.48
+      ],
+      [
+       "fwd>ui",
+       0.41
+      ],
+      [
+       "up>canvas",
+       0.4
+      ],
+      [
+       "sky>hdrA",
+       0.38
+      ],
+      [
+       "step>jfaA",
+       0.38
+      ],
+      [
+       "fwd>hdrB",
+       0.33
+      ],
+      [
+       "comp>hdrB",
+       0.15
+      ],
+      [
+       "fog>hdrA",
+       0.13
+      ],
+      [
+       "dist>sdf",
+       0.12
+      ],
+      [
+       "light>light",
+       0.12
+      ],
+      [
+       "water>hdrA",
+       0.1
+      ],
+      [
+       "blur>b2",
+       0.07
+      ],
+      [
+       "post>final",
+       0.07
+      ],
+      [
+       "bright>b1",
+       0.06
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b3t",
+       0.06
+      ],
+      [
+       "seed>jfaA",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.05
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 21.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C_showcase",
+   "navMs": 128,
+   "shaderMs": 27,
+   "programs": 19,
+   "bootMs": 429,
+   "texMBBoot": 60.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.4,
+    "p95": 5.8,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.6,
+     "p95": 3.85,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 52,
+   "quads": 64,
+   "lights": 10,
+   "2560x1440": {
+    "total": 2.7,
+    "p95": 3.3,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.65,
+     "p95": 6.59,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C_showcase",
+   "loadMs": 53.2,
+   "atlasPages": 1,
+   "atlasUsedPx": 344950,
+   "chunks": 6,
+   "props": 17,
+   "sceneLights": 9,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 10,
+   "layers": 18,
+   "mapPx": "640x272",
+   "liveTex": 60,
+   "texMB": 60.29,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 42.04,
+    "heapEndMB": 42.04,
+    "heapAfterGcMB": 42.04,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 16,
+    "room": "C_showcase",
+    "sampledAllocKBPerFrame": 137.1,
+    "topAlloc": [
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.2KB/f polygon engine/pixel.js:162",
+     "8.6KB/f stroke player/rig.js:217",
+     "6.7KB/f sort :0",
+     "6.4KB/f _layer engine/renderer.js:601",
+     "6KB/f put player/rig.js:210",
+     "4.2KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3.7KB/f sprite engine/renderer.js:434",
+     "3.1KB/f rgbf engine/pixel.js:61",
+     "2.9KB/f solvePose player/rig.js:73",
+     "2.9KB/f draw engine/scene.js:112"
+    ],
+    "passes": {
+     "total": 10.17,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.86
+      ],
+      [
+       "mrt>gbuf",
+       1.76
+      ],
+      [
+       "fog>hdrA",
+       1.31
+      ],
+      [
+       "step>jfaB",
+       0.66
+      ],
+      [
+       "step>jfaA",
+       0.55
+      ],
+      [
+       "custom>hdrA",
+       0.52
+      ],
+      [
+       "fwd>ui",
+       0.4
+      ],
+      [
+       "up>canvas",
+       0.39
+      ],
+      [
+       "sky>hdrA",
+       0.38
+      ],
+      [
+       "comp>hdrB",
+       0.26
+      ],
+      [
+       "steam>hdrA",
+       0.25
+      ],
+      [
+       "fog>hdrB",
+       0.24
+      ],
+      [
+       "steam>hdrB",
+       0.23
+      ],
+      [
+       "water>hdrA",
+       0.23
+      ],
+      [
+       "light>light",
+       0.2
+      ],
+      [
+       "dist>sdf",
+       0.17
+      ],
+      [
+       "bright>b1",
+       0.14
+      ],
+      [
+       "blur>b2t",
+       0.13
+      ],
+      [
+       "post>final",
+       0.12
+      ],
+      [
+       "blur>b2",
+       0.11
+      ],
+      [
+       "blur>b3t",
+       0.1
+      ],
+      [
+       "blur>b3",
+       0.1
+      ],
+      [
+       "seed>jfaA",
+       0.06
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 25
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D_showcase",
+   "navMs": 136,
+   "shaderMs": 25,
+   "programs": 18,
+   "bootMs": 436,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.4,
+    "p95": 4.3,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.89,
+     "p95": 3.34,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 40,
+   "quads": 51,
+   "lights": 7,
+   "2560x1440": {
+    "total": 2.2,
+    "p95": 3.4,
+    "update": 0,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 2.8,
+     "p95": 4.68,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D_showcase",
+   "loadMs": 70.2,
+   "atlasPages": 1,
+   "atlasUsedPx": 225183,
+   "chunks": 4,
+   "props": 20,
+   "sceneLights": 6,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 4,
+   "layers": 9,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 3,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 42.21,
+    "heapEndMB": 42.21,
+    "heapAfterGcMB": 42.21,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 13,
+    "room": "D_showcase",
+    "sampledAllocKBPerFrame": 129.6,
+    "topAlloc": [
+     "18KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "8.5KB/f stroke player/rig.js:217",
+     "6.7KB/f sort :0",
+     "6.7KB/f put player/rig.js:210",
+     "5.7KB/f sprite engine/renderer.js:434",
+     "4.3KB/f computeNormals engine/pixel.js:210",
+     "4.1KB/f hypot :0",
+     "3.8KB/f _layer engine/renderer.js:601",
+     "3KB/f solvePose player/rig.js:73",
+     "2.4KB/f rect engine/renderer.js:445",
+     "2.4KB/f disc player/rig.js:216"
+    ],
+    "passes": {
+     "total": 4.68,
+     "passes": [
+      [
+       "fwd>hdrA",
+       0.94
+      ],
+      [
+       "mrt>gbuf",
+       0.67
+      ],
+      [
+       "step>jfaB",
+       0.37
+      ],
+      [
+       "fwd>ui",
+       0.35
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "step>jfaA",
+       0.31
+      ],
+      [
+       "sky>hdrA",
+       0.26
+      ],
+      [
+       "fog>hdrA",
+       0.2
+      ],
+      [
+       "fog>hdrB",
+       0.16
+      ],
+      [
+       "comp>hdrB",
+       0.14
+      ],
+      [
+       "water>hdrA",
+       0.14
+      ],
+      [
+       "bright>b1",
+       0.13
+      ],
+      [
+       "light>light",
+       0.12
+      ],
+      [
+       "blur>b2t",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "steam>hdrA",
+       0.08
+      ],
+      [
+       "blur>b2",
+       0.08
+      ],
+      [
+       "blur>b3t",
+       0.07
+      ],
+      [
+       "blur>b3",
+       0.06
+      ],
+      [
+       "post>final",
+       0.06
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 25.2
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "E_showcase",
+   "navMs": 227,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 528,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.6,
+    "p95": 4.8,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.72,
+     "p95": 2.28,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 155,
+   "lights": 7,
+   "2560x1440": {
+    "total": 2.6,
+    "p95": 3.6,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.33,
+     "p95": 5.45,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E_showcase",
+   "loadMs": 134,
+   "atlasPages": 1,
+   "atlasUsedPx": 754153,
+   "chunks": 8,
+   "props": 26,
+   "sceneLights": 4,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 41,
+   "layers": 9,
+   "mapPx": "960x272",
+   "liveTex": 66,
+   "texMB": 61.29,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 42.07,
+    "heapEndMB": 42.07,
+    "heapAfterGcMB": 42.07,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 49,
+    "room": "E_showcase",
+    "sampledAllocKBPerFrame": 167.6,
+    "topAlloc": [
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "10.4KB/f update engine/anim.js:164",
+     "10KB/f hypot :0",
+     "8.6KB/f stroke player/rig.js:217",
+     "7.9KB/f sprite engine/renderer.js:434",
+     "7.2KB/f sort :0",
+     "7KB/f draw A/props.js:759",
+     "6.7KB/f put player/rig.js:210",
+     "5.9KB/f draw engine/particles.js:49",
+     "5.6KB/f rect engine/renderer.js:445",
+     "4.8KB/f _layer engine/renderer.js:601"
+    ],
+    "passes": {
+     "total": 6.08,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.37
+      ],
+      [
+       "mrt>gbuf",
+       1.07
+      ],
+      [
+       "fog>hdrA",
+       0.47
+      ],
+      [
+       "step>jfaB",
+       0.41
+      ],
+      [
+       "up>canvas",
+       0.37
+      ],
+      [
+       "step>jfaA",
+       0.34
+      ],
+      [
+       "sky>hdrA",
+       0.31
+      ],
+      [
+       "fwd>hdrB",
+       0.29
+      ],
+      [
+       "fwd>ui",
+       0.28
+      ],
+      [
+       "comp>hdrB",
+       0.19
+      ],
+      [
+       "light>light",
+       0.17
+      ],
+      [
+       "godBlur>god",
+       0.12
+      ],
+      [
+       "water>hdrA",
+       0.11
+      ],
+      [
+       "godMask>godMask",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "bright>b1",
+       0.08
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.06
+      ],
+      [
+       "blur>b3t",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 25.1
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B_showcase",
+   "navMs": 195,
+   "shaderMs": 25,
+   "programs": 18,
+   "bootMs": 495,
+   "texMBBoot": 60.1,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3,
+    "p95": 4.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.25,
+     "p95": 6.8,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 41,
+   "quads": 52,
+   "lights": 12,
+   "2560x1440": {
+    "total": 2.4,
+    "p95": 3.2,
+    "update": 0,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 2.72,
+     "p95": 7.13,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B_showcase",
+   "loadMs": 126.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 891976,
+   "chunks": 6,
+   "props": 18,
+   "sceneLights": 11,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 4,
+   "layers": 8,
+   "mapPx": "576x272",
+   "liveTex": 60,
+   "texMB": 60.09,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 42.68,
+    "heapEndMB": 42.68,
+    "heapAfterGcMB": 42.68,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 16,
+    "room": "B_showcase",
+    "sampledAllocKBPerFrame": 135.3,
+    "topAlloc": [
+     "18.1KB/f paintWren player/rig.js:206",
+     "17.4KB/f polygon engine/pixel.js:162",
+     "8.6KB/f stroke player/rig.js:217",
+     "6.9KB/f sort :0",
+     "6.1KB/f sprite engine/renderer.js:434",
+     "5.4KB/f put player/rig.js:210",
+     "5KB/f draw engine/scene.js:112",
+     "4.3KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3.6KB/f _layer engine/renderer.js:601",
+     "3.3KB/f rect engine/renderer.js:445",
+     "2.8KB/f solvePose player/rig.js:73"
+    ],
+    "passes": {
+     "total": 8.56,
+     "passes": [
+      [
+       "mrt>gbuf",
+       2.01
+      ],
+      [
+       "fwdLit>hdrA",
+       1.43
+      ],
+      [
+       "step>jfaB",
+       0.61
+      ],
+      [
+       "fog>hdrA",
+       0.57
+      ],
+      [
+       "fwd>ui",
+       0.52
+      ],
+      [
+       "step>jfaA",
+       0.5
+      ],
+      [
+       "up>canvas",
+       0.37
+      ],
+      [
+       "sky>hdrA",
+       0.29
+      ],
+      [
+       "fog>hdrB",
+       0.27
+      ],
+      [
+       "comp>hdrB",
+       0.26
+      ],
+      [
+       "water>hdrA",
+       0.23
+      ],
+      [
+       "bright>b1",
+       0.23
+      ],
+      [
+       "blur>b2t",
+       0.21
+      ],
+      [
+       "light>light",
+       0.19
+      ],
+      [
+       "blur>b2",
+       0.19
+      ],
+      [
+       "blur>b3t",
+       0.17
+      ],
+      [
+       "dist>sdf",
+       0.15
+      ],
+      [
+       "blur>b3",
+       0.15
+      ],
+      [
+       "post>final",
+       0.15
+      ],
+      [
+       "seed>jfaA",
+       0.06
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 24.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "F_heart",
+   "navMs": 115,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 415,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.9,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.32,
+     "p95": 5.7,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 40,
+   "quads": 109,
+   "lights": 4,
+   "2560x1440": {
+    "total": 2.5,
+    "p95": 3.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.47,
+     "p95": 9.88,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F_heart",
+   "loadMs": 45,
+   "atlasPages": 1,
+   "atlasUsedPx": 253365,
+   "chunks": 4,
+   "props": 7,
+   "sceneLights": 3,
+   "entities": 1,
+   "enemies": 0,
+   "particles": 11,
+   "layers": 4,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 42.83,
+    "heapEndMB": 42.83,
+    "heapAfterGcMB": 42.83,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 20,
+    "room": "F_heart",
+    "sampledAllocKBPerFrame": 135,
+    "topAlloc": [
+     "18.6KB/f paintWren player/rig.js:206",
+     "17.2KB/f polygon engine/pixel.js:162",
+     "9.8KB/f rect engine/renderer.js:445",
+     "8.6KB/f stroke player/rig.js:217",
+     "6.8KB/f sort :0",
+     "5.9KB/f put player/rig.js:210",
+     "4.4KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3KB/f solvePose player/rig.js:73",
+     "3KB/f _drawItems engine/renderer.js:652",
+     "2.9KB/f draw F/props.js:379",
+     "2.5KB/f disc player/rig.js:216"
+    ],
+    "passes": {
+     "total": 7.98,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.68
+      ],
+      [
+       "fwd>hdrA",
+       1.02
+      ],
+      [
+       "fwd>ui",
+       0.6
+      ],
+      [
+       "step>jfaB",
+       0.51
+      ],
+      [
+       "up>canvas",
+       0.47
+      ],
+      [
+       "step>jfaA",
+       0.4
+      ],
+      [
+       "sky>hdrA",
+       0.34
+      ],
+      [
+       "godBlur>god",
+       0.26
+      ],
+      [
+       "bright>b1",
+       0.26
+      ],
+      [
+       "fog>hdrA",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.24
+      ],
+      [
+       "blur>b2t",
+       0.24
+      ],
+      [
+       "water>hdrA",
+       0.23
+      ],
+      [
+       "blur>b2",
+       0.23
+      ],
+      [
+       "blur>b3t",
+       0.22
+      ],
+      [
+       "post>final",
+       0.22
+      ],
+      [
+       "godMask>godMask",
+       0.21
+      ],
+      [
+       "blur>b3",
+       0.21
+      ],
+      [
+       "light>light",
+       0.18
+      ],
+      [
+       "dist>sdf",
+       0.15
+      ],
+      [
+       "seed>jfaA",
+       0.06
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 24.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A3_spire_footing",
+   "navMs": 216,
+   "shaderMs": 25,
+   "programs": 18,
+   "bootMs": 517,
+   "texMBBoot": 112.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.9,
+    "p95": 4.1,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 3.29,
+     "p95": 10.1,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 533,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.6,
+    "p95": 3.8,
+    "update": 0,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.71,
+     "p95": 5.6,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A3_spire_footing",
+   "loadMs": 141.5,
+   "atlasPages": 2,
+   "atlasUsedPx": 883069,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 10,
+   "enemies": 4,
+   "particles": 0,
+   "layers": 13,
+   "mapPx": "960x544",
+   "liveTex": 93,
+   "texMB": 112.38,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 44.66,
+    "heapEndMB": 44.66,
+    "heapAfterGcMB": 44.66,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 85.58,
+    "texSubCallsPerFrame": 4.77,
+    "particles": 6,
+    "room": "A3_spire_footing",
+    "sampledAllocKBPerFrame": 612,
+    "topAlloc": [
+     "125.1KB/f outline engine/pixel.js:181",
+     "68.3KB/f rect engine/renderer.js:445",
+     "45.3KB/f draw systems/entities.js:352",
+     "40KB/f fbm engine/pixel.js:39",
+     "35.8KB/f drum A/gen.js:10",
+     "26.2KB/f capsule enemies/base.js:74",
+     "21.9KB/f poly enemies/base.js:103",
+     "19.9KB/f polygon engine/pixel.js:162",
+     "18.1KB/f paintWren player/rig.js:206",
+     "15.8KB/f disc enemies/base.js:92",
+     "15.3KB/f hypot :0",
+     "11.5KB/f paintMasonry A/tiles.js:11"
+    ],
+    "passes": {
+     "total": 5.02,
+     "passes": [
+      [
+       "fog>hdrA",
+       0.62
+      ],
+      [
+       "steam>hdrA",
+       0.62
+      ],
+      [
+       "fwd>hdrA",
+       0.61
+      ],
+      [
+       "mrt>gbuf",
+       0.43
+      ],
+      [
+       "step>jfaB",
+       0.38
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "fwdLit>hdrA",
+       0.34
+      ],
+      [
+       "step>jfaA",
+       0.29
+      ],
+      [
+       "sky>hdrA",
+       0.26
+      ],
+      [
+       "fwd>ui",
+       0.25
+      ],
+      [
+       "fwd>hdrB",
+       0.23
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "light>light",
+       0.07
+      ],
+      [
+       "godBlur>god",
+       0.07
+      ],
+      [
+       "water>hdrA",
+       0.05
+      ],
+      [
+       "godMask>godMask",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ],
+      [
+       "bright>b1",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 25.2
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A1_causeway_bridge",
+   "navMs": 243,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 542,
+   "texMBBoot": 62.7,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.4,
+    "p95": 3.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.69,
+     "p95": 4.72,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 56,
+   "lights": 1,
+   "2560x1440": {
+    "total": 2.9,
+    "p95": 4.2,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.34,
+     "p95": 5.22,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A1_causeway_bridge",
+   "loadMs": 149.4,
+   "atlasPages": 1,
+   "atlasUsedPx": 968928,
+   "chunks": 10,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 4,
+   "enemies": 1,
+   "particles": 7,
+   "layers": 13,
+   "mapPx": "1440x272",
+   "liveTex": 75,
+   "texMB": 62.73,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 44.13,
+    "heapEndMB": 44.13,
+    "heapAfterGcMB": 44.13,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.5,
+    "texSubCallsPerFrame": 3.61,
+    "particles": 17,
+    "room": "A1_causeway_bridge",
+    "sampledAllocKBPerFrame": 227.5,
+    "topAlloc": [
+     "39.8KB/f outline engine/pixel.js:181",
+     "18KB/f capsule enemies/base.js:74",
+     "17.4KB/f polygon engine/pixel.js:162",
+     "16.7KB/f paintWren player/rig.js:206",
+     "11.8KB/f _layer engine/renderer.js:601",
+     "9.4KB/f hypot :0",
+     "8.7KB/f poly enemies/base.js:103",
+     "8.6KB/f stroke player/rig.js:217",
+     "7.1KB/f sort :0",
+     "5.8KB/f put player/rig.js:210",
+     "4.6KB/f computeNormals engine/pixel.js:210",
+     "4KB/f disc enemies/base.js:92"
+    ],
+    "passes": {
+     "total": 6.14,
+     "passes": [
+      [
+       "fwd>hdrA",
+       0.89
+      ],
+      [
+       "mrt>gbuf",
+       0.82
+      ],
+      [
+       "steam>hdrA",
+       0.69
+      ],
+      [
+       "fog>hdrA",
+       0.65
+      ],
+      [
+       "fwdLit>hdrA",
+       0.42
+      ],
+      [
+       "fwd>ui",
+       0.42
+      ],
+      [
+       "step>jfaB",
+       0.4
+      ],
+      [
+       "up>canvas",
+       0.37
+      ],
+      [
+       "step>jfaA",
+       0.34
+      ],
+      [
+       "sky>hdrA",
+       0.29
+      ],
+      [
+       "comp>hdrB",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "light>light",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.09
+      ],
+      [
+       "godBlur>god",
+       0.09
+      ],
+      [
+       "godMask>godMask",
+       0.08
+      ],
+      [
+       "bright>b1",
+       0.06
+      ],
+      [
+       "seed>jfaA",
+       0.05
+      ],
+      [
+       "blur>b2t",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b2",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 25.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A4_chain_gallery",
+   "navMs": 233,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 534,
+   "texMBBoot": 61.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4,
+    "p95": 5.6,
+    "update": 0.1,
+    "renderCpu": 0.9,
+    "gpu": {
+     "med": 1.94,
+     "p95": 5.14,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 47,
+   "quads": 55,
+   "lights": 3,
+   "2560x1440": {
+    "total": 3.3,
+    "p95": 4.7,
+    "update": 0.1,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 3.01,
+     "p95": 6.65,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A4_chain_gallery",
+   "loadMs": 130.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 832604,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 5,
+   "enemies": 3,
+   "particles": 6,
+   "layers": 13,
+   "mapPx": "960x272",
+   "liveTex": 75,
+   "texMB": 61.43,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 50.88,
+    "heapEndMB": 50.88,
+    "heapAfterGcMB": 50.88,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 172.11,
+    "texSubCallsPerFrame": 7.09,
+    "particles": 19,
+    "room": "A4_chain_gallery",
+    "sampledAllocKBPerFrame": 1465.7,
+    "topAlloc": [
+     "866.1KB/f outline engine/pixel.js:181",
+     "83.7KB/f capsule enemies/base.js:74",
+     "83.6KB/f fbm engine/pixel.js:39",
+     "41.3KB/f drum A/gen.js:10",
+     "37KB/f hypot :0",
+     "34.8KB/f poly enemies/base.js:103",
+     "33.2KB/f disc enemies/base.js:92",
+     "24.5KB/f bricks engine/pixel.js:253",
+     "24.4KB/f paintMasonry A/tiles.js:11",
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.8KB/f polygon engine/pixel.js:162",
+     "16.3KB/f set engine/pixel.js:112"
+    ],
+    "passes": {
+     "total": 7.56,
+     "passes": [
+      [
+       "steam>hdrA",
+       1.01
+      ],
+      [
+       "fwd>hdrA",
+       0.94
+      ],
+      [
+       "fog>hdrA",
+       0.9
+      ],
+      [
+       "mrt>gbuf",
+       0.82
+      ],
+      [
+       "step>jfaB",
+       0.57
+      ],
+      [
+       "fwdLit>hdrA",
+       0.52
+      ],
+      [
+       "step>jfaA",
+       0.46
+      ],
+      [
+       "up>canvas",
+       0.37
+      ],
+      [
+       "sky>hdrA",
+       0.31
+      ],
+      [
+       "fwd>ui",
+       0.27
+      ],
+      [
+       "comp>hdrB",
+       0.19
+      ],
+      [
+       "dist>sdf",
+       0.17
+      ],
+      [
+       "light>light",
+       0.17
+      ],
+      [
+       "water>hdrA",
+       0.17
+      ],
+      [
+       "godBlur>god",
+       0.15
+      ],
+      [
+       "godMask>godMask",
+       0.14
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "post>final",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b3t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 26.3
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A6_warden_arena",
+   "navMs": 225,
+   "shaderMs": 28,
+   "programs": 18,
+   "bootMs": 525,
+   "texMBBoot": 61.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.7,
+    "p95": 6.7,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.75,
+     "p95": 4.36,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 44,
+   "quads": 44,
+   "lights": 1,
+   "2560x1440": {
+    "total": 3.8,
+    "p95": 8.8,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 4.47,
+     "p95": 6.76,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A6_warden_arena",
+   "loadMs": 125.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 779100,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 4,
+   "enemies": 1,
+   "particles": 0,
+   "layers": 13,
+   "mapPx": "960x272",
+   "liveTex": 69,
+   "texMB": 61.83,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 52.78,
+    "heapEndMB": 52.78,
+    "heapAfterGcMB": 52.78,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 178.7,
+    "texSubCallsPerFrame": 3.6,
+    "particles": 115,
+    "room": "A6_warden_arena",
+    "sampledAllocKBPerFrame": 1897.3,
+    "topAlloc": [
+     "784.9KB/f outline engine/pixel.js:181",
+     "298.2KB/f poly enemies/base.js:103",
+     "295.8KB/f capsule enemies/base.js:74",
+     "84.8KB/f disc enemies/base.js:92",
+     "80.3KB/f hypot :0",
+     "67.7KB/f shade enemies/base.js:55",
+     "40.4KB/f put enemies/base.js:67",
+     "32.2KB/f valueNoise engine/pixel.js:33",
+     "18.4KB/f sort :0",
+     "18KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "11KB/f _layer engine/renderer.js:601"
+    ],
+    "passes": {
+     "total": 9.56,
+     "passes": [
+      [
+       "steam>hdrA",
+       1.12
+      ],
+      [
+       "fog>hdrA",
+       1.04
+      ],
+      [
+       "mrt>gbuf",
+       0.96
+      ],
+      [
+       "fwd>hdrA",
+       0.95
+      ],
+      [
+       "step>jfaB",
+       0.76
+      ],
+      [
+       "fwdLit>hdrA",
+       0.62
+      ],
+      [
+       "step>jfaA",
+       0.62
+      ],
+      [
+       "up>canvas",
+       0.42
+      ],
+      [
+       "sky>hdrA",
+       0.34
+      ],
+      [
+       "fwd>ui",
+       0.33
+      ],
+      [
+       "comp>hdrB",
+       0.26
+      ],
+      [
+       "water>hdrA",
+       0.23
+      ],
+      [
+       "godBlur>god",
+       0.23
+      ],
+      [
+       "dist>sdf",
+       0.21
+      ],
+      [
+       "light>light",
+       0.21
+      ],
+      [
+       "godMask>godMask",
+       0.21
+      ],
+      [
+       "bright>b1",
+       0.18
+      ],
+      [
+       "blur>b2t",
+       0.18
+      ],
+      [
+       "blur>b2",
+       0.17
+      ],
+      [
+       "blur>b3t",
+       0.15
+      ],
+      [
+       "blur>b3",
+       0.15
+      ],
+      [
+       "post>final",
+       0.15
+      ],
+      [
+       "seed>jfaA",
+       0.07
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 26.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A2_lamplighters_rest",
+   "navMs": 185,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 485,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.7,
+    "p95": 3.8,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.38,
+     "p95": 2.6,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 44,
+   "quads": 49,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.4,
+    "p95": 3.3,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.09,
+     "p95": 8.13,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A2_lamplighters_rest",
+   "loadMs": 103.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 743010,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 12,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 46.19,
+    "heapEndMB": 46.19,
+    "heapAfterGcMB": 46.19,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.91,
+    "texSubCallsPerFrame": 3.28,
+    "particles": 0,
+    "room": "A2_lamplighters_rest",
+    "sampledAllocKBPerFrame": 400.8,
+    "topAlloc": [
+     "85KB/f fbm engine/pixel.js:39",
+     "41.1KB/f drum A/gen.js:10",
+     "25.3KB/f paintMasonry A/tiles.js:11",
+     "24.7KB/f bricks engine/pixel.js:253",
+     "18.5KB/f paintWren player/rig.js:206",
+     "17.7KB/f set engine/pixel.js:112",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "17.3KB/f outline engine/pixel.js:181",
+     "10.4KB/f _layer engine/renderer.js:601",
+     "9.8KB/f rect engine/renderer.js:445",
+     "9.7KB/f computeNormals engine/pixel.js:210",
+     "9.6KB/f hypot :0"
+    ],
+    "passes": {
+     "total": 5.75,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1
+      ],
+      [
+       "fwd>hdrA",
+       0.73
+      ],
+      [
+       "fog>hdrA",
+       0.67
+      ],
+      [
+       "steam>hdrA",
+       0.55
+      ],
+      [
+       "fwdLit>hdrA",
+       0.47
+      ],
+      [
+       "step>jfaB",
+       0.38
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "fwd>ui",
+       0.32
+      ],
+      [
+       "step>jfaA",
+       0.3
+      ],
+      [
+       "sky>hdrA",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.09
+      ],
+      [
+       "light>light",
+       0.08
+      ],
+      [
+       "godMask>godMask",
+       0.07
+      ],
+      [
+       "godBlur>god",
+       0.07
+      ],
+      [
+       "bright>b1",
+       0.04
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 27
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B1_reliquary_gate",
+   "navMs": 269,
+   "shaderMs": 27,
+   "programs": 18,
+   "bootMs": 569,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4,
+    "p95": 5.5,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 1.68,
+     "p95": 4.22,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 84,
+   "lights": 11,
+   "2560x1440": {
+    "total": 3.4,
+    "p95": 5.1,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 3.11,
+     "p95": 6.38,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B1_reliquary_gate",
+   "loadMs": 188.2,
+   "atlasPages": 1,
+   "atlasUsedPx": 879252,
+   "chunks": 8,
+   "props": 23,
+   "sceneLights": 13,
+   "entities": 8,
+   "enemies": 2,
+   "particles": 24,
+   "layers": 8,
+   "mapPx": "960x272",
+   "liveTex": 72,
+   "texMB": 61.33,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 47.67,
+    "heapEndMB": 47.67,
+    "heapAfterGcMB": 47.67,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 83.2,
+    "texSubCallsPerFrame": 4.32,
+    "particles": 14,
+    "room": "A1_causeway_bridge",
+    "sampledAllocKBPerFrame": 660.7,
+    "topAlloc": [
+     "105KB/f (anon) districts/B.js:30",
+     "83.9KB/f outline engine/pixel.js:181",
+     "76.7KB/f drum A/gen.js:10",
+     "30.4KB/f valueNoise engine/pixel.js:33",
+     "22.7KB/f poly enemies/base.js:103",
+     "22.6KB/f capsule enemies/base.js:74",
+     "17.8KB/f paintWren player/rig.js:206",
+     "17.7KB/f set engine/pixel.js:112",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "16.8KB/f next :0",
+     "16.4KB/f (anon) engine/pixel.js:500",
+     "15.3KB/f bricks engine/pixel.js:253"
+    ],
+    "passes": {
+     "total": 7.49,
+     "passes": [
+      [
+       "mrt>gbuf",
+       2.06
+      ],
+      [
+       "fwdLit>hdrA",
+       1.35
+      ],
+      [
+       "fog>hdrA",
+       0.48
+      ],
+      [
+       "fwd>ui",
+       0.44
+      ],
+      [
+       "step>jfaB",
+       0.43
+      ],
+      [
+       "step>jfaA",
+       0.35
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "sky>hdrA",
+       0.29
+      ],
+      [
+       "fwd>hdrB",
+       0.29
+      ],
+      [
+       "fwd>hdrA",
+       0.21
+      ],
+      [
+       "comp>hdrB",
+       0.2
+      ],
+      [
+       "fog>hdrB",
+       0.2
+      ],
+      [
+       "light>light",
+       0.13
+      ],
+      [
+       "water>hdrA",
+       0.12
+      ],
+      [
+       "dist>sdf",
+       0.1
+      ],
+      [
+       "bright>b1",
+       0.09
+      ],
+      [
+       "blur>b2t",
+       0.08
+      ],
+      [
+       "blur>b2",
+       0.08
+      ],
+      [
+       "post>final",
+       0.08
+      ],
+      [
+       "blur>b3t",
+       0.07
+      ],
+      [
+       "blur>b3",
+       0.06
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 28.1
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "A5_warden_vestibule",
+   "navMs": 190,
+   "shaderMs": 27,
+   "programs": 18,
+   "bootMs": 492,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3,
+    "p95": 4.9,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.42,
+     "p95": 2.84,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 49,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.4,
+    "p95": 3.7,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.84,
+     "p95": 2.99,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A5_warden_vestibule",
+   "loadMs": 98.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 665636,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 13,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 46.7,
+    "heapEndMB": 46.7,
+    "heapAfterGcMB": 46.7,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 77.35,
+    "texSubCallsPerFrame": 3.1,
+    "particles": 7,
+    "room": "A6_warden_arena",
+    "sampledAllocKBPerFrame": 425.9,
+    "topAlloc": [
+     "63.1KB/f fbm engine/pixel.js:39",
+     "60.7KB/f outline engine/pixel.js:181",
+     "33.7KB/f drum A/gen.js:10",
+     "26.1KB/f put enemies/base.js:67",
+     "18.2KB/f paintWren player/rig.js:206",
+     "17.6KB/f paintMasonry A/tiles.js:11",
+     "17.5KB/f polygon engine/pixel.js:162",
+     "17.4KB/f bricks engine/pixel.js:253",
+     "14.3KB/f set engine/pixel.js:112",
+     "12.9KB/f capsule enemies/base.js:74",
+     "11.9KB/f hypot :0",
+     "10.7KB/f _layer engine/renderer.js:601"
+    ],
+    "passes": {
+     "total": 8.64,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.86
+      ],
+      [
+       "fwd>hdrA",
+       1.28
+      ],
+      [
+       "fog>hdrA",
+       1.13
+      ],
+      [
+       "fwdLit>hdrA",
+       0.94
+      ],
+      [
+       "steam>hdrA",
+       0.69
+      ],
+      [
+       "step>jfaB",
+       0.43
+      ],
+      [
+       "step>jfaA",
+       0.39
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "sky>hdrA",
+       0.33
+      ],
+      [
+       "fwd>ui",
+       0.27
+      ],
+      [
+       "comp>hdrB",
+       0.12
+      ],
+      [
+       "water>hdrA",
+       0.11
+      ],
+      [
+       "godMask>godMask",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.1
+      ],
+      [
+       "godBlur>god",
+       0.1
+      ],
+      [
+       "light>light",
+       0.09
+      ],
+      [
+       "bright>b1",
+       0.06
+      ],
+      [
+       "blur>b2t",
+       0.05
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ],
+      [
+       "blur>b3t",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.04
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 4.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B3_ossuary_halls",
+   "navMs": 374,
+   "shaderMs": 27,
+   "programs": 18,
+   "bootMs": 674,
+   "texMBBoot": 61.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.8,
+    "p95": 5,
+    "update": 0.1,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 3.43,
+     "p95": 6.15,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 39,
+   "quads": 126,
+   "lights": 3,
+   "2560x1440": {
+    "total": 3.6,
+    "p95": 5.1,
+    "update": 0.1,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 3.7,
+     "p95": 11.24,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B3_ossuary_halls",
+   "loadMs": 170.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 643319,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 6,
+   "enemies": 3,
+   "particles": 0,
+   "layers": 7,
+   "mapPx": "960x272",
+   "liveTex": 75,
+   "texMB": 61.36,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 7.24,
+    "heapEndMB": 7.24,
+    "heapAfterGcMB": 7.24,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 121.33,
+    "texSubCallsPerFrame": 9.38,
+    "particles": 12,
+    "room": "B3_ossuary_halls",
+    "sampledAllocKBPerFrame": 1014.6,
+    "topAlloc": [
+     "394.6KB/f outline engine/pixel.js:181",
+     "164.9KB/f poly enemies/base.js:103",
+     "75KB/f (anon) districts/B.js:30",
+     "53.9KB/f capsule enemies/base.js:74",
+     "29.5KB/f hypot :0",
+     "22.4KB/f hash2 engine/pixel.js:24",
+     "22.1KB/f fbm engine/pixel.js:39",
+     "21.7KB/f put enemies/base.js:67",
+     "18.7KB/f polygon engine/pixel.js:162",
+     "18.2KB/f paintWren player/rig.js:206",
+     "17.7KB/f sort :0",
+     "17.1KB/f rect engine/renderer.js:445"
+    ],
+    "passes": {
+     "total": 4.23,
+     "passes": [
+      [
+       "fwdLit>hdrA",
+       0.79
+      ],
+      [
+       "mrt>gbuf",
+       0.65
+      ],
+      [
+       "step>jfaB",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "fwd>ui",
+       0.34
+      ],
+      [
+       "step>jfaA",
+       0.3
+      ],
+      [
+       "fog>hdrA",
+       0.28
+      ],
+      [
+       "fwd>hdrB",
+       0.26
+      ],
+      [
+       "sky>hdrA",
+       0.22
+      ],
+      [
+       "fwd>hdrA",
+       0.19
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "light>light",
+       0.06
+      ],
+      [
+       "water>hdrA",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 4.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B6_relic_cell",
+   "navMs": 577,
+   "shaderMs": 36,
+   "programs": 18,
+   "bootMs": 883,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.1,
+    "p95": 4.4,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.45,
+     "p95": 5.76,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 39,
+   "quads": 36,
+   "lights": 2,
+   "2560x1440": {
+    "total": 3.5,
+    "p95": 4.9,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 3.56,
+     "p95": 8.69,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B6_relic_cell",
+   "loadMs": 112.1,
+   "atlasPages": 1,
+   "atlasUsedPx": 606080,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 3,
+   "enemies": 0,
+   "particles": 6,
+   "layers": 7,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 19.67,
+    "heapEndMB": 19.67,
+    "heapAfterGcMB": 19.67,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 16,
+    "room": "B6_relic_cell",
+    "sampledAllocKBPerFrame": 124.4,
+    "topAlloc": [
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "8.5KB/f stroke player/rig.js:217",
+     "6.5KB/f sort :0",
+     "5.8KB/f put player/rig.js:210",
+     "4.3KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3.2KB/f _layer engine/renderer.js:601",
+     "3KB/f rect engine/renderer.js:445",
+     "3KB/f solvePose player/rig.js:73",
+     "2.2KB/f disc player/rig.js:216",
+     "2KB/f L player/rig.js:208"
+    ],
+    "passes": {
+     "total": 4.97,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.09
+      ],
+      [
+       "fwdLit>hdrA",
+       0.93
+      ],
+      [
+       "fwd>ui",
+       0.51
+      ],
+      [
+       "up>canvas",
+       0.39
+      ],
+      [
+       "step>jfaB",
+       0.35
+      ],
+      [
+       "fog>hdrA",
+       0.31
+      ],
+      [
+       "fwd>hdrA",
+       0.3
+      ],
+      [
+       "step>jfaA",
+       0.29
+      ],
+      [
+       "sky>hdrA",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.08
+      ],
+      [
+       "dist>sdf",
+       0.06
+      ],
+      [
+       "light>light",
+       0.05
+      ],
+      [
+       "bright>b1",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "blur>b2",
+       0.04
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 5.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B4_choir_vestibule",
+   "navMs": 219,
+   "shaderMs": 30,
+   "programs": 18,
+   "bootMs": 518,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.2,
+    "p95": 5.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.23,
+     "p95": 6.81,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 37,
+   "quads": 29,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.3,
+    "p95": 5.8,
+    "update": 0.1,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 1.54,
+     "p95": 2.77,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B4_choir_vestibule",
+   "loadMs": 105,
+   "atlasPages": 1,
+   "atlasUsedPx": 607303,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 7,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 13.19,
+    "heapEndMB": 13.19,
+    "heapAfterGcMB": 13.19,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 74.04,
+    "texSubCallsPerFrame": 3.42,
+    "particles": 7,
+    "room": "B2_vault_stair",
+    "sampledAllocKBPerFrame": 274.8,
+    "topAlloc": [
+     "57.9KB/f (anon) districts/B.js:30",
+     "27.1KB/f outline engine/pixel.js:181",
+     "21.6KB/f fbm engine/pixel.js:39",
+     "18.1KB/f paintWren player/rig.js:206",
+     "12.2KB/f polygon engine/pixel.js:162",
+     "9.1KB/f put enemies/base.js:67",
+     "6.5KB/f sort :0",
+     "6.5KB/f put player/rig.js:210",
+     "6.2KB/f set engine/pixel.js:112",
+     "6.1KB/f disc player/rig.js:216",
+     "5.7KB/f hypot :0",
+     "5KB/f genHall B/props.js:491"
+    ],
+    "passes": {
+     "total": 5.85,
+     "passes": [
+      [
+       "mrt>gbuf",
+       1.53
+      ],
+      [
+       "fwdLit>hdrA",
+       1.42
+      ],
+      [
+       "fog>hdrA",
+       0.42
+      ],
+      [
+       "step>jfaB",
+       0.4
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "step>jfaA",
+       0.33
+      ],
+      [
+       "fwd>ui",
+       0.32
+      ],
+      [
+       "fwd>hdrA",
+       0.26
+      ],
+      [
+       "sky>hdrA",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "light>light",
+       0.07
+      ],
+      [
+       "water>hdrA",
+       0.06
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 6.4
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B5_choir_engine",
+   "navMs": 314,
+   "shaderMs": 29,
+   "programs": 18,
+   "bootMs": 613,
+   "texMBBoot": 64.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.4,
+    "p95": 9,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.17,
+     "p95": 5.66,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 37,
+   "quads": 29,
+   "lights": 1,
+   "2560x1440": {
+    "total": 2.4,
+    "p95": 9.2,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.1,
+     "p95": 7.04,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B5_choir_engine",
+   "loadMs": 202.1,
+   "atlasPages": 1,
+   "atlasUsedPx": 734828,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 1,
+   "particles": 0,
+   "layers": 7,
+   "mapPx": "960x544",
+   "liveTex": 81,
+   "texMB": 64.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 18.97,
+    "heapEndMB": 18.97,
+    "heapAfterGcMB": 18.97,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 75.82,
+    "texSubCallsPerFrame": 3.04,
+    "particles": 10,
+    "room": "B4_choir_vestibule",
+    "sampledAllocKBPerFrame": 483.9,
+    "topAlloc": [
+     "87KB/f (anon) districts/B.js:30",
+     "56.1KB/f capsule enemies/base.js:74",
+     "43.7KB/f put enemies/base.js:67",
+     "35.1KB/f outline engine/pixel.js:181",
+     "28.6KB/f fbm engine/pixel.js:39",
+     "26.1KB/f poly enemies/base.js:103",
+     "18.5KB/f hypot :0",
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.2KB/f polygon engine/pixel.js:162",
+     "14.3KB/f set engine/pixel.js:112",
+     "11.7KB/f shade enemies/base.js:55",
+     "8.6KB/f hex engine/pixel.js:58"
+    ],
+    "passes": {
+     "total": 3.75,
+     "passes": [
+      [
+       "fwdLit>hdrA",
+       0.71
+      ],
+      [
+       "mrt>gbuf",
+       0.58
+      ],
+      [
+       "step>jfaB",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.34
+      ],
+      [
+       "fog>hdrA",
+       0.31
+      ],
+      [
+       "step>jfaA",
+       0.31
+      ],
+      [
+       "fwd>ui",
+       0.31
+      ],
+      [
+       "sky>hdrA",
+       0.26
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "comp>hdrB",
+       0.09
+      ],
+      [
+       "light>light",
+       0.08
+      ],
+      [
+       "water>hdrA",
+       0.08
+      ],
+      [
+       "bright>b1",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 11.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "B2_vault_stair",
+   "navMs": 280,
+   "shaderMs": 37,
+   "programs": 18,
+   "bootMs": 581,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3,
+    "p95": 4.4,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 3.07,
+     "p95": 12.79,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 38,
+   "quads": 34,
+   "lights": 2,
+   "2560x1440": {
+    "total": 3.4,
+    "p95": 6,
+    "update": 0.1,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 2.34,
+     "p95": 7.81,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "B2_vault_stair",
+   "loadMs": 123.5,
+   "atlasPages": 1,
+   "atlasUsedPx": 695557,
+   "chunks": 6,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 3,
+   "enemies": 2,
+   "particles": 6,
+   "layers": 7,
+   "mapPx": "480x544",
+   "liveTex": 66,
+   "texMB": 61.33,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 31.43,
+    "heapEndMB": 31.43,
+    "heapAfterGcMB": 31.43,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.87,
+    "texSubCallsPerFrame": 3.34,
+    "particles": 14,
+    "room": "B6_relic_cell",
+    "sampledAllocKBPerFrame": 368.3,
+    "topAlloc": [
+     "114.1KB/f (anon) districts/B.js:30",
+     "29.8KB/f outline engine/pixel.js:181",
+     "21KB/f fbm engine/pixel.js:39",
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.8KB/f polygon engine/pixel.js:162",
+     "14.1KB/f next :0",
+     "9.8KB/f set engine/pixel.js:112",
+     "9KB/f poly enemies/base.js:103",
+     "7.9KB/f disc player/rig.js:216",
+     "7.3KB/f sort :0",
+     "6.5KB/f put player/rig.js:210",
+     "6.1KB/f put enemies/base.js:67"
+    ],
+    "passes": {
+     "total": 3.78,
+     "passes": [
+      [
+       "fwdLit>hdrA",
+       0.77
+      ],
+      [
+       "mrt>gbuf",
+       0.61
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "step>jfaB",
+       0.3
+      ],
+      [
+       "fwd>ui",
+       0.3
+      ],
+      [
+       "sky>hdrA",
+       0.26
+      ],
+      [
+       "fog>hdrA",
+       0.26
+      ],
+      [
+       "step>jfaA",
+       0.26
+      ],
+      [
+       "fwd>hdrA",
+       0.18
+      ],
+      [
+       "comp>hdrB",
+       0.08
+      ],
+      [
+       "dist>sdf",
+       0.07
+      ],
+      [
+       "water>hdrA",
+       0.07
+      ],
+      [
+       "light>light",
+       0.06
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 17
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C1_smog_stairs",
+   "navMs": 496,
+   "shaderMs": 163,
+   "programs": 20,
+   "bootMs": 795,
+   "texMBBoot": 61.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.8,
+    "p95": 3.6,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 2.62,
+     "p95": 4.95,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 34,
+   "lights": 3,
+   "2560x1440": {
+    "total": 2.4,
+    "p95": 3,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.37,
+     "p95": 5.28,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C1_smog_stairs",
+   "loadMs": 93.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 424372,
+   "chunks": 6,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 4,
+   "enemies": 3,
+   "particles": 0,
+   "layers": 15,
+   "mapPx": "480x544",
+   "liveTex": 69,
+   "texMB": 61.37,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 37.93,
+    "heapEndMB": 37.93,
+    "heapAfterGcMB": 37.93,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 84.29,
+    "texSubCallsPerFrame": 4.82,
+    "particles": 10,
+    "room": "C1_smog_stairs",
+    "sampledAllocKBPerFrame": 354.5,
+    "topAlloc": [
+     "136.1KB/f outline engine/pixel.js:181",
+     "21.3KB/f poly enemies/base.js:103",
+     "18.2KB/f paintWren player/rig.js:206",
+     "17.9KB/f disc enemies/base.js:92",
+     "17.8KB/f capsule enemies/base.js:74",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "11.7KB/f hypot :0",
+     "8.7KB/f stroke player/rig.js:217",
+     "7.6KB/f sort :0",
+     "6.9KB/f put player/rig.js:210",
+     "5.6KB/f computeNormals engine/pixel.js:210",
+     "5.2KB/f put enemies/base.js:67"
+    ],
+    "passes": {
+     "total": 6.61,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.8
+      ],
+      [
+       "fwd>hdrA",
+       1.21
+      ],
+      [
+       "mrt>gbuf",
+       0.96
+      ],
+      [
+       "step>jfaB",
+       0.43
+      ],
+      [
+       "fwd>ui",
+       0.41
+      ],
+      [
+       "step>jfaA",
+       0.35
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "fwdLit>hdrA",
+       0.23
+      ],
+      [
+       "sky>hdrA",
+       0.22
+      ],
+      [
+       "comp>hdrB",
+       0.12
+      ],
+      [
+       "water>hdrA",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "light>light",
+       0.09
+      ],
+      [
+       "bright>b1",
+       0.05
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 22.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C3_lantern_market",
+   "navMs": 162,
+   "shaderMs": 30,
+   "programs": 20,
+   "bootMs": 462,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.9,
+    "p95": 4.6,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.48,
+     "p95": 2.12,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 34,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.8,
+    "p95": 4.1,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.51,
+     "p95": 7.85,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C3_lantern_market",
+   "loadMs": 69.7,
+   "atlasPages": 1,
+   "atlasUsedPx": 428398,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 3,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 16,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 44.6,
+    "heapEndMB": 44.6,
+    "heapAfterGcMB": 44.6,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 70.63,
+    "texSubCallsPerFrame": 3.11,
+    "particles": 9,
+    "room": "C4_belfry_shrine",
+    "sampledAllocKBPerFrame": 238.2,
+    "topAlloc": [
+     "20.5KB/f bricks engine/pixel.js:253",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "17.2KB/f set engine/pixel.js:112",
+     "16.7KB/f paintWren player/rig.js:206",
+     "15KB/f facadeTile districts/C.js:29",
+     "8.4KB/f outline engine/pixel.js:181",
+     "8.2KB/f computeNormals engine/pixel.js:210",
+     "8.2KB/f genBuilding C/props.js:68",
+     "7.1KB/f hypot :0",
+     "7.1KB/f valueNoise engine/pixel.js:33",
+     "6.5KB/f put player/rig.js:210",
+     "6.3KB/f stroke player/rig.js:217"
+    ],
+    "passes": {
+     "total": 9.6,
+     "passes": [
+      [
+       "custom>hdrA",
+       2.59
+      ],
+      [
+       "fwd>hdrA",
+       1.64
+      ],
+      [
+       "mrt>gbuf",
+       1.13
+      ],
+      [
+       "step>jfaB",
+       0.83
+      ],
+      [
+       "step>jfaA",
+       0.66
+      ],
+      [
+       "fwdLit>hdrA",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "sky>hdrA",
+       0.3
+      ],
+      [
+       "fwd>ui",
+       0.3
+      ],
+      [
+       "comp>hdrB",
+       0.2
+      ],
+      [
+       "dist>sdf",
+       0.19
+      ],
+      [
+       "light>light",
+       0.17
+      ],
+      [
+       "water>hdrA",
+       0.17
+      ],
+      [
+       "bright>b1",
+       0.12
+      ],
+      [
+       "blur>b2t",
+       0.11
+      ],
+      [
+       "seed>jfaA",
+       0.1
+      ],
+      [
+       "blur>b2",
+       0.1
+      ],
+      [
+       "blur>b3t",
+       0.1
+      ],
+      [
+       "blur>b3",
+       0.09
+      ],
+      [
+       "post>final",
+       0.08
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 28.5
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C5_bridge_of_strings",
+   "navMs": 204,
+   "shaderMs": 34,
+   "programs": 20,
+   "bootMs": 504,
+   "texMBBoot": 62.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.1,
+    "p95": 4.2,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 2.51,
+     "p95": 4.49,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 48,
+   "quads": 38,
+   "lights": 2,
+   "2560x1440": {
+    "total": 3,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.53,
+     "p95": 4.51,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C5_bridge_of_strings",
+   "loadMs": 95.9,
+   "atlasPages": 1,
+   "atlasUsedPx": 704337,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 12,
+   "enemies": 5,
+   "particles": 0,
+   "layers": 19,
+   "mapPx": "1440x272",
+   "liveTex": 93,
+   "texMB": 62.92,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 55.24,
+    "heapEndMB": 55.24,
+    "heapAfterGcMB": 55.24,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 95.09,
+    "texSubCallsPerFrame": 5.7,
+    "particles": 12,
+    "room": "C5_bridge_of_strings",
+    "sampledAllocKBPerFrame": 557.1,
+    "topAlloc": [
+     "205.5KB/f outline engine/pixel.js:181",
+     "30.3KB/f poly enemies/base.js:103",
+     "29.5KB/f disc enemies/base.js:92",
+     "19KB/f bricks engine/pixel.js:253",
+     "18KB/f capsule enemies/base.js:74",
+     "18KB/f paintWren player/rig.js:206",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "16.3KB/f set engine/pixel.js:112",
+     "16.1KB/f hypot :0",
+     "13.1KB/f facadeTile districts/C.js:29",
+     "11.3KB/f hash2 engine/pixel.js:24",
+     "10KB/f computeNormals engine/pixel.js:210"
+    ],
+    "passes": {
+     "total": 5.38,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.49
+      ],
+      [
+       "fwd>hdrA",
+       0.99
+      ],
+      [
+       "mrt>gbuf",
+       0.85
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "step>jfaB",
+       0.31
+      ],
+      [
+       "fwd>ui",
+       0.31
+      ],
+      [
+       "step>jfaA",
+       0.25
+      ],
+      [
+       "sky>hdrA",
+       0.24
+      ],
+      [
+       "fwdLit>hdrA",
+       0.17
+      ],
+      [
+       "comp>hdrB",
+       0.08
+      ],
+      [
+       "dist>sdf",
+       0.07
+      ],
+      [
+       "light>light",
+       0.06
+      ],
+      [
+       "water>hdrA",
+       0.05
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 34.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C6_chimney_cache",
+   "navMs": 319,
+   "shaderMs": 34,
+   "programs": 20,
+   "bootMs": 619,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.5,
+    "p95": 3.6,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 1.92,
+     "p95": 4.87,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 47,
+   "quads": 38,
+   "lights": 3,
+   "2560x1440": {
+    "total": 2.7,
+    "p95": 3.8,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.6,
+     "p95": 2.26,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C6_chimney_cache",
+   "loadMs": 75.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 428637,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 3,
+   "enemies": 1,
+   "particles": 4,
+   "layers": 15,
+   "mapPx": "480x272",
+   "liveTex": 57,
+   "texMB": 59.82,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 62.05,
+    "heapEndMB": 62.05,
+    "heapAfterGcMB": 62.05,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 101.71,
+    "texSubCallsPerFrame": 6.14,
+    "particles": 7,
+    "room": "C3_lantern_market",
+    "sampledAllocKBPerFrame": 625,
+    "topAlloc": [
+     "219.2KB/f outline engine/pixel.js:181",
+     "44.4KB/f capsule enemies/base.js:74",
+     "37.8KB/f poly enemies/base.js:103",
+     "28.9KB/f disc enemies/base.js:92",
+     "22.7KB/f hypot :0",
+     "18.9KB/f genBuilding C/props.js:68",
+     "18.6KB/f paintWren player/rig.js:206",
+     "18.2KB/f polygon engine/pixel.js:162",
+     "12.4KB/f set engine/pixel.js:112",
+     "10.8KB/f bricks engine/pixel.js:253",
+     "10.3KB/f computeNormals engine/pixel.js:210",
+     "9.9KB/f put C/util.js:33"
+    ],
+    "passes": {
+     "total": 4.82,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.17
+      ],
+      [
+       "fwd>hdrA",
+       0.89
+      ],
+      [
+       "mrt>gbuf",
+       0.6
+      ],
+      [
+       "step>jfaB",
+       0.35
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "step>jfaA",
+       0.29
+      ],
+      [
+       "sky>hdrA",
+       0.27
+      ],
+      [
+       "fwd>ui",
+       0.26
+      ],
+      [
+       "fwdLit>hdrA",
+       0.15
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.08
+      ],
+      [
+       "water>hdrA",
+       0.07
+      ],
+      [
+       "light>light",
+       0.06
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 40.3
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C2_lantern_rooftops",
+   "navMs": 213,
+   "shaderMs": 30,
+   "programs": 20,
+   "bootMs": 514,
+   "texMBBoot": 62.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.75,
+     "p95": 8.29,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 49,
+   "quads": 39,
+   "lights": 3,
+   "2560x1440": {
+    "total": 3.1,
+    "p95": 4.3,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 2.63,
+     "p95": 5.66,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C2_lantern_rooftops",
+   "loadMs": 92.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 707289,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 6,
+   "particles": 0,
+   "layers": 18,
+   "mapPx": "1440x272",
+   "liveTex": 96,
+   "texMB": 62.94,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 64.49,
+    "heapEndMB": 64.49,
+    "heapAfterGcMB": 64.49,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 71.38,
+    "texSubCallsPerFrame": 3.19,
+    "particles": 8,
+    "room": "C3_lantern_market",
+    "sampledAllocKBPerFrame": 282.5,
+    "topAlloc": [
+     "25.8KB/f bricks engine/pixel.js:253",
+     "22.4KB/f set engine/pixel.js:112",
+     "21.9KB/f facadeTile districts/C.js:29",
+     "19.2KB/f outline engine/pixel.js:181",
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.5KB/f polygon engine/pixel.js:162",
+     "9.4KB/f valueNoise engine/pixel.js:33",
+     "9KB/f computeNormals engine/pixel.js:210",
+     "8.8KB/f hypot :0",
+     "7.8KB/f genBuilding C/props.js:68",
+     "6.6KB/f hash2 engine/pixel.js:24",
+     "6.6KB/f sort :0"
+    ],
+    "passes": {
+     "total": 5.68,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.19
+      ],
+      [
+       "mrt>gbuf",
+       1.14
+      ],
+      [
+       "fwd>hdrA",
+       0.96
+      ],
+      [
+       "fwd>ui",
+       0.41
+      ],
+      [
+       "step>jfaB",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.34
+      ],
+      [
+       "step>jfaA",
+       0.3
+      ],
+      [
+       "sky>hdrA",
+       0.21
+      ],
+      [
+       "fwdLit>hdrA",
+       0.15
+      ],
+      [
+       "comp>hdrB",
+       0.09
+      ],
+      [
+       "dist>sdf",
+       0.08
+      ],
+      [
+       "light>light",
+       0.08
+      ],
+      [
+       "water>hdrA",
+       0.08
+      ],
+      [
+       "bright>b1",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "blur>b2",
+       0.04
+      ],
+      [
+       "blur>b3t",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 40.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "C4_belfry_shrine",
+   "navMs": 215,
+   "shaderMs": 35,
+   "programs": 20,
+   "bootMs": 516,
+   "texMBBoot": 61.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.5,
+    "p95": 4.9,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 1.73,
+     "p95": 2.66,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 47,
+   "quads": 63,
+   "lights": 3,
+   "2560x1440": {
+    "total": 3.6,
+    "p95": 5.1,
+    "update": 0.1,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 2.57,
+     "p95": 4.5,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "C4_belfry_shrine",
+   "loadMs": 74.8,
+   "atlasPages": 1,
+   "atlasUsedPx": 427561,
+   "chunks": 6,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 6,
+   "enemies": 3,
+   "particles": 28,
+   "layers": 15,
+   "mapPx": "480x544",
+   "liveTex": 69,
+   "texMB": 61.37,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 63.77,
+    "heapEndMB": 63.77,
+    "heapAfterGcMB": 63.77,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 97.49,
+    "texSubCallsPerFrame": 5.79,
+    "particles": 6,
+    "room": "C5_bridge_of_strings",
+    "sampledAllocKBPerFrame": 578.1,
+    "topAlloc": [
+     "208.7KB/f outline engine/pixel.js:181",
+     "33KB/f poly enemies/base.js:103",
+     "30.1KB/f disc enemies/base.js:92",
+     "20.6KB/f bricks engine/pixel.js:253",
+     "18.2KB/f set engine/pixel.js:112",
+     "18KB/f paintWren player/rig.js:206",
+     "17.7KB/f capsule enemies/base.js:74",
+     "17.1KB/f polygon engine/pixel.js:162",
+     "16.8KB/f hypot :0",
+     "13.9KB/f facadeTile districts/C.js:29",
+     "13.5KB/f genBuilding C/props.js:68",
+     "11KB/f computeNormals engine/pixel.js:210"
+    ],
+    "passes": {
+     "total": 4.95,
+     "passes": [
+      [
+       "custom>hdrA",
+       0.97
+      ],
+      [
+       "mrt>gbuf",
+       0.94
+      ],
+      [
+       "fwd>hdrA",
+       0.65
+      ],
+      [
+       "fwd>ui",
+       0.38
+      ],
+      [
+       "step>jfaB",
+       0.35
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "step>jfaA",
+       0.28
+      ],
+      [
+       "sky>hdrA",
+       0.23
+      ],
+      [
+       "fwdLit>hdrA",
+       0.12
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "water>hdrA",
+       0.09
+      ],
+      [
+       "dist>sdf",
+       0.08
+      ],
+      [
+       "light>light",
+       0.07
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ],
+      [
+       "blur>b3t",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.5
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D1_quay_gate",
+   "navMs": 171,
+   "shaderMs": 37,
+   "programs": 20,
+   "bootMs": 471,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.7,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.63,
+     "p95": 2.71,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 50,
+   "quads": 46,
+   "lights": 3,
+   "2560x1440": {
+    "total": 2.7,
+    "p95": 4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.77,
+     "p95": 2.43,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D1_quay_gate",
+   "loadMs": 60.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 375867,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 3,
+   "enemies": 1,
+   "particles": 2,
+   "layers": 16,
+   "mapPx": "960x272",
+   "liveTex": 69,
+   "texMB": 61.31,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 63.57,
+    "heapEndMB": 63.57,
+    "heapAfterGcMB": 63.57,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 72.66,
+    "texSubCallsPerFrame": 3.63,
+    "particles": 12,
+    "room": "D1_quay_gate",
+    "sampledAllocKBPerFrame": 235.4,
+    "topAlloc": [
+     "40.3KB/f outline engine/pixel.js:181",
+     "19.2KB/f paintWren player/rig.js:206",
+     "18.9KB/f capsule enemies/base.js:74",
+     "18.3KB/f polygon engine/pixel.js:162",
+     "9.6KB/f hypot :0",
+     "9.2KB/f poly enemies/base.js:103",
+     "8.4KB/f stroke player/rig.js:217",
+     "7.4KB/f sort :0",
+     "6.2KB/f put player/rig.js:210",
+     "5.2KB/f computeNormals engine/pixel.js:210",
+     "4.7KB/f _layer engine/renderer.js:601",
+     "4.2KB/f disc enemies/base.js:92"
+    ],
+    "passes": {
+     "total": 6.21,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.55
+      ],
+      [
+       "mrt>gbuf",
+       0.84
+      ],
+      [
+       "fwd>hdrA",
+       0.82
+      ],
+      [
+       "fwdLit>hdrA",
+       0.53
+      ],
+      [
+       "step>jfaB",
+       0.43
+      ],
+      [
+       "fwd>ui",
+       0.38
+      ],
+      [
+       "step>jfaA",
+       0.34
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "sky>hdrA",
+       0.24
+      ],
+      [
+       "comp>hdrB",
+       0.11
+      ],
+      [
+       "dist>sdf",
+       0.1
+      ],
+      [
+       "water>hdrA",
+       0.1
+      ],
+      [
+       "light>light",
+       0.09
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "blur>b3t",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b3",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D2_boiler_yard",
+   "navMs": 180,
+   "shaderMs": 28,
+   "programs": 20,
+   "bootMs": 480,
+   "texMBBoot": 63.1,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.8,
+    "p95": 6,
+    "update": 0,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 2.22,
+     "p95": 4.61,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 51,
+   "quads": 68,
+   "lights": 5,
+   "2560x1440": {
+    "total": 3.3,
+    "p95": 5.1,
+    "update": 0,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 2.71,
+     "p95": 8.64,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D2_boiler_yard",
+   "loadMs": 70,
+   "atlasPages": 1,
+   "atlasUsedPx": 405380,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 4,
+   "particles": 25,
+   "layers": 17,
+   "mapPx": "1440x272",
+   "liveTex": 90,
+   "texMB": 63.06,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 71.89,
+    "heapEndMB": 71.89,
+    "heapAfterGcMB": 71.89,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 181.78,
+    "texSubCallsPerFrame": 6.59,
+    "particles": 36,
+    "room": "D3_foundry_shaft",
+    "sampledAllocKBPerFrame": 1536.8,
+    "topAlloc": [
+     "943.7KB/f outline engine/pixel.js:181",
+     "133KB/f capsule enemies/base.js:74",
+     "75.3KB/f poly enemies/base.js:103",
+     "51.5KB/f disc enemies/base.js:92",
+     "48.4KB/f (anon) districts/D.js:29",
+     "46.6KB/f hypot :0",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "16.4KB/f paintWren player/rig.js:206",
+     "16.2KB/f hash2 engine/pixel.js:24",
+     "15KB/f genCloud D/props.js:457",
+     "11.4KB/f valueNoise engine/pixel.js:33",
+     "10.3KB/f push :0"
+    ],
+    "passes": {
+     "total": 4.96,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.3
+      ],
+      [
+       "fwd>hdrA",
+       0.71
+      ],
+      [
+       "mrt>gbuf",
+       0.65
+      ],
+      [
+       "fwdLit>hdrA",
+       0.42
+      ],
+      [
+       "up>canvas",
+       0.32
+      ],
+      [
+       "step>jfaB",
+       0.31
+      ],
+      [
+       "fwd>ui",
+       0.3
+      ],
+      [
+       "step>jfaA",
+       0.26
+      ],
+      [
+       "sky>hdrA",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.07
+      ],
+      [
+       "dist>sdf",
+       0.06
+      ],
+      [
+       "light>light",
+       0.05
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "post>final",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.8
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D4_slag_gantries",
+   "navMs": 160,
+   "shaderMs": 31,
+   "programs": 20,
+   "bootMs": 459,
+   "texMBBoot": 64.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.6,
+    "p95": 3.9,
+    "update": 0,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 2.86,
+     "p95": 10.1,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 46,
+   "quads": 36,
+   "lights": 2,
+   "2560x1440": {
+    "total": 4,
+    "p95": 5.2,
+    "update": 0,
+    "renderCpu": 0.7,
+    "gpu": {
+     "med": 2.65,
+     "p95": 5.87,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D4_slag_gantries",
+   "loadMs": 61.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 362757,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 2,
+   "particles": 0,
+   "layers": 16,
+   "mapPx": "960x544",
+   "liveTex": 84,
+   "texMB": 64.4,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 69.67,
+    "heapEndMB": 69.67,
+    "heapAfterGcMB": 69.67,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 181.94,
+    "texSubCallsPerFrame": 6.57,
+    "particles": 89,
+    "room": "D3_foundry_shaft",
+    "sampledAllocKBPerFrame": 1466.1,
+    "topAlloc": [
+     "940.5KB/f outline engine/pixel.js:181",
+     "125.7KB/f capsule enemies/base.js:74",
+     "69.2KB/f poly enemies/base.js:103",
+     "49.4KB/f disc enemies/base.js:92",
+     "43.9KB/f hypot :0",
+     "18.1KB/f paintWren player/rig.js:206",
+     "17.7KB/f polygon engine/pixel.js:162",
+     "17.2KB/f shade enemies/base.js:55",
+     "10.5KB/f genCloud D/props.js:457",
+     "10.3KB/f push :0",
+     "9.7KB/f sort :0",
+     "9KB/f computeNormals engine/pixel.js:210"
+    ],
+    "passes": {
+     "total": 5.8,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.51
+      ],
+      [
+       "mrt>gbuf",
+       0.85
+      ],
+      [
+       "fwd>hdrA",
+       0.66
+      ],
+      [
+       "step>jfaB",
+       0.42
+      ],
+      [
+       "fwd>ui",
+       0.38
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "step>jfaA",
+       0.34
+      ],
+      [
+       "sky>hdrA",
+       0.31
+      ],
+      [
+       "fwdLit>hdrA",
+       0.27
+      ],
+      [
+       "comp>hdrB",
+       0.1
+      ],
+      [
+       "dist>sdf",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.09
+      ],
+      [
+       "light>light",
+       0.08
+      ],
+      [
+       "bright>b1",
+       0.07
+      ],
+      [
+       "blur>b2t",
+       0.06
+      ],
+      [
+       "blur>b2",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "blur>b3t",
+       0.04
+      ],
+      [
+       "blur>b3",
+       0.04
+      ],
+      [
+       "seed>jfaA",
+       0.03
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D3_foundry_shaft",
+   "navMs": 177,
+   "shaderMs": 29,
+   "programs": 20,
+   "bootMs": 477,
+   "texMBBoot": 63,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.9,
+    "p95": 4.8,
+    "update": 0,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 3.62,
+     "p95": 6.79,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 42,
+   "quads": 62,
+   "lights": 1,
+   "2560x1440": {
+    "total": 2.3,
+    "p95": 3.4,
+    "update": 0,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 4.18,
+     "p95": 8.49,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D3_foundry_shaft",
+   "loadMs": 66,
+   "atlasPages": 1,
+   "atlasUsedPx": 313925,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 4,
+   "enemies": 2,
+   "particles": 34,
+   "layers": 14,
+   "mapPx": "480x816",
+   "liveTex": 72,
+   "texMB": 62.96,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 70.34,
+    "heapEndMB": 70.34,
+    "heapAfterGcMB": 70.34,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 182.39,
+    "texSubCallsPerFrame": 6.6,
+    "particles": 44,
+    "room": "D3_foundry_shaft",
+    "sampledAllocKBPerFrame": 1455.9,
+    "topAlloc": [
+     "961.9KB/f outline engine/pixel.js:181",
+     "129.1KB/f capsule enemies/base.js:74",
+     "71.3KB/f poly enemies/base.js:103",
+     "50.5KB/f disc enemies/base.js:92",
+     "43.4KB/f hypot :0",
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.5KB/f shade enemies/base.js:55",
+     "17.4KB/f polygon engine/pixel.js:162",
+     "10.6KB/f push :0",
+     "9.8KB/f sort :0",
+     "9.3KB/f computeNormals engine/pixel.js:210",
+     "8.6KB/f stroke player/rig.js:217"
+    ],
+    "passes": {
+     "total": 5.5,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.52
+      ],
+      [
+       "fwd>hdrA",
+       0.64
+      ],
+      [
+       "mrt>gbuf",
+       0.52
+      ],
+      [
+       "step>jfaB",
+       0.48
+      ],
+      [
+       "step>jfaA",
+       0.42
+      ],
+      [
+       "fwd>ui",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.36
+      ],
+      [
+       "sky>hdrA",
+       0.32
+      ],
+      [
+       "fwdLit>hdrA",
+       0.24
+      ],
+      [
+       "dist>sdf",
+       0.12
+      ],
+      [
+       "comp>hdrB",
+       0.11
+      ],
+      [
+       "light>light",
+       0.09
+      ],
+      [
+       "water>hdrA",
+       0.07
+      ],
+      [
+       "bright>b1",
+       0.06
+      ],
+      [
+       "blur>b2t",
+       0.04
+      ],
+      [
+       "post>final",
+       0.04
+      ],
+      [
+       "blur>b2",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "blur>b3",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.4
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D7_sluice_stairs",
+   "navMs": 176,
+   "shaderMs": 29,
+   "programs": 20,
+   "bootMs": 476,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.6,
+    "p95": 4.3,
+    "update": 0,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 3.94,
+     "p95": 6.31,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 44,
+   "quads": 285,
+   "lights": 3,
+   "2560x1440": {
+    "total": 2.1,
+    "p95": 3.4,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 4.23,
+     "p95": 8.26,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D7_sluice_stairs",
+   "loadMs": 55.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 311466,
+   "chunks": 6,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 5,
+   "enemies": 2,
+   "particles": 0,
+   "layers": 14,
+   "mapPx": "480x544",
+   "liveTex": 66,
+   "texMB": 61.34,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 64.14,
+    "heapEndMB": 64.14,
+    "heapAfterGcMB": 64.14,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 78.7,
+    "texSubCallsPerFrame": 4.24,
+    "particles": 7,
+    "room": "D7_sluice_stairs",
+    "sampledAllocKBPerFrame": 380.8,
+    "topAlloc": [
+     "90.6KB/f outline engine/pixel.js:181",
+     "50.3KB/f rect engine/renderer.js:445",
+     "30.3KB/f draw systems/entities.js:352",
+     "18.3KB/f paintWren player/rig.js:206",
+     "18.1KB/f capsule enemies/base.js:74",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "16.6KB/f poly enemies/base.js:103",
+     "11.7KB/f disc enemies/base.js:92",
+     "10.8KB/f hypot :0",
+     "9.6KB/f sort :0",
+     "8.6KB/f stroke player/rig.js:217",
+     "6.7KB/f put player/rig.js:210"
+    ],
+    "passes": {
+     "total": 4.71,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.24
+      ],
+      [
+       "fwd>hdrA",
+       0.66
+      ],
+      [
+       "mrt>gbuf",
+       0.48
+      ],
+      [
+       "step>jfaB",
+       0.34
+      ],
+      [
+       "up>canvas",
+       0.33
+      ],
+      [
+       "sky>hdrA",
+       0.3
+      ],
+      [
+       "step>jfaA",
+       0.28
+      ],
+      [
+       "fwdLit>hdrA",
+       0.27
+      ],
+      [
+       "fwd>ui",
+       0.24
+      ],
+      [
+       "fwd>hdrB",
+       0.18
+      ],
+      [
+       "comp>hdrB",
+       0.08
+      ],
+      [
+       "dist>sdf",
+       0.07
+      ],
+      [
+       "light>light",
+       0.06
+      ],
+      [
+       "water>hdrA",
+       0.03
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "post>final",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "blur>b2t",
+       0.02
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.01
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.3
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D5_matron_vestibule",
+   "navMs": 130,
+   "shaderMs": 28,
+   "programs": 20,
+   "bootMs": 431,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.1,
+    "p95": 4.1,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.98,
+     "p95": 5.11,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 40,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2,
+    "p95": 3,
+    "update": 0,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 2.89,
+     "p95": 5.5,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D5_matron_vestibule",
+   "loadMs": 54.8,
+   "atlasPages": 1,
+   "atlasUsedPx": 314533,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 15,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 62.95,
+    "heapEndMB": 62.95,
+    "heapAfterGcMB": 62.95,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 73.36,
+    "texSubCallsPerFrame": 3.18,
+    "particles": 7,
+    "room": "D4_slag_gantries",
+    "sampledAllocKBPerFrame": 244,
+    "topAlloc": [
+     "38.4KB/f (anon) districts/D.js:29",
+     "36.2KB/f outline engine/pixel.js:181",
+     "16.8KB/f paintWren player/rig.js:206",
+     "12KB/f polygon engine/pixel.js:162",
+     "8.6KB/f disc player/rig.js:216",
+     "7.2KB/f genCloud D/props.js:457",
+     "6.8KB/f hypot :0",
+     "6.7KB/f fbm engine/pixel.js:39",
+     "6.4KB/f put player/rig.js:210",
+     "6KB/f sort :0",
+     "5.4KB/f valueNoise engine/pixel.js:33",
+     "5.3KB/f computeNormals engine/pixel.js:210"
+    ],
+    "passes": {
+     "total": 5.35,
+     "passes": [
+      [
+       "custom>hdrA",
+       1.67
+      ],
+      [
+       "fwd>hdrA",
+       0.81
+      ],
+      [
+       "fwdLit>hdrA",
+       0.55
+      ],
+      [
+       "mrt>gbuf",
+       0.43
+      ],
+      [
+       "step>jfaB",
+       0.36
+      ],
+      [
+       "up>canvas",
+       0.32
+      ],
+      [
+       "step>jfaA",
+       0.3
+      ],
+      [
+       "sky>hdrA",
+       0.26
+      ],
+      [
+       "fwd>ui",
+       0.23
+      ],
+      [
+       "dist>sdf",
+       0.08
+      ],
+      [
+       "comp>hdrB",
+       0.08
+      ],
+      [
+       "water>hdrA",
+       0.06
+      ],
+      [
+       "light>light",
+       0.05
+      ],
+      [
+       "post>final",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "bright>b1",
+       0.02
+      ],
+      [
+       "blur>b2t",
+       0.02
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3t",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.1
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "E3_caustic_rest",
+   "navMs": 277,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 578,
+   "texMBBoot": 61.3,
+   "timerQuery": true,
+   "480x270": {
+    "total": 2.1,
+    "p95": 3.4,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 1.55,
+     "p95": 3.91,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 41,
+   "quads": 52,
+   "lights": 2,
+   "2560x1440": {
+    "total": 2.2,
+    "p95": 4.5,
+    "update": 0,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 4.04,
+     "p95": 7.13,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E3_caustic_rest",
+   "loadMs": 74.5,
+   "atlasPages": 1,
+   "atlasUsedPx": 552674,
+   "chunks": 6,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 0,
+   "layers": 9,
+   "mapPx": "480x544",
+   "liveTex": 60,
+   "texMB": 61.29,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 62.54,
+    "heapEndMB": 62.54,
+    "heapAfterGcMB": 62.54,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 129.22,
+    "texSubCallsPerFrame": 10.37,
+    "particles": 13,
+    "room": "E2_gear_cathedral",
+    "sampledAllocKBPerFrame": 1306.9,
+    "topAlloc": [
+     "425.1KB/f outline engine/pixel.js:181",
+     "169.2KB/f capsule enemies/base.js:74",
+     "147.2KB/f poly enemies/base.js:103",
+     "88.5KB/f fbm engine/pixel.js:39",
+     "61.3KB/f hypot :0",
+     "48.2KB/f disc enemies/base.js:92",
+     "39.7KB/f paintMasonry A/tiles.js:11",
+     "29KB/f bricks engine/pixel.js:253",
+     "27.9KB/f hash2 engine/pixel.js:24",
+     "25.7KB/f set engine/pixel.js:112",
+     "18.4KB/f paintWren player/rig.js:206",
+     "17.8KB/f polygon engine/pixel.js:162"
+    ],
+    "passes": {
+     "total": 4.11,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.1
+      ],
+      [
+       "mrt>gbuf",
+       0.48
+      ],
+      [
+       "fog>hdrA",
+       0.43
+      ],
+      [
+       "up>canvas",
+       0.35
+      ],
+      [
+       "step>jfaB",
+       0.34
+      ],
+      [
+       "step>jfaA",
+       0.29
+      ],
+      [
+       "sky>hdrA",
+       0.28
+      ],
+      [
+       "fwd>ui",
+       0.26
+      ],
+      [
+       "dist>sdf",
+       0.08
+      ],
+      [
+       "comp>hdrB",
+       0.08
+      ],
+      [
+       "light>light",
+       0.07
+      ],
+      [
+       "godBlur>god",
+       0.06
+      ],
+      [
+       "water>hdrA",
+       0.05
+      ],
+      [
+       "post>final",
+       0.05
+      ],
+      [
+       "godMask>godMask",
+       0.04
+      ],
+      [
+       "bright>b1",
+       0.03
+      ],
+      [
+       "blur>b2t",
+       0.03
+      ],
+      [
+       "blur>b3t",
+       0.03
+      ],
+      [
+       "seed>jfaA",
+       0.02
+      ],
+      [
+       "blur>b2",
+       0.02
+      ],
+      [
+       "blur>b3",
+       0.02
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.1
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "D6_foundry_matron",
+   "navMs": 228,
+   "shaderMs": 36,
+   "programs": 20,
+   "bootMs": 538,
+   "texMBBoot": 64.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.5,
+    "p95": 8.8,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 4.38,
+     "p95": 10.72,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 49,
+   "quads": 80,
+   "lights": 2,
+   "2560x1440": {
+    "total": 4.9,
+    "p95": 9,
+    "update": 0.1,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 4.91,
+     "p95": 9.73,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "D6_foundry_matron",
+   "loadMs": 81,
+   "atlasPages": 1,
+   "atlasUsedPx": 386234,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 1,
+   "particles": 37,
+   "layers": 16,
+   "mapPx": "960x544",
+   "liveTex": 81,
+   "texMB": 64.88,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 71.98,
+    "heapEndMB": 71.98,
+    "heapAfterGcMB": 71.98,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 74.89,
+    "texSubCallsPerFrame": 3.06,
+    "particles": 11,
+    "room": "D5_matron_vestibule",
+    "sampledAllocKBPerFrame": 345.2,
+    "topAlloc": [
+     "64.4KB/f outline engine/pixel.js:181",
+     "30.2KB/f (anon) districts/D.js:29",
+     "21.9KB/f capsule enemies/base.js:74",
+     "18.8KB/f disc enemies/base.js:92",
+     "17.6KB/f paintWren player/rig.js:206",
+     "17.1KB/f polygon engine/pixel.js:162",
+     "15KB/f put enemies/base.js:67",
+     "13.9KB/f hypot :0",
+     "12.8KB/f genCloud D/props.js:457",
+     "10.8KB/f fbm engine/pixel.js:39",
+     "8.5KB/f shade enemies/base.js:55",
+     "8.2KB/f disc player/rig.js:216"
+    ],
+    "passes": {
+     "total": 17.1,
+     "passes": [
+      [
+       "custom>hdrA",
+       4.38
+      ],
+      [
+       "mrt>gbuf",
+       2.85
+      ],
+      [
+       "step>jfaB",
+       1.7
+      ],
+      [
+       "fwd>hdrA",
+       1.51
+      ],
+      [
+       "step>jfaA",
+       1.37
+      ],
+      [
+       "fwdLit>hdrA",
+       1.28
+      ],
+      [
+       "fwd>ui",
+       0.64
+      ],
+      [
+       "up>canvas",
+       0.46
+      ],
+      [
+       "dist>sdf",
+       0.37
+      ],
+      [
+       "sky>hdrA",
+       0.34
+      ],
+      [
+       "comp>hdrB",
+       0.34
+      ],
+      [
+       "light>light",
+       0.3
+      ],
+      [
+       "water>hdrA",
+       0.3
+      ],
+      [
+       "seed>jfaA",
+       0.23
+      ],
+      [
+       "bright>b1",
+       0.22
+      ],
+      [
+       "blur>b2t",
+       0.18
+      ],
+      [
+       "blur>b2",
+       0.17
+      ],
+      [
+       "blur>b3t",
+       0.16
+      ],
+      [
+       "blur>b3",
+       0.15
+      ],
+      [
+       "post>final",
+       0.15
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.2
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "E2_gear_cathedral",
+   "navMs": 235,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 535,
+   "texMBBoot": 64.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.7,
+    "p95": 5.5,
+    "update": 0.1,
+    "renderCpu": 1.2,
+    "gpu": {
+     "med": 3.8,
+     "p95": 7.84,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 42,
+   "quads": 50,
+   "lights": 2,
+   "2560x1440": {
+    "total": 5.2,
+    "p95": 6,
+    "update": 0.1,
+    "renderCpu": 1.3,
+    "gpu": {
+     "med": 4.56,
+     "p95": 8.04,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E2_gear_cathedral",
+   "loadMs": 113.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 809485,
+   "chunks": 16,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 5,
+   "particles": 1,
+   "layers": 9,
+   "mapPx": "1920x272",
+   "liveTex": 105,
+   "texMB": 64.39,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 70.45,
+    "heapEndMB": 70.45,
+    "heapAfterGcMB": 70.45,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 182.85,
+    "texSubCallsPerFrame": 17.32,
+    "particles": 13,
+    "room": "E2_gear_cathedral",
+    "sampledAllocKBPerFrame": 2127.3,
+    "topAlloc": [
+     "853.9KB/f outline engine/pixel.js:181",
+     "343.1KB/f capsule enemies/base.js:74",
+     "308.6KB/f poly enemies/base.js:103",
+     "113KB/f hypot :0",
+     "98.3KB/f disc enemies/base.js:92",
+     "46.4KB/f hash2 engine/pixel.js:24",
+     "43.1KB/f fbm engine/pixel.js:39",
+     "22.8KB/f sort :0",
+     "19.6KB/f push :0",
+     "18.6KB/f polygon engine/pixel.js:162",
+     "18KB/f paintWren player/rig.js:206",
+     "17.7KB/f paintMasonry A/tiles.js:11"
+    ],
+    "passes": {
+     "total": 9.24,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.48
+      ],
+      [
+       "mrt>gbuf",
+       1.21
+      ],
+      [
+       "step>jfaB",
+       1.08
+      ],
+      [
+       "step>jfaA",
+       0.87
+      ],
+      [
+       "fog>hdrA",
+       0.7
+      ],
+      [
+       "up>canvas",
+       0.42
+      ],
+      [
+       "fwd>ui",
+       0.38
+      ],
+      [
+       "comp>hdrB",
+       0.3
+      ],
+      [
+       "water>hdrA",
+       0.29
+      ],
+      [
+       "godBlur>god",
+       0.29
+      ],
+      [
+       "dist>sdf",
+       0.28
+      ],
+      [
+       "godMask>godMask",
+       0.27
+      ],
+      [
+       "light>light",
+       0.26
+      ],
+      [
+       "sky>hdrA",
+       0.24
+      ],
+      [
+       "bright>b1",
+       0.22
+      ],
+      [
+       "blur>b2t",
+       0.2
+      ],
+      [
+       "blur>b2",
+       0.19
+      ],
+      [
+       "blur>b3t",
+       0.18
+      ],
+      [
+       "blur>b3",
+       0.15
+      ],
+      [
+       "post>final",
+       0.14
+      ],
+      [
+       "seed>jfaA",
+       0.09
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.2
+   },
+   "title": "ERR room D/showcase.js: SyntaxError: The requested module './util.js' does not provi",
+   "console": [
+    "error: district D: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: district C: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: room C/showcase.js: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: room D/showcase.js: SyntaxError: The requested module './util.js' does not provide an export named 'reg'"
+   ]
+  },
+  {
+   "id": "F1_spire_lift",
+   "navMs": 163,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 463,
+   "texMBBoot": 63,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.5,
+    "p95": 4.3,
+    "update": 0.1,
+    "renderCpu": 0.9,
+    "gpu": {
+     "med": 3.16,
+     "p95": 5.75,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 38,
+   "quads": 35,
+   "lights": 2,
+   "2560x1440": {
+    "total": 5,
+    "p95": 6,
+    "update": 0.1,
+    "renderCpu": 1,
+    "gpu": {
+     "med": 3.48,
+     "p95": 5.55,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F1_spire_lift",
+   "loadMs": 65.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 390388,
+   "chunks": 8,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 7,
+   "enemies": 4,
+   "particles": 0,
+   "layers": 9,
+   "mapPx": "480x816",
+   "liveTex": 78,
+   "texMB": 62.95,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 72.12,
+    "heapEndMB": 72.12,
+    "heapAfterGcMB": 72.12,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 158.86,
+    "texSubCallsPerFrame": 9,
+    "particles": 8,
+    "room": "A3_spire_footing",
+    "sampledAllocKBPerFrame": 1399.3,
+    "topAlloc": [
+     "735.3KB/f outline engine/pixel.js:181",
+     "114.5KB/f poly enemies/base.js:103",
+     "68.9KB/f capsule enemies/base.js:74",
+     "67.2KB/f drum A/gen.js:10",
+     "40.6KB/f rect engine/renderer.js:445",
+     "32.9KB/f hypot :0",
+     "29.1KB/f disc enemies/base.js:92",
+     "28.1KB/f draw systems/entities.js:352",
+     "18KB/f paintWren player/rig.js:206",
+     "17.6KB/f polygon engine/pixel.js:162",
+     "16.6KB/f valueNoise engine/pixel.js:33",
+     "16.4KB/f hash2 engine/pixel.js:24"
+    ],
+    "passes": {
+     "total": 20.14,
+     "passes": [
+      [
+       "fwd>hdrA",
+       2.78
+      ],
+      [
+       "mrt>gbuf",
+       2.26
+      ],
+      [
+       "step>jfaB",
+       2.22
+      ],
+      [
+       "step>jfaA",
+       1.76
+      ],
+      [
+       "fwd>ui",
+       1.19
+      ],
+      [
+       "up>canvas",
+       1.15
+      ],
+      [
+       "water>hdrA",
+       0.79
+      ],
+      [
+       "comp>hdrB",
+       0.78
+      ],
+      [
+       "bright>b1",
+       0.77
+      ],
+      [
+       "blur>b2t",
+       0.76
+      ],
+      [
+       "post>final",
+       0.76
+      ],
+      [
+       "blur>b2",
+       0.75
+      ],
+      [
+       "dist>sdf",
+       0.73
+      ],
+      [
+       "blur>b3t",
+       0.73
+      ],
+      [
+       "blur>b3",
+       0.72
+      ],
+      [
+       "light>light",
+       0.7
+      ],
+      [
+       "sky>hdrA",
+       0.69
+      ],
+      [
+       "fog>hdrA",
+       0.48
+      ],
+      [
+       "seed>jfaA",
+       0.12
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.5
+   },
+   "title": "ERR room D/showcase.js: SyntaxError: The requested module '../C/util.js' does not pr",
+   "console": [
+    "error: district C: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: district D: SyntaxError: The requested module '../C/util.js' does not provide an export named 'reg'",
+    "error: room C/showcase.js: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: room D/showcase.js: SyntaxError: The requested module '../C/util.js' does not provide an export named 'reg'"
+   ]
+  },
+  {
+   "id": "E1_sluice_caisson",
+   "navMs": 304,
+   "shaderMs": 31,
+   "programs": 18,
+   "bootMs": 606,
+   "texMBBoot": 62.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.3,
+    "p95": 4.8,
+    "update": 0.1,
+    "renderCpu": 0.8,
+    "gpu": {
+     "med": 2,
+     "p95": 14.07,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 42,
+   "quads": 54,
+   "lights": 2,
+   "2560x1440": {
+    "total": 5.7,
+    "p95": 7.4,
+    "update": 0.1,
+    "renderCpu": 1.1,
+    "gpu": {
+     "med": 4.53,
+     "p95": 6.28,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E1_sluice_caisson",
+   "loadMs": 138.3,
+   "atlasPages": 1,
+   "atlasUsedPx": 756040,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 4,
+   "enemies": 3,
+   "particles": 2,
+   "layers": 9,
+   "mapPx": "1440x272",
+   "liveTex": 87,
+   "texMB": 62.85,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 67.87,
+    "heapEndMB": 67.87,
+    "heapAfterGcMB": 67.87,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 144.94,
+    "texSubCallsPerFrame": 12.36,
+    "particles": 14,
+    "room": "E1_sluice_caisson",
+    "sampledAllocKBPerFrame": 1615.5,
+    "topAlloc": [
+     "548.9KB/f outline engine/pixel.js:181",
+     "237KB/f capsule enemies/base.js:74",
+     "191.5KB/f poly enemies/base.js:103",
+     "95.5KB/f fbm engine/pixel.js:39",
+     "81.6KB/f hypot :0",
+     "68.8KB/f disc enemies/base.js:92",
+     "41.7KB/f paintMasonry A/tiles.js:11",
+     "34KB/f hash2 engine/pixel.js:24",
+     "31.5KB/f bricks engine/pixel.js:253",
+     "25.6KB/f set engine/pixel.js:112",
+     "17.6KB/f paintWren player/rig.js:206",
+     "17.5KB/f polygon engine/pixel.js:162"
+    ],
+    "passes": {
+     "total": 7.96,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.87
+      ],
+      [
+       "mrt>gbuf",
+       0.82
+      ],
+      [
+       "step>jfaB",
+       0.81
+      ],
+      [
+       "fog>hdrA",
+       0.76
+      ],
+      [
+       "step>jfaA",
+       0.65
+      ],
+      [
+       "up>canvas",
+       0.51
+      ],
+      [
+       "sky>hdrA",
+       0.4
+      ],
+      [
+       "fwd>ui",
+       0.25
+      ],
+      [
+       "comp>hdrB",
+       0.22
+      ],
+      [
+       "godBlur>god",
+       0.22
+      ],
+      [
+       "water>hdrA",
+       0.21
+      ],
+      [
+       "dist>sdf",
+       0.19
+      ],
+      [
+       "godMask>godMask",
+       0.19
+      ],
+      [
+       "light>light",
+       0.18
+      ],
+      [
+       "bright>b1",
+       0.15
+      ],
+      [
+       "blur>b2t",
+       0.12
+      ],
+      [
+       "blur>b2",
+       0.1
+      ],
+      [
+       "blur>b3t",
+       0.09
+      ],
+      [
+       "blur>b3",
+       0.08
+      ],
+      [
+       "post>final",
+       0.08
+      ],
+      [
+       "seed>jfaA",
+       0.06
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.9
+   },
+   "title": "ERR room C/showcase.js: SyntaxError: The requested module './util.js' does not provi",
+   "console": [
+    "error: district C: SyntaxError: The requested module './util.js' does not provide an export named 'reg'",
+    "error: district D: SyntaxError: The requested module '../C/util.js' does not provide an export named 'reg'",
+    "error: room D/showcase.js: SyntaxError: The requested module '../C/util.js' does not provide an export named 'reg'",
+    "error: room C/showcase.js: SyntaxError: The requested module './util.js' does not provide an export named 'reg'"
+   ]
+  },
+  {
+   "id": "E5_pump_hall",
+   "navMs": 279,
+   "shaderMs": 26,
+   "programs": 18,
+   "bootMs": 578,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.5,
+    "p95": 4.4,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 3.85,
+     "p95": 14.82,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 42,
+   "quads": 52,
+   "lights": 2,
+   "2560x1440": {
+    "total": 4.3,
+    "p95": 5.7,
+    "update": 0.1,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 4.16,
+     "p95": 7.51,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E5_pump_hall",
+   "loadMs": 65.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 578191,
+   "chunks": 4,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 2,
+   "enemies": 0,
+   "particles": 3,
+   "layers": 9,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 63.35,
+    "heapEndMB": 63.35,
+    "heapAfterGcMB": 63.35,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 67.5,
+    "texSubCallsPerFrame": 3,
+    "particles": 14,
+    "room": "E5_pump_hall",
+    "sampledAllocKBPerFrame": 124.5,
+    "topAlloc": [
+     "18.3KB/f paintWren player/rig.js:206",
+     "17.3KB/f polygon engine/pixel.js:162",
+     "8.5KB/f stroke player/rig.js:217",
+     "6.4KB/f sort :0",
+     "5KB/f put player/rig.js:210",
+     "4.8KB/f _layer engine/renderer.js:601",
+     "4.2KB/f computeNormals engine/pixel.js:210",
+     "4KB/f hypot :0",
+     "3KB/f solvePose player/rig.js:73",
+     "2.5KB/f rect engine/renderer.js:445",
+     "2.2KB/f disc player/rig.js:216",
+     "2KB/f L player/rig.js:208"
+    ],
+    "passes": {
+     "total": 14.1,
+     "passes": [
+      [
+       "fwd>hdrA",
+       2.6
+      ],
+      [
+       "mrt>gbuf",
+       2.08
+      ],
+      [
+       "step>jfaB",
+       1.39
+      ],
+      [
+       "fog>hdrA",
+       1.16
+      ],
+      [
+       "step>jfaA",
+       1.1
+      ],
+      [
+       "up>canvas",
+       0.57
+      ],
+      [
+       "fwd>ui",
+       0.54
+      ],
+      [
+       "sky>hdrA",
+       0.5
+      ],
+      [
+       "godBlur>god",
+       0.41
+      ],
+      [
+       "comp>hdrB",
+       0.4
+      ],
+      [
+       "water>hdrA",
+       0.39
+      ],
+      [
+       "godMask>godMask",
+       0.37
+      ],
+      [
+       "dist>sdf",
+       0.36
+      ],
+      [
+       "light>light",
+       0.36
+      ],
+      [
+       "bright>b1",
+       0.31
+      ],
+      [
+       "blur>b2t",
+       0.31
+      ],
+      [
+       "blur>b2",
+       0.3
+      ],
+      [
+       "post>final",
+       0.28
+      ],
+      [
+       "blur>b3t",
+       0.27
+      ],
+      [
+       "blur>b3",
+       0.26
+      ],
+      [
+       "seed>jfaA",
+       0.14
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.3
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "E4_drowned_aqueduct",
+   "navMs": 276,
+   "shaderMs": 24,
+   "programs": 18,
+   "bootMs": 576,
+   "texMBBoot": 62.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.9,
+    "p95": 5.8,
+    "update": 0.1,
+    "renderCpu": 1.2,
+    "gpu": {
+     "med": 4.09,
+     "p95": 7.44,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 43,
+   "quads": 56,
+   "lights": 3,
+   "2560x1440": {
+    "total": 5.9,
+    "p95": 6.7,
+    "update": 0.1,
+    "renderCpu": 1.3,
+    "gpu": {
+     "med": 4.78,
+     "p95": 7.58,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E4_drowned_aqueduct",
+   "loadMs": 104.2,
+   "atlasPages": 1,
+   "atlasUsedPx": 729668,
+   "chunks": 12,
+   "props": 0,
+   "sceneLights": 0,
+   "entities": 5,
+   "enemies": 4,
+   "particles": 3,
+   "layers": 9,
+   "mapPx": "1440x272",
+   "liveTex": 90,
+   "texMB": 62.87,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 69.06,
+    "heapEndMB": 69.06,
+    "heapAfterGcMB": 69.06,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 164.39,
+    "texSubCallsPerFrame": 14.95,
+    "particles": 0,
+    "room": "E4_drowned_aqueduct",
+    "sampledAllocKBPerFrame": 2030,
+    "topAlloc": [
+     "701.1KB/f outline engine/pixel.js:181",
+     "331.9KB/f capsule enemies/base.js:74",
+     "233.7KB/f poly enemies/base.js:103",
+     "106.4KB/f hypot :0",
+     "105KB/f (anon) districts/B.js:30",
+     "98.1KB/f disc enemies/base.js:92",
+     "46.9KB/f fbm engine/pixel.js:39",
+     "44.2KB/f hash2 engine/pixel.js:24",
+     "23.4KB/f next :0",
+     "21.5KB/f genArcade B/machines.js:389",
+     "18.9KB/f sort :0",
+     "18.9KB/f polygon engine/pixel.js:162"
+    ],
+    "passes": {
+     "total": 6.06,
+     "passes": [
+      [
+       "fwd>hdrA",
+       1.21
+      ],
+      [
+       "mrt>gbuf",
+       0.8
+      ],
+      [
+       "step>jfaB",
+       0.7
+      ],
+      [
+       "step>jfaA",
+       0.56
+      ],
+      [
+       "fog>hdrA",
+       0.48
+      ],
+      [
+       "up>canvas",
+       0.43
+      ],
+      [
+       "sky>hdrA",
+       0.24
+      ],
+      [
+       "fwd>ui",
+       0.22
+      ],
+      [
+       "dist>sdf",
+       0.19
+      ],
+      [
+       "comp>hdrB",
+       0.18
+      ],
+      [
+       "godBlur>god",
+       0.16
+      ],
+      [
+       "light>light",
+       0.15
+      ],
+      [
+       "water>hdrA",
+       0.15
+      ],
+      [
+       "godMask>godMask",
+       0.13
+      ],
+      [
+       "bright>b1",
+       0.1
+      ],
+      [
+       "blur>b2t",
+       0.09
+      ],
+      [
+       "blur>b2",
+       0.06
+      ],
+      [
+       "blur>b3t",
+       0.06
+      ],
+      [
+       "post>final",
+       0.06
+      ],
+      [
+       "blur>b3",
+       0.05
+      ],
+      [
+       "seed>jfaA",
+       0.04
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.9
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "F2_buttress_bridge",
+   "navMs": 1021,
+   "shaderMs": 321,
+   "programs": 20,
+   "bootMs": 1315,
+   "texMBBoot": 62.9,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.9,
+    "p95": 5,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 1.85,
+     "p95": 6.81,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 42,
+   "quads": 70,
+   "lights": 5,
+   "2560x1440": {
+    "total": 4.5,
+    "p95": 5.6,
+    "update": 0.1,
+    "renderCpu": 0.6,
+    "gpu": {
+     "med": 2.55,
+     "p95": 4.13,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F2_buttress_bridge",
+   "loadMs": 129.5,
+   "atlasPages": 1,
+   "atlasUsedPx": 684171,
+   "chunks": 12,
+   "props": 25,
+   "sceneLights": 5,
+   "entities": 8,
+   "enemies": 4,
+   "particles": 26,
+   "layers": 10,
+   "mapPx": "1440x272",
+   "liveTex": 90,
+   "texMB": 62.89,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 65.57,
+    "heapEndMB": 65.57,
+    "heapAfterGcMB": 65.57,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 89.93,
+    "texSubCallsPerFrame": 5.42,
+    "particles": 26,
+    "room": "F2_buttress_bridge",
+    "sampledAllocKBPerFrame": 430.1,
+    "topAlloc": [
+     "185.9KB/f outline engine/pixel.js:181",
+     "37.2KB/f poly enemies/base.js:103",
+     "22.1KB/f disc enemies/base.js:92",
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.1KB/f polygon engine/pixel.js:162",
+     "10.4KB/f hypot :0",
+     "9KB/f sort :0",
+     "8.1KB/f stroke player/rig.js:217",
+     "7.2KB/f rect engine/renderer.js:463",
+     "6.2KB/f put player/rig.js:210",
+     "6.1KB/f computeNormals engine/pixel.js:210",
+     "5.1KB/f hash2 engine/pixel.js:24"
+    ],
+    "passes": {
+     "total": 10.09,
+     "passes": [
+      [
+       "fwd>hdrA",
+       2.66
+      ],
+      [
+       "mrt>gbuf",
+       1.51
+      ],
+      [
+       "step>jfaB",
+       0.98
+      ],
+      [
+       "step>jfaA",
+       0.79
+      ],
+      [
+       "up>canvas",
+       0.48
+      ],
+      [
+       "fwd>ui",
+       0.43
+      ],
+      [
+       "sky>hdrA",
+       0.4
+      ],
+      [
+       "comp>hdrB",
+       0.34
+      ],
+      [
+       "water>hdrA",
+       0.32
+      ],
+      [
+       "fog>hdrA",
+       0.31
+      ],
+      [
+       "light>light",
+       0.29
+      ],
+      [
+       "dist>sdf",
+       0.28
+      ],
+      [
+       "bright>b1",
+       0.25
+      ],
+      [
+       "blur>b2t",
+       0.23
+      ],
+      [
+       "blur>b2",
+       0.2
+      ],
+      [
+       "blur>b3t",
+       0.19
+      ],
+      [
+       "blur>b3",
+       0.18
+      ],
+      [
+       "post>final",
+       0.18
+      ],
+      [
+       "seed>jfaA",
+       0.07
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.7
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "F4_keeper_arena",
+   "navMs": 338,
+   "shaderMs": 33,
+   "programs": 20,
+   "bootMs": 637,
+   "texMBBoot": 64.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.9,
+    "p95": 6.5,
+    "update": 0.1,
+    "renderCpu": 1.2,
+    "gpu": {
+     "med": 4.02,
+     "p95": 9.75,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 41,
+   "quads": 58,
+   "lights": 10,
+   "2560x1440": {
+    "total": 5.7,
+    "p95": 7.1,
+    "update": 0.1,
+    "renderCpu": 1.2,
+    "gpu": {
+     "med": 4.23,
+     "p95": 7.58,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F4_keeper_arena",
+   "loadMs": 153.4,
+   "atlasPages": 1,
+   "atlasUsedPx": 563974,
+   "chunks": 12,
+   "props": 15,
+   "sceneLights": 12,
+   "entities": 4,
+   "enemies": 1,
+   "particles": 18,
+   "layers": 5,
+   "mapPx": "960x544",
+   "liveTex": 81,
+   "texMB": 64.43,
+   "mode": "play",
+   "nanLights": 0,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 63.16,
+    "heapEndMB": 63.16,
+    "heapAfterGcMB": 63.16,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 79.35,
+    "texSubCallsPerFrame": 3.22,
+    "particles": 13,
+    "room": "F3_crown_rest",
+    "sampledAllocKBPerFrame": 440,
+    "topAlloc": [
+     "101.2KB/f outline engine/pixel.js:181",
+     "40.3KB/f fbm engine/pixel.js:39",
+     "23.4KB/f put enemies/base.js:67",
+     "23.3KB/f poly enemies/base.js:103",
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.9KB/f cloudBank B/util.js:67",
+     "17.8KB/f polygon engine/pixel.js:162",
+     "16.9KB/f set engine/pixel.js:112",
+     "16.5KB/f bricks engine/pixel.js:253",
+     "14.5KB/f hypot :0",
+     "10.8KB/f capsule enemies/base.js:74",
+     "10KB/f computeNormals engine/pixel.js:210"
+    ],
+    "passes": {
+     "total": 13.94,
+     "passes": [
+      [
+       "mrt>gbuf",
+       2.94
+      ],
+      [
+       "step>jfaB",
+       1.35
+      ],
+      [
+       "step>jfaA",
+       1.08
+      ],
+      [
+       "fwdLit>hdrA",
+       0.92
+      ],
+      [
+       "fwd>ui",
+       0.63
+      ],
+      [
+       "up>canvas",
+       0.55
+      ],
+      [
+       "fwd>hdrA",
+       0.47
+      ],
+      [
+       "fog>hdrB",
+       0.47
+      ],
+      [
+       "entfog>jfaA",
+       0.47
+      ],
+      [
+       "sky>hdrA",
+       0.46
+      ],
+      [
+       "comp>hdrB",
+       0.44
+      ],
+      [
+       "water>hdrA",
+       0.44
+      ],
+      [
+       "bright>b1",
+       0.41
+      ],
+      [
+       "copy>jfaB",
+       0.4
+      ],
+      [
+       "blur>b2t",
+       0.4
+      ],
+      [
+       "fog>hdrA",
+       0.38
+      ],
+      [
+       "blur>b2",
+       0.37
+      ],
+      [
+       "light>light",
+       0.36
+      ],
+      [
+       "dist>sdf",
+       0.34
+      ],
+      [
+       "blur>b3t",
+       0.32
+      ],
+      [
+       "post>final",
+       0.31
+      ],
+      [
+       "blur>b3",
+       0.3
+      ],
+      [
+       "seed>jfaA",
+       0.13
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.6
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "F3_crown_rest",
+   "navMs": 201,
+   "shaderMs": 26,
+   "programs": 20,
+   "bootMs": 502,
+   "texMBBoot": 59.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 3.5,
+    "p95": 4.3,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 2.25,
+     "p95": 11.85,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 41,
+   "quads": 54,
+   "lights": 8,
+   "2560x1440": {
+    "total": 4.4,
+    "p95": 5.3,
+    "update": 0,
+    "renderCpu": 0.3,
+    "gpu": {
+     "med": 4.63,
+     "p95": 7.22,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "F3_crown_rest",
+   "loadMs": 102.6,
+   "atlasPages": 1,
+   "atlasUsedPx": 533435,
+   "chunks": 4,
+   "props": 8,
+   "sceneLights": 6,
+   "entities": 3,
+   "enemies": 0,
+   "particles": 6,
+   "layers": 10,
+   "mapPx": "480x272",
+   "liveTex": 54,
+   "texMB": 59.79,
+   "mode": "play",
+   "nanLights": 1,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 62.81,
+    "heapEndMB": 62.81,
+    "heapAfterGcMB": 62.81,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 71.27,
+    "texSubCallsPerFrame": 3.29,
+    "particles": 7,
+    "room": "F2_buttress_bridge",
+    "sampledAllocKBPerFrame": 247.8,
+    "topAlloc": [
+     "19.1KB/f outline engine/pixel.js:181",
+     "17.9KB/f paintWren player/rig.js:206",
+     "17.5KB/f polygon engine/pixel.js:162",
+     "16.8KB/f cloudBank B/util.js:67",
+     "16KB/f bricks engine/pixel.js:253",
+     "14.1KB/f (anon) districts/F.js:57",
+     "11.5KB/f set engine/pixel.js:112",
+     "10.2KB/f valueNoise engine/pixel.js:33",
+     "7.9KB/f computeNormals engine/pixel.js:210",
+     "7.7KB/f stroke player/rig.js:217",
+     "7.5KB/f hypot :0",
+     "7.1KB/f sort :0"
+    ],
+    "passes": {
+     "total": 12.08,
+     "passes": [
+      [
+       "fwd>hdrA",
+       3.36
+      ],
+      [
+       "mrt>gbuf",
+       1.48
+      ],
+      [
+       "step>jfaB",
+       0.97
+      ],
+      [
+       "step>jfaA",
+       0.77
+      ],
+      [
+       "up>canvas",
+       0.57
+      ],
+      [
+       "sky>hdrA",
+       0.53
+      ],
+      [
+       "fwd>ui",
+       0.51
+      ],
+      [
+       "comp>hdrB",
+       0.4
+      ],
+      [
+       "water>hdrA",
+       0.39
+      ],
+      [
+       "fog>hdrA",
+       0.35
+      ],
+      [
+       "fwdLit>hdrA",
+       0.34
+      ],
+      [
+       "bright>b1",
+       0.33
+      ],
+      [
+       "blur>b2t",
+       0.32
+      ],
+      [
+       "light>light",
+       0.31
+      ],
+      [
+       "blur>b2",
+       0.31
+      ],
+      [
+       "blur>b3t",
+       0.29
+      ],
+      [
+       "blur>b3",
+       0.28
+      ],
+      [
+       "dist>sdf",
+       0.24
+      ],
+      [
+       "post>final",
+       0.24
+      ],
+      [
+       "seed>jfaA",
+       0.09
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 41.8
+   },
+   "title": "",
+   "console": []
+  }
+ ]
+}

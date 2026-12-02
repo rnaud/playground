@@ -11,7 +11,7 @@
 // His lantern turns dark (a dull ember); telegraphs remain readable via eye flashes + sound.
 
 import { Boss } from './boss.js';
-import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ditherMask, ramp } from './base.js';
+import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ditherMask, ramp, safeLight } from './base.js';
 import { FogWraith } from './wraith.js';
 
 const ROBE = PAL.robe, BEARD = ramp('#3a3a3c', '#5a5a5a', '#7a7a76', '#9a9a92');
@@ -212,8 +212,8 @@ export class Keeper extends Boss {
     if (this.eyes > 1.5) this.light(r, 6, -70, [0.8, 1, 1], 20, 0.5 * (this.eyes - 1), { halo: 0.8, z: 10 });
     if (this.beams) for (const bm of this.beams) {
       const dx = bm.x1 - bm.x0, dy = bm.y1 - bm.y0, d = Math.hypot(dx, dy) || 1;
-      r.light({ x: bm.x0, y: bm.y0, color: [0.7, 1, 1], radius: d + 30, intensity: 0.9, z: 24, type: 'spot', dir: [dx / d, dy / d], cone: 0.08, halo: 0.08, shadow: false });
-      r.light({ x: bm.x1, y: bm.y1, color: [0.7, 1, 1], radius: 30, intensity: 0.9, z: 8, halo: 0.3 });
+      safeLight(r, { x: bm.x0, y: bm.y0, color: [0.7, 1, 1], radius: d + 30, intensity: 0.9, z: 24, type: 'spot', dir: [dx / d, dy / d], cone: 0.08, halo: 0.08, shadow: false });
+      safeLight(r, { x: bm.x1, y: bm.y1, color: [0.7, 1, 1], radius: 30, intensity: 0.9, z: 8, halo: 0.3 });
     }
   }
   drawExtra(r) {

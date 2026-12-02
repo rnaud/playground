@@ -45,7 +45,6 @@ export class Drowned extends Enemy {
     return [{ x: f > 0 ? b.x + b.w - 2 : b.x - 14, y: b.y + 4, w: 16, h: 14, damage: 1, kind: 'grab', grab: true }];
   }
   paint(P, pc, wx, wy) {
-    if (new URLSearchParams(location.search).get('noweed')) this.weeds = [];
     const s = this.state, st = this.q(this.st), walking = s === 'walk' || this.display;
     const ph = Math.floor(this.ph / (PI / 3)) * (PI / 3);
     const raise = s === 'reach' ? sstep(0, 0.3, st) : 0, grab = s === 'grab' ? 1 : s === 'recover' ? 1 - sstep(0.6, 1, st) : 0;
@@ -100,8 +99,7 @@ export class Drowned extends Enemy {
     this._H = H;
   }
   drawLights(r) {
-    if (new URLSearchParams(location.search).get('nolight')) return;
     const H = this._H || [4, -25], k = this.port;
-    this.light(r, H[0] + 9 + +(new URLSearchParams(location.search).get('lx') || 0), H[1], [0.6, 1, 0.94], 30 + (k - 1) * 26, 0.7 + (k - 1) * 0.7, { halo: 0.6, z: 14 });
+    this.light(r, H[0] + 9, H[1], [0.6, 1, 0.94], 30 + (k - 1) * 26, 0.7 + (k - 1) * 0.7, { halo: 0.6, z: 14 });
   }
 }

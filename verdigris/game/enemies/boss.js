@@ -113,7 +113,7 @@ export class Boss extends Enemy {
       }
       this.flash = Math.floor(this.st * 12) % 3 === 0 ? 1 : 0; this.dirty = true;
       if (this.st > 2.2) {
-        this.flash = 0; this.dirty = true; this.shatter(this.cfg.debrisStride || 2, 1400);
+        this.flash = 0; this.dirty = true; this.shatter(1, 320);
         this.game.spawnEmbers && this.game.spawnEmbers(this.cx, this.cy, this.opts.embers ?? this.cfg.embers ?? 30);
         this.game.shake && this.game.shake(1); this.game.flash && this.game.flash([1, 1, 1], 0.1);
         this.sfx('boss_shatter', 'death');
