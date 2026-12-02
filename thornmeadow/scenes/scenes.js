@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   LOOK, U, leafGeometry, leafMaterial, pineGeometry, trunkGeometry, rockGeometry, tuftGeometry, patch, halo, hash2, vnoise, fbm, rng,
-} from '../world.js?v=20261202a';
-import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202a';
-import { SCENES, ORDER } from './defs.js?v=20261202a';
+} from '../world.js?v=20261202b';
+import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202b';
+import { SCENES, ORDER } from './defs.js?v=20261202b';
 
 export const IW = 1456, IH = 816;
 const Q = new URLSearchParams(location.search);
@@ -237,28 +237,51 @@ function cloud(cx, cy, h, rx, ry, n, r = [22, 40], seed = 1, dh = 0.6) {
   }
   return out;
 }
-// a gnarled trunk: tapered limbs through [x, y, height, radius] points, and roots splaying out over the ground
-function gnarl({ x, y, limbs = [], roots = [], color = [80, 40, 34], groove = 0.55, seed = 2 }) {
-  const base = G(x, y, 0), parts = [], R = rng(seed);
-  const seg = (a, b, r0, r1) => {
-    const d = b.clone().sub(a), L = d.length(); if (L < 1e-3) return;
-    const g = new THREE.CylinderGeometry(r1, r0, L, 7, 1); g.translate(0, L / 2, 0);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(a.x, a.y, a.z);
-    g.deleteAttribute('uv'); parts.push(g.toNonIndexed());
-  };
-  for (const pts of limbs) for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay, ah, ar] = pts[i], [bx, by, bh, br] = pts[i + 1];
-    seg(G(ax, ay, ah).sub(base), G(bx, by, bh).sub(base), ar, br);
+// a tube through points (radius per point) with a lobed cross-section that twists along its length, so bark
+// reads as thick ridges and deep grooves; 'bark' (-1 groove .. 1 ridge) is kept per vertex for the colouring
+function limb(pts, rs, seed, segs = 11, lobes = 3, ridge = 0.17) {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const N = Math.max(4, (pts.length - 1) * 5), pos = [], bark = [], idx = [];
+  const tan = new THREE.Vector3(), nrm = new THREE.Vector3(), bin = new THREE.Vector3(), c = new THREE.Vector3();
+  curve.getTangent(0, tan); nrm.set(1, 0, 0).addScaledVector(tan, -tan.x).normalize(); if (nrm.lengthSq() < 0.1) nrm.set(0, 0, 1);
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; curve.getPoint(t, c); curve.getTangent(t, tan);
+    nrm.addScaledVector(tan, -nrm.dot(tan)).normalize(); bin.crossVectors(tan, nrm);   // parallel transport: no sudden flips
+    const u = t * (rs.length - 1), k = Math.min(rs.length - 2, Math.floor(u)), r = rs[k] + (rs[k + 1] - rs[k]) * (u - k);
+    for (let j = 0; j <= segs; j++) {
+      const a = j / segs * Math.PI * 2, w = Math.sin(lobes * a + t * 4.5 + seed * 1.3) * 0.7 + Math.sin((lobes * 2 + 1) * a - t * 3 + seed) * 0.3;
+      const rr = r * (1 + ridge * w + 0.12 * (hash2(i + seed * 7, j % segs) - 0.5)), ca = Math.cos(a) * rr, sa = Math.sin(a) * rr;
+      pos.push(c.x + nrm.x * ca + bin.x * sa, c.y + nrm.y * ca + bin.y * sa, c.z + nrm.z * ca + bin.z * sa); bark.push(w);
+    }
   }
-  for (const [rx, ry, rr = 0.3] of roots) {
-    const end = G(rx, ry, 0).sub(base), mid = end.clone().multiplyScalar(0.45); mid.y = rr * 1.1;
-    seg(new THREE.Vector3(0, rr * 1.6, 0), mid, rr * 1.3, rr * 0.8); seg(mid, end.setY(-0.05), rr * 0.8, rr * 0.15);
-  }
-  const geo = mergeGeometries(parts), p = geo.attributes.position, n = geo.attributes.normal, col = [], c = rgb(color);
-  for (let i = 0; i < p.count; i += 3) {
-    const nx = (n.getX(i) + n.getX(i + 1) + n.getX(i + 2)) / 3, ny = (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3, nz = (n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2)) / 3;
-    const k = 0.55 + Math.max(0, nx * SUN.x + ny * SUN.y + nz * SUN.z) * 0.7 - (R() < 0.3 ? groove * 0.5 : 0);
-    for (let q = 0; q < 3; q++) col.push(c.r * k, c.g * k, c.b * k);
+  for (let i = 0; i < N; i++) for (let j = 0; j < segs; j++) { const a = i * (segs + 1) + j, b = a + segs + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('bark', new THREE.Float32BufferAttribute(bark, 1));
+  geo.setIndex(idx); geo.computeVertexNormals(); return geo;
+}
+// a gnarled trunk: thick tapered limbs through [x, y, height, radius] points, flared at the foot, and buttress
+// roots arching out of it over the ground. girth widens every radius (the references draw trunks heavy).
+function gnarl({ x, y, limbs = [], roots = [], color = [80, 40, 34], groove = 0.55, seed = 2, girth = 1.6, flare = 1.55, lobes = 5 }) {
+  const base = G(x, y, 0), parts = [];
+  let trunkR = 0.3;
+  limbs.forEach((pts, li) => {
+    const P = pts.map(([px, py, ph]) => G(px, py, ph).sub(base)), rs = pts.map((p) => p[3] * girth);
+    if (pts[0][2] === 0) {   // grows from the ground: sink the foot, swell it, and keep the swelling short
+      if (li === 0) trunkR = rs[0];
+      P.splice(1, 0, P[0].clone().lerp(P[1], 0.22)); rs.splice(1, 0, rs[0] * 1.05); P[0].y = -0.15; rs[0] *= flare;
+    }
+    parts.push(limb(P, rs, seed + li * 3, 14, lobes, 0.2));
+  });
+  roots.forEach(([rx, ry, rr = 0.3], k) => {
+    const end = G(rx, ry, 0).sub(base); end.y = -0.1;
+    const dir = end.clone().setY(0).normalize(), R0 = rr * girth;
+    const P = [dir.clone().multiplyScalar(trunkR * 0.3).setY(trunkR * 1.5), dir.clone().multiplyScalar(trunkR * 0.9).setY(R0 * 1.3), end.clone().multiplyScalar(0.55).setY(R0 * 0.55), end];
+    parts.push(limb(P, [R0 * 1.5, R0 * 1.1, R0 * 0.65, R0 * 0.12], seed + 20 + k, 9, 2, 0.12));
+  });
+  const geo = mergeGeometries(parts), p = geo.attributes.position, n = geo.attributes.normal, bk = geo.attributes.bark, col = [], c = rgb(color);
+  for (let i = 0; i < p.count; i++) {
+    const lit = Math.max(0, n.getX(i) * SUN.x + n.getY(i) * SUN.y + n.getZ(i) * SUN.z);
+    const b = bk.getX(i), k = (0.58 + lit * 0.7) * (1 - groove * 1.25 * Math.max(0, -b - 0.1)) + Math.max(0, b - 0.35) * (0.15 + lit * 0.45);
+    col.push(c.r * k, c.g * k, c.b * k);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, vcM({ flatShading: true })); m.castShadow = m.receiveShadow = true;
@@ -458,6 +481,76 @@ function block({ x, y, w, h, d, rot = 0, pal, joint = [60, 50, 44], tile = 2.6, 
   const m = new THREE.Mesh(geo, [side, side, cap, side, side, side]); m.position.y = h / 2 + lift; m.rotation.y = rot; m.castShadow = m.receiveShadow = true;
   const g = new THREE.Group(); g.add(m); return at(g, x, y);
 }
+// a dry-stone ruin built stone by stone: walls round a footprint of ground points (reference px), hp px tall on
+// screen. Every stone is its own box, a little inset and pushed in or out, over a dark core, so each one catches
+// the light on its top and reads with its joints like the drawn ruins. holes: { wallIndex: [[u0, u1, v0, v1, arch]] }
+// in world units along the wall / up from the ground. broken: how far the top crumbles; roof: a cap of flat slabs.
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+function ruin({ pts, hp, h, thick = 0.55, course = 0.34, stone = 0.62, pal, joint = [70, 56, 46], holes = {}, broken = 0, roof = null, seed = 1, open = [], doors = [] }) {
+  if (hp) h = hp * K / VK;
+  const R = rng(seed), stones = [], core = [];
+  const P = pts.map(([px, py]) => G(px, py, 0));
+  P.forEach((A, wi) => {
+    if (open.includes(wi)) return;
+    const B = P[(wi + 1) % P.length], d = B.clone().sub(A), L = d.length(); d.normalize();
+    const ang = Math.atan2(-d.z, d.x), nx = d.z, nz = -d.x;   // inward normal (footprint clockwise on screen: front-left, front-right, back-right, back-left)
+    const hl = holes[wi] || [];
+    const inHole = (u, v) => hl.some(([u0, u1, v0, v1, arch]) => {
+      if (u < u0 || u > u1 || v < v0) return false;
+      if (!arch) return v < v1;
+      const r = (u1 - u0) / 2, cu = u0 + r; return v < v1 - r + Math.sqrt(Math.max(0, r * r - (u - cu) ** 2));
+    });
+    const top = (u) => h - broken * (0.5 + 0.5 * Math.sin(u * 1.7 + seed + wi) * Math.sin(u * 0.63 + wi * 2.1)) * h * 0.5;
+    for (let v = 0, row = 0; v < h; row++) {
+      let ch = course * (0.75 + R() * 0.5); if (h - v - ch < course * 0.5) ch = h - v;   // the last course finishes flush with the top
+      for (let u = -((row % 2) * 0.5 + R() * 0.3) * stone; u < L;) {
+        const cw = stone * (0.65 + R() * 0.7), u0 = Math.max(0, u), u1 = Math.min(L, u + cw), uc = (u0 + u1) / 2, vc = v + ch / 2;
+        u += cw;
+        if (u1 - u0 < 0.08 || vc > top(uc) || inHole(uc, vc)) continue;
+        const pos = A.clone().addScaledVector(d, uc); pos.y = vc;
+        const out = R() * 0.05;   // stones stand proud of the core by up to this much
+        core.push([pos.clone().add(_p.set(nx, 0, nz).multiplyScalar(thick / 2)), ang, u1 - u0, ch, thick * 0.84]);
+        stones.push([pos.clone().add(_p.set(nx, 0, nz).multiplyScalar(thick / 2 - out)), ang + (R() - 0.5) * 0.04, u1 - u0 - 0.06, ch - 0.06, thick, R()]);
+      }
+      v += ch;
+    }
+  });
+  if (roof) {   // flat slabs over the footprint's bounding box (in the walls' frame), overhanging a little
+    const { lift = h, t: rt = 0.32, over = 0.18, cell = 0.9 } = roof;
+    const A = P[0], d = P[1].clone().sub(A), Lx = d.length(); d.normalize();
+    const nx = d.z, nz = -d.x, ang = Math.atan2(-d.z, d.x), nv = new THREE.Vector3(nx, 0, nz);
+    // the footprint's extent along the front wall (a) and inwards (b), so slanted sides are covered too
+    const pa = P.map((q) => q.clone().sub(A).dot(d)), pb = P.map((q) => q.clone().sub(A).dot(nv));
+    const a0 = Math.min(...pa) - over, a1 = Math.max(...pa) + over, b0 = Math.min(...pb) - over, b1 = Math.max(...pb) + over;
+    void Lx;
+    for (let a = a0; a < a1 - 0.1;) {
+      const cw = cell * (0.7 + R() * 0.6), aw = Math.min(cw, a1 - a);
+      for (let b = b0; b < b1 - 0.1;) {
+        const cd = cell * (0.6 + R() * 0.6), bw = Math.min(cd, b1 - b);
+        const pos = A.clone().addScaledVector(d, a + aw / 2).add(_p.set(nx, 0, nz).multiplyScalar(b + bw / 2)); pos.y = lift + rt / 2 + (R() - 0.5) * 0.06;
+        stones.push([pos, ang + (R() - 0.5) * 0.06, aw - 0.07, rt, bw - 0.07, R() * 0.7]);
+        b += cd;
+      }
+      a += cw;
+    }
+  }
+  const g = new THREE.Group(), pc = pal.map(rgb);
+  const mk = (list, colorFn) => {
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), patch(new THREE.MeshLambertMaterial({ color: 0xffffff })), list.length);
+    list.forEach((s, i) => { _q.setFromEuler(_e.set(0, s[1], 0)); im.setMatrixAt(i, _m4.compose(s[0], _q, _s.set(s[2], s[3], s[4]))); im.setColorAt(i, colorFn(s)); });
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(im);
+  };
+  mk(core, () => rgb(joint));
+  mk(stones, (s) => pc[Math.min(pc.length - 1, Math.floor(s[5] * pc.length))]);
+  // doors: [wallIndex, u, width, height, colour] — dark planks set back in the doorway
+  for (const [wi, u, w, dh, c = [56, 38, 28]] of doors) {
+    const A = P[wi], d = P[(wi + 1) % P.length].clone().sub(A).normalize(), m = new THREE.Mesh(new THREE.BoxGeometry(w, dh, 0.08), flatM(c));
+    m.position.copy(A).addScaledVector(d, u).add(_p.set(d.z, 0, -d.x).multiplyScalar(thick * 0.85)); m.position.y = dh / 2; m.rotation.y = Math.atan2(-d.z, d.x);
+    m.receiveShadow = true; g.add(m);
+    for (let k = 1; k < 5; k++) { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.03, dh, 0.1), flatM(c.map((v) => v * 0.6))); pl.position.copy(m.position).addScaledVector(d, -w / 2 + k * w / 5); pl.position.y = dh / 2; pl.rotation.y = m.rotation.y; g.add(pl); }
+  }
+  scene.add(g); return g;
+}
 // a jagged snowy rock spire: a tall many-faceted boulder, snow on the faces turned up to the sky
 function peak({ x, y, hp = 300, rp = 80, seed = 2, color = [200, 198, 176], snow = [[236, 230, 204], [246, 242, 220]], snowAmt = 0.7, rot = 0 }) {
   const s = rp * K / 0.7, hk = hp * K / VK / (s * 0.7 * 1.7);
@@ -486,7 +579,7 @@ function cave({ x, y, s = 1, rot = 0, stone = [120, 110, 100], wood = [110, 70, 
 const t = {
   IW, IH, PX, W, H, K, VK, G, rgb, ...shapes, ...colors, fill, glow, scatter, slabs, cobbles, water, hp,
   tree, pine, rock, tufts, cloud, gnarl, hero: (o) => actor(makeHero, o), dog: (o) => actor(makeDog, o), hermit: (o) => actor(makeHermit, o),
-  fire, tent, torii, lamp, crystal, mushroom, fern, column, block, peak, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
+  fire, tent, torii, lamp, crystal, mushroom, fern, column, block, ruin, peak, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
   light(x, y, h, c, power, dist = 8, decay = 1.6) { const l = new THREE.PointLight(rgb(c), power, dist, decay); l.position.copy(G(x, y, h)); scene.add(l); lights.push(l); return l; },
 };
 D.build(t);
