@@ -9,9 +9,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   LOOK, U, leafGeometry, leafMaterial, pineGeometry, trunkGeometry, rockGeometry, tuftGeometry, patch, halo, hash2, vnoise, fbm, rng,
-} from '../world.js?v=20261202c';
-import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202c';
-import { SCENES, ORDER } from './defs.js?v=20261202c';
+} from '../world.js?v=20261202d';
+import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202d';
+import { SCENES, ORDER } from './defs.js?v=20261202d';
 
 export const IW = 1456, IH = 816;
 const Q = new URLSearchParams(location.search);
@@ -446,7 +446,7 @@ function column({ x, y, r = 2, h = 2, rp, hp, sidePal = [[14, 22, 34], [24, 34, 
 // a basalt plateau: a footprint (ground px) extruded hp px tall on screen. The edge is cut into narrow facets
 // pushed in and out, so the cliff reads as fused columns; streaked sides, a cobbled top like the floor round it.
 function mesa({ pts, hp, h, facet = 0.42, jag = 0.14, sidePal = [[22, 24, 30], [36, 38, 44], [54, 52, 56], [76, 70, 68], [102, 90, 82]],
-  topPal = [[33, 60, 76], [43, 62, 75], [59, 82, 94], [80, 96, 102]], joint = [9, 18, 28], tile = 1.7, seed = 1 }) {
+  topPal = [[33, 60, 76], [43, 62, 75], [59, 82, 94], [80, 96, 102]], joint = [9, 18, 28], tile = 1.7, sideTile = 2.4, sideTileV = 6, crack = [6, 8, 12], seed = 1 }) {
   if (hp) h = hp * K / VK;
   let W0 = pts.map(([px, py]) => { const p = G(px, py, 0); return [p.x, p.z]; });
   let area = 0; W0.forEach(([ax, az], i) => { const [bx, bz] = W0[(i + 1) % W0.length]; area += ax * bz - bx * az; });
@@ -459,7 +459,7 @@ function mesa({ pts, hp, h, facet = 0.42, jag = 0.14, sidePal = [[22, 24, 30], [
   const pos = [], uv = [], N = ring.length; let cum = 0;
   for (let i = 0; i < N; i++) {
     const [ax, az, ah] = ring[i], [bx, bz, bh] = ring[(i + 1) % N], L = Math.hypot(bx - ax, bz - az);
-    const q = [[ax, -0.1, az, cum, 0], [bx, -0.1, bz, cum + L, 0], [bx, bh, bz, cum + L, bh], [ax, ah, az, cum, ah]];
+    const q = [[ax, -0.1, az, cum / sideTile, 0], [bx, -0.1, bz, (cum + L) / sideTile, 0], [bx, bh, bz, (cum + L) / sideTile, bh / sideTileV], [ax, ah, az, cum / sideTile, ah / sideTileV]];
     for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
     cum += L;
   }
@@ -468,7 +468,7 @@ function mesa({ pts, hp, h, facet = 0.42, jag = 0.14, sidePal = [[22, 24, 30], [
   for (const tr of tris) for (const k of [tr[0], tr[2], tr[1]]) { const [rx, rz, rh] = ring[k]; pos.push(rx, rh, rz); uv.push(rx / tile, rz / tile); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.addGroup(0, sideCount, 0); geo.addGroup(sideCount, pos.length / 3 - sideCount, 1); geo.computeVertexNormals();
-  const side = streakTexture(sidePal).clone(); side.needsUpdate = true;
+  const side = rockFaceTexture(sidePal, crack);
   const top = flagstones(topPal, joint).clone(); top.needsUpdate = true;
   const m = new THREE.Mesh(geo, [patch(new THREE.MeshLambertMaterial({ map: side, flatShading: true })), patch(new THREE.MeshLambertMaterial({ map: top, side: THREE.DoubleSide }))]);
   m.castShadow = m.receiveShadow = true; scene.add(m); return m;
@@ -497,6 +497,32 @@ function crag({ blocks, pal = [[66, 70, 86], [82, 84, 100], [98, 96, 110], [114,
   mk(rocks, (s) => pc[Math.min(pc.length - 1, Math.floor(s[5] * pc.length))]);
   mk(caps, () => sc);
   scene.add(g); return g;
+}
+// a basalt cliff face: tall jittered cells (fused columns broken into chunks), each lit along its top left
+// edge and darker to its foot, with black cracks between; tiles seamlessly
+const faceCache = new Map();
+function rockFaceTexture(pal, crack) {
+  const key = JSON.stringify([pal, crack]); if (faceCache.has(key)) return faceCache.get(key);
+  const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const ctx = cv.getContext('2d'), im = ctx.createImageData(N, N);
+  // tall slabs of irregular width across the tile, each broken once or twice down its height
+  const cols = []; for (let x = 0, k = 0; x < N; k++) { const w = Math.min(N - x, 7 + Math.floor(hash2(k, 1) * 9)); cols.push([x, w, k]); x += w; }
+  for (const [x0, w, k] of cols) {
+    const breaks = [0, 18 + Math.floor(hash2(k, 2) * 20), 40 + Math.floor(hash2(k, 3) * 18), N];
+    for (let si = 0; si < 3; si++) {
+      const y0 = breaks[si], y1 = breaks[si + 1], base = 0.18 + hash2(k * 7 + si, 4) * 0.62;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x0 + w; x++) {
+        const jag = Math.round((vnoise(y * 0.3, k * 3.1) - 0.5) * 2);   // cracks wander a pixel either way
+        const u = (x - x0 + jag) / w, edge = x - x0 + jag <= (w > 10 ? 1 : 0) || (y - y0 < 1 && hash2(k, si) > 0.3);
+        let l = base + (0.5 - u) * 0.45 - (y - y0) / (y1 - y0) * 0.12 + (hash2(x, Math.floor(y / 3)) - 0.5) * 0.08;
+        if (u > 0 && u < 0.22) l += 0.12;   // lit lip along each slab's left edge
+        const c = edge ? crack : pal[clamp(Math.floor(l * pal.length), 0, pal.length - 1)], o = (y * N + x) * 4;
+        im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  faceCache.set(key, t); return t;
 }
 // dressed stone blocks with mortar joints, for ruins; texture tiles in world units so blocks stay one size
 const brickCache = new Map();
@@ -615,10 +641,37 @@ function peak({ x, y, hp = 300, rp = 80, seed = 2, color = [200, 198, 176], snow
   return at(m, x, y, -s * hk * 0.1);
 }
 // drifting smoke or steam: a cluster of soft lumps, slightly see-through
-function smoke({ x, y, h = 1, r = 1.5, color = [70, 100, 120], opacity = 0.85, n = 7, seed = 6 }) {
-  const R = rng(seed), g = new THREE.Group(), mat = flatM(color, { transparent: true, opacity, flatShading: true });
-  for (let k = 0; k < n; k++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * (0.45 + R() * 0.4), 1), mat); m.position.set((R() - 0.5) * r * 1.6, h + R() * r * 0.6, (R() - 0.5) * r); g.add(m); }
-  return at(g, x, y);
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+// smoke or steam: a pixel painting on a card facing the camera, centred on reference pixel x, y. Rounded puffs
+// heaped up in an upward-tapering ellipse, each lit from the top left with a dark crevice where it tucks under
+// the next, quantised to the palette with an ordered dither, and dithered away at the edge. It is drawn once,
+// so it never shimmers.
+function smoke({ x, y, rx = 120, ry = 100, h = 3, pal = [[34, 64, 83], [47, 82, 102], [54, 92, 111], [69, 96, 113], [90, 118, 132]], n = 18, seed = 6, opacity = 0.9 }) {
+  const R = rng(seed), tw = Math.round(2 * rx / PX), th = Math.round(2 * ry / PX), puffs = [];
+  for (let k = 0; k < n * 6 && puffs.length < n; k++) {
+    const u = R() * 2 - 1, v = R() * 2 - 1, wv = 1 - (v + 1) * 0.28;   // narrower towards the top
+    if ((u / wv) ** 2 + v * v > 0.85) continue;
+    const r = (0.3 + R() * 0.26) * Math.min(rx, ry) * (1.1 - (1 - v) * 0.15);
+    puffs.push([(u * 0.88 + 1) * rx / PX, (v * 0.88 + 1) * ry / PX, r / PX]);
+  }
+  puffs.sort((a, b) => a[1] - b[1]);   // lower puffs drawn last: they sit in front
+  const data = new Uint8Array(tw * th * 4);
+  for (let py = 0; py < th; py++) for (let px = 0; px < tw; px++) {
+    let hit = -1, f = 0;
+    for (let i = puffs.length - 1; i >= 0; i--) { const [cx, cy, r] = puffs[i], d = Math.hypot(px - cx, py - cy) / r; if (d < 1) { hit = i; f = 1 - d; break; } }
+    const o = ((th - 1 - py) * tw + px) * 4; if (hit < 0) continue;
+    const [cx, cy, r] = puffs[hit], lx = (px - cx) / r, ly = (py - cy) / r, b = BAYER[(py & 3) * 4 + (px & 3)];
+    let l = 0.4 - lx * 0.14 - ly * 0.2 + (vnoise(px * 0.18 + seed, py * 0.18) - 0.5) * 0.35 + (1 - py / th) * 0.12;
+    if (f < 0.09 && hit !== puffs.length - 1) l -= 0.16;   // crevice under the puff in front
+    const c = pal[clamp(Math.floor(l * pal.length + b - 0.5), 0, pal.length - 1)];
+    // fade the cloud's outer edge with the dither: the outermost rim of the heap goes see-through in a pattern
+    let edge = 1; for (const [qx, qy, qr] of puffs) { const d = Math.hypot(px - qx, py - qy) / qr; if (d < 0.8) { edge = 2; break; } }
+    if (edge < 2 && f < 0.25 && b > f * 4) continue;
+    data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, tw, th); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(tw * PX * K, th * PX * K), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, alphaTest: 0.5, depthWrite: false }));
+  m.quaternion.copy(camera.quaternion); m.position.copy(G(x, y, h)); m.renderOrder = 3; scene.add(m); return m;
 }
 // a round wooden door in a stone-framed arch, set into a painted cliff
 function cave({ x, y, s = 1, rot = 0, stone = [120, 110, 100], wood = [110, 70, 40], dark = [16, 12, 12] }) {
