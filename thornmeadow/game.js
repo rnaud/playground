@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261202f';
+} from './world.js?v=20261202g';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261202f';
+} from './actors.js?v=20261202g';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261202f';
+} from './vfx.js?v=20261202g';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from './pixel.js?v=20261202f';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT } from './pixel.js?v=20261202g';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -108,14 +108,14 @@ const cols = new Colliders();
 buildGround(scene);
 const grass = buildGrass(scene);
 buildFlowers(scene);
-buildProps(scene, cols);
+buildProps(scene, cols, { dense: true });
 const bushes = buildBushes(scene);
 
 const camp = makeCampfire(); camp.root.position.set(CAMP.x + 1.6, 0, CAMP.z); scene.add(camp.root);
 cols.add({ x: CAMP.x + 1.6, z: CAMP.z, r: 0.7 });
 const hermit = makeHermit(); hermit.root.position.set(CAMP.x, 0, CAMP.z); hermit.root.rotation.y = Math.PI / 2; scene.add(hermit.root);
 cols.add({ x: CAMP.x, z: CAMP.z, r: 0.55 });
-const tent = makeTent(); tent.root.position.set(CAMP.x - 2.2, 0, CAMP.z - 2.4); tent.root.rotation.y = 0.3; scene.add(tent.root);
+const tent = makeTent(); tent.root.position.set(CAMP.x - 2.2, 0, CAMP.z - 2.4); tent.root.rotation.y = -Math.PI / 2 + 0.45;   // door towards the camera scene.add(tent.root);
 cols.add({ x: CAMP.x - 2.2, z: CAMP.z - 2.4, r: 1.1 });
 
 // stone circle with three runestones
@@ -1509,7 +1509,7 @@ function updateWorld(dt) {
   // campfire
   const fl = Math.sin(G.time * 17) * 0.5 + Math.sin(G.time * 29) * 0.3;
   camp.flames.forEach((f, i) => { f.scale.set(1 + fl * 0.08, 1 + fl * 0.18 * (i + 1) * 0.5, 1 + fl * 0.08); f.rotation.y = G.time * (i + 1); });
-  camp.light.intensity = 16 + fl * 4; camp.halo.material.opacity = 0.75 + fl * 0.2;
+  camp.light.intensity = (LOOK.fireI || 16) + fl * 4; camp.halo.material.opacity = 0.75 + fl * 0.2;
   if (Math.random() < dt * 8) emit(CAMP.x + 1.6, 0.6, CAMP.z, 1, [0xffb040, 0xff7020, 0xffe080], { size: 0.07, g: -3, up: 1.5, upMin: 0.5, sp: 0.4, life: 1, spread: 0.2 });
   if (Math.random() < dt * 3) emit(CAMP.x + 1.6, 1.0, CAMP.z, 1, [0x9a9a9a, 0x7a7a7a], { size: 0.16, g: -1.2, up: 0.8, upMin: 0.3, sp: 0.3, life: 2.2, spread: 0.2 });
   hermit.hood.rotation.x = Math.sin(G.time * 1.3) * 0.04;
@@ -1716,9 +1716,9 @@ function updateCamera(dt) {
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   const s = G.shake > 0 ? G.shake * 0.6 : 0;
   const ox = rand(-s, s), oz = rand(-s, s);
-  const D = 33 * cam.zoom * cam.fz;
+  const D = 23 * cam.zoom * cam.fz;   // closer than it used to be (33): the references are framed tight
   frameCamera(camera, D, (W + 2 * MARGIN) / (H + 2 * MARGIN));
-  camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz);
+  camera.position.set(cam.x + ox, D * TILT[0], cam.z + D * TILT[1] + oz);
   camera.lookAt(cam.x + ox, 0, cam.z + oz);
   const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]); U.uPix.value.set(off[2], off[3]);
   snapShadow(sun, cam.x, cam.z, SUN_DIR);
@@ -1750,7 +1750,7 @@ function updateMood(dt) {
   if (WX.next <= 0) { WX.target = WX.target ? 0 : 1; WX.next = WX.target ? rand(45, 70) : rand(150, 240); }
   WX.rain += (WX.target - WX.rain) * Math.min(1, dt * 0.25);
   U.uRain.value = WX.rain;
-  sun.intensity = 2.6 * (1 - 0.5 * WX.rain); hemi.intensity = 1.6 * (1 - 0.15 * WX.rain);
+  sun.intensity = LOOK.sunI * (1 - 0.5 * WX.rain); hemi.intensity = LOOK.hemi * (1 - 0.15 * WX.rain);   // each look's own light, not one shared level
   rainFx.update(dt, cam.x, cam.z, WX.rain, [U.uWind.value.x, U.uWind.value.y], (x, z) => emit(x, 0.05, z, 1, [0xc8d8e0, 0xa8b8c0], { size: 0.05, sp: 0.6, up: 1.2, life: 0.22 }));
   rainAudio(WX.rain);
   // wind turns slowly

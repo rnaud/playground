@@ -7,6 +7,7 @@ export const PPU = 8;                // ground texels per world unit
 export const START = { x: 0, z: 60 };
 export const CAMP = { x: -7, z: 64 };
 export const POND = { x: 40, z: 16, r: 11 };
+export const SPRING = { x: 8.5, z: 55.5, r: 3.8 };   // a small pool by the start: water in the opening view, as in the references
 export const CIRCLE = { x: -46, z: -6 };
 export const ARENA = { x: 0, z: -82, r: 14 };
 export const GATE = { x: 0, z: -63.8 };
@@ -56,7 +57,7 @@ export const LOOKS = {
   }),
   // 1: hot-pink blossom over deep teal moss, beige stepping stones
   sakura: look({
-    pathStyle: 'stones', torii: true,
+    pathStyle: 'stones', torii: true, landmark: 'torii',
     ruin: 0xa89e8a,
     ground: [[12, 74, 70], [20, 116, 96], [54, 156, 104]], tips: [[18, 92, 80], [40, 138, 96], [104, 184, 96]], tuftBase: [8, 52, 52],
     reeds: [[20, 96, 80], [50, 140, 96], [110, 180, 100]], reedBase: [8, 50, 50],
@@ -74,7 +75,7 @@ export const LOOKS = {
   }),
   // 2: blue-white snow, dark snow-dusted pines, crimson shrubs, icy turquoise water, warm low sun
   winter: look({
-    tent: [0x8a2a2a, 0x6a2424],
+    tent: [0x8a2a2a, 0x6a2424], landmark: 'crags', pineK: 1.3, groundStyle: 'snow', speckK: 1.2, fireI: 22,
     ruin: 0x9a948c,
     pines: 0.85, pine: [[10, 34, 48], [30, 76, 92], [222, 236, 250]],
     ground: [[150, 176, 216], [204, 220, 240], [240, 246, 255]], tips: [[150, 178, 216], [206, 222, 244], [250, 252, 255]], tuftBase: [104, 134, 180],
@@ -93,7 +94,7 @@ export const LOOKS = {
   }),
   // 3: saffron grass, limestone paving, vivid turquoise water, dark olive trees, crimson bougainvillea
   mediterranean: look({
-    pathStyle: 'cobble',
+    pathStyle: 'cobble', landmark: 'ruin',
     ruin: 0xdcd0b8,
     ground: [[166, 100, 38], [204, 138, 56], [232, 176, 86]], tips: [[176, 106, 38], [222, 150, 62], [248, 198, 112]], tuftBase: [116, 68, 28],
     reeds: [[60, 110, 90], [90, 150, 120], [140, 190, 160]], reedBase: [40, 70, 60],
@@ -111,16 +112,16 @@ export const LOOKS = {
   }),
   // 4: autumn dusk: red-orange canopies, golden straw grass over teal shade, glowing turquoise water, firelight
   ember: look({
-    tent: [0xc4602a, 0x9a4420], mushrooms: 0xff5a3a,
+    tent: [0xc4602a, 0x9a4420], mushrooms: 0xff5a3a, fireI: 30,
     tuftScale: 1.45,
     ruin: 0x9a8c80,
     pines: 0.12, pine: [[8, 34, 42], [24, 74, 80], [64, 124, 116]],
-    ground: [[30, 70, 74], [52, 98, 94], [92, 124, 104]], tips: [[150, 130, 76], [222, 190, 110], [255, 232, 160]], tuftBase: [40, 60, 56], grassDensity: 1.9,
+    ground: [[30, 70, 74], [52, 98, 94], [92, 124, 104]], tips: [[150, 130, 76], [222, 190, 110], [255, 232, 160]], tuftBase: [40, 60, 56], grassDensity: 1.5,
     reeds: [[120, 110, 70], [200, 176, 104], [246, 220, 150]], reedBase: [36, 50, 48],
     canopies: [[[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[110, 12, 22], [214, 56, 34], [255, 140, 60]], [[90, 8, 20], [192, 38, 30], [252, 112, 50]], [[8, 38, 46], [28, 80, 86], [72, 132, 122]]],
     bushes: [[[10, 42, 50], [30, 86, 90], [80, 140, 130]], [[8, 36, 46], [24, 72, 84], [64, 120, 120]]],
     moss: [[40, 80, 80], [80, 110, 96]],
-    path: [[110, 94, 92], [154, 136, 126], [196, 178, 160]], sand: [[90, 90, 90], [120, 116, 110], [150, 144, 134]],
+    path: [[86, 76, 66], [122, 106, 88], [160, 142, 114]], sand: [[90, 90, 90], [120, 116, 110], [150, 144, 134]],
     specks: ['rgba(230,200,130,0.75)', 'rgba(150,130,120,0.6)', 'rgba(6,26,34,0.6)'],
     turf: [[16, 44, 52], [30, 66, 70], [60, 90, 84], [120, 120, 90]],
     trunk: 0x4a2a20, stone: [0x4c4c54, 0x36363e, 0x5c5c64], pads: 0x1a8a80,
@@ -131,7 +132,7 @@ export const LOOKS = {
   }),
   // 5: glow forest at night: crimson, violet and teal shrubs, glowing pool, lantern light
   glow: look({
-    mushrooms: 0xff6a2a, lanterns: true, crystals: 0x6af0ff,
+    mushrooms: 0xff6a2a, lanterns: true, crystals: 0x6af0ff, fireI: 30,
     ruin: 0x7a8288,
     pines: 0.25, pine: [[6, 22, 26], [16, 50, 54], [40, 86, 84]],
     ground: [[30, 64, 62], [46, 88, 80], [72, 112, 94]], tips: [[28, 54, 54], [58, 94, 80], [108, 140, 110]], tuftBase: [14, 28, 32],
@@ -150,7 +151,7 @@ export const LOOKS = {
   }),
   // 6: risograph: cream ground, crimson / pink / mustard trees, dark teal pines
   riso: look({
-    tent: [0xf08a20, 0xb8bca4],
+    tent: [0xf08a20, 0xb8bca4], landmark: 'crags', rockTop: [250, 246, 234],
     pines: 0.45, pine: [[8, 40, 50], [18, 70, 80], [40, 100, 104]],
     ground: [[208, 198, 174], [230, 222, 202], [246, 240, 224]], tips: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], tuftBase: [16, 64, 74], grassDensity: 0.45,
     reeds: [[24, 84, 92], [36, 112, 114], [70, 140, 130]], reedBase: [16, 64, 74],
@@ -168,6 +169,7 @@ export const LOOKS = {
   }),
   // 7: high-key pastel: frosted lavender ground, coral / lilac / apricot trees, cream path
   pastel: look({
+    landmark: 'crags', groundStyle: 'snow', speckK: 1.4,
     ground: [[186, 182, 220], [218, 216, 240], [244, 242, 252]], tips: [[156, 146, 208], [198, 188, 236], [236, 232, 252]], tuftBase: [126, 120, 178],
     reeds: [[100, 120, 70], [140, 160, 90], [180, 190, 120]], reedBase: [70, 80, 50],
     canopies: [[[150, 48, 40], [232, 110, 90], [255, 172, 144]], [[108, 88, 170], [170, 150, 222], [222, 208, 252]], [[170, 108, 48], [242, 170, 90], [255, 216, 152]], [[150, 78, 120], [222, 150, 192], [252, 212, 232]], [[60, 80, 70], [110, 140, 120], [170, 200, 170]]],
@@ -184,7 +186,7 @@ export const LOOKS = {
   }),
   // 8: volcanic: dark slate and cobble, crimson grass, teal ferns, lava for water, crystal flowers
   volcanic: look({
-    pathStyle: 'cobble', lavaCracks: 0xff5a1a, crystals: 0x5ff6e0,
+    pathStyle: 'cobble', lavaCracks: 0xff5a1a, crystals: 0x5ff6e0, landmark: 'crags', crownY: 0.5, groundStyle: 'slabs', speckK: 0.8, fireI: 24,
     ruin: 0x6a6a70,
     ground: [[40, 46, 54], [62, 68, 76], [92, 98, 104]], tips: [[90, 10, 30], [182, 24, 50], [238, 62, 82]], tuftBase: [40, 10, 20], grassDensity: 0.55,
     reeds: [[90, 20, 20], [180, 40, 30], [240, 90, 50]], reedBase: [40, 12, 12],
@@ -195,7 +197,7 @@ export const LOOKS = {
     specks: ['rgba(140,140,144,0.6)', 'rgba(255,90,40,0.8)', 'rgba(14,14,18,0.7)'],
     turf: [[30, 32, 38], [46, 50, 56], [64, 68, 74], [110, 20, 40]],
     trunk: 0x2a2422, stone: [0x4a4c52, 0x34363c, 0x5a5c62], pads: 0x2a2a2a,
-    water: [[60, 10, 8], [150, 30, 12], [240, 90, 24], [255, 170, 70], [255, 230, 150], [255, 140, 50]], waterGlow: 1.7,
+    water: [[60, 10, 8], [150, 30, 12], [240, 90, 24], [255, 170, 70], [255, 230, 150], [255, 140, 50]], waterGlow: 1.25,
     flowersWarm: [[80, 240, 220], [60, 200, 200], [140, 255, 240], [40, 180, 180]], flowersCool: [[80, 240, 220], [60, 200, 200], [140, 255, 240], [40, 180, 180]], flowerDensity: 0.5, flowerGlow: 0.9,
     bg: 0x141618, hemiSky: 0x6878a8, hemiGround: 0x2c2c38, hemi: 1.5, sun: 0xffb080, sunI: 1.6, lantern: 10, lanternColor: 0xff8040,
     grade: { sat: 1.1, vib: 0.2, shadow: [-0.01, 0, 0.04], high: [0.05, 0.01, -0.02] }, gems: [0x7ff6ff, 0xffd23a, 0xff4fd0],
@@ -211,7 +213,7 @@ export const BUSHES = LOOK.bushes ? LOOK.bushes.map(ramp5) : CANOPIES;
 export const PINE = ramp5(LOOK.pine || [[8, 30, 34], [22, 64, 66], [52, 104, 92]]);
 // places kept clear of trees, rocks and bushes
 export function reserved(x, z) {
-  return dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
+  return dist(x, z, SPRING) < SPRING.r + 1.6 || (LOOK.landmark && Math.hypot(x + 8.5, z - 55.5) < 4.4) || (LOOK.landmark === 'crags' && Math.hypot(x - 5.6, z - 51.2) < 2.4) || dist(x, z, LOOKOUT) < 9 || dist(x, z, WARCAMP) < 12 || dist(x, z, MOLEFIELD) < 8 || dist(x, z, HOLLOW) < HOLLOW.r + 4 ||
     Math.hypot(x - PEDDLER.x, z - PEDDLER.z) < 4 || HIVES.some((h) => dist(x, z, h) < 3);
 }
 export const DIG_SPOTS = [{ x: 22, z: 44 }, { x: -30, z: 30 }, { x: 58, z: -40 }, { x: -60, z: -40 }];
@@ -428,6 +430,27 @@ export function buildGround(scene) {
       const f = hash2(px, py) * 0.5 + vnoise(x * 1.6, z * 1.6) * 0.5;
       const t = Math.min(1, Math.max(0, (m - 0.3) * 2.4)) * 0.85 + f * 0.18;
       if (t < 0.5) mix(dark, mid, t * 2, col); else mix(mid, light, (t - 0.5) * 2, col);
+      if (LOOK.groundStyle === 'snow') {
+        // wind-carved drifts: the slope towards the light goes white, the far side a cold blue, in hard steps
+        const dn = (a, b) => vnoise(a * 0.32, b * 0.5) * 0.62 + vnoise(a * 0.95 + 7, b * 1.2) * 0.38;
+        const sl = dn(x, z) - dn(x + 0.35, z + 0.45), hs = hash2(px * 7 + 3, py * 11);
+        if (sl > 0.028 + hs * 0.012) mix(col, light, 0.85, col);
+        else if (sl < -0.03 - hs * 0.012) mix(col, dark, sl < -0.06 ? 0.9 : 0.6, col);
+        if (hs > 0.997) { col[0] = 255; col[1] = 255; col[2] = 255; }   // sparkle
+      } else if (LOOK.groundStyle === 'slabs') {
+        // basalt slabs: jittered cells with dark cracks between them and a lit top-left lip
+        const cs = 1.5, gx = x / cs, gz = z / cs, ix = Math.floor(gx), iz = Math.floor(gz);
+        let b1 = 9, b2 = 9, id = 0, ox = 0, oz = 0;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+          const cx = ix + a + hash2(ix + a, iz + b) * 0.9, cz = iz + b + hash2(iz + b + 17, ix + a + 3) * 0.9, dd = Math.hypot(gx - cx, gz - cz);
+          if (dd < b1) { b2 = b1; b1 = dd; id = hash2(ix + a + 5, iz + b + 9); ox = gx - cx; oz = gz - cz; } else if (dd < b2) b2 = dd;
+        }
+        const edge = b2 - b1, tone = id < 0.33 ? dark : id < 0.75 ? mid : light;
+        mix(col, tone, 0.75, col);
+        if (edge < 0.07) mix(col, [14, 14, 18], 0.85, col);
+        else if (edge < 0.15 && ox + oz < 0) mix(col, light, 0.45, col);
+        else if (edge < 0.13) mix(col, dark, 0.5, col);
+      }
       // paths
       // paths: hard pixels from three dirt tones, a ragged dithered edge, worn ruts and pebbles
       const pd = pathDist(x, z) + (vnoise(x * 0.9, z * 0.9) - 0.5) * 0.9;
@@ -445,6 +468,7 @@ export function buildGround(scene) {
           const dc = PATH_C[e]; const k = 0.92 + id * 0.16;
           col[0] = dc[0] * k; col[1] = dc[1] * k; col[2] = dc[2] * k;
         } else if (onPath && best < rad + 0.06) { col[0] *= 0.55; col[1] *= 0.6; col[2] *= 0.6; }   // contact shadow round each stone
+        else if (onPath && LOOK.pathStyle === 'cobble') { const dc = PATH_C[0]; col[0] = dc[0] * 0.62; col[1] = dc[1] * 0.62; col[2] = dc[2] * 0.6; }   // paving: mortar, not grass, between the stones
       } else if (pd < 1.8) {
         const h = hash2(px * 3 + 1, py * 5 + 2);
         if (h < smooth(1.8, 0.9, pd) * 1.05) {
@@ -455,7 +479,7 @@ export function buildGround(scene) {
         } else if (h < smooth(2.2, 1.2, pd)) { col[0] *= 0.82; col[1] *= 0.84; col[2] *= 0.8; }
       }
       // pond shore
-      const dp = dist(x, z, POND) - POND.r + (vnoise(x * 0.7, z * 0.7) - 0.5) * 1.2;
+      const dp = Math.min(dist(x, z, POND) - POND.r, dist(x, z, SPRING) - SPRING.r) + (vnoise(x * 0.7, z * 0.7) - 0.5) * 1.2;
       if (dp < 1.6) {
         const h = hash2(px * 5 + 3, py * 3 + 7);
         if (dp < 0) { const sc = h < 0.5 ? SAND_C[0] : SAND_C[1]; col[0] = sc[0] * 0.7; col[1] = sc[1] * 0.72; col[2] = sc[2] * 0.7; }
@@ -493,9 +517,9 @@ export function buildGround(scene) {
   ctx.putImageData(img, 0, 0);
   // Specks of bare earth, like little dashes between the tufts.
   const R = rng(7);
-  for (let n = 0; n < HALF * HALF * 1.6; n++) {
+  for (let n = 0; n < HALF * HALF * 1.6 * (LOOK.speckK ?? 2.4); n++) {
     const x = (R() * 2 - 1) * HALF, z = (R() * 2 - 1) * HALF;
-    if (pathDist(x, z) < 1.4 || dist(x, z, POND) < POND.r + 1) continue;
+    if (pathDist(x, z) < 1.4 || dist(x, z, POND) < POND.r + 1 || dist(x, z, SPRING) < SPRING.r + 0.5) continue;
     const px = Math.floor((x + HALF) * PPU), py = Math.floor((z + HALF) * PPU);
     const b = R();
     ctx.fillStyle = LOOK.specks[b < 0.6 ? 0 : b < 0.85 ? 1 : 2];
@@ -570,7 +594,7 @@ function flowerGeometry(seed, palette) {
 }
 
 export function grassBlocked(x, z) {
-  return pathDist(x, z) < 1.0 || dist(x, z, MOLEFIELD) < 5 || dist(x, z, WARCAMP) < 7 || dist(x, z, LOOKOUT) < 4 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
+  return pathDist(x, z) < 1.0 || dist(x, z, MOLEFIELD) < 5 || dist(x, z, WARCAMP) < 7 || dist(x, z, LOOKOUT) < 4 || dist(x, z, POND) < POND.r + 0.3 || dist(x, z, SPRING) < SPRING.r + 0.3 || dist(x, z, ARENA) < 6.2 ||
     Math.hypot(x - CAMP.x - 1.6, z - CAMP.z) < 2.6 || inCliff(x, z) || edgeDist(x, z) < 7 || northForest(x, z);
 }
 
@@ -955,7 +979,7 @@ export function pineGeometry(seed, ramp, fleck = 0.12, tiers = 5, step = 0.78, r
   return g;
 }
 
-export function buildProps(scene, cols) {
+export function buildProps(scene, cols, { dense = false } = {}) {   // dense: pack the trees round the start (the adventure; Survivors needs room to fight)
   const R = rng(1234);
   const trees = [];
   const okTree = (x, z) => !(reserved(x, z) || pathDist(x, z) < 2.5 || dist(x, z, ARENA) < ARENA.r + 1.5 || dist(x, z, POND) < POND.r + 2 || inCliff(x, z) || Math.hypot(x - CAMP.x, z - CAMP.z) < 7 ||
@@ -968,7 +992,9 @@ export function buildProps(scene, cols) {
     // frame the places you walk, as the references do: trees along the paths, round the camp and by the water
     const pd = pathDist(px, pz), dc = Math.hypot(px - CAMP.x, pz - CAMP.z), dw = dist(px, pz, POND) - POND.r;
     const framing = (pd > 3.4 && pd < 8 && vnoise(px * 0.13 + 4, pz * 0.13) > 0.42) || (dc > 7.5 && dc < 13) || (dw > 2.5 && dw < 7 && vnoise(px * 0.2, pz * 0.2 + 9) > 0.35);
-    if (ed < 12 + vnoise(px * 0.2, pz * 0.2) * 5 || northForest(px, pz) || (grove && R() < 0.55) || (framing && R() < 0.5)) trees.push({ x: px, z: pz, s: 0.75 + R() * 0.45, rot: R() * 6.28, t: R() });
+    // the references are packed: within sight of the start nearly every free spot off the path holds a tree
+    const nearStart = dense && Math.hypot(px - START.x, (pz - START.z) * 1.3) < 20 && pd > 3.6;
+    if (ed < 12 + vnoise(px * 0.2, pz * 0.2) * 5 || northForest(px, pz) || (grove && R() < 0.55) || (framing && R() < 0.5) || (nearStart && R() < 0.62)) trees.push({ x: px, z: pz, s: (0.75 + R() * 0.45) * (LOOK.treeK || 1), rot: R() * 6.28, t: R() });
   }
   // Trees after the references: a broad, layered crown of leaf flecks on a tapered trunk that forks into
   // branches, or (in snowy / riso looks) a tiered pine. Hues come from LOOK.canopies, picked by grove.
@@ -1005,7 +1031,8 @@ export function buildProps(scene, cols) {
   const q0 = new THREE.Quaternion();
   trees.forEach((t, i) => {
     e.set(0, t.rot, 0); q.setFromEuler(e);
-    trunks.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q, t.pine ? sc.set(t.s * 0.8, t.s * 0.55, t.s * 0.8) : sc.set(t.s, t.s, t.s)));
+    const cy = t.pine ? 1 : (LOOK.crownY || 1);
+    trunks.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q, t.pine ? sc.set(t.s * 0.8, t.s * 0.55 * (LOOK.pineK || 1), t.s * 0.8) : sc.set(t.s, t.s * cy, t.s)));
     cols.add({ x: t.x, z: t.z, r: 0.5 * t.s });
   });
   trunks.castShadow = trunks.receiveShadow = true; trunks.computeBoundingSphere(); scene.add(trunks);
@@ -1016,10 +1043,47 @@ export function buildProps(scene, cols) {
     if (k !== 9) meshes.push(new THREE.InstancedMesh(fringeVariants[k][h], leafM, list.length));
     for (const mesh of meshes) {
       list.forEach((t, i) => {
-        mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s, t.s * (k === 9 ? 1.15 : 1), t.s)));
+        const pk = k === 9 ? LOOK.pineK || 1 : 1, cy = k === 9 ? 1.15 : LOOK.crownY || 1, wk = k === 9 ? 1 : 1 + (1 - cy) * 0.5;
+        mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * wk * pk, t.s * cy * pk, t.s * wk * pk)));
         const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
       });
       mesh.castShadow = mesh === meshes[0]; mesh.receiveShadow = mesh === meshes[0]; mesh.computeBoundingSphere(); scene.add(mesh);
+    }
+  }
+
+  // undergrowth: low painted shrubs round the tree feet and along the path verges, so the ground between
+  // the trees is as layered as in the references (its own random stream, so the rest of the layout holds)
+  {
+    const R2 = rng(4321), under = [];
+    const okU = (x, z) => pathDist(x, z) > 1.9 && !reserved(x, z) && dist(x, z, POND) > POND.r + 0.8 && Math.hypot(x - CAMP.x - 1.6, z - CAMP.z) > 3.4 &&
+      Math.hypot(x - START.x, z - START.z) > 2.5 && Math.hypot(x - CAMP.x + 2.2, z - CAMP.z + 2.4) > 2 && !inCliff(x, z) && dist(x, z, CIRCLE) > 9 && dist(x, z, ARENA) > ARENA.r;
+    for (const t of trees) {
+      if (edgeDist(t.x, t.z) < 13 || t.z < CLIFF.z0) continue;
+      const m = 1 + Math.floor(R2() * 3);
+      for (let k = 0; k < m; k++) { const a = R2() * 6.28, r = (1.2 + R2() * 1.5) * t.s, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r; if (okU(x, z)) under.push({ x, z, s: 0.55 + R2() * 0.6 }); }
+    }
+    for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
+      const [ax, az] = pl[i], [bx, bz] = pl[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (let d = 0; d < L; d += 1.3) for (const sd of [-1, 1]) {
+        if (R2() > 0.42) continue;
+        const o = 2.1 + R2() * 1.4, x = ax + (bx - ax) * d / L + nx * o * sd, z = az + (bz - az) * d / L + nz * o * sd;
+        if (okU(x, z) && edgeDist(x, z) > 10) under.push({ x, z, s: 0.45 + R2() * 0.5 });
+      }
+    }
+    const ug = [0, 1].map((k) => clumpGeometry(800 + k, k ? [[0, 0.32, 0, 0.46], [0.38, 0.26, 0.12, 0.34], [-0.3, 0.24, -0.1, 0.3]] : [[0, 0.3, 0, 0.5], [-0.36, 0.24, 0.1, 0.34]], 0.04, 0.75));
+    const um = BUSHES.map((rp) => paintedMaterial(rp, { sway: true }));
+    const groups = new Map();
+    for (const u of under) {
+      const h = Math.min(BUSHES.length - 1, Math.floor((vnoise(u.x * 0.09 - 2, u.z * 0.09 + 6) * 0.7 + R2() * 0.3) * BUSHES.length)), k = R2() < 0.5 ? 0 : 1;
+      const key = (h * 2 + k) * 10000 + Math.floor((u.x + HALF) / 28) * 100 + Math.floor((u.z + HALF) / 28);
+      if (!groups.has(key)) groups.set(key, { h, k, list: [] });
+      groups.get(key).list.push(u);
+    }
+    const m4u = new THREE.Matrix4(), vu = new THREE.Vector3(), su = new THREE.Vector3(), qu = new THREE.Quaternion();
+    for (const { h, k, list } of groups.values()) {
+      const mesh = new THREE.InstancedMesh(ug[k], um[h], list.length);
+      list.forEach((u, i) => mesh.setMatrixAt(i, m4u.compose(vu.set(u.x, 0, u.z), qu, su.set(u.s * 1.2, u.s, u.s * 1.2))));
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh);
     }
   }
 
@@ -1040,8 +1104,16 @@ export function buildProps(scene, cols) {
     const m = 3 + Math.floor(R() * 4);
     for (let k = 0; k < m; k++) { const a = R() * 6.28, r = k ? 0.8 + R() * 1.6 : 0; rocks.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, s: (k ? 0.8 : 1.6) + R() * 0.9, sy: 0.45 + R() * 0.5, rot: R() * 6 }); }
   }
+  if (LOOK.lavaCracks) {   // the spring is a lava pool there: let it light its surroundings
+    const lv = new THREE.PointLight(LOOK.lavaCracks, 22, 13, 1.3); lv.position.set(SPRING.x, 1.2, SPRING.z); scene.add(lv);
+    const hl = halo(LOOK.lavaCracks, SPRING.r * 3, 0.45); hl.position.set(SPRING.x, 0.6, SPRING.z); scene.add(hl);
+  }
+  // the spring's rim: a ring of boulders, as round the pools in the references
+  for (let n = 0; n < 16; n++) { const a = n / 16 * 6.28 + 0.2, r = SPRING.r + 0.15 + (n % 3) * 0.25; if (n % 5 === 2) continue; rocks.push({ x: SPRING.x + Math.cos(a) * r, z: SPRING.z + Math.sin(a) * r, s: 0.5 + ((n * 7) % 5) * 0.12, sy: 0.55, rot: n }); }
+  // a landmark in the opening view, after each look's reference: crags in the snowy, riso, pastel and volcanic looks
+  if (LOOK.landmark === 'crags') for (const [dx, dz, s2, sy] of [[-8.8, 55.2, 2.2, 2.0], [-7.2, 54.0, 1.5, 1.4], [-10.4, 56.6, 1.3, 1.1], [-9.8, 53.4, 1.1, 0.9], [5.2, 51.4, 1.6, 1.5], [6.4, 50.6, 1.1, 1.0]]) rocks.push({ x: dx, z: dz, s: s2, sy, rot: dx * dz });
   const rockGeos = [0, 1, 2, 3].map((k) => paintedRockGeometry(700 + k));
-  const rockMat = paintedMaterial(stoneRamp(LOOK.stone[0]), { speck: 0.16, cell: 0.08, snow: LOOK.moss[LOOK.moss.length - 1], snowAmt: 0.32 });
+  const rockMat = paintedMaterial(stoneRamp(LOOK.stone[0]), { speck: 0.16, cell: 0.08, snow: LOOK.rockTop || LOOK.moss[LOOK.moss.length - 1], snowAmt: LOOK.rockTop ? 0.45 : 0.32 });
   rockGeos.forEach((geo, k) => {
     const list = rocks.filter((r, i) => i % 4 === k);
     const mesh = new THREE.InstancedMesh(geo, rockMat, list.length);
@@ -1063,6 +1135,7 @@ export function buildProps(scene, cols) {
       const x = (R() * 2 - 1) * (HALF - 18), z = (R() * 2 - 1) * (HALF - 18);
       if ([[-4, -3], [4, -3], [-4, 3], [4, 3], [0, 0]].every(([dx, dz]) => free(x + dx, z + dz)) && spots.every((p) => Math.hypot(p.x - x, p.z - z) > 30) && trees.every((t) => Math.hypot(t.x - x, t.z - z) > 6) && rocks.every((r) => Math.hypot(r.x - x, r.z - z) > 6)) spots.push({ x, z, rot: R() < 0.5 ? 0 : 1 });
     }
+    if (LOOK.landmark === 'ruin') spots.push({ x: -8.5, z: 55.5, rot: 1 });   // one in the opening view
     // a wall from (ax,az) to (bx,bz) in local space: courses of offset blocks, broken towards the ends
     const wall = (sp, ax, az, bx, bz, hMax, door) => {
       const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.9)), CH2 = 0.5;
@@ -1131,9 +1204,10 @@ export function buildProps(scene, cols) {
     cols.add({ x: px, z: pz, r: 0.85, pillar: true });
   }
 
-  // pond
-  const water = new THREE.Mesh(new THREE.CircleGeometry(POND.r + 0.2, 48), new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uRain: U.uRain, uClouds: U.uClouds, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
+  // pond, and the spring by the start
+  for (const W of [POND, SPRING]) {
+  const water = new THREE.Mesh(new THREE.CircleGeometry(W.r + 0.2, 48), new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uRain: U.uRain, uClouds: U.uClouds, uC: { value: new THREE.Vector3(W.x, W.r, W.z) } },
     vertexShader: `varying vec3 vWorld; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vWorld=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
@@ -1167,8 +1241,9 @@ export function buildProps(scene, cols) {
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
-  water.rotation.x = -Math.PI / 2; water.position.set(POND.x, 0.04, POND.z); scene.add(water);
-  cols.add({ x: POND.x, z: POND.z, r: POND.r - 0.5, water: true });
+  water.rotation.x = -Math.PI / 2; water.position.set(W.x, 0.04, W.z); scene.add(water);
+  cols.add({ x: W.x, z: W.z, r: W.r - 0.5, water: true });
+  }
   const padM = lambert(LOOK.pads);
   for (let n = 0; n < 9; n++) {
     const a = R() * 6.28, r = POND.r * (0.35 + R() * 0.5);
@@ -1235,6 +1310,7 @@ function buildSetPieces(scene, cols, R, trees, rocks) {
       const [ax, az] = pl[i], [bx, bz] = pl[i + 1], L = Math.hypot(bx - ax, bz - az);
       for (let t = 8; t < L - 4; t += 34) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L; if (Math.abs(x) < HALF - 14 && Math.abs(z) < HALF - 14 && !inCliff(x, z) && Math.hypot(x - START.x, z - START.z) > 8 && !reserved(x, z)) spots.push([x, z, Math.atan2(bx - ax, bz - az)]); }
     }
+    if (LOOK.landmark === 'torii') spots.push([-3.2, 56, Math.atan2(-4, -20)]);   // one in the opening view
     for (const [x, z, ang] of spots) {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ang; scene.add(g);
       for (const sx of [-2.2, 2.2]) {

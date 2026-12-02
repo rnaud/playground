@@ -51,6 +51,9 @@ vec2 srcUv(vec2 uv, vec2 res) { return (floor(uv * res + uOff) + 0.5 + ${MARGIN.
 // characters) slides by a different fraction of a pixel than the ground under it, so it crawls however the
 // camera is snapped. Ortho keeps the whole picture rigid, like the hand-drawn references.
 // viewH = world height seen on screen (what a 30-degree lens would show at distance D: 2 * D * tan 15deg).
+// The view tilts down at about 40 degrees, like the references: low enough that trunks, walls and cliff faces
+// show their sides, high enough that the ground still reads as a map. TILT = [height, back] per unit of distance.
+export const TILT = [0.64, 0.77];
 export function makeCamera() { return new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 260); }
 export function frameCamera(camera, D, aspect) {
   const h = 2 * D * Math.tan(THREE.MathUtils.degToRad(15)) / 2;

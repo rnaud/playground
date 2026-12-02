@@ -1,6 +1,6 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261202f';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261202g';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -173,6 +173,12 @@ export function makeTent() {
   const a = box(root, 2.0, 0.08, 1.6, LOOK.tent[0], 0, 0.62, 0.45); a.rotation.x = 0.85;
   const b = box(root, 2.0, 0.08, 1.6, LOOK.tent[1], 0, 0.62, -0.45); b.rotation.x = -0.85;
   box(root, 0.07, 1.3, 0.07, 0x5a3c22, 0.98, 0.65, 0); box(root, 0.07, 1.3, 0.07, 0x5a3c22, -0.98, 0.65, 0);
+  // gable ends, so it reads as a tent from the side: canvas triangles, the front one with a dark open door
+  const tri = (w, h) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -w, 0, 0, w, 0, h, 0], 3)); g.computeVertexNormals(); return g; };
+  for (const sx of [1, -1]) {
+    const g = new THREE.Mesh(tri(1.02, 1.24), new THREE.MeshLambertMaterial({ color: LOOK.tent[1], side: THREE.DoubleSide })); g.position.set(sx * 0.99, 0, 0); g.castShadow = true; root.add(g);
+  }
+  const door = new THREE.Mesh(tri(0.42, 0.86), new THREE.MeshBasicMaterial({ color: 0x120c0a, side: THREE.DoubleSide })); door.position.set(1.0, 0, 0); root.add(door);
   return { root };
 }
 

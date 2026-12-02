@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261202f';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261202f';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261202f';
+} from '../world.js?v=20261202g';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261202g';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261202g';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from '../pixel.js?v=20261202f';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT } from '../pixel.js?v=20261202g';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -1115,9 +1115,9 @@ const cam = { x: hero.x, z: hero.z };
 function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 6);
   cam.x += (hero.x - cam.x) * k; cam.z += (hero.z - cam.z) * k;
-  const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 38;
+  const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 32;
   frameCamera(camera, D, (W + 2 * MARGIN) / (H + 2 * MARGIN));
-  camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz); camera.lookAt(cam.x + ox, 0, cam.z + oz);
+  camera.position.set(cam.x + ox, D * TILT[0], cam.z + D * TILT[1] + oz); camera.lookAt(cam.x + ox, 0, cam.z + oz);
   const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]); U.uPix.value.set(off[2], off[3]);
   snapShadow(sun, cam.x, cam.z, SUN_DIR);
   U.uPlayer.value.set(hero.x, 0, hero.z);
