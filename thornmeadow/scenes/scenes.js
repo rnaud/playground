@@ -6,12 +6,12 @@
 // maps onto the screen by a plain affine transform: the ground is painted as a pixel image at the render's own
 // resolution, texel for pixel, and t.G(x, y, h) finds the world point at height h that lands on image pixel x, y.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   LOOK, U, leafGeometry, leafMaterial, pineGeometry, trunkGeometry, rockGeometry, tuftGeometry, patch, halo, hash2, vnoise, fbm, rng,
-} from '../world.js?v=20261202d';
-import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202d';
-import { SCENES, ORDER } from './defs.js?v=20261202d';
+} from '../world.js?v=20261202e';
+import { makeHero, makeDog, makeHermit, makeCampfire } from '../actors.js?v=20261202e';
+import { SCENES, ORDER } from './defs.js?v=20261202e';
 
 export const IW = 1456, IH = 816;
 const Q = new URLSearchParams(location.search);
@@ -212,8 +212,71 @@ const vcM = (opts = {}) => patch(new THREE.MeshLambertMaterial({ vertexColors: t
 const flatM = (c, opts = {}) => patch(new THREE.MeshLambertMaterial({ color: rgb(c), ...opts }));
 const glowM = (c, k = 1.4) => new THREE.MeshBasicMaterial({ color: rgb(c).multiplyScalar(k) });
 
+// ---------- painted shading: how the references light crowns, pines and boulders ----------
+// A painter's light from the top left (not the shadow-casting sun), wrapped round the form, quantised into the
+// object's palette with a 4 x 4 ordered dither on the screen pixel, so every form reads as clean bands of colour.
+// Extras: a leaf / grain speckle on a world grid, snow or moss on the up-facing tops, and warm pools from the
+// scene's fires and lanterns (filled in once the scene is built).
+const PAINT_L = new THREE.Vector3(...(D.light?.paint || [-0.72, 0.62, 0.2])).normalize();
+const toonShared = { uL: { value: PAINT_L }, uLift: { value: D.light?.lift || 0 }, uPLp: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, -99, 0)) }, uPLc: { value: [0, 1, 2, 3].map(() => new THREE.Color(0)) }, uPLd: { value: [1, 1, 1, 1] } };
+function toonM(ramp, { speck = 0.22, speckPx = 1.5, snow = null, snowAmt = 0, side = THREE.FrontSide, lift = 0 } = {}) {
+  const cols = ramp.map(rgb); while (cols.length < 6) cols.push(cols[cols.length - 1]);
+  return new THREE.ShaderMaterial({
+    side,
+    uniforms: { ...toonShared, uRamp: { value: cols.slice(0, 6) }, uN: { value: Math.min(6, ramp.length) }, uSpeck: { value: speck }, uSpeckF: { value: 1 / (speckPx * PX * K) },
+      uSnow: { value: rgb(snow || [255, 255, 255]) }, uSnowAmt: { value: snowAmt }, uOwnLift: { value: lift } },
+    vertexShader: /* glsl */`
+      attribute float aShade; attribute float aUp;
+      varying vec3 vN; varying vec3 vW; varying float vS; varying float vU;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+        vN = normalize(mat3(modelMatrix) * normal); vS = aShade; vU = aUp;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uRamp[6]; uniform int uN; uniform vec3 uL; uniform float uSpeck, uSpeckF, uSnowAmt, uLift, uOwnLift; uniform vec3 uSnow;
+      uniform vec3 uPLp[4]; uniform vec3 uPLc[4]; uniform float uPLd[4];
+      varying vec3 vN; varying vec3 vW; varying float vS; varying float vU;
+      float h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      const float B[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+      void main() {
+        vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+        float l = pow(dot(n, uL) * 0.5 + 0.5, 1.7) + vS + uLift + uOwnLift;
+        float sp = h3(floor(vW * uSpeckF)); l += (sp - 0.5) * uSpeck;
+        ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0)); float b = (B[q.y * 4 + q.x] + 0.5) / 16.0 - 0.5;
+        int i = int(clamp(floor(l * float(uN) + b * 0.9), 0.0, float(uN - 1)));
+        vec3 c = uRamp[i];
+        if (uSnowAmt > 0.0 && n.y * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 > 1.0 - uSnowAmt) c = uSnow * (l + b * 0.3 > 0.42 ? 1.0 : 0.78);
+        for (int k = 0; k < 4; k++) {
+          vec3 d = uPLp[k] - vW; float r = length(d), a = max(0.0, 1.0 - r / uPLd[k]);
+          c += uPLc[k] * a * a * (0.35 + 0.65 * max(0.0, dot(n, d / max(r, 1e-3))));
+        }
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+}
+// shade / up attributes for a geometry (constant when not given)
+function toonAttrs(geo, shade = () => 0, up = () => 0) {
+  const p = geo.attributes.position, n = geo.attributes.normal, s = [], u = [];
+  for (let i = 0; i < p.count; i++) { s.push(shade(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), i)); u.push(up(p.getX(i), p.getY(i), p.getZ(i), i)); }
+  geo.setAttribute('aShade', new THREE.Float32BufferAttribute(s, 1)); geo.setAttribute('aUp', new THREE.Float32BufferAttribute(u, 1));
+  return geo;
+}
+// a lumpy sphere: an icosphere pushed in and out by smooth noise over its directions
+function lump(r, seed, detail = 2, amp = 0.2, sq = 1) {
+  let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + amp * (vnoise(x * 1.7 + seed * 3.1, y * 1.7 + z * 1.3 - seed) - 0.5) * 2 + amp * 0.5 * (vnoise(x * 4 + seed, z * 4 + y * 2) - 0.5) * 2;
+    p.setXYZ(i, x * r * k, y * r * k * sq, z * r * k);
+  }
+  g.computeVertexNormals(); return g;
+}
+
 // a tree: a forked trunk under a crown of leaf flecks; crown blobs are [x, y, height, radius] in reference pixels
-function tree({ x, y, crown, ramp, trunk = {}, fleck = 3, density = 1, seed = 1, sway = 0.02 }) {
+const ny01 = (dy, r) => clamp(dy / r * 0.5 + 0.5, 0, 1);
+function tree({ x, y, crown, ramp, trunk = {}, fleck = 3, density = 1, seed = 1, sway = 0.02, clumpK = 1, speck = 0.3, fringe = 0.16 }) {
+  void density; void sway;
   const g = new THREE.Group(), base = G(x, y, 0);
   if (trunk !== false) {
     const { h = 1, s = 1, color = [74, 42, 32], rot = 0 } = trunk;
@@ -221,10 +284,28 @@ function tree({ x, y, crown, ramp, trunk = {}, fleck = 3, density = 1, seed = 1,
     t.scale.set(s, h, s); t.rotation.y = rot; t.castShadow = t.receiveShadow = true; g.add(t);
   }
   if (crown && crown.length) {
-    const sz = fleck * PX * K / 2;
-    const blobs = crown.map(([cx, cy, h, r]) => { const p = G(cx, cy, h).sub(base); return [p.x, p.y, p.z, r * K]; });
-    const geo = leafGeometry(seed, blobs, density * 2.6 / (sz * sz), sz, sway, ramp5(ramp));
-    const m = new THREE.Mesh(geo, leafM); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    // leaf clumps: each crown blob a lumpy ball, lit top left, darker the lower it sits in the crown; leaf speckle
+    // in the shader breaks the bands up into the small clusters the references paint
+    const R = rng(seed), ys = crown.map((c) => c[2]), y0 = Math.min(...ys), y1 = Math.max(...ys) + 1e-3;
+    const centres = crown.map(([cx, cy, h, r], k) => { const q = G(cx, cy, h).sub(base); return [q.x, q.y, q.z, r * K * 1.3 * clumpK, k]; });
+    const parts = crown.map(([cx, cy, h, r], k) => {
+      const p = G(cx, cy, h).sub(base), rr = r * K * 1.3 * clumpK, gl = lump(rr, seed * 13 + k, rr > 0.5 ? 3 : 2, 0.22, 0.82);
+      gl.translate(p.x, p.y, p.z);
+      const v = (R() - 0.5) * 0.12, hk = (h - y0) / (y1 - y0) - 0.5;
+      return toonAttrs(gl, (x, y, z, nx, ny) => {
+        // crevices: darker where this clump tucks against a neighbour
+        let ao = 0; for (const c of centres) { if (c[4] === k) continue; const d = Math.hypot(x - c[0], y - c[1], z - c[2]) / c[3]; if (d < 1.3) ao = Math.max(ao, 1.3 - d); }
+        return v + hk * 0.14 + ny * 0.06 - (ny < -0.3 ? 0.12 : 0) - Math.min(0.3, ao * 0.6);
+      }, (x, y) => ny01(y - p.y, rr));
+    });
+    const m = new THREE.Mesh(mergeGeometries(parts), toonM(ramp5(ramp), { speck: speck, speckPx: fleck * 0.55 }));
+    m.castShadow = true; g.add(m);
+    // a sparse fringe of leaf flecks just proud of the clumps, so the silhouette goes feathery
+    if (fringe > 0) {
+      const sz = fleck * PX * K / 2, blobs = centres.map(([cx, cy, cz, r]) => [cx, cy, cz, r * 1.08]);
+      const r5 = ramp5(ramp), fr = [r5[2], r5[2], r5[3], r5[3], r5[4]];   // mid to light only: dark flecks read as holes
+      const f = new THREE.Mesh(leafGeometry(seed + 5, blobs, fringe * 2.6 / (sz * sz), sz, 0.01, fr), leafM); f.castShadow = false; g.add(f);
+    }
   }
   return at(g, x, y);
 }
@@ -288,17 +369,59 @@ function gnarl({ x, y, limbs = [], roots = [], color = [80, 40, 34], groove = 0.
   return at(m, x, y);
 }
 // a tiered pine hp reference pixels tall and rp wide (half width) at its base, flecks fleck render pixels across
-function pine({ x, y, hp = 300, rp = 60, tiers = 7, ramp, seed = 1, fleck = 2.5 }) {
-  const Hw = hp * K / VK, r = rp * K, step = Hw * 0.82 / tiers;
-  const m = new THREE.Mesh(pineGeometry(seed, ramp5(ramp), fleck * PX * K / 2, tiers, step, r, r * 0.85 / tiers, Hw * 0.12), leafM);
-  m.castShadow = m.receiveShadow = true;
+function pine({ x, y, hp = 300, rp = 60, tiers = 7, ramp, seed = 1, fleck = 2.5, snow = null, snowAmt = 0, trunk = [46, 30, 24] }) {
+  // tiers of drooping fronds: each a cone whose rim is cut into points that hang down, narrowing to the top
+  const Hw = hp * K / VK, r0 = rp * K, R = rng(seed), parts = [], top = Hw, foot = Hw * 0.1, M = 13;
+  for (let t = 0; t < tiers; t++) {
+    const f = t / tiers, yb = foot + (top - foot) * f * 0.92, r = r0 * (1 - f * 0.86) * (0.92 + R() * 0.16), th = (top - foot) / tiers * 1.4, rot = R() * 6;
+    const pos = [], ap = [0, yb + th, 0], ring = [];
+    for (let k = 0; k < M; k++) { const a = rot + k / M * Math.PI * 2, rr = r * (k % 2 ? 0.7 : 1.0), dy = k % 2 ? th * 0.08 : -th * 0.32; ring.push([Math.cos(a) * rr, yb + dy, Math.sin(a) * rr]); }
+    for (let k = 0; k < M; k++) { const A = ring[k], B = ring[(k + 1) % M]; pos.push(...ap, ...B, ...A); pos.push(0, yb + th * 0.3, 0, ...A, ...B); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    parts.push(toonAttrs(g, (px, py, pz, nx, ny) => (ny < 0 ? -0.3 : 0) + (py - yb) / th * 0.2 - 0.08 + f * 0.06, (px, py) => clamp((py - yb) / th, 0, 1)));
+  }
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(mergeGeometries(parts), toonM(ramp5(ramp), { speck: 0.28, speckPx: fleck * 0.5, snow, snowAmt })); m.castShadow = true; g.add(m);
+  const tk = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.09, r0 * 0.13, foot * 2.2, 6), flatM(trunk)); tk.position.y = foot; tk.castShadow = true; g.add(tk);
+  shadeUnder(x, y + rp * 0.15, rp * 0.9, rp * 0.4, 0.35);
+  return at(g, x, y);
+}
+// a jagged rock spire (the riso crags): a few-sided cone, its edges knocked about, faceted and painted
+function spire({ x, y, hp = 300, rp = 80, seed = 1, ramp = [[40, 46, 44], [96, 104, 90], [150, 152, 126], [204, 199, 164], [242, 235, 201]], peaks = 3 }) {
+  const Hw = hp * K / VK, r0 = rp * K, R = rng(seed), parts = [];
+  for (let k = 0; k < peaks; k++) {
+    const h = Hw * (k === 0 ? 1 : 0.45 + R() * 0.4), r = r0 * (k === 0 ? 0.75 : 0.4 + R() * 0.3), a = R() * 6, d = k === 0 ? 0 : r0 * (0.35 + R() * 0.4);
+    let g = new THREE.ConeGeometry(r, h, 4 + Math.floor(R() * 3), 3); g.deleteAttribute('uv'); g = mergeVertices(g);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const yy = p.getY(i), f = 0.5 - yy / h; p.setXYZ(i, p.getX(i) * (1 + (R() - 0.5) * 0.9 * f) + (R() - 0.5) * r * 0.25 * f, yy + (R() - 0.5) * h * 0.12, p.getZ(i) * (1 + (R() - 0.5) * 0.9 * f)); }
+    g = g.toNonIndexed(); g.computeVertexNormals(); g.translate(Math.cos(a) * d, h / 2 - h * 0.04, Math.sin(a) * d);
+    parts.push(toonAttrs(g, (px, py) => (py / Hw - 0.4) * 0.12));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), toonM(ramp, { speck: 0.18, speckPx: 1.2 })); m.castShadow = true;
+  shadeUnder(x, y + rp * 0.1, rp * 1.0, rp * 0.4, 0.3);
   return at(m, x, y);
 }
 // a boulder; r is its half width in reference pixels
-function rock({ x, y, r, hk = 0.8, seed = 1, color = 0x808080, moss = [[60, 90, 50], [90, 120, 60]], mossAmt = 0, rot = 0, sink = 0.1, detail = 3 }) {
-  const s = r * K / 0.7, m = new THREE.Mesh(rockGeometry(seed, rgb(color).getHex(), moss, mossAmt, detail), vcM({ flatShading: true }));
-  m.scale.set(s, s * hk, s * 0.8); m.rotation.y = rot; m.castShadow = m.receiveShadow = true;
-  return at(m, x, y, -s * sink);
+// a rounded boulder, r its half width in reference pixels: a lumpy ball, flattened, painted in bands from dark
+// under-side to a bright top-left highlight; moss (or snow) creeps over its top
+function rock({ x, y, r, hk = 0.8, seed = 1, color = 0x808080, moss = [[60, 90, 50], [90, 120, 60]], mossAmt = 0, rot = 0, sink = 0.1, detail = 3, ramp = null }) {
+  void detail;
+  const c = typeof color === 'number' ? (({ r: cr, g: cg, b: cb }) => [cr, cg, cb].map((v) => Math.round(v * 255)))(new THREE.Color(color).convertLinearToSRGB()) : color;
+  const sc = (k, add = 0) => c.map((v) => clamp(Math.round(v * k + add), 0, 255));
+  const pal = ramp || [sc(0.3), sc(0.5), sc(0.72), sc(0.9), sc(1.05, 8), sc(1.18, 24)];
+  const s = r * K, geo = toonAttrs(lump(1, seed, r > 60 ? 3 : 2, 0.16, 1), (px, py, pz, nx, ny) => (ny < -0.2 ? -0.12 : 0) + py * 0.06, (px, py) => clamp(py * 0.5 + 0.5, 0, 1));
+  const m = new THREE.Mesh(geo, toonM(pal, { speck: 0.16, speckPx: 1.4, snow: mossAmt ? moss[moss.length - 1] : null, snowAmt: mossAmt * 0.9 }));
+  m.scale.set(s, s * hk, s * 0.8); m.rotation.y = rot; m.castShadow = true;
+  shadeUnder(x + r * 0.1, y + r * 0.12, r * 1.15, r * 0.45, 0.45);
+  return at(m, x, y, -s * hk * sink);
+}
+// contact shadow painted into the ground: a soft stepped darkening, for things that sit on it
+function shadeUnder(cx, cy, rx, ry, k = 0.4) {
+  const sh = shapes.E(cx, cy, rx, ry);
+  fill(sh, (x, y) => {
+    const f = Math.floor(Math.max(0, 1 - Math.hypot((x - cx) / rx, (y - cy) / ry)) * 3 + hp(x, y, 5) * 0.7) / 3 * k, o = (Math.floor(y / PX) * W + Math.floor(x / PX)) * 4;
+    return [img[o] * (1 - f), img[o + 1] * (1 - f), img[o + 2] * (1 - f)];
+  });
 }
 // a field of grass tufts scattered over a shape (positions sampled in reference pixels)
 function tufts({ shape, n, tips, base, h = [0.2, 0.44], blades = 14, spread = 0.25, scale = [0.8, 1.25], seed = 3, box = [0, 0, IW, IH], sway = true, hp, sp, thin = 1 }) {
@@ -687,11 +810,25 @@ function cave({ x, y, s = 1, rot = 0, stone = [120, 110, 100], wood = [110, 70, 
 // ---------- build the scene ----------
 const t = {
   IW, IH, PX, W, H, K, VK, G, rgb, ...shapes, ...colors, fill, glow, scatter, slabs, cobbles, water, hp,
-  tree, pine, rock, tufts, cloud, gnarl, hero: (o) => actor(makeHero, o), dog: (o) => actor(makeDog, o), hermit: (o) => actor(makeHermit, o),
-  fire, tent, torii, lamp, crystal, mushroom, fern, column, mesa, crag, block, ruin, peak, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
+  tree, pine, rock, tufts, cloud, gnarl, hero: (o) => {
+    const a = actor(makeHero, { ...o, s: (o.s || 1) * (D.heroK ?? 0.8) }), cape = rgb(o.cape || D.cape || [104, 40, 34]);
+    a.root.traverse((m) => { if (!m.isMesh || !m.material.color) return; const hx = m.material.color.getHex(); if (hx === 0xc99a2e) m.material.color.copy(cape); else if (hx === 0xa77a22) m.material.color.copy(cape).multiplyScalar(0.7); });
+    return a;
+  }, dog: (o) => actor(makeDog, o), hermit: (o) => actor(makeHermit, o),
+  fire, tent, torii, lamp, crystal, mushroom, fern, column, mesa, crag, block, ruin, peak, spire, shadeUnder, smoke, cave, scene, THREE, flatM, glowM, vcM, at, rng, vnoise, fbm, hash2,
   light(x, y, h, c, power, dist = 8, decay = 1.6) { const l = new THREE.PointLight(rgb(c), power, dist, decay); l.position.copy(G(x, y, h)); scene.add(l); lights.push(l); return l; },
 };
 D.build(t);
+// the painted materials take their warm pools from the strongest point lights in the scene
+{
+  scene.updateMatrixWorld(true);
+  const pl = []; scene.traverse((o) => { if (o.isPointLight) pl.push(o); });
+  pl.sort((a, b) => b.intensity - a.intensity).slice(0, 4).forEach((l, i) => {
+    l.getWorldPosition(toonShared.uPLp.value[i]);
+    toonShared.uPLc.value[i].copy(l.color).multiplyScalar(Math.min(1, l.intensity / 12) * (D.light?.pool ?? 0.55) * 0.35);
+    toonShared.uPLd.value[i] = (l.distance || 8) * 0.32;
+  });
+}
 
 // the painted ground: a quad covering exactly the frame, its texels on the render's pixels
 {
