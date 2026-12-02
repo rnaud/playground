@@ -17,7 +17,7 @@
 
 import {
   createContext, Program, createTarget, HDR, LDR, FS_VS, drawFullscreen, GLSL_COMMON,
-  QuadBatch, QUAD_VS, whiteSet, FLIP_X, SOLID, EMIT_SOLID,
+  QuadBatch, QUAD_VS, whiteSet, FLIP_X, SOLID, EMIT_SOLID, resetGLCache,
 } from './gl.js';
 import { Atlas, setAtlas, rgbf } from './pixel.js';
 
@@ -440,6 +440,7 @@ export class Renderer {
   rebuild() {
     const gl = this.gl;
     gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
+    resetGLCache(); this._rgb.clear();
     this._initGL();
   }
   // cached colour parse for per-frame layer uniforms (no per-frame allocation)

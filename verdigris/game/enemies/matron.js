@@ -45,7 +45,7 @@ export class FoundryMatron extends Boss {
     this.minions = this.minions.filter((m) => !m.dead);
     const Pp = this.particles;
     if (Pp && Math.random() < dt * 14) { const [x, y] = this.wb(-10 + Math.random() * 20, -128); Pp.emit('ember', x, y, 1, { vy: [-60, -20] }); }
-    if (Pp && Math.random() < dt * 5) { const [x, y] = this.wb(-14 + Math.random() * 28, -132); Pp.emit('steam', x, y, 3, { color: ['#241c20', '#3a3034', '#4a4044'], vy: [-30, -16], vx: [-6, 6], spread: 2, life: [1, 1.8], size: [1, 2], grow: 1, dither: true, pass: 'world' }); // dithered puffs of 1-2 px }
+    if (Pp && Math.random() < dt * 5) { const [x, y] = this.wb(-14 + Math.random() * 28, -132); Pp.emit('steam', x, y, 3, { color: ['#241c20', '#3a3034', '#4a4044'], vy: [-30, -16], vx: [-6, 6], spread: 2, life: [1, 1.8], size: [1, 2], grow: 1, dither: true, pass: 'world' }); } // dithered puffs of 1-2 px
   }
   // world-space shoulder of an arm
   sh(s) { return this.wb(s[0], s[1]); }

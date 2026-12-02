@@ -366,3 +366,14 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
       - The hand on the wall is small at 1x.
       - The combo vs Husk still whiffs atk3 when the Husk lunges through her (enemy-side spacing).
       - Front fog dither over characters is systems' draw order.
+- 2026-12-02 systems: R1-perf fixes. #1 `trimAtlas()` on district change (34-room sequence: live textures 54-108,
+  never growing; atlas <= 3 pages / 161 MB, was 1368 textures / 6 pages / 332 MB); #2 Scene.load disposes old
+  entities/props, main disposes the old player (needs player/enemy `dispose()`); #3 JFA from step 64 and skipped with
+  no shadow lights, composite fbm only inside halos, CPU NaN-light rejection; #5 allocation-free outline/polygon/
+  toData; #7 pooled renderer items, cached colours, scene light/option reuse, in-place compaction, particle recycling;
+  #8 context loss/restore (robust probe: restored, 107k non-black px); #9 save validation (hp string -> 5, maxHp 1e6
+  -> 12, bad fields dropped); #10 one static frame while paused, allocation-free Input.update; #11 integer-fit
+  backbuffer (2560x1440@1 -> 2400x1350) + `?fill=1` sharp-bilinear; favicon. Not done: per-layer parallax baking
+  (memory cost ~6-8 MB per wide layer x up to 12 layers would eat the atlas savings; needs a design call). GPU timer
+  numbers on this shared machine are too noisy to confirm the 4 ms p95 target (same room varies 1.6-5.4 ms between
+  runs); re-measure on an idle machine. Note: re-running the harness overwrote reviews/harness/out-{seq,rooms,robust}.json.

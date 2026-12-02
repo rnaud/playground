@@ -31,11 +31,18 @@ void main(){
   float edge = uY - uEdge * max(ba, bb * 0.75) + (e1 - 0.5) * uEdge * 0.5;
   float k = (P.y - edge) / uH;
   if (k < -0.25) discard;
-  vec2 q = vec2(W.x * 0.6, W.y) * uScale;
-  vec2 wp = vec2(vnoise(q + vec2(t, uSeed)), vnoise(q * 1.3 + vec2(uSeed * 0.7, -t)));
-  float n = fbm(q * 1.5 + wp * 1.8 + vec2(t * 0.6, 0.0));
-  float wv = 1.0 - worley(q * 1.1 + wp * 0.9 + vec2(t * 0.3, uSeed));
-  float puff = wv * 0.55 + n * 0.65;
+  // perf: deep inside the bank the density saturates, so skip the noise there (flat graded colour)
+  float puff = 0.6;
+  if (k < 2.4) {
+    vec2 q = vec2(W.x * 0.6, W.y) * uScale;
+    float w0 = vnoise(q + vec2(t, uSeed));
+    vec2 wp = vec2(w0, 1.0 - w0);
+    vec2 r0 = q * 1.5 + wp * 1.8 + vec2(t * 0.6, 0.0);
+    float n = (vnoise(r0) * 0.667 + vnoise(r0 * 2.03 + 17.1) * 0.333);
+    float wv = vnoise(q * 2.4 + wp * 0.9 + vec2(t * 0.3, uSeed));
+    wv = wv * wv * (3.0 - 2.0 * wv);
+    puff = mix(0.6, wv * 0.55 + n * 0.65, 1.0 - smoothstep(1.8, 2.4, k));
+  }
   float body = smoothstep(-0.25, 0.6, k);
   float a = body * uDensity * smoothstep(0.2, 0.8, puff + k * 0.3) * 1.25 + uFloor * smoothstep(0.6, 2.0, k);
   a = clamp(a, 0.0, uMaxA);
@@ -63,8 +70,9 @@ void main(){
   float dx = (P.x - cx) / w;
   if (abs(dx) > 1.6) discard;
   vec2 qq = vec2(P.x - cx, P.y - uSrc.y) / uScale + vec2(uSeed, t * 1.6);
-  vec2 wp = vec2(vnoise(qq * 0.7), vnoise(qq * 0.7 + 5.2));
-  float n = fbm(qq + wp * 1.6);
+  float w0 = vnoise(qq * 0.7); vec2 wp = vec2(w0, 1.0 - w0);
+  vec2 r0 = qq + wp * 1.6;
+  float n = vnoise(r0) * 0.6 + vnoise(r0 * 2.03 + 17.1) * 0.28 + vnoise(r0 * 4.1 + 3.3) * 0.12;
   float prof = 1.0 - dx * dx;
   float a = (prof * 0.9 + (n - 0.5) * 1.3) * uDensity;
   a *= smoothstep(-0.06, 0.1, v) * (1.0 - smoothstep(uFade, 1.0, v));

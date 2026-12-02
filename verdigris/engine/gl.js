@@ -148,6 +148,8 @@ void main(){
 }`;
 
 let emptyVao = null;
+// After a context restore every cached GL object is invalid.
+export function resetGLCache() { emptyVao = null; }
 export function drawFullscreen(gl) {
   if (!emptyVao) emptyVao = gl.createVertexArray();
   gl.bindVertexArray(emptyVao);

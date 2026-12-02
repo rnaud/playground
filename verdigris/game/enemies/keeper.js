@@ -1,4 +1,4 @@
-// game/enemies/keeper.js — The Keeper (final boss F): a gaunt hooded lamplighter elder (~76 px, 3x Wren)
+// game/enemies/keeper.js — The Keeper (final boss F): a gaunt hooded lamplighter elder (~50 px, 2x Wren)
 // floating over a dissolving fog robe, a cage-lantern staff with a pale cyan flame, a corona of small
 // hanging lanterns. 90 HP over 3 phases.
 //   teleport : dissolves into fog 0.5 s -> fog swirls where he will re-form (telegraph) -> re-forms.
@@ -18,7 +18,7 @@ const ROBE = PAL.robe, BEARD = ramp('#3a3a3c', '#5a5a5a', '#7a7a76', '#9a9a92');
 
 export class Keeper extends Boss {
   constructor(gl, x, y, game, opts = {}) {
-    super(gl, x, y - 8, game, opts, { id: 'keeper', name: 'The Keeper', w: 22, h: 64, cw: 120, ch: 112, cox: 60, coy: 104, hp: 90, embers: 80, gravity: 0, fps: 12, debrisStride: 1 });
+    super(gl, x, y - 8, game, opts, { id: 'keeper', name: 'The Keeper', w: 16, h: 46, cw: 96, ch: 84, cox: 48, coy: 78, hp: 90, embers: 80, gravity: 0, fps: 12, debrisStride: 1 });
     this.fade = 1; this.lamp = this.display ? 1 : 0.3; this.eyes = 1; this.raise = 0; this.swingA = 0; this.dark = false; this.minions = []; this.hover = y - 8;
     this.moves = [
       { name: 'beam', w: 3, when: (P) => P.adx > 40 },
@@ -26,7 +26,7 @@ export class Keeper extends Boss {
       { name: 'sweep', w: 3, when: (P) => P.adx < 46 && P.ady < 40 },
       { name: 'summon', w: 1.4, phase: 2, when: () => this.minions.filter((m) => !m.dead).length < 2 },
     ];
-    this.introDur = 2; this.facing = opts.facing ?? -1; this.corona = 0; this.alwaysRaster = true;
+    this.introDur = 2; this.facing = opts.facing ?? -1; this.corona = 0;
   }
   introUpdate() { this.fade = sstep(0, 1.2, this.st); this.lamp = sstep(0.8, 1.8, this.st); }
   onPhase(p) { if (p === 3) this.setDark(true); }
@@ -60,7 +60,7 @@ export class Keeper extends Boss {
     this.minions = this.minions.filter((m) => !m.dead);
     this.corona += dt;
     const Pp = this.particles;
-    if (Pp && this.fade > 0.3 && Math.random() < dt * 10) Pp.emit('steam', this.cx + (Math.random() - 0.5) * 22, this.feetY - 2, 1, { color: ['#1e423a', '#326a5c', '#4f9480'], vy: [-6, 6], vx: [-14, 14], size: [3, 5], life: [0.8, 1.4], pass: 'world', dither: true });
+    if (Pp && this.fade > 0.3 && Math.random() < dt * 10) Pp.emit('steam', this.cx + (Math.random() - 0.5) * 16, this.feetY - 2, 1, { color: ['#1e423a', '#326a5c', '#4f9480'], vy: [-6, 6], vx: [-14, 14], size: [3, 5], life: [0.8, 1.4], pass: 'world', dither: true });
   }
   startMove(m, P) {
     this.mv = { aim: P ? [P.x, P.y] : [this.cx + this.facing * 100, this.feetY], hit: false };
@@ -90,7 +90,7 @@ export class Keeper extends Boss {
       if (st < 0.5) { this.fade = 1 - st / 0.5; if (!m.dest) m.dest = this.pickDest(P, scene); }
       else if (st < 1.0) {
         this.fade = 0;
-        if (this.particles && Math.random() < dt * 30) this.particles.emit('steam', m.dest[0] + (Math.random() - 0.5) * 20, m.dest[1] - Math.random() * 60, 1, { color: ['#326a5c', '#4f9480', '#7cc0a8'], vx: [-20, 20], vy: [-20, 10], pass: 'world' });
+        if (this.particles && Math.random() < dt * 30) this.particles.emit('steam', m.dest[0] + (Math.random() - 0.5) * 20, m.dest[1] - Math.random() * 40, 1, { color: ['#326a5c', '#4f9480', '#7cc0a8'], vx: [-20, 20], vy: [-20, 10], pass: 'world' });
         if (!m.moved && st > 0.75) { m.moved = true; const b = this.body; b.x = Math.round(m.dest[0] - b.w / 2); b.y = Math.round(m.dest[1] - b.h); this.prev.x = b.x; this.prev.y = b.y; this.hover = m.dest[1]; if (P) this.facing = Math.sign(P.x - this.cx) || 1; }
       } else if (st < 1.5) { this.fade = (st - 1.0) / 0.5; }
       else { this.fade = 1; this.endMove(0.3, 0.2); }
@@ -107,7 +107,7 @@ export class Keeper extends Boss {
           const x = clamp((P ? P.x : this.cx) + s * 60, 40, (scene.map ? scene.map.pw : 900) - 40);
           const w = new FogWraith(this.gl, x, this.hover - 4, this.game, {}); w.fade = 0; w.setState('fadein');
           scene.addEntity(w); this.minions.push(w);
-          this.particles && this.particles.emit('steam', x, this.hover - 20, 14, { spread: 10, color: ['#326a5c', '#7cc0a8'], pass: 'world' });
+          this.particles && this.particles.emit('steam', x, this.hover - 14, 14, { spread: 10, color: ['#326a5c', '#7cc0a8'], pass: 'world' });
         }
       }
       if (st > 1.3) this.endMove(0.8, 0.5);
@@ -123,93 +123,92 @@ export class Keeper extends Boss {
   lanternWorld() { const L = this.lanternLocal(); return this.wb(L[0], L[1]); }
   lanternLocal() {
     const r = this.raise, sw = this.swingA;
-    const hand = [10 + r * 6 + sw * 6, -42 - r * 18 + Math.abs(sw) * 4];
-    const a = -PI / 2 + 0.15 + sw * 0.9 - r * 0.25;
-    return [hand[0] + Math.cos(a) * 30, hand[1] + Math.sin(a) * 30, hand, a];
+    const hand = [8 + r * 4 + sw * 4, -27 - r * 10 + Math.abs(sw) * 2];
+    const a = -PI / 2 + 0.2 + sw * 0.9 - r * 0.25;
+    return [hand[0] + Math.cos(a) * 26, hand[1] + Math.sin(a) * 26, hand, a];
   }
   get tangible() { return this.fade > 0.6; }
-  boxes() { if (!this.tangible) return []; const b = this.body; return [{ x: b.x, y: b.y, w: b.w, h: b.h - 10 }]; }
+  boxes() { if (!this.tangible) return []; const b = this.body; return [{ x: b.x, y: b.y, w: b.w, h: b.h - 8 }]; }
   hitBoxes() {
     const out = [];
     if (this.beams) for (const bm of this.beams) {
       const n = Math.ceil(Math.hypot(bm.x1 - bm.x0, bm.y1 - bm.y0) / 10);
       for (let i = 1; i <= n; i++) { const f = i / n; out.push({ x: lerp(bm.x0, bm.x1, f) - 5, y: lerp(bm.y0, bm.y1, f) - 5, w: 10, h: 10, damage: 1, kind: 'beam' }); }
     }
-    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body; out.push({ x: this.facing > 0 ? b.x + b.w - 4 : b.x - 34, y: b.y + 6, w: 38, h: 40, damage: 1, kind: 'staff' }); }
-    if (this.tangible) { const b = this.body; out.push({ x: b.x + 4, y: b.y + 8, w: b.w - 8, h: b.h - 24, damage: 1, kind: 'contact' }); }
+    if (this.state === 'sweep' && this.swingA > -0.6 && this.st < 0.45 / this.speedMul + 0.2) { const b = this.body; out.push({ x: this.facing > 0 ? b.x + b.w - 4 : b.x - 28, y: b.y + 4, w: 32, h: 32, damage: 1, kind: 'staff' }); }
+    if (this.tangible) { const b = this.body; out.push({ x: b.x + 3, y: b.y + 6, w: b.w - 6, h: b.h - 16, damage: 1, kind: 'contact' }); }
     return out;
   }
   // ------------------------------------------------------------ rendering
   paint(P) {
+    // ~50 px stooped bearded elder (2x Wren); staff-lantern held above the head; fog robe tongues.
     const t = this.q(this.t, 10), [lx, ly, hand, sa] = this.lanternLocal();
-    const tx = (s) => ({ tex: [ROBE.slice(1), 0.3, 0.3, s], pillow: 0.6 });
-    // corona of hanging lanterns (behind)
-    for (let i = 0; i < 4; i++) {
-      const a = this.corona * 0.5 + i * PI / 2, x = Math.cos(a) * 24 - 6, y = -70 + Math.sin(a) * 6 - (i % 2) * 6;
-      if (Math.sin(a) > 0.2) continue;
-      this.miniLantern(P, x, y, 0.6);
+    const tx = (s) => ({ tex: [ROBE.slice(1), 0.3, 0.3, s], pillow: 0.5 });
+    const cor = (front, b) => { for (let i = 0; i < 4; i++) { const a = this.corona * 0.5 + i * PI / 2; if ((Math.sin(a) > 0.2) !== front) continue; this.miniLantern(P, Math.round(Math.cos(a) * 16 - 4), Math.round(-48 + Math.sin(a) * 4 - (i % 2) * 4), b); } };
+    cor(false, 0.5);
+    // fog robe: 4 tapering tongues trailing back (dithered off in post)
+    const FOG = PAL.fog.slice(0, 4);
+    for (let k = 0; k < 4; k++) {
+      const x0 = 7 - k * 5, sw = Math.round(Math.sin(t * 2.4 + k * 1.7) * 1.5), tipX = x0 - 5 - k * 1.5 + sw, tipY = -1 - (k % 2) * 3;
+      P.poly([[x0 + 2, -16], [x0 - 4, -16], [tipX, tipY]], FOG, { tex: [ROBE, 0.4, 0.3, 4] });
     }
-    // fog robe tail
-    const hem = [];
-    for (let i = 0; i <= 8; i++) { const x = 13 - i * 3.6, sway = Math.sin(t * 2.5 + i) * 1.5; hem.push([x + sway, -4 - (i % 2) * 5 + (i === 8 ? -6 : 0)]); }
-    P.poly([[-11, -40], [10, -40], [14, -20], ...hem, [-15, -20]], PAL.fog.slice(0, 4), { ...tx(3), tex: [ROBE, 0.4, 0.3, 4] });
-    // back arm (reaching claw)
-    const bs = [-6, -58];
-    const bh = [-14 - this.raise * 4, -38 - this.raise * 16];
-    P.capsule(bs[0], bs[1], bh[0], bh[1] + 8, 3, 2.6, ROBE.slice(0, 4), { edge: true });
-    for (let k = -1; k <= 1; k++) P.line(bh[0], bh[1] + 8, bh[0] - 3 + k * 2, bh[1] + 13, PAL.skin[1]);
-    // robe body
-    P.poly([[-8, -64], [6, -66], [11, -56], [13, -40], [14, -24], [8, -18], [-10, -18], [-15, -26], [-14, -44], [-12, -58]], ROBE, tx(5));
-    for (let k = 0; k < 4; k++) P.line(-8 + k * 5, -56, -10 + k * 5.5, -20, ROBE[0]); // folds
-    P.line(-6, -50, 8, -48, PAL.brass[2]); P.disc(1, -49, 1.6, 1.6, PAL.brass, {}); // chain + medallion
-    // hood + face
-    P.poly([[-9, -66], [-6, -77], [-2, -82], [1, -79], [7, -72], [10, -64], [6, -60], [-8, -60]], ROBE, tx(7));
-    P.disc(4, -68, 4.2, 5, null, { flat: [14, 10, 10] });
-    P.disc(5, -69.5, 2.8, 3.2, PAL.skin.slice(0, 3), { bias: -0.2 });
-    const ek = this.eyes, ec = EMI.cyanCore.map((v) => Math.min(255, v * 0.7 * ek));
-    P.px(5, -70, EMI.cyanCore, { e: ec }); P.px(7, -70, EMI.cyanCore, { e: ec });
-    for (let k = 0; k < 4; k++) P.line(3 + k * 1.3, -66, 2 + k * 1.1 + Math.sin(t * 2 + k) * 0.6, -56 + (k % 2) * 2, BEARD[1 + (k % 3)]); // beard
+    // back arm: gaunt reaching claw
+    const bh = [-9 - this.raise * 3, -23 - this.raise * 10];
+    P.capsule(-4, -36, bh[0], bh[1] + 4, 2.2, 1.8, ROBE.slice(0, 4), { edge: true });
+    for (let k = -1; k <= 1; k++) P.line(bh[0], bh[1] + 5, bh[0] - 2 + k * 1.5, bh[1] + 9, PAL.skin[1]);
+    // robe body (stooped: shoulders pushed forward)
+    P.poly([[-6, -38], [4, -40], [8, -34], [9, -24], [9, -15], [5, -12], [-7, -12], [-10, -17], [-9, -28], [-8, -34]], ROBE, tx(4));
+    for (let k = 0; k < 3; k++) P.line(-5 + k * 4, -33, -6 + k * 4.5, -14, ROBE[0]); // folds
+    for (let k = 0; k < 5; k++) P.px(-8 + k * 3.5, -12 + (k % 2), ROBE[0]);        // ragged hem notches
+    P.line(-4, -31, 6, -30, PAL.brass[2]); P.px(1, -30, PAL.brass[3]); P.px(1, -29, PAL.brass[1]); // chain + medallion
+    // hood: peak pulled back, deep cowl forward over the face
+    P.poly([[-6, -38], [-5, -46], [-2, -50], [1, -49], [6, -45], [8, -39], [5, -36], [-5, -36]], ROBE, tx(5));
+    P.disc(4, -41, 2.8, 3.2, null, { flat: [12, 9, 9] });            // cowl shadow
+    P.rect(4, -43, 3, 4, PAL.skin.slice(0, 3), {});                 // gaunt face (profile)
+    P.px(7, -41, PAL.skin[1]); P.px(4, -43, PAL.skin[0]);            // nose, brow shadow
+    const ek = this.eyes, ec = EMI.cyanCore.map((v) => Math.min(255, v * 0.55 * ek));
+    P.px(6, -42, EMI.cyanCore, { e: ec });
+    // long beard: 3 strands, sways
+    for (let k = 0; k < 3; k++) P.line(4 + k, -39, 3 + k * 1.2 + Math.round(Math.sin(t * 2 + k) * 0.6), -30 + (k % 2) * 2, BEARD[1 + k]);
     // front arm + staff + lantern
-    const fs = [6, -60];
-    P.capsule(fs[0], fs[1], hand[0], hand[1], 3.2, 2.6, ROBE, { edge: true });
-    const [s0x, s0y] = [hand[0] - Math.cos(sa) * 36, hand[1] - Math.sin(sa) * 36];
-    P.capsule(s0x, s0y, lx, ly + 2, 1.2, 1.4, ramp('#1a120c', '#2e2016', '#463020', '#5e4430'), {});
-    P.disc(hand[0], hand[1], 2.2, 2.2, PAL.skin, {});
+    P.capsule(4, -36, hand[0], hand[1], 2.2, 1.8, ROBE, { edge: true });
+    const [s0x, s0y] = [hand[0] - Math.cos(sa) * 26, hand[1] - Math.sin(sa) * 26];
+    P.capsule(s0x, s0y, lx, ly + 2, 1, 1, ramp('#1a120c', '#2e2016', '#463020', '#5e4430'), {});
+    P.disc(hand[0], hand[1], 1.6, 1.6, PAL.skin, {});
     this.lantern(P, lx, ly);
-    // corona (front)
-    for (let i = 0; i < 4; i++) { const a = this.corona * 0.5 + i * PI / 2, x = Math.cos(a) * 24 - 6, y = -70 + Math.sin(a) * 6 - (i % 2) * 6; if (Math.sin(a) > 0.2) this.miniLantern(P, x, y, 0.9); }
+    cor(true, 0.8);
   }
   lantern(P, x, y) {
     const L = this.lamp, dark = this.dark;
-    const flame = dark ? [90, 60, 120] : EMI.cyan, core = dark ? [150, 110, 170] : EMI.cyanCore, k = clamp(L, 0, 2.4) * (dark ? 0.5 : 0.9);
-    P.poly([[x - 4, y - 5], [x + 4, y - 5], [x + 5, y + 4], [x - 5, y + 4]], null, { flat: flame.map((v) => v * 0.5), e: flame.map((v) => Math.min(255, v * k * 0.5)) });
-    P.disc(x, y, 2.2, 3.2, null, { flat: flame, e: flame.map((v) => Math.min(255, v * k)) });
-    P.disc(x, y + 0.5, 1, 1.6, null, { flat: core, e: core.map((v) => Math.min(255, v * k)) });
+    const flame = dark ? [90, 60, 120] : EMI.cyan, core = dark ? [150, 110, 170] : EMI.cyanCore, k = clamp(L, 0, 2.4) * (dark ? 0.4 : 0.6);
+    P.rect(x - 3, y - 3, 6, 6, null, { flat: flame.map((v) => v * 0.45), e: flame.map((v) => Math.min(255, v * k * 0.4)) });
+    P.rect(x - 1, y - 2, 2, 4, null, { flat: flame, e: flame.map((v) => Math.min(255, v * k)) });
+    P.px(x, y, core, { e: core.map((v) => Math.min(255, v * k)) });
     const iron = PAL.ironDark;
-    for (const dx of [-4.5, 0, 4.5]) P.line(x + dx, y - 5, x + dx * 1.1, y + 4, iron[3]);
-    P.capsule(x - 5, y - 6, x + 5, y - 6, 1, 1, iron, {}); P.capsule(x - 5.5, y + 5, x + 5.5, y + 5, 1.2, 1.2, iron, {});
-    P.poly([[x - 3, y - 7], [x + 3, y - 7], [x, y - 11]], iron, {}); P.px(x, y - 12, iron[4]);
+    for (const dx of [-3, 3]) P.line(x + dx, y - 4, x + dx, y + 3, iron[3]);
+    P.line(x - 3, y - 4, x + 3, y - 4, iron[2]); P.line(x - 4, y + 4, x + 4, y + 4, iron[2]);
+    P.poly([[x - 2, y - 5], [x + 2, y - 5], [x, y - 8]], iron, {}); P.px(x, y - 9, iron[4]);
   }
   miniLantern(P, x, y, b) {
     const dark = this.dark, c = dark ? [70, 50, 90] : EMI.cyan;
-    P.line(x, y - 8, x, y - 4, PAL.ironDark[3]);
-    P.rect(x - 1.5, y - 4, 3, 5, null, { flat: c.map((v) => v * 0.8), e: c.map((v) => v * 0.6 * b * (dark ? 0.4 : 1)) });
-    P.px(x - 2, y - 4, PAL.ironDark[3]); P.px(x + 1.5, y - 4, PAL.ironDark[3]); P.px(x - 0.5, y + 1, PAL.ironDark[3]);
+    P.line(x, y - 6, x, y - 3, PAL.ironDark[3]);
+    P.rect(x - 1, y - 3, 2, 3, null, { flat: c.map((v) => v * 0.8), e: c.map((v) => v * 0.5 * b * (dark ? 0.4 : 1)) });
+    P.px(x - 1, y - 3, PAL.ironDark[3]); P.px(x + 1, y - 3, PAL.ironDark[3]); P.px(x, y + 1, PAL.ironDark[3]);
   }
   post(pc) {
     const f = this.fade, coy = this.coy;
     ditherMask(pc, (x, y) => {
       const i = y * pc.w + x;
       if (pc.emissive[i * 3 + 1] > 120 && f > 0.1) return 1;
-      const tail = clamp((y - (coy - 22)) / 22);
-      return clamp(f * (1 - tail * 0.85));
+      const tail = clamp((y - (coy - 14)) / 10);
+      return clamp(f * (1 - tail * 0.9));
     });
   }
   drawLights(r) {
     if (this.gone || this.fade < 0.05) return;
     const [lx, ly] = this.lanternLocal(), L = this.lamp, dark = this.dark;
-    this.light(r, lx, ly, dark ? [0.4, 0.3, 0.6] : [0.55, 0.95, 1], dark ? 26 : 70 + L * 30, (dark ? 0.25 : 0.4 + L * 0.4) * this.fade, { halo: dark ? 0.2 : 0.35, z: 24, shadow: !dark });
-    if (this.eyes > 1.5) this.light(r, 6, -70, [0.8, 1, 1], 20, 0.5 * (this.eyes - 1), { halo: 0.8, z: 10 });
+    this.light(r, lx, ly, dark ? [0.4, 0.3, 0.6] : [0.55, 0.95, 1], dark ? 22 : 54 + L * 20, (dark ? 0.2 : 0.3 + L * 0.22) * this.fade, { halo: dark ? 0.15 : 0.2, z: 24, shadow: !dark });
+    if (this.eyes > 1.5) this.light(r, 6, -42, [0.8, 1, 1], 12, 0.3 * (this.eyes - 1), { halo: 0.3, z: 10 });
     if (this.beams) for (const bm of this.beams) {
       const dx = bm.x1 - bm.x0, dy = bm.y1 - bm.y0, d = Math.hypot(dx, dy) || 1;
       safeLight(r, { x: bm.x0, y: bm.y0, color: [0.7, 1, 1], radius: d + 30, intensity: 0.9, z: 24, type: 'spot', dir: [dx / d, dy / d], cone: 0.08, halo: 0.08, shadow: false });

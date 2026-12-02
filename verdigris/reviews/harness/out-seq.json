@@ -1,83 +1,83 @@
 {
  "mode": "seq",
- "at": "2026-12-02T16:18:05.989Z",
+ "at": "2026-12-02T16:25:16.956Z",
  "seq": [
   {
-   "id": "A1_causeway_bridge",
-   "loadMs": 29.7,
-   "heapMB": 52.76,
-   "liveTex": 75,
-   "texMB": 62.73,
-   "atlasPages": 1
-  },
-  {
-   "id": "A2_lamplighters_rest",
-   "loadMs": 76.6,
-   "heapMB": 22.76,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A5_warden_vestibule",
-   "loadMs": 93.7,
-   "heapMB": 25.56,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A4_chain_gallery",
-   "loadMs": 128.5,
-   "heapMB": 32.31,
-   "liveTex": 78,
-   "texMB": 109.43,
-   "atlasPages": 2
-  },
-  {
-   "id": "A6_warden_arena",
-   "loadMs": 112.3,
-   "heapMB": 27.78,
-   "liveTex": 72,
-   "texMB": 109.83,
-   "atlasPages": 2
-  },
-  {
-   "id": "B2_vault_stair",
-   "loadMs": 205.5,
-   "heapMB": 41.35,
-   "liveTex": 69,
-   "texMB": 109.35,
-   "atlasPages": 2
-  },
-  {
    "id": "A3_spire_footing",
-   "loadMs": 160.4,
-   "heapMB": 33.86,
+   "loadMs": 156.5,
+   "heapMB": 74.75,
    "liveTex": 93,
    "texMB": 112.38,
    "atlasPages": 2
   },
   {
-   "id": "B4_choir_vestibule",
-   "loadMs": 115.4,
-   "heapMB": 23.99,
+   "id": "A6_warden_arena",
+   "loadMs": 129.4,
+   "heapMB": 34.54,
+   "liveTex": 72,
+   "texMB": 109.83,
+   "atlasPages": 2
+  },
+  {
+   "id": "A2_lamplighters_rest",
+   "loadMs": 74.8,
+   "heapMB": 22.37,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
+   "id": "A1_causeway_bridge",
+   "loadMs": 29.5,
+   "heapMB": 15.28,
+   "liveTex": 78,
+   "texMB": 110.73,
+   "atlasPages": 2
+  },
+  {
+   "id": "A4_chain_gallery",
+   "loadMs": 120.1,
+   "heapMB": 27.22,
+   "liveTex": 78,
+   "texMB": 109.43,
+   "atlasPages": 2
+  },
+  {
    "id": "B1_reliquary_gate",
-   "loadMs": 123.2,
-   "heapMB": 29.08,
+   "loadMs": 183.8,
+   "heapMB": 33.33,
    "liveTex": 75,
    "texMB": 109.35,
    "atlasPages": 2
   },
   {
+   "id": "A5_warden_vestibule",
+   "loadMs": 75.4,
+   "heapMB": 22.73,
+   "liveTex": 57,
+   "texMB": 107.79,
+   "atlasPages": 2
+  },
+  {
+   "id": "B2_vault_stair",
+   "loadMs": 155.1,
+   "heapMB": 38.96,
+   "liveTex": 69,
+   "texMB": 109.35,
+   "atlasPages": 2
+  },
+  {
+   "id": "B3_ossuary_halls",
+   "loadMs": 101.7,
+   "heapMB": 30.27,
+   "liveTex": 78,
+   "texMB": 109.38,
+   "atlasPages": 2
+  },
+  {
    "id": "B6_relic_cell",
-   "loadMs": 64.3,
-   "heapMB": 20.58,
+   "loadMs": 48.9,
+   "heapMB": 19.96,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
@@ -85,81 +85,81 @@
  ],
  "seq2": [
   {
-   "id": "A1_causeway_bridge",
-   "loadMs": 33.3,
-   "heapMB": 17.36,
-   "liveTex": 75,
-   "texMB": 62.73,
-   "atlasPages": 1
-  },
-  {
-   "id": "A2_lamplighters_rest",
-   "loadMs": 14.8,
-   "heapMB": 15.23,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A5_warden_vestibule",
-   "loadMs": 13.4,
-   "heapMB": 14.11,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A4_chain_gallery",
-   "loadMs": 50.1,
-   "heapMB": 20.77,
-   "liveTex": 78,
-   "texMB": 109.43,
-   "atlasPages": 2
-  },
-  {
-   "id": "A6_warden_arena",
-   "loadMs": 62.9,
-   "heapMB": 23.87,
-   "liveTex": 72,
-   "texMB": 109.83,
-   "atlasPages": 2
-  },
-  {
-   "id": "B2_vault_stair",
-   "loadMs": 119.5,
-   "heapMB": 39.25,
-   "liveTex": 69,
-   "texMB": 109.35,
-   "atlasPages": 2
-  },
-  {
    "id": "A3_spire_footing",
-   "loadMs": 149.6,
-   "heapMB": 33.54,
+   "loadMs": 68.6,
+   "heapMB": 24.01,
    "liveTex": 93,
    "texMB": 112.38,
    "atlasPages": 2
   },
   {
-   "id": "B4_choir_vestibule",
-   "loadMs": 61.9,
-   "heapMB": 23.48,
+   "id": "A6_warden_arena",
+   "loadMs": 22.1,
+   "heapMB": 17,
+   "liveTex": 72,
+   "texMB": 109.83,
+   "atlasPages": 2
+  },
+  {
+   "id": "A2_lamplighters_rest",
+   "loadMs": 34.6,
+   "heapMB": 19.95,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
+   "id": "A1_causeway_bridge",
+   "loadMs": 29,
+   "heapMB": 16.3,
+   "liveTex": 78,
+   "texMB": 110.73,
+   "atlasPages": 2
+  },
+  {
+   "id": "A4_chain_gallery",
+   "loadMs": 67.1,
+   "heapMB": 23.4,
+   "liveTex": 78,
+   "texMB": 109.43,
+   "atlasPages": 2
+  },
+  {
    "id": "B1_reliquary_gate",
-   "loadMs": 88,
-   "heapMB": 26.44,
+   "loadMs": 101.8,
+   "heapMB": 29.77,
    "liveTex": 75,
    "texMB": 109.35,
    "atlasPages": 2
   },
   {
+   "id": "A5_warden_vestibule",
+   "loadMs": 67.9,
+   "heapMB": 22.68,
+   "liveTex": 57,
+   "texMB": 107.79,
+   "atlasPages": 2
+  },
+  {
+   "id": "B2_vault_stair",
+   "loadMs": 123.5,
+   "heapMB": 34.65,
+   "liveTex": 69,
+   "texMB": 109.35,
+   "atlasPages": 2
+  },
+  {
+   "id": "B3_ossuary_halls",
+   "loadMs": 89.9,
+   "heapMB": 29.86,
+   "liveTex": 78,
+   "texMB": 109.38,
+   "atlasPages": 2
+  },
+  {
    "id": "B6_relic_cell",
-   "loadMs": 48.7,
-   "heapMB": 19.87,
+   "loadMs": 42.9,
+   "heapMB": 20.13,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
@@ -167,273 +167,273 @@
  ],
  "seqAll": [
   {
-   "id": "A1_causeway_bridge",
-   "loadMs": 31.1,
-   "heapMB": 16.47,
-   "liveTex": 75,
-   "texMB": 62.73,
-   "atlasPages": 1
-  },
-  {
-   "id": "A2_lamplighters_rest",
-   "loadMs": 14.5,
-   "heapMB": 14.31,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A5_warden_vestibule",
-   "loadMs": 13,
-   "heapMB": 13.22,
-   "liveTex": 54,
-   "texMB": 59.79,
-   "atlasPages": 1
-  },
-  {
-   "id": "A4_chain_gallery",
-   "loadMs": 50.3,
-   "heapMB": 18.55,
-   "liveTex": 78,
-   "texMB": 109.43,
-   "atlasPages": 2
-  },
-  {
-   "id": "A6_warden_arena",
-   "loadMs": 62.3,
-   "heapMB": 22.33,
-   "liveTex": 72,
-   "texMB": 109.83,
-   "atlasPages": 2
-  },
-  {
-   "id": "B2_vault_stair",
-   "loadMs": 120.5,
-   "heapMB": 31.51,
-   "liveTex": 69,
-   "texMB": 109.35,
-   "atlasPages": 2
-  },
-  {
    "id": "A3_spire_footing",
-   "loadMs": 153.7,
-   "heapMB": 31.83,
+   "loadMs": 69,
+   "heapMB": 23.28,
    "liveTex": 93,
    "texMB": 112.38,
    "atlasPages": 2
   },
   {
-   "id": "B4_choir_vestibule",
-   "loadMs": 66.2,
-   "heapMB": 21.94,
+   "id": "A6_warden_arena",
+   "loadMs": 21.8,
+   "heapMB": 17.2,
+   "liveTex": 72,
+   "texMB": 109.83,
+   "atlasPages": 2
+  },
+  {
+   "id": "A2_lamplighters_rest",
+   "loadMs": 33.1,
+   "heapMB": 18.45,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
+   "id": "A1_causeway_bridge",
+   "loadMs": 28,
+   "heapMB": 16.47,
+   "liveTex": 78,
+   "texMB": 110.73,
+   "atlasPages": 2
+  },
+  {
+   "id": "A4_chain_gallery",
+   "loadMs": 65.7,
+   "heapMB": 21.21,
+   "liveTex": 78,
+   "texMB": 109.43,
+   "atlasPages": 2
+  },
+  {
    "id": "B1_reliquary_gate",
-   "loadMs": 87.9,
-   "heapMB": 24.23,
+   "loadMs": 96.5,
+   "heapMB": 27.66,
    "liveTex": 75,
    "texMB": 109.35,
    "atlasPages": 2
   },
   {
+   "id": "A5_warden_vestibule",
+   "loadMs": 67.9,
+   "heapMB": 20.09,
+   "liveTex": 57,
+   "texMB": 107.79,
+   "atlasPages": 2
+  },
+  {
+   "id": "B2_vault_stair",
+   "loadMs": 124.6,
+   "heapMB": 30.97,
+   "liveTex": 69,
+   "texMB": 109.35,
+   "atlasPages": 2
+  },
+  {
+   "id": "B3_ossuary_halls",
+   "loadMs": 88.9,
+   "heapMB": 23.6,
+   "liveTex": 78,
+   "texMB": 109.38,
+   "atlasPages": 2
+  },
+  {
    "id": "B6_relic_cell",
-   "loadMs": 48.2,
-   "heapMB": 17.89,
+   "loadMs": 42,
+   "heapMB": 17.67,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
    "id": "B5_choir_engine",
-   "loadMs": 131,
-   "heapMB": 36.32,
-   "liveTex": 84,
-   "texMB": 112.79,
-   "atlasPages": 2
+   "loadMs": 139.2,
+   "heapMB": 38.3,
+   "liveTex": 87,
+   "texMB": 160.79,
+   "atlasPages": 3
   },
   {
-   "id": "B3_ossuary_halls",
-   "loadMs": 83.6,
-   "heapMB": 27.22,
-   "liveTex": 78,
-   "texMB": 109.38,
-   "atlasPages": 2
-  },
-  {
-   "id": "C1_smog_stairs",
-   "loadMs": 74.3,
-   "heapMB": 24.2,
-   "liveTex": 72,
-   "texMB": 109.37,
-   "atlasPages": 2
-  },
-  {
-   "id": "C2_lantern_rooftops",
-   "loadMs": 96,
-   "heapMB": 29.56,
-   "liveTex": 99,
-   "texMB": 110.94,
-   "atlasPages": 2
+   "id": "B4_choir_vestibule",
+   "loadMs": 40,
+   "heapMB": 20.69,
+   "liveTex": 60,
+   "texMB": 155.79,
+   "atlasPages": 3
   },
   {
    "id": "C3_lantern_market",
-   "loadMs": 57.4,
-   "heapMB": 22.32,
+   "loadMs": 76,
+   "heapMB": 20.36,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
-   "id": "D1_quay_gate",
-   "loadMs": 78.8,
-   "heapMB": 22.65,
-   "liveTex": 72,
-   "texMB": 109.31,
-   "atlasPages": 2
-  },
-  {
-   "id": "C5_bridge_of_strings",
-   "loadMs": 79.7,
-   "heapMB": 27.18,
-   "liveTex": 96,
-   "texMB": 110.92,
-   "atlasPages": 2
-  },
-  {
-   "id": "C4_belfry_shrine",
-   "loadMs": 77.3,
-   "heapMB": 28.21,
+   "id": "C1_smog_stairs",
+   "loadMs": 71.2,
+   "heapMB": 25.87,
    "liveTex": 72,
    "texMB": 109.37,
    "atlasPages": 2
   },
   {
+   "id": "D1_quay_gate",
+   "loadMs": 78.9,
+   "heapMB": 22.97,
+   "liveTex": 72,
+   "texMB": 109.31,
+   "atlasPages": 2
+  },
+  {
+   "id": "C6_chimney_cache",
+   "loadMs": 26.2,
+   "heapMB": 15.82,
+   "liveTex": 60,
+   "texMB": 107.82,
+   "atlasPages": 2
+  },
+  {
+   "id": "C2_lantern_rooftops",
+   "loadMs": 98,
+   "heapMB": 28.84,
+   "liveTex": 99,
+   "texMB": 110.94,
+   "atlasPages": 2
+  },
+  {
+   "id": "D2_boiler_yard",
+   "loadMs": 87.8,
+   "heapMB": 26.65,
+   "liveTex": 93,
+   "texMB": 111.04,
+   "atlasPages": 2
+  },
+  {
+   "id": "C4_belfry_shrine",
+   "loadMs": 80.1,
+   "heapMB": 31.2,
+   "liveTex": 72,
+   "texMB": 109.37,
+   "atlasPages": 2
+  },
+  {
+   "id": "C5_bridge_of_strings",
+   "loadMs": 75.5,
+   "heapMB": 28.31,
+   "liveTex": 96,
+   "texMB": 110.92,
+   "atlasPages": 2
+  },
+  {
    "id": "D3_foundry_shaft",
-   "loadMs": 76.7,
-   "heapMB": 31.01,
+   "loadMs": 71,
+   "heapMB": 32.04,
    "liveTex": 75,
    "texMB": 110.95,
    "atlasPages": 2
   },
   {
    "id": "D4_slag_gantries",
-   "loadMs": 106.8,
-   "heapMB": 38.68,
+   "loadMs": 106,
+   "heapMB": 20.71,
    "liveTex": 87,
    "texMB": 112.4,
    "atlasPages": 2
   },
   {
-   "id": "D2_boiler_yard",
-   "loadMs": 89.3,
-   "heapMB": 26.93,
-   "liveTex": 93,
-   "texMB": 111.04,
-   "atlasPages": 2
-  },
-  {
    "id": "D5_matron_vestibule",
-   "loadMs": 17.3,
-   "heapMB": 18.63,
+   "loadMs": 17.1,
+   "heapMB": 18.44,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
-   "id": "C6_chimney_cache",
-   "loadMs": 23.7,
-   "heapMB": 17.41,
-   "liveTex": 60,
-   "texMB": 107.82,
-   "atlasPages": 2
+   "id": "D6_foundry_matron",
+   "loadMs": 87.1,
+   "heapMB": 14.44,
+   "liveTex": 87,
+   "texMB": 160.88,
+   "atlasPages": 3
   },
   {
    "id": "D7_sluice_stairs",
-   "loadMs": 38.5,
-   "heapMB": 20.86,
-   "liveTex": 69,
-   "texMB": 109.34,
+   "loadMs": 57.6,
+   "heapMB": 25.82,
+   "liveTex": 72,
+   "texMB": 157.34,
+   "atlasPages": 3
+  },
+  {
+   "id": "E2_gear_cathedral",
+   "loadMs": 172.1,
+   "heapMB": 19.97,
+   "liveTex": 108,
+   "texMB": 112.42,
    "atlasPages": 2
   },
   {
-   "id": "D6_foundry_matron",
-   "loadMs": 51,
-   "heapMB": 26.82,
-   "liveTex": 84,
-   "texMB": 112.88,
-   "atlasPages": 2
-  },
-  {
-   "id": "E3_caustic_rest",
-   "loadMs": 85.5,
-   "heapMB": 25.87,
-   "liveTex": 63,
-   "texMB": 109.29,
+   "id": "E4_drowned_aqueduct",
+   "loadMs": 93,
+   "heapMB": 27.44,
+   "liveTex": 93,
+   "texMB": 110.9,
    "atlasPages": 2
   },
   {
    "id": "E1_sluice_caisson",
-   "loadMs": 109.3,
-   "heapMB": 12.79,
+   "loadMs": 98,
+   "heapMB": 12.95,
    "liveTex": 90,
-   "texMB": 110.86,
+   "texMB": 110.87,
    "atlasPages": 2
   },
   {
-   "id": "E2_gear_cathedral",
-   "loadMs": 158.2,
-   "heapMB": 18.52,
-   "liveTex": 108,
-   "texMB": 112.41,
-   "atlasPages": 2
+   "id": "E3_caustic_rest",
+   "loadMs": 61.9,
+   "heapMB": 23.59,
+   "liveTex": 66,
+   "texMB": 157.29,
+   "atlasPages": 3
   },
   {
    "id": "E5_pump_hall",
-   "loadMs": 46.8,
-   "heapMB": 21.05,
+   "loadMs": 41.6,
+   "heapMB": 20.54,
    "liveTex": 60,
    "texMB": 155.79,
    "atlasPages": 3
   },
   {
    "id": "F1_spire_lift",
-   "loadMs": 86.1,
-   "heapMB": 20.03,
+   "loadMs": 77.6,
+   "heapMB": 20.1,
    "liveTex": 81,
    "texMB": 110.97,
    "atlasPages": 2
   },
   {
-   "id": "E4_drowned_aqueduct",
-   "loadMs": 108.8,
-   "heapMB": 13.63,
-   "liveTex": 93,
-   "texMB": 110.88,
-   "atlasPages": 2
-  },
-  {
-   "id": "F2_buttress_bridge",
-   "loadMs": 142.3,
-   "heapMB": 18.51,
-   "liveTex": 93,
-   "texMB": 110.9,
-   "atlasPages": 2
-  },
-  {
    "id": "F3_crown_rest",
-   "loadMs": 32.5,
-   "heapMB": 19.35,
+   "loadMs": 107.6,
+   "heapMB": 23.5,
    "liveTex": 57,
    "texMB": 107.79,
    "atlasPages": 2
   },
   {
+   "id": "F2_buttress_bridge",
+   "loadMs": 47.4,
+   "heapMB": 22.91,
+   "liveTex": 93,
+   "texMB": 110.9,
+   "atlasPages": 2
+  },
+  {
    "id": "F4_keeper_arena",
-   "loadMs": 135.6,
-   "heapMB": 15.16,
+   "loadMs": 123.1,
+   "heapMB": 16.58,
    "liveTex": 84,
    "texMB": 112.43,
    "atlasPages": 2

@@ -637,6 +637,8 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); loop.pa
 canvas.addEventListener('webglcontextrestored', () => {
   try {
     renderer.rebuild(); clearCache();
+    scene.chunks = []; scene.props = []; scene.entities = game.player ? [game.player] : []; // old-context objects: drop, don't delete
+    if (game.player) game.player.dispose = null;
     const p = game.player, b = p && p.body;
     if (game.mode !== 'title' && b) loadRoom(game.roomId, { x: b.x + b.w / 2, y: b.y + b.h, newPlayer: true }); else loadRoom(game.roomId || startRoomId(), { noPlayer: !b });
   } catch (err) { console.error('context restore failed', err); }
