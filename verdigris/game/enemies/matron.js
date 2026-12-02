@@ -124,7 +124,7 @@ export class FoundryMatron extends Boss {
     });
   }
   hookWorld() { const [tx, ty] = this.armTipLocal(HS, this.ha); return this.wb(tx, ty + this.hc + 6); }
-  ladleWorld() { const [tx, ty] = this.armTipLocal(LS, this.la); return this.wb(tx, ty + 14); }
+  ladleWorld() { const [tx, ty] = this.armTipLocal(LS, this.la); return this.wb(tx + 14, ty + 18); }
   boxes() {
     const b = this.body, [dx, dy] = this.wb(16, -84);
     const out = [{ x: b.x + 4, y: b.y, w: b.w - 8, h: b.h - 50 }];
@@ -164,7 +164,7 @@ export class FoundryMatron extends Boss {
       this.gantry(P, LS[0], LS[1] + oy, tx, ty + oy, true);
       const lx = tx, ly = ty + oy + 14, tl = this.tilt;
       P.line(tx - 5, ty + oy, lx - 7, ly - 2, IRON[3]); P.line(tx + 5, ty + oy, lx + 7, ly - 2, IRON[3]);
-      const c = Math.cos(tl), s = Math.sin(tl), Rt = (u, v) => [lx + u * c - v * s, ly + u * s + v * c];
+      const c = Math.cos(tl) * 1.6, s = Math.sin(tl) * 1.6, Rt = (u, v) => [lx + u * c - v * s, ly + 4 + u * s + v * c];
       P.poly([Rt(-10, -3), Rt(10, -3), Rt(8, 7), Rt(4, 10), Rt(-4, 10), Rt(-8, 7)], IRON, T(81));
       P.poly([Rt(-9, -3), Rt(9, -3), Rt(8, -1), Rt(-8, -1)], null, { flat: LAVA[1], e: LAVA[1].map((v) => v * 0.9) });
     };
@@ -180,9 +180,9 @@ export class FoundryMatron extends Boss {
     // top dome + chimney stubs
     P.disc(0, cy - 38, 18, 7, IRON, T(61)); P.rect(-6, cy - 48, 12, 6, IRON, { n: [0, -0.4] });
     P.capsule(-14, cy - 40, -15, cy - 50, 2.5, 2.5, IRON, {}); P.capsule(16, cy - 40, 17, cy - 52, 2.5, 2.5, IRON, {});
-    for (let i = 0; i < 9; i++) { // flames
-      const fx = -14 + i * 3.5, fh = 4 + ((i * 5 + Math.floor(this.t * 12)) % 5);
-      P.line(fx, cy - 44, fx + Math.sin(this.t * 9 + i) * 1.5, cy - 44 - fh, (t) => t > 0.6 ? LAVA[2] : t > 0.3 ? LAVA[1] : LAVA[0], { e: [255, 140, 40] });
+    for (let i = 0; i < 7; i++) { // flame tongues licking out of the cap
+      const fx = -10 + i * 3.4, fh = 3 + ((i * 5 + Math.floor(this.t * 10)) % 4), lean = Math.sin(this.t * 6 + i * 1.7) * 1.5;
+      P.poly([[fx - 1.8, cy - 47], [fx + 1.8, cy - 47], [fx + lean, cy - 47 - fh]], null, { flat: LAVA[i % 2], e: LAVA[i % 2].map((v) => v * 0.8) });
     }
     // small status lamps
     for (const [x, y] of [[-30, -6], [-34, 10], [34, -10]]) P.px(x, cy + y, LAVA[0], { e: [255, 90, 30] });

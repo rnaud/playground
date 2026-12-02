@@ -11,23 +11,23 @@ import { EPAL, animLayer, genSurface, genShaft } from './E/props.js';
 import './A/props.js';
 
 export const E_LIGHTS = [
-  { type: 'dir', dir: [-0.2, -1], color: '#8ff0e0', intensity: 0.5, z: 0.5, shadow: true, range: 48, k: 6 },
+  { type: 'dir', dir: [-0.2, -1], color: '#8fe6ee', intensity: 0.5, z: 0.5, shadow: true, range: 48, k: 6 },
   { type: 'dir', dir: [0.6, -0.4], color: '#3a8a84', intensity: 0.2, z: 0.2, shadow: false },
 ];
 
 registerTileStyle('E_masonry', (pc, m, ox, oy, st) => paintMasonry(pc, m, ox, oy, st, {
   ramp: EPAL.stoneTeal, cap: ['#0a1414', '#16241f', '#2a3a2c', '#46503a', '#6c6a46', '#968654', '#b8a066'].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]),
   mortar: [2, 8, 10], iron: EPAL.iron, stain: EPAL.algae, streakRate: 0.3,
-  tuft: [EPAL.algae[2], EPAL.algae[3], EPAL.algae[4]], tuftRate: 0.14, tuftH: 4,
+  tuft: [EPAL.algae[2], EPAL.algae[3], EPAL.algae[4]], tuftRate: 0.05, tuftH: 3,
   fringe: [EPAL.algae[2], EPAL.algae[1], EPAL.algae[0]], fringeRate: 0.22, fringeLen: 7,
-  barnacles: 0.25, shell: EPAL.shell, cobble: true,
+  barnacles: 0.07, shell: [[42, 66, 62], [74, 102, 96], [10, 24, 26]], cobble: true,
 }));
 
 const env = {
-  ambient: { sky: '#4a8a86', ground: '#081214', strength: 0.62 },
-  sky: { stops: ['#145452', '#082630', '#01070a'], glow: { x: 0.45, y: 0.0, r: 0.42, color: '#3fb8a8', strength: 0.7 }, steps: 40 },
-  fogColor: { top: '#0e3e3e', bottom: '#03141a' },
-  godrays: { x: 225, y: -30, parallax: 0, strength: 0.55, threshold: 0.62, decay: 0.965, density: 0.9, color: '#9ffff0' },
+  ambient: { sky: '#4a8494', ground: '#0a1216', strength: 0.66 },
+  sky: { stops: ['#11505a', '#072634', '#01060a'], glow: { x: 0.45, y: 0.0, r: 0.42, color: '#3fb8b0', strength: 0.7 }, steps: 40 },
+  fogColor: { top: '#0b3a46', bottom: '#03121a' },
+  godrays: { x: 225, y: -30, parallax: 0, strength: 0.42, threshold: 0.62, decay: 0.965, density: 0.9, color: '#9ffff0' },
   bloom: { threshold: 0.8, strength: 0.5 },
   grade: { lift: [0.0, 0.012, 0.018], gamma: [1.02, 1, 0.98], gain: [0.95, 1.02, 1.04], saturation: 1.0, contrast: 1.12, exposure: 1.02 },
   post: { levels: 48, dither: 0.5, vignette: 0.55 },
@@ -47,18 +47,18 @@ function layers(room) {
   // 2. the surface far above: rippling bright band (animated), parallax-scrolled
   const sw = 240, surfItems = []; for (let x = -sw; x < span(0.12) + sw; x += sw) surfItems.push({ x, y: (H - 270) * 0.12 - 6 });
   out.push(animLayer({ parallax: 0.12, fps: 6, items: surfItems, emissive: 0.7, frames: () => [0, 1, 2, 3, 4, 5, 6, 7].map((f) => cached(`E_surfL:${f}`, () => genSurface(f, { w: sw, h: 34 }))) }));
-  out.push({ kind: 'fog', parallax: 0.08, parallaxY: 0.08, y: hz(0.08, 120), h: 140, mode: 'ground', density: 0.55, color: '#0b3a3e', scale: 0.016, speed: 0.03, steps: 48, seed: 3 });
+  out.push({ kind: 'fog', parallax: 0.08, parallaxY: 0.08, y: hz(0.08, 120), h: 140, mode: 'ground', density: 0.55, color: '#0a3644', scale: 0.016, speed: 0.03, steps: 48, seed: 3 });
   // 3. mid ruins
-  out.push({ kind: 'sprites', parallax: 0.18, fog: 0.4, tint: [0.75, 0.9, 0.9, 1], items: spread(0.18, 130, 40, (x) => ({ type: 'E_ruin', x, y: hz(0.18, 262), w: rng.int(80, 150), h: rng.int(160, 230), seed: rng.int(10, 20) })) });
+  out.push({ kind: 'sprites', parallax: 0.18, fog: 0.4, tint: [0.75, 0.9, 0.9, 1], items: spread(0.18, 120, 40, (x) => rng.chance(0.5) ? ({ type: 'E_tower', x, y: hz(0.18, 268), w: rng.int(80, 120), h: rng.int(220, 280), seed: rng.int(1, 6) }) : ({ type: 'E_ruin', x, y: hz(0.18, 262), w: rng.int(80, 150), h: rng.int(140, 210), seed: rng.int(10, 20) })) });
   // 4. slanted light shafts from the surface (alpha-dithered, emissive)
   const shafts = bd.shafts ? bd.shafts.map((X) => sx(X, 0.25)) : spread(0.25, 70, 30, (x) => x);
   out.push({ kind: 'sprites', parallax: 0.25, fog: 0, items: shafts.map((x, i) => ({ type: 'E_shaft', x, y: (H - 270) * 0.25 - 4, w: rng.int(18, 40), h: rng.int(170, 230), slant: 0.2 + rng.range(0, 0.25), alpha: rng.range(0.16, 0.28), seed: i, anchor: 'tc' })) });
-  out.push({ kind: 'fog', parallax: 0.3, parallaxY: 0.3, y: hz(0.3, 150), h: 120, mode: 'ground', density: 0.55, color: '#0a3036', scale: 0.022, speed: 0.04, steps: 48, seed: 9,
+  out.push({ kind: 'fog', parallax: 0.3, parallaxY: 0.3, y: hz(0.3, 150), h: 120, mode: 'ground', density: 0.55, color: '#082c38', scale: 0.022, speed: 0.04, steps: 48, seed: 9,
     glow: { x: sx(bd.glowX ?? 240, 0.3), y: hz(0.3, 60), r: 220, strength: 0.4, color: '#2a8a80' } });
   // 5. sunken machinery: big gears and broken arches, dark teal
   const gears = bd.gears ? bd.gears.map(([X, Y, r]) => ({ x: sx(X, 0.45), y: hz(0.45, Y), r })) : spread(0.45, 200, 60, (x) => ({ x, y: hz(0.45, rng.int(150, 190)), r: rng.int(28, 52) }));
   out.push({ kind: 'sprites', parallax: 0.45, fog: 0.28, tint: [0.6, 0.78, 0.78, 1], items: gears.map((g, i) => ({ type: 'E_gear', x: g.x, y: g.y, r: g.r, seed: 20 + i, broken: i % 2 ? 0.18 : 0 })) });
-  out.push({ kind: 'fog', parallax: 0.6, parallaxY: 0.6, y: hz(0.6, 185), h: 40, mode: 'ground', density: 0.5, color: '#0c3a3c', scale: 0.03, speed: 0.06, steps: 48, seed: 5 });
+  out.push({ kind: 'fog', parallax: 0.6, parallaxY: 0.6, y: hz(0.6, 185), h: 40, mode: 'ground', density: 0.5, color: '#0a3440', scale: 0.03, speed: 0.06, steps: 48, seed: 5 });
   return out;
 }
 

@@ -87,8 +87,8 @@ export const CLIPS = {
   // ---- down-attack in air (pogo): legs tucked, blade arcs underneath
   atkDown: { loop: false, air: true, vel: [0, 120], frames: [
     { d: 3, hip: 8, lean: 10, head: 6, lt: 55, ls: 110, bt: 30, bs: 110, blade: [-60, 8], flare: 0.6, ev: 'swing' },
-    { d: 2, hip: 8, lean: 18, head: 14, lt: 50, ls: 100, bt: 25, bs: 100, blade: [62, 17], smear: [-12, 72, 17, 4, 1], flare: 0.8, hit: [-9, -6, 11, 16] },
-    { d: 2, hip: 8, lean: 20, head: 14, lt: 50, ls: 100, bt: 25, bs: 100, blade: [138, 16], smear: [40, 150, 17, 2, 1], flare: 0.8, hit: [-11, -6, 9, 16] },
+    { d: 2, hip: 8, lean: 18, head: 14, lt: 50, ls: 100, bt: 25, bs: 100, blade: [62, 17], smear: [-12, 72, 17, 4, 1], flare: 0.8, hit: [-9, -6, 11, 21] },
+    { d: 2, hip: 8, lean: 20, head: 14, lt: 50, ls: 100, bt: 25, bs: 100, blade: [138, 16], smear: [40, 150, 17, 2, 1], flare: 0.8, hit: [-11, -6, 9, 21] },
     { d: 5, hip: 8, lean: 14, head: 8, lt: 50, ls: 100, bt: 25, bs: 100, blade: [150, 12], flare: 0.7 },
     { d: 5, hip: 8, lean: 6, lt: 30, ls: 60, bt: 0, bs: 60, flare: 0.6 },
   ] },
@@ -124,8 +124,8 @@ export const CLIPS = {
   ] },
   // ---- hook chain: throw (arm aimed at the ring — controller sets `aimDeg`), then swing
   hookThrow: { loop: false, air: true, vel: [60, -60], frames: [
-    { d: 4, hip: 8, lean: 6, head: -10, lt: 20, ls: 30, bt: -14, bs: 40, fa: 140, ff: 0, flare: 0.6 },
-    { d: 600, hip: 8, lean: 4, head: -14, lt: 14, ls: 24, bt: -12, bs: 36, fa: 140, ff: 0, flare: 0.6 },
+    { d: 4, hip: 8, lean: 6, head: -10, lt: 20, ls: 30, bt: -14, bs: 40, fa: 128, ff: 0, flare: 0.6 },
+    { d: 600, hip: 8, lean: 4, head: -14, lt: 14, ls: 24, bt: -12, bs: 36, fa: 128, ff: 0, flare: 0.6 },
   ] },
   swing: { loop: true, air: true, vel: [150, 0], frames: [
     { d: 8, hip: 8, lean: 0, head: -10, lt: 18, ls: 22, bt: -8, bs: 30, fa: 145, ff: 0, flare: 0.6 },
@@ -133,9 +133,9 @@ export const CLIPS = {
   ] },
   // ---- flare: lantern lifted high, burst, lower
   flare: { loop: false, frames: [
-    { d: 6, hip: 7.4, lean: -4, head: -10, fF: [2.5, 0], fB: [-3, 0], fa: 100, ff: 20, lanHand: true, flare: 0.5 },
-    { d: 6, hip: 8.2, lean: -12, head: -20, fF: [2.5, 0], fB: [-3, 0], fa: 138, ff: -6, lanHand: true, flare: 1.0, ev: 'flare' },
-    { d: 18, hip: 8.2, lean: -12, head: -20, fF: [2.5, 0], fB: [-3, 0], fa: 138, ff: -6, lanHand: true, flare: 0.9 },
+    { d: 6, hip: 7.4, lean: -4, head: -10, fF: [2.5, 0], fB: [-3, 0], fa: 100, ff: 20, lanHand: true, bladeTuck: true, flare: 0.5 },
+    { d: 6, hip: 8.2, lean: -12, head: -20, fF: [2.5, 0], fB: [-3, 0], fa: 126, ff: 0, lanHand: true, bladeTuck: true, flare: 1.0, ev: 'flare' },
+    { d: 18, hip: 8.2, lean: -12, head: -20, fF: [2.5, 0], fB: [-3, 0], fa: 126, ff: 0, lanHand: true, bladeTuck: true, flare: 0.9 },
     { d: 8, hip: 7.6, lean: 2, head: -4, fF: [2, 0], fB: [-2.5, 0], fa: 60, ff: 30, flare: 0.4 },
   ] },
   // ---- interact / kneel at a Wayflame (hold last frame while kneeling)
@@ -146,8 +146,8 @@ export const CLIPS = {
   // ---- ability get: crouch, then rise with arms raised, cloak flared, floating 2 px
   abilityGet: { loop: false, frames: [
     { d: 10, hip: 6, lean: 16, head: 20, fF: [3, 0], fB: [-3, 0], fa: 30, ff: 30, flare: 0.5 },
-    { d: 8, y: -1, hip: 8.4, lean: -4, head: -16, fF: [2, 0], fB: [-2, 0], fa: 128, ff: 10, ba: 205, bf: 0, flare: 0.8 },
-    { d: 600, y: -2, hip: 8.6, lean: -10, head: -26, fF: [1.5, 0], fB: [-1.5, 0], fa: 140, ff: 0, ba: 215, bf: 0, flare: 1.0 },
+    { d: 8, y: -1, hip: 8.4, lean: -4, head: -16, fF: [2, 0], fB: [-2, 0], fa: 128, ff: 10, ba: 205, bf: 0, flare: 0.8, bladeTuck: true },
+    { d: 600, y: -2, hip: 8.6, lean: -10, head: -26, fF: [1.5, 0], fB: [-1.5, 0], fa: 132, ff: 20, ba: 215, bf: 0, flare: 1.0, bladeTuck: true },
   ] },
 };
 

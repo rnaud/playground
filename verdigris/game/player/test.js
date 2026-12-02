@@ -99,11 +99,14 @@ const DEMOS = {
   combo: [[0.1, 'attack', true], [0.12, 'attack', false], [0.32, 'attack', true], [0.34, 'attack', false], [0.6, 'attack', true], [0.62, 'attack', false]],
   dash: [[0, 'right', true], [0.4, 'dash', true], [0.42, 'dash', false]],
   updraft: [[0.1, 'jump', true], [0.3, 'jump', false], [0.45, 'jump', true], [0.7, 'jump', false]],
-  wall: [[0, 'left', true], [0.05, 'jump', true], [0.5, 'jump', false], [1.4, 'jump', true], [1.5, 'jump', false]],
+  wall: [[0, 'left', true], [0.05, 'jump', true], [0.5, 'jump', false], [0.9, 'jump', true], [1.1, 'jump', false]],
   hook: [[0, 'right', true], [0.2, 'jump', true], [0.4, 'special', true], [0.42, 'special', false], [0.6, 'right', true]],
   flare: [[0.1, 'special', true], [0.12, 'special', false]],
   pogo: [[0.05, 'jump', true], [0.5, 'down', true], [0.55, 'attack', true], [0.57, 'attack', false]],
   hurt: [[0.1, '!hurt', true]],
+  death: [[0.1, '!kill', true]],
+  kneel: [[0.1, '!kneel', true]],
+  ability: [[0.1, '!ability', true]],
   up: [[0.1, 'up', true], [0.12, 'attack', true], [0.14, 'attack', false]],
 };
 const loop = new Loop({
@@ -137,13 +140,16 @@ if (Q.get('demo')) {
     while (k < script.length && script[k][0] <= t) {
       const [, a, v] = script[k++];
       if (a === '!hurt') { player.hurt(1, player.body.x + 20); continue; }
+      if (a === '!kill') { state.hp = 1; player.hurt(1, player.body.x + 20); continue; }
+      if (a === '!kneel') { player.kneel(); continue; }
+      if (a === '!ability') { player.abilityGet('dash'); continue; }
       if (v && !input.keys[a]) input.pressTime[a] = input.time + 1 / 60;
       input.keys[a] = v;
     }
     loop.update(1 / 60);
   }
   frozen = true;
-  document.title = `DEMO ${Q.get('demo')} t=${at} state=${player.state} clip=${player.clip} pos=${player.body.x},${player.body.y} v=${player.body.vx | 0},${player.body.vy | 0} hits=${dummy.hits}`;
+  document.title = `DEMO ${Q.get('demo')} t=${at} state=${player.state} clip=${player.clip} pos=${player.body.x},${player.body.y} v=${player.body.vx | 0},${player.body.vy | 0} hits=${dummy.hits} cam=${Math.round(camera.view.x)},${Math.round(camera.view.y)}`;
 }
 if (SHOT) { hud.style.display = 'none'; loop.noBlurPause = true; }
 function resize() { const d = window.devicePixelRatio || 1; canvas.width = Math.floor(innerWidth * d); canvas.height = Math.floor(innerHeight * d); }

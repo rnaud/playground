@@ -335,12 +335,14 @@ export function paintWren(pc, mat, J, sec, o) {
 
   // 8. front arm (sleeve + glove), chain + hooked blade
   const Sc = L(J.S), Ec = L(J.elbow), Hc = L(J.hand);
-  stroke(Sc, Ec, 0.75, C.cloak[2], M.CLOAK);
-  stroke(Ec, Hc, 0.6, C.cloak[3], M.CLOAK);
-  put(Hc[0], Hc[1], C.glove, M.GLOVE);
-  let bladeC, chainFrom = Hc;
+  const raised = J.hand[1] < J.S[1] - 1.5 || Math.abs(J.hand[0] - J.S[0]) > 4;
+  if (raised) { stroke(Sc, Ec, 1.3, C.outline, M.OUT); stroke(Ec, Hc, 1.2, C.outline, M.OUT); }   // separate the arm from hood/cloak
+  stroke(Sc, Ec, 0.75, C.cloak[3], M.CLOAK);
+  stroke(Ec, Hc, 0.6, raised ? C.rim : C.cloak[3], M.CLOAK);
+  put(Hc[0], Hc[1], raised ? C.boot[1] : C.glove, M.GLOVE);
+  let bladeC, chainFrom = p.bladeTuck ? L(J.T(2.8, 1.2)) : Hc;   // bladeTuck: hook hangs from the belt (hand busy)
   if (J.bladeAt) bladeC = L(J.bladeAt);
-  else { const e = sec.hook.end(0, 0); bladeC = [Hc[0] + e[0], Hc[1] + e[1]]; }
+  else { const e = sec.hook.end(0, 0); bladeC = [chainFrom[0] + e[0], chainFrom[1] + e[1]]; }
   if (o.bladeOverride) bladeC = o.bladeOverride;           // hook throw: blade travels in world
   if (!o.noBlade) {
     line(chainFrom, bladeC, (i) => (i % 2 ? C.blade[0] : C.blade[1]), M.CHAIN);

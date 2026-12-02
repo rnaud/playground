@@ -42,7 +42,9 @@ export class Scene {
     // free the previous room's baked tile textures (room transitions would otherwise leak GPU memory)
     for (const c of this.chunks || []) for (const k of ['albedo', 'nrm', 'emi']) this.gl.deleteTexture(c.sprite.set[k]);
     this.def = def;
-    const legend = { ...DEFAULT_LEGEND, ...(def.legend || {}) };
+    // A room legend fully REPLACES the default one (WORLD.md rooms: only '# = ^ ~' collide; letters are markers).
+    // Set legendMerge:true to extend DEFAULT_LEGEND instead.
+    const legend = def.legend ? (def.legendMerge ? { ...DEFAULT_LEGEND, ...def.legend } : def.legend) : DEFAULT_LEGEND;
     this.map = TileMap.fromStrings(def.tiles, legend);
     this.physics = new Physics(this.map);
     this.bounds = { x: 0, y: 0, w: this.map.pw, h: def.height ?? this.map.ph };

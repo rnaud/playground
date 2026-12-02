@@ -24,8 +24,15 @@ export class TestPlayer extends PlaceholderPlayer {
     const g = this.game, inp = g.input;
     if (this.invuln > 0) this.invuln -= dt;
     if (this.lock > 0) { this.lock -= dt; const b = this.body; b.vy = Math.min(330, b.vy + 1280 * dt); scene.physics.moveBody(b, dt); b.vx *= 0.9; return; }
+    if (Q.get('autohit')) { // walk to the nearest hurt box, jump if it is above
+      let best = null, bd = 1e9; const c = this.center;
+      for (const e of scene.entities) if (e !== this && e.hurtBoxes) for (const h of e.hurtBoxes) { const d = Math.abs(h.x + h.w / 2 - c.x) + Math.abs(h.y + h.h / 2 - c.y) * 0.5; if (d < bd) { bd = d; best = h; } }
+      inp.keys.left = inp.keys.right = false;
+      if (best) { const gap = c.x < best.x ? best.x - c.x : c.x > best.x + best.w ? c.x - best.x - best.w : 0; if (gap > 12) inp.keys[c.x < best.x ? 'right' : 'left'] = true; if (best.y + best.h < this.body.y - 4 && this.body.onGround && Math.random() < 0.05) inp.pressTime.jump = inp.time; inp.keys.jump = best.y + best.h < this.body.y; }
+    }
     super.update(dt, scene, inp, g.audio);
     if (this.atkT >= 0) { this.atkT += dt; if (this.atkT > 0.3) this.atkT = -1; }
+    if (Q.get('autohit') && this.atkT < 0 && (this.autoT = (this.autoT || 0) + dt) > 0.3) { this.autoT = 0; inp.pressTime.attack = inp.time + 0.05; const e = scene.entities.find((q) => q !== this && !q.dead); if (e) this.facing = Math.sign(e.cx - this.center.x) || 1; }
     if (inp.pressed('attack', 0.1) && this.atkT < 0) { this.atkT = 0; this.swing++; this.combo = (this.combo + 1) % 3; g.audio.sfx('slash'); }
   }
   get attackBoxes() {

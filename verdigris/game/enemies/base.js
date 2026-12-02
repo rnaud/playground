@@ -65,6 +65,7 @@ export class Painter {
     return rampAt(r, t, px, py);
   }
   put(px, py, c, nx, ny, o) {
+    const l = Math.hypot(nx, ny); if (l > 0.94) { nx *= 0.94 / l; ny *= 0.94 / l; } // keep nz real in the shader
     const opt = { n: [nx * this.f, ny], h: o && o.h != null ? o.h : 0.8 };
     if (o && o.e) opt.e = o.e; else { const k = (o && o.k) || this.k; c = [c[0] * k, c[1] * k, c[2] * k]; }
     this.pc.set(px, py, c, opt);

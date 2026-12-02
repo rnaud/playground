@@ -66,6 +66,40 @@ void main(){
   o = vec4(c * uBright, 1.0);
 }`;
 
+// Lit parallax layer (opt-in per layer: lit: k, rim: {color, dir:[x,y] towards light, k}). Cheap: no shadows,
+// no N·L for point lights — screen-space falloff of the frame's lights (parallax ignored) tints the pre-shaded
+// layer art, plus an optional directional rim from the sprite normals. Then fog as usual.
+const FWD_LIT_FS = HEAD + `
+layout(std140) uniform Lights { vec4 L[${MAX_LIGHTS * 4}]; };
+uniform int uCount; uniform sampler2D uAlbedo, uNormal, uEmissive;
+uniform vec3 uFogTop, uFogBot, uRimCol; uniform float uBufH, uBright, uLit, uRimK; uniform vec2 uRimDir;
+in vec2 vUv; in vec4 vColor; flat in vec4 vParam; in vec2 vLocal;
+out vec4 o;
+void main(){
+  int fl = int(vParam.z + 0.5);
+  vec4 a = texture(uAlbedo, vUv); vec3 e = texture(uEmissive, vUv).rgb; vec4 nt = texture(uNormal, vUv);
+  a *= vColor;
+  if (a.a < bayer4(gl_FragCoord.xy)) discard;
+  vec2 n = vec2(nt.r * 2.0 - 1.0, -(nt.g * 2.0 - 1.0)); if ((fl & 1) != 0) n.x = -n.x;
+  vec2 p = floor(gl_FragCoord.xy) + 0.5; vec3 acc = vec3(0.0);
+  for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+    if (i >= uCount) break;
+    vec4 la = L[i*4], lb = L[i*4+1], lc = L[i*4+2], ld = L[i*4+3];
+    if (int(lc.x + 0.5) == 2) continue;
+    vec2 dv = la.xy - p; float dist = length(dv); if (dist > la.z) continue;
+    float q = dist / la.z; float att = pow(1.0 - q * q, ld.w);
+    float ndl = clamp(dot(normalize(vec3(n, 0.6)), normalize(vec3(dv, lb.w))) * 0.6 + 0.4, 0.0, 1.0);
+    acc += lb.rgb * la.w * att * ndl;
+  }
+  vec3 rd = vec3(normalize(uRimDir * vec2(1.0, -1.0) + 1e-5), 0.0);
+  float rim = uRimK > 0.0 ? max(dot(n, rd.xy), 0.0) * step(0.15, length(n)) : 0.0;
+  vec3 lit = a.rgb * (1.0 + uLit * qband3(acc, 5.0, 0.18, gl_FragCoord.xy)) + uRimCol * rim * uRimK;
+  float yd = 1.0 - gl_FragCoord.y / uBufH;
+  vec3 fogc = mix(uFogTop, uFogBot, yd);
+  vec3 c = mix(lit, fogc, vParam.y) + e * vParam.x * (1.0 - vParam.y * 0.6);
+  o = vec4(c * uBright, 1.0);
+}`;
+
 const SKY_FS = HEAD + `
 uniform vec2 uRes; uniform vec3 uC0, uC1, uC2; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform float uSteps;
 out vec4 o;
@@ -348,13 +382,13 @@ export class Renderer {
     this.batch = new QuadBatch(gl);
     const P = (fs, n, vs = FS_VS) => new Program(gl, vs, fs, n);
     this.p = {
-      mrt: P(MRT_FS, 'mrt', QUAD_VS), fwd: P(FWD_FS, 'forward', QUAD_VS), sky: P(SKY_FS, 'sky'), fog: P(FOG_FS, 'fog'),
+      mrt: P(MRT_FS, 'mrt', QUAD_VS), fwd: P(FWD_FS, 'forward', QUAD_VS), fwdLit: P(FWD_LIT_FS, 'forwardLit', QUAD_VS), sky: P(SKY_FS, 'sky'), fog: P(FOG_FS, 'fog'),
       steam: P(STEAM_FS, 'steam'), seed: P(JFA_SEED_FS, 'jfaSeed'), step: P(JFA_STEP_FS, 'jfaStep'), dist: P(JFA_DIST_FS, 'jfaDist'),
       light: P(LIGHT_FS, 'light'), comp: P(COMPOSITE_FS, 'composite'), water: P(WATER_FS, 'water'),
       godMask: P(GOD_MASK_FS, 'godMask'), godBlur: P(GOD_BLUR_FS, 'godBlur'), bright: P(BRIGHT_FS, 'bright'), blur: P(BLUR_FS, 'blur'),
       post: P(POST_FS, 'post'), up: P(UPSCALE_FS, 'upscale'),
     };
-    this.p.light.block('Lights', 0); this.p.comp.block('Lights', 0);
+    this.p.light.block('Lights', 0); this.p.comp.block('Lights', 0); this.p.fwdLit.block('Lights', 0);
     this.ubo = gl.createBuffer();
     this.lightData = new Float32Array(MAX_LIGHTS * 16);
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
@@ -439,6 +473,8 @@ export class Renderer {
     const fogTop = rgbf(env.fogColor.top), fogBot = rgbf(env.fogColor.bottom);
     this._fog = { uFogTop: fogTop, uFogBot: fogBot, uBufH: H };
 
+    // 0. lights first (lit background layers read the UBO too)
+    const n = this._lightN = this._uploadLights();
     // 1. background
     t.hdrA.bind(); gl.disable(gl.BLEND);
     this._sky();
@@ -453,7 +489,6 @@ export class Renderer {
     this._jfa();
 
     // 4. lights
-    const n = this._uploadLights();
     t.light.bind(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     this.p.light.use().set({ uCount: n, uRes: [W, H], uBands: env.lightBands, uSelf: env.wallPenetration ?? 6 })
       .tex('uNrm', t.gbuf.textures[1], 0).tex('uSdf', t.sdf.tex, 1).tex('uAlb', t.gbuf.textures[0], 2);
@@ -569,7 +604,11 @@ export class Renderer {
       gl.disable(gl.BLEND);
       const par = L.parallax ?? 0.5, pary = L.parallaxY ?? par;
       const fogc = L.fogColor ? { uFogTop: rgbf(L.fogColor), uFogBot: rgbf(L.fogColor) } : {};
-      this.batch.begin(this.p.fwd, this.W, this.H, { ...this._fog, ...fogc, uBright: L.bright ?? 1 });
+      if (L.lit || L.rim) {
+        const rim = L.rim || {};
+        this.batch.begin(this.p.fwdLit, this.W, this.H, { ...this._fog, ...fogc, uBright: L.bright ?? 1, uCount: this._lightN || 0, uLit: L.lit || 0,
+          uRimCol: rgbf(rim.color || '#000000'), uRimDir: rim.dir || [-0.7, -0.7], uRimK: rim.k ?? (L.rim ? 0.6 : 0) });
+      } else this.batch.begin(this.p.fwd, this.W, this.H, { ...this._fog, ...fogc, uBright: L.bright ?? 1 });
       for (const it of L.items) {
         const s = it.sprite;
         const [bx, by] = this.toBuf(it.x, it.y, par, pary);

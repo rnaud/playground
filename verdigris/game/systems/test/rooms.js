@@ -29,8 +29,10 @@ export const sys_a = {
 
 const Eb = '#' + '.'.repeat(58) + '#', Wb = '#'.repeat(60);
 const floorB = '#'.repeat(40) + '...' + '#'.repeat(17);
+// sys_b exercises lit parallax layers (renderer: per-layer lit/rim)
+const litLayers = (testroom.layers || []).map((L) => L.kind === 'sprites' ? { ...L, lit: 1.2, rim: { color: '#ffb36b', dir: [-0.6, -0.8], k: 0.35 } } : L);
 export const sys_b = {
-  ...base, id: 'sys_b', name: 'Gate Gallery', district: 'A', map: { x: 1, y: 0 },
+  ...base, layers: litLayers, id: 'sys_b', name: 'Gate Gallery', district: 'A', map: { x: 1, y: 0 },
   tiles: [Wb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb, Eb,
     '.' + '.'.repeat(58) + '#', '.' + '.'.repeat(58) + '#', '.' + '.'.repeat(58) + '#',
     floorB, floorB, floorB],

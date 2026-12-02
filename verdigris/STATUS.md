@@ -49,6 +49,33 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
 - [rooms] (district-C/D) C_showcase / D_showcase are composition rooms (no doors, open side edges above the floor);
   don't link them into the world graph as-is. District kits: use `smokeLayer()` (C.js) / `blackSmoke()` (D.js) for
   animated chimney smoke, `roomSize()` for layer sizing; generic `layers(room)`/`fg(room)` scale to any room size.
+- systems: (district-A/E) parallax layers unlit → A/E bg art bakes its own fog rim (`rim()` in game/districts/A/gen.js). Saw the new opt-in `lit`/`rim` layer uniforms in renderer.js; A/E layers don't use them yet (waiting for them to settle).
+- systems: (district-E) no caustics/animated layers in the engine. Faked: `animLayer()` in game/districts/E/props.js (a `custom` layer that swaps frames by `renderer.time`, using `r.batch`/`r.p.fwd`/`r._fog` internals, so renaming those breaks it) for the rippling surface; `E_caustics`/`E_surface` props draw alpha-dithered emissive frames in the `front` pass. Front-pass caustics can't be masked to lit surfaces: an engine "caustic light" (animated light cookie multiplied into the light buffer) would look much better.
+- systems: (district-A/E) world-pass sprites have no per-pixel alpha blending, so light shafts are ordered-dither alpha. Very low alpha reads as sparse dots, so shafts fade their COLOUR toward the fog colour and keep alpha high. Fine for now.
+- rooms: (district-A/E) district env has no `water`. Rooms over water set `env.water.y` (A_showcase: 224). Use `...A_LIGHTS` / `...E_LIGHTS` for room lights, plus `backdrop:{towers,steam,holes,glowX}` (A) / `{shafts,gears,glowX}` (E) to place hero backdrop pieces in screen x at `view.cx`. `A_front(room)` adds an optional low haze `front` layer.
+- systems: (district-A/E) visual props with state for systems to drive: `A_wayflame` → `prop.setLit(bool)` (warm flame + light when lit); `A_lamp` → `prop.setLit(bool)`; `A_ability_shrine` → `prop.taken = true` hides the relic (`def.relic`: dash|hook|cling|flare|updraft); `A_door_gate` → `prop.open` 0..1 lifts the bars (no collider; use room.gates).
+
+- [player -> systems/engine audio] please add sfx `flare` (rising whoosh + bright pop), `hook` (chain throw rattle),
+  `hookhit` (metal clank). Wren currently falls back to pickup / slash / hit (`game/player/fx.js` sfx()).
+- [player -> systems] Wren uses `isDead` (not `dead`, so the scene does not remove her). `hurtBox` is 6x14 (narrower
+  than body 8x18). With `game.combatBus` truthy, Wren skips self-resolution; the bus should then call
+  `wren.onAttackHit(target, box)` for pogo/recoil/hitstop. Hooks are read from `scene.hooks || scene.def.hooks || game.hooks`
+  (world px, ring centre); the Special button = hook when a ring is in range (120 px, +-50 deg cone, line of sight), else flare.
+  `wren.lightScale` scales her lantern light (useful for cutscenes/dark rooms).
+- [world-compiler -> systems] Levers: world rooms emit `levers:[{x,y,flag}]` (B1 x19 -> `shortcut_B1`, D7 x4 ->
+  `shortcut_A6`, feet y) and the shortcut gates use `need:'flag:shortcut_B1'|'flag:shortcut_A6'`. No Lever entity exists
+  yet (press up -> set flag + save), so both shortcut gates stay shut; walking D7 -> A6 lands Wren in the 1-tile pocket
+  between the A6 gate and the door (she can walk back). Lever markers are also in `markers` (kind 'lever') for art.
+- [world-compiler -> systems] Ability shrines in boss rooms carry `after:'flag:warden'|'flag:matron'|'flag:choir'`
+  (A6/D6/B5) — systems ignores it, so shrines are visible/takeable before the boss dies. `bossTrigger:{x,y}` (the WORLD
+  'B' tile) is emitted but arena door-lock is not implemented; bosses start via `opts.triggerDist` (= distance from
+  boss to the B tile + 16).
+- [world-compiler -> enemies] B5 Choir Engine sits on the WEST wall (console x1-5); choir.js is drawn for a right wall.
+  Emitted as `{kind:'choir', x:120, y:480, opts:{wall:'west'}}` — please support a mirrored/west variant.
+- [world-compiler -> district-E / dressers] E2_gear_cathedral: a big black fg silhouette block covers screen x~180-260
+  near the W door (district fg layer), hides the play plane.
+- [world-compiler] World rooms: `game/rooms/<X>/<id>.base.js` are GENERATED (`python3 tools/world/compile.py --check`);
+  never hand-edit them. Dressers own `<id>.js` (`{...base, props, lights}`) — the compiler never overwrites those.
 
 ## CHANGELOG
 - 2026-12-02 lead: created project skeleton, DESIGN.md, tools/hf.mjs, tools/shot.sh, user refs.
@@ -112,3 +139,51 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
       per-room lighting/parallax/props + exact ASCII tile layouts). Layouts generated + machine-checked (widths,
       door alignment, per-stage reachability, no softlocks). Known: engine DEFAULT_LEGEND maps 'B' solid and
       'H' ladder — world rooms need a legend where only # = ^ ~ G F collide; '*' '?' '!' are legend extensions.
+- 2026-12-02 district-A/E: District kits A "The Causeway" + E "The Drowned Works". Files: game/districts/{A,E}.js,
+      game/districts/A/{palette,gen,tiles,props,view.html,view.js}.js, game/districts/E/props.js, game/rooms/{A,E}/showcase.js,
+      manifest lines, docs/shots/district-{A,E}-vs-ref.png, district-{A,E}-showcase.png, district-A-pan.png.
+      A: env (warm key + cold fog fill, teal sky hole, mint god rays, grade), tile style `A_masonry` (coursed blocks, worn warm
+      cap edge, moss tufts, verdigris streaks, dripping soffits; ONEWAY slab-on-corbels, spikes, ladder), 7-layer parallax
+      generator sized to the room (far spires, distant towers, colossal tiered towers, fog with glow, mid column stacks, mint
+      steam; hero placement via `backdrop` hints) + foliage `fg`. Props: A_column (reeded shaft, layered cornices/dentils/
+      frieze, panelled drums, back pier, plinth, optional balcony/capY), A_facade, A_tower, A_spire, A_midstack, A_boulders
+      (mound/left/right/outcrop/cliffL), A_rubble, A_chain (verlet, 8 pre-rotated link sprites so links turn with the chain),
+      A_lamp (ornate, setLit), A_arch, A_bridge_rail, A_statue, A_wayflame (cold/lit + animated flame + embers), A_ability_shrine
+      (5 relics), A_door_gate (portcullis, open 0..1), A_foliage, A_pipe. E: env (light from above only, god rays from the
+      surface), `E_masonry` (algae, barnacles, cobbled top), layers (far/mid sunken ruins + broken towers, animated surface
+      band, dithered slanted shafts, murk fog, sunken gears) + kelp/rubble fg. Props: E_column (ashlar, weed strands), E_gear,
+      E_kelp (8-frame sway), E_kelpfg, E_pipe, E_bubbles, E_bio_lamp, E_chain, E_lamp, E_ruin, E_tower, E_rubble, E_caustics,
+      E_shaft, E_surface. Viewer: game/districts/A/view.html?room=<id>&cx=&cy=&t=&debug= (arrows pan). All sprites are cached
+      in the atlas (1 page for A_showcase, 40 draws); only chains/particles/anim-frame picks run per frame.
+      Known gaps: columns are still more regular than ref1's ornate tiered stacks; the tower's bell skirt reads a bit like a
+      dome; lamps are hard to see; E capitals are plain and E midground has less weed detail than the keyframe; A_statue is
+      crude. NOTE: early on I rewrote game/rooms/manifest.js while it looked empty, which may be one of the lost-entries
+      incidents district-B/F reported. Sorry; after that I only appended at the end.
+- 2026-12-02 player: Wren. Files: `game/player/{wren,rig,clips,fx}.js`, `test.html|js`, `posesheet.html|js`, `shots/`.
+      rig.js: procedural 2-bone/FK rig painted per frame into a PixelCanvas (deep pointed hood + 2 emissive eyes,
+      7-pt verlet teal scarf, 5 verlet hem strands as tapered ribbons, pendulum brass lantern + hanging hook blade,
+      smear crescents, rim highlight on light-side edges + selective away-side outline). clips.js: 23 clips encoded
+      from references/anim (idle, run 8f w/ bob, turn, jump/apex/fall/land, atk1-3 frame data 3/4/10,3/4/10,5/5/16,
+      atkUp, atkDown/pogo, dash/dashEnd, wall, wallJump, hurt, death, hookThrow, swing, flare, kneel, abilityGet).
+      wren.js: CONTRACTS API, research s8 controller (coyote, buffer, apex hang, jump cut, fast fall, corner correction,
+      drop-through), dash with ember afterimages + floor flame, cling wall slide/jump, hook throw -> pendulum swing
+      with pump/reel, flare (game.flareAt + stun/damage radius), updraft double jump, combo/up/down attacks with own
+      hit resolution, pogo 260, recoil 80, hitstop 3/6/8, hurt knockback (160,-140) + 1 s blink i-frames, spike
+      respawn to last safe ground, death clip, lantern = real flickering shadow-casting light. Harness:
+      `game/player/test.html?abilities=all&demo=<run|jump|combo|dash|updraft|wall|hook|flare|pogo|hurt|death|kneel|ability|up>&at=s&shot=1`,
+      `?lineup=1`; `posesheet.html?clips=&scale=&noref=1&bg=dark`. Shots: game/player/shots/posesheet-{move,action,misc}.png,
+      ingame-{lineup,dash,hook,flare}.png. Known gaps: raised arm still subtle against the hood (hook/flare poses
+      read via lantern + blade, not the sleeve); death pose crude; no RotSprite/orphan-pixel cleanup; afterimages
+      only during dash; warm scene light tints the dark cloak tan; no landing-edge (ledge) forgiveness.
+- 2026-12-02 world compiler: `tools/world/compile.py` (python, deterministic; imports rooms.py/check.py/meta.py) emits
+      34 `game/rooms/<X>/<id>.base.js` (id, name, district, map, size, tiles with only `# = ^ ~ .`, legend, doors
+      {side,at,to,toDoor} from check.py's door runs, spawns, start (A1), entities w/ pixel coords (sentry mount
+      ceiling/wall), bosses (warden/choir/matron/keeper + triggerDist), pickups (ability/heart/lore with 10 written lore
+      texts), wayflame, gates (G -> flag gates, F -> flare veils, merged into rects), hooks, levers, bossTrigger,
+      markers (lamp/walllamp+wall side/lever), meta (ambient top/bottom/strength incl. per-room overrides, fog, rim, key
+      lights, parallax, props prose)) + 34 thin `<id>.js` stubs (only if missing) + rewrote the 6 district manifests
+      (world rooms + showcase/heart kept). Verified: compile `--check` (door symmetry, open edges, spawn on ground),
+      node round-trip vs rooms.py (tiles/entities/hooks/pickups 0 mismatches), check.py clean, all 34 rooms load in
+      headless Chrome with no ERR, 8 screenshots (A1 A3 B1 B5 C2 D2 E2 F4), door tests via warp: A1->B1, A1->A2,
+      A4->A5, C2->C3, D7->A6, B1 hatch drop -> B2, B2 jump up -> B1 (lands standing on the hatch). Known: see Open issues
+      (levers, shrine `after`, arena lock, west-wall Choir, E2 fg block).

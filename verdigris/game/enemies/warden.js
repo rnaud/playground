@@ -153,7 +153,7 @@ export class Warden extends Boss {
     // back chain
     const chain = (c, dark) => c.sample(2).forEach((p, i) => {
       const x = (p.x - ox0) * fl, y = p.y - oy0, k = dark ? 0.7 : 1, cA = PAL.rust[4].map((v) => v * k), cB = PAL.rust[2].map((v) => v * k);
-      if (i % 3 === 0) { P.px(x - 1, y, cA, { k: 1 }); P.px(x + 1, y, cB); } else P.px(x, y, i % 3 === 1 ? cA : cB);
+      if (i % 2 === 0) { P.px(x - 1, y, cA); P.px(x + 1, y, cB); P.px(x, y, [20, 12, 8]); } else { P.px(x, y, cA); P.px(x, y + 1, cB); }
     });
     chain(this.chains[0], true);
     // ---- back arm: gauntlet fist

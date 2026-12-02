@@ -3,7 +3,7 @@
 // dart attack: nose-down tilt + abdomen flare telegraph (0.35 s) -> dart -> return tail-first.
 // Ref: references/locked/lampmoth-side-base.png, references/anim/lampmoth-flutter/NOTES.md.
 
-import { Enemy, PAL, EMI, PI, clamp } from './base.js';
+import { Enemy, PAL, EMI, PI, clamp, lerp } from './base.js';
 import { hash2 } from '../../engine/pixel.js';
 
 const WING_FRAMES = [ // forewing outline per flap frame (local, root at 0,0, +x = head side)
@@ -84,7 +84,10 @@ export class Lampmoth extends Enemy {
     const K = 1.45, R = (x, y) => [bx + (x * ca - y * sa) * K, by + (x * sa + y * ca) * K];
     const wingPoly = (pts, root, rmp, seed, scale = 1) => {
       const out = pts.map(([x, y]) => R(root[0] + x * scale, root[1] + y * scale));
-      P.poly(out, rmp, { n: [0, -0.35], pillow: 0.2, tex: [PAL.mothFur, 0.25, 0.6, seed] });
+      P.poly(out, rmp, { n: [0, -0.35], pillow: 0.2, tex: [PAL.mothFur, 0.25, 0.6, seed], k: 0.95 });
+      // venation: lines from the root toward the outer vertices
+      const r0 = out[0];
+      for (let i = 2; i < out.length - 1; i += 2) P.line(r0[0], r0[1], lerp(r0[0], out[i][0], 0.85), lerp(r0[1], out[i][1], 0.85), rmp[1]);
     };
     // hind wing (back), forewing back layer
     wingPoly(HIND_FRAMES[fr], [-0.5, -1.5], PAL.moth.slice(0, 4), 3, 1);
@@ -94,7 +97,7 @@ export class Lampmoth extends Enemy {
     for (let k = 0; k < 4; k++) {
       const [sx, sy] = R(-1 - k * 1.6, 1 + k * 0.5), r = 3.1 - k * 0.55;
       const t = 1 - k / 5, e = EMI.amber.map((v) => Math.min(255, v * g * 0.5 * (0.5 + 0.5 * t)));
-      P.disc(sx, sy, r * K, r * 0.92 * K, null, { flat: k % 2 ? [255, 176, 80] : [255, 208, 112], e, h: 0.9 });
+      P.disc(sx, sy, r * K, r * 0.92 * K, null, { flat: k % 2 ? [200, 96, 30] : [240, 150, 60], e: e.map((v, c) => v * (c === 0 ? 1 : c === 1 ? 0.7 : 0.4)), h: 0.9 });
     }
     for (let k = 0; k < 3; k++) { const [x0, y0] = R(-1.8 - k * 1.6, -1 + k * 0.5), [x1, y1] = R(-1.8 - k * 1.6, 3.6 + k * 0.4); P.line(x0, y0, x1, y1, [150, 70, 24], { e: [110, 50, 10] }); }
     // thorax + head (fur)

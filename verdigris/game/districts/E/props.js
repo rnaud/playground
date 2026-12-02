@@ -3,16 +3,16 @@
 //        E_surface   (+ animLayer() helper for animated parallax layers).
 import { PixelCanvas, RNG, makeRamp, hex, mixc, mulc, rampAt, clamp, lerp, fbm, valueNoise, hash2, normalize3, cellular, cached, pipe, rock } from '../../../engine/pixel.js';
 import { registerProp } from '../../../engine/scene.js';
-import { genColumn, genLamp, chainProp } from '../A/props.js';
+import { genColumn, genLamp, chainProp, genTower } from '../A/props.js';
 import { drum, moldings, fillArcGaps, weather, rim, boulderPile } from '../A/gen.js';
 import { cylShade, arcOff } from '../A/palette.js';
 
 const R = Math.round;
 export const EPAL = {
   // sunken stone: teal-black shadows -> olive-grey -> warm-olive lit (lantern/caustic catches)
-  stone: makeRamp(['#020809', '#061113', '#0b1819', '#111e1d', '#182420', '#202a23', '#2a3026', '#363628', '#433c2b', '#52462f', '#655234', '#7a613b'], 15),
+  stone: makeRamp(['#020707', '#071010', '#0d1614', '#141c18', '#1c211b', '#26281e', '#322e22', '#403626', '#4f3f2a', '#61492f', '#765535', '#8e643d'], 15),
   stoneTeal: makeRamp(['#01070a', '#031015', '#06181d', '#0a2025', '#0e282c', '#133134', '#1a3a3a', '#244644', '#30524e'], 12),
-  far: makeRamp(['#06222a', '#0a2c34', '#0f363c', '#154245', '#1c4d4d', '#255a57'], 8),
+  far: makeRamp(['#051c26', '#08242f', '#0c2d38', '#113640', '#18414a', '#214c54'], 8),
   iron: makeRamp(['#030809', '#0a1214', '#121c1c', '#1c2622', '#2a3028', '#3c3a2c', '#5a3a2a', '#7a5236', '#8e6a44'], 10),
   algae: ['#081a14', '#0e281a', '#153720', '#1f4826', '#2e5e2e'].map(hex),
   silt: makeRamp(['#050d0d', '#0c1a18', '#162420', '#20302a', '#2a3a30', '#3a4a3a'], 8),
@@ -23,7 +23,7 @@ export const L_DOWN = normalize3([-0.25, -0.85, 0.48]);   // light from the surf
 
 // ------------------------------------------------------------------ algae-covered column
 export function genEColumn(o = {}) {
-  return genColumn({ ramp: EPAL.stone, light: L_DOWN, drip: EPAL.algae, moss: EPAL.algae, mossRate: 0.3, dripRate: 0.22, dripLen: 36, dripK: 0.5, pier: false,
+  return genColumn({ ramp: EPAL.stone, light: normalize3([-0.55, -0.5, 0.67]), drip: EPAL.algae, moss: EPAL.algae, mossRate: 0.3, dripRate: 0.22, dripLen: 36, dripK: 0.5, pier: false,
     rimColor: '#2a7a72', rimK: 0.4, blocks: 7, ...o,
     post(pc) { // trailing weed strands from ledges + barnacle specks
       const rng = new RNG((o.seed || 1) + 300);
@@ -151,8 +151,9 @@ export function genShaft(o = {}) {
       const streak = 0.65 + 0.35 * valueNoise(x * 0.25 - y * slant * 0.25, 0, o.seed || 3);
       const a = (1 - u * u) * (1 - v) * (1 - v * 0.4) * streak * (o.alpha ?? 0.55);
       if (a < 0.03) continue;
-      const c = mixc(g, hex('#7fe8d0'), (1 - v) * 0.5 * (1 - u)).map(R);
-      pc.set(x, y, [c[0], c[1], c[2], R(clamp(a * 1.6, 0, 0.85) * 255)], { e: mulc(c, 0.25 * (1 - v)), h: 0 });
+      const k = clamp(a * 1.8, 0, 1);
+      const c = mixc(hex(o.base || '#0c3638'), mixc(g, hex('#7fe8d0'), (1 - v) * 0.6).map(R), k).map(R);
+      pc.set(x, y, [c[0], c[1], c[2], R(clamp(a * 5, 0, 0.92) * 255)], { e: mulc(c, 0.3 * k), h: 0 });
     }
   }
   return pc;
@@ -264,3 +265,11 @@ registerProp('E_surface', (d) => {
   return { sprite: frames[0], x: d.x, y: d.y, z: d.z ?? -100, draw(r, t) { r.sprite(frames[Math.floor(t * 6) % 8], this.x, this.y, { z: this.z, pass: 'front', parallax: this.parallax, emissive: 1 }); } };
 });
 registerProp('E_kelpfg', (d) => ({ sprite: cached(key('E_kelpfg', d, ['h', 'seed']), () => genKelp(1, { h: d.h || 70, w: 30, strands: 5, seed: d.seed, colors: ['#010605', '#03100c', '#061a14', '#0a2a1e', '#12382a'].map(hex) })), z: 20 }));
+// Sunken tower (bg): the Causeway tower generator in drowned blues, broken top, hanging weed strands.
+registerProp('E_tower', (d) => ({ sprite: cached(key('E_tower', d, ['w', 'h', 'seed']), () => {
+  const pc = genTower({ w: d.w || 110, h: d.h || 260, seed: d.seed || 3, slim: 1, ramp: EPAL.far, rimColor: '#2a6a70', lit: 0, turrets: false });
+  const rng = new RNG((d.seed || 3) + 50);
+  const cut = R(pc.h * rng.range(0.08, 0.2)); // broken crown
+  for (let y = 0; y < cut + 6; y++) for (let x = 0; x < pc.w; x++) if (y < cut || hash2(x >> 1, y, 3) < (cut + 6 - y) / 8) pc.erase(x, y);
+  for (let k = 0; k < pc.w / 3; k++) { const x = rng.int(0, pc.w - 1); let y = cut + rng.int(0, pc.h * 0.7); if (!pc.alpha(x, y)) continue; const len = rng.int(5, 26); for (let j = 0; j < len; j++) pc.set(x + R(Math.sin(j * 0.35 + k) * 1.2), y + j, j < 3 ? [24, 60, 50] : [12, 40, 36]); }
+  return pc; }), z: d.z ?? -40 }));

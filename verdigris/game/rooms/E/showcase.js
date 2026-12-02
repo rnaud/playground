@@ -43,8 +43,8 @@ export default {
     { type: 'E_bubbles', x: X(196), y: 204, rate: 2 },
     { type: 'E_bubbles', x: X(352), y: 200, rate: 1.5 },
     // caustic net on the floor
-    { type: 'E_caustics', x: X(-10), y: 205, w: 260, h: 14, alpha: 0.32, fade: 'down', seed: 6 },
-    { type: 'E_caustics', x: X(250), y: 205, w: 260, h: 14, alpha: 0.32, fade: 'down', seed: 7 },
+    { type: 'E_caustics', x: X(-10), y: 205, w: 260, h: 14, alpha: 0.22, fade: 'down', seed: 6 },
+    { type: 'E_caustics', x: X(250), y: 205, w: 260, h: 14, alpha: 0.22, fade: 'down', seed: 7 },
     // off-view dressing
     { type: 'E_pipe', x: 120, y: 210, len: 140, thick: 9 },
     { type: 'E_pipe', x: 60, y: 120, len: 120, thick: 7, vertical: false },
@@ -54,6 +54,8 @@ export default {
   lights: [
     ...E_LIGHTS,
     { x: X(250), y: 40, color: '#7fe8d0', radius: 240, intensity: 0.5, z: 60, halo: 0.2, k: 8 },
+    // stand-in for Wren's hip lantern (the keyframe has her at centre): warm pool on the cobbles
+    { x: X(222), y: 196, color: '#ffb060', radius: 110, intensity: 1.1, z: 14, halo: 0.6, k: 10, flicker: 0.1, flickerHz: 6 },
   ],
   emitters: [
     { preset: 'mote', x: X(240), y: 120, w: 480, h: 220, rate: 6, over: { color: ['#9ffff0', '#5fd8c4', '#3fa89a'], vy: [-6, -1], emissive: 1.4 } },

@@ -401,7 +401,7 @@ export class Wren {
     const g = this.game, [x, y] = this.lanternWorld, R = K.flareR1;
     this.flareT = 0; this.flareAt = [x, y];
     g.flareAt && g.flareAt(x, y, R);
-    g.flash && g.flash('#fff0c0', 0.08);
+    g.flash && g.flash('#fff0c0', 0.04);
     g.shake && g.shake(0.25);
     sfx(g.audio, 'flare', 'pickup');
     FX.flareBurst(this.particles, x, y);
@@ -588,7 +588,7 @@ export class Wren {
     if (this.flareT >= 0) {
       const t = this.flareT, up = K.flareUp, hold = K.flareHold;
       const k = t < up ? t / up : t < up + hold ? 1 : 1 - (t - up - hold) / K.flareDown;
-      R = K.flareR0 + (K.flareR1 - K.flareR0) * Math.max(0, k); I = 0.95 + 0.9 * Math.max(0, k) * (t < up ? 1.6 : 1);
+      R = K.flareR0 + (K.flareR1 - K.flareR0) * Math.max(0, k); I = 0.95 + 0.45 * Math.max(0, k) * (t < up ? 1.4 : 1);
     }
     if (this.isDead) I *= Math.max(0.15, 1 - this.deathT * 0.6);
     I *= this.lightScale;
@@ -596,7 +596,7 @@ export class Wren {
     this._lightR = R;
     const lx = this.lanternWorld[0] + (ix - body.x), ly = this.lanternWorld[1] + (iy - body.y);
     r.light({ x: lx, y: ly, color: [1, 0.70, 0.42], radius: R * (0.97 + 0.03 * fl), intensity: I * fl, z: 14, halo: 0.4, shadow: true, k: 10, falloff: 2 });
-    if (this.flareT >= 0 && this.flareT < K.flareUp + 0.15) r.light({ x: lx, y: ly - 6, color: [1, 0.92, 0.75], radius: K.flareR1 * 0.6, intensity: 1.4 * (1 - this.flareT / (K.flareUp + 0.15)), z: 40, halo: 0.9, shadow: false });
+    if (this.flareT >= 0 && this.flareT < K.flareUp + 0.15) r.light({ x: lx, y: ly - 6, color: [1, 0.92, 0.75], radius: K.flareR1 * 0.6, intensity: 0.8 * (1 - this.flareT / (K.flareUp + 0.15)), z: 40, halo: 0.5, shadow: false });
   }
   // Paint the rig (current pose + secondary state, sim position) into this.pc.
   rasterize() {
