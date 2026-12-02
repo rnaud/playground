@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261202e';
+} from './world.js?v=20261202f';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261202e';
+} from './actors.js?v=20261202f';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261202e';
+} from './vfx.js?v=20261202f';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from './pixel.js?v=20261202e';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from './pixel.js?v=20261202f';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -1720,7 +1720,7 @@ function updateCamera(dt) {
   frameCamera(camera, D, (W + 2 * MARGIN) / (H + 2 * MARGIN));
   camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz);
   camera.lookAt(cam.x + ox, 0, cam.z + oz);
-  const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]);
+  const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]); U.uPix.value.set(off[2], off[3]);
   snapShadow(sun, cam.x, cam.z, SUN_DIR);
   lantern.position.set(hero.x, 2.4, hero.z);
   U.uPlayer.value.set(hero.x, 0, hero.z);

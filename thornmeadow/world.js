@@ -1,6 +1,6 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
@@ -716,6 +716,121 @@ export function leafMaterial() {
   return m;
 }
 
+// ---------- painted shading, as in the reference scenes ----------
+// Crowns, pines, bushes and boulders are solid forms painted the way the references paint them: a painter's
+// light from the upper left, wrapped round the form, quantised into the object's own palette with a 4 x 4
+// ordered dither, a speckle of leaves or grain, snow or moss on the tops. The painted colour then goes through
+// the scene's real lighting with the normal held straight up (as the old leaf flecks were lit), so day and night,
+// fire pools, cloud shadows and cast shadows all still apply while the bands stay crisp.
+// The dither is fixed to the world, not the screen: U.uPix is the camera's whole-pixel position (from
+// snapCamera), so walking never makes the pattern crawl.
+export const PAINT_L = new THREE.Vector3(-0.72, 0.62, 0.2).normalize();
+U.uPix = { value: new THREE.Vector2() };
+export function paintedMaterial(ramp, { sway = false, mute = true, speck = 0.3, cell = 0.1, snow = null, snowAmt = 0, lift = 0, side = THREE.FrontSide } = {}) {
+  const mat = patch(new THREE.MeshLambertMaterial({ color: 0xffffff, side }), sway, mute), inner = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  const cols = ramp.map((c) => (Array.isArray(c) ? C(...c) : new THREE.Color(c))); while (cols.length < 6) cols.push(cols[cols.length - 1]);
+  mat.onBeforeCompile = (sh) => {
+    inner(sh);
+    Object.assign(sh.uniforms, { uRamp: { value: cols.slice(0, 6) }, uN: { value: Math.min(6, ramp.length) }, uPaintL: { value: PAINT_L }, uSpeck: { value: speck }, uSpeckF: { value: 1 / cell },
+      uSnow: { value: snow ? C(...snow) : new THREE.Color(1, 1, 1) }, uSnowAmt: { value: snowAmt }, uLift: { value: lift }, uPix: U.uPix });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aShade; attribute float aUp; varying float vS; varying float vU; varying vec3 vObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aShade; vU = aUp; vObj = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uRamp[6]; uniform int uN; uniform vec3 uPaintL, uSnow; uniform float uSpeck, uSpeckF, uSnowAmt, uLift; uniform vec2 uPix;
+varying float vS; varying float vU; varying vec3 vObj;
+const float PB[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 Lv = normalize((viewMatrix * vec4(uPaintL, 0.0)).xyz), Uv = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float l = pow(dot(normal, Lv) * 0.5 + 0.5, 1.7) + vS + uLift;
+  float sp = fract(sin(dot(floor(vObj * uSpeckF), vec3(12.9898, 78.233, 37.719))) * 43758.5453); l += (sp - 0.5) * uSpeck;
+  vec2 fq = mod(floor(gl_FragCoord.xy) + uPix, 4.0); float b = (PB[int(fq.y) * 4 + int(fq.x)] + 0.5) / 16.0 - 0.5;
+  int pi = int(clamp(floor(l * float(uN) + b * 0.9), 0.0, float(uN - 1)));
+  vec3 pc = uRamp[pi];
+  if (uSnowAmt > 0.0 && dot(normal, Uv) * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 > 1.0 - uSnowAmt) pc = uSnow * (l + b * 0.3 > 0.42 ? 1.0 : 0.8);
+  diffuseColor.rgb *= pc;
+  normal = Uv;
+}`);
+  };
+  mat.customProgramCacheKey = () => key + '-paint';
+  return mat;
+}
+// per-vertex paint attributes: aShade (offset to the light: crevices, the underside, height in the crown) and aUp
+export function paintAttrs(geo, shade = () => 0, up = () => 0, sway = null) {
+  const p = geo.attributes.position, n = geo.attributes.normal, s = [], u = [], w = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    s.push(shade(x, y, z, n.getX(i), n.getY(i), n.getZ(i))); u.push(up(x, y, z)); if (sway) w.push(sway(x, y, z));
+  }
+  geo.setAttribute('aShade', new THREE.Float32BufferAttribute(s, 1)); geo.setAttribute('aUp', new THREE.Float32BufferAttribute(u, 1));
+  if (sway) geo.setAttribute('aSway', new THREE.Float32BufferAttribute(w, 1));
+  return geo;
+}
+// a lumpy ball: an icosphere pushed in and out by smooth noise over its directions
+export function lumpGeometry(r, seed, detail = 2, amp = 0.2, sq = 1) {
+  let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + amp * (vnoise(x * 1.7 + seed * 3.1, y * 1.7 + z * 1.3 - seed) - 0.5) * 2 + amp * 0.5 * (vnoise(x * 4 + seed, z * 4 + y * 2) - 0.5) * 2;
+    p.setXYZ(i, x * r * k, y * r * k * sq, z * r * k);
+  }
+  g.computeVertexNormals(); return g;
+}
+// a crown of leaf clumps: each blob [x, y, z, r] is broken into smaller lumpy clumps over its surface, darker
+// in the crevices where they tuck together and lower in the crown
+export function clumpGeometry(seed, blobs, swayAmt = 0.06, sub = 1) {
+  const R = rng(seed), clumps = [];
+  for (const [cx, cy, cz, r] of blobs) {
+    const n = Math.max(3, Math.round((4 + r * 7) * sub));
+    for (let k = 0; k < n; k++) {
+      const d = new THREE.Vector3(R() * 2 - 1, R() * 1.6 - 0.5, R() * 2 - 1); if (d.lengthSq() > 1 || d.lengthSq() < 0.02) { k--; continue; }
+      d.normalize(); const t = 0.45 + R() * 0.35;
+      clumps.push([cx + d.x * r * t, cy + d.y * r * t * 0.85, cz + d.z * r * t, r * (0.42 + R() * 0.2)]);
+    }
+  }
+  const ys = clumps.map((c) => c[1]), y0 = Math.min(...ys), y1 = Math.max(...ys) + 1e-3;
+  const parts = clumps.map(([x, y, z, r], k) => {
+    const g = lumpGeometry(r, seed * 7 + k, 1, 0.22, 0.85); g.translate(x, y, z);
+    const v = (R() - 0.5) * 0.12, hk = (y - y0) / (y1 - y0) - 0.5;
+    return paintAttrs(g, (px, py, pz, nx, ny) => {
+      let ao = 0; for (let j = 0; j < clumps.length; j++) { if (j === k) continue; const c = clumps[j], dd = Math.hypot(px - c[0], py - c[1], pz - c[2]) / c[3]; if (dd < 1.3) ao = Math.max(ao, 1.3 - dd); }
+      return v + hk * 0.14 + ny * 0.06 - (ny < -0.3 ? 0.12 : 0) - Math.min(0.3, ao * 0.6);
+    }, (px, py) => Math.min(1, Math.max(0, (py - y) / r * 0.5 + 0.5)), (px, py) => swayAmt * 0.3 * py);
+  });
+  const g = mergeGeometries(parts); g.computeBoundingSphere(); return g;
+}
+// the fringe: a few light leaf flecks just proud of the clumps, so a crown's edge goes feathery
+export function fringeGeometry(seed, blobs, ramp, density = 22, size = 0.1, swayAmt = 0.06) {
+  const fr = [ramp[2], ramp[2], ramp[3], ramp[3], ramp[4]];
+  return leafGeometry(seed, blobs.map(([x, y, z, r]) => [x, y, z, r * 1.02]), density, size, swayAmt, fr);
+}
+// a tiered pine of drooping fronds: each tier a cone whose rim is cut into points that hang down
+export function paintedPineGeometry(seed, tiers = 5, step = 0.78, rad0 = 1.55, taper = 0.27, y00 = 0.9) {
+  const R = rng(seed), parts = [], M = 13;
+  for (let t = 0; t < tiers; t++) {
+    const yb = y00 + t * step, r = (rad0 - t * taper) * (0.94 + R() * 0.12), th = step * 1.45, rot = R() * 6, pos = [], ring = [];
+    for (let k = 0; k < M; k++) { const a = rot + k / M * Math.PI * 2, rr = r * (k % 2 ? 0.7 : 1.0), dy = k % 2 ? th * 0.08 : -th * 0.3; ring.push([Math.cos(a) * rr, yb + dy, Math.sin(a) * rr]); }
+    for (let k = 0; k < M; k++) { const A = ring[k], B = ring[(k + 1) % M]; pos.push(0, yb + th, 0, ...B, ...A, 0, yb + th * 0.3, 0, ...A, ...B); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    parts.push(paintAttrs(g, (px, py, pz, nx, ny) => (ny < 0 ? -0.3 : 0) + (py - yb) / th * 0.2 - 0.08 + t / tiers * 0.06, (px, py) => Math.min(1, Math.max(0, (py - yb) / th)), (px, py) => 0.006 * py));
+  }
+  const g = mergeGeometries(parts); g.computeBoundingSphere(); return g;
+}
+// a rounded boulder, banded from a dark foot to a small highlight; moss creeps over its top in the shader
+export function paintedRockGeometry(seed) {
+  const g = lumpGeometry(0.7, seed, 2, 0.17, 0.85), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, Math.max(-0.18, p.getY(i)));
+  g.computeVertexNormals();
+  return paintAttrs(g, (x, y, z, nx, ny) => (ny < -0.2 ? -0.12 : 0) + y * 0.08, (x, y) => Math.min(1, Math.max(0, y / 0.6 * 0.5 + 0.5)));
+}
+// the palette a stone colour paints with, dark foot to highlight
+export function stoneRamp(hex) {
+  const c = new THREE.Color(hex).convertLinearToSRGB(), b = [c.r, c.g, c.b].map((v) => v * 255);
+  return [0.3, 0.5, 0.72, 0.9, 1.05, 1.18].map((k, i) => b.map((v) => Math.min(255, Math.round(v * k + (i > 3 ? (i - 3) * 10 : 0)))));
+}
+
 // A lumpy boulder: displaced icosahedron, flattened underneath, each facet coloured by its facing,
 // with moss on the upward faces.
 // stoneHex / mossRamp / mossAmt let the reference scenes colour rocks their own way
@@ -862,8 +977,17 @@ export function buildProps(scene, cols) {
     [[0, 3.8, 0, 1.5], [1.4, 3.6, 0.3, 1.2], [-1.4, 3.7, -0.2, 1.25], [0.6, 4.4, -0.5, 1.1], [-0.5, 4.5, 0.5, 1.0], [0.2, 3.3, 1.0, 1.0]],
     [[0, 3.6, 0, 1.4], [0.8, 4.3, 0.2, 1.05], [-0.75, 4.1, -0.3, 1.1], [0.1, 5.0, 0, 0.85], [0, 3.2, 0.9, 0.9]],
     [[0.3, 3.7, 0, 1.4], [1.6, 3.4, 0.2, 1.15], [-1.1, 3.9, 0, 1.15], [0.5, 4.5, 0.3, 1.0], [2.4, 3.1, -0.3, 0.8]],
-  ].map((b, k) => CANOPIES.map((rp, h) => leafGeometry(300 + k + h * 17, b, 90, 0.1, 0.06, rp)));
-  const pineVariants = [0, 1].map((k) => pineGeometry(400 + k, PINE));
+  ];
+  // painted crowns: clumps (shared by every hue; the material carries the palette) plus a fringe of light flecks
+  const clumpVariants = variants.map((b, k) => clumpGeometry(300 + k, b, 0.06));
+  const fringeVariants = variants.map((b, k) => CANOPIES.map((rp, h) => fringeGeometry(300 + k + h * 17, b, rp)));
+  const canopyMats = CANOPIES.map((rp) => paintedMaterial(rp, { sway: true }));
+  const pineVariants = [0, 1].map((k) => paintedPineGeometry(400 + k));
+  // a pine palette whose light end is near white is a snowy one (the winter look): paint the snow on the tops
+  const pl = LOOK.pine || [[8, 30, 34], [22, 64, 66], [52, 104, 92]], snowy = pl[2][0] + pl[2][1] + pl[2][2] > 600;
+  // (a plain pine palette gets more spread so the tiers read)
+  const pineMat = paintedMaterial(snowy ? ramp5([pl[0], pl[1], pl[1].map((v, i) => Math.round(v * 1.45 + 10 + i * 2))])
+    : ramp5([pl[0].map((v) => Math.round(v * 0.7)), pl[1], pl[2].map((v) => Math.min(255, Math.round(v * 1.5 + 16)))]), { sway: true, snow: snowy ? pl[2] : null, snowAmt: snowy ? 0.55 : 0 });
   // groves share a hue, with the odd tree of another
   const hueAt = (t) => { const n = CANOPIES.length, u = vnoise(t.x * 0.16 + 3, t.z * 0.16 - 5) * 0.55 + t.t * 0.45; return Math.max(0, Math.min(n - 1, Math.floor(u * n))); };
   const leafM = leafMaterial();
@@ -887,12 +1011,16 @@ export function buildProps(scene, cols) {
   trunks.castShadow = trunks.receiveShadow = true; trunks.computeBoundingSphere(); scene.add(trunks);
   for (const { k, h, list } of groupMap.values()) {
     // canopies keep facing the camera (no yaw); mirroring and scale give the variety
-    const mesh = new THREE.InstancedMesh(k === 9 ? pineVariants[h] : variants[k][h], leafM, list.length);
-    list.forEach((t, i) => {
-      mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s * (t.rot > 3.14 ? -1 : 1), t.s * (k === 9 ? 1.15 : 1), t.s)));
-      const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
-    });
-    mesh.castShadow = true; mesh.receiveShadow = false; mesh.computeBoundingSphere(); scene.add(mesh);
+    // painted solids can't be mirrored (it turns them inside out), so variety comes from the variants and scale
+    const meshes = [new THREE.InstancedMesh(k === 9 ? pineVariants[h] : clumpVariants[k], k === 9 ? pineMat : canopyMats[h], list.length)];
+    if (k !== 9) meshes.push(new THREE.InstancedMesh(fringeVariants[k][h], leafM, list.length));
+    for (const mesh of meshes) {
+      list.forEach((t, i) => {
+        mesh.setMatrixAt(i, m4.compose(v.set(t.x, 0, t.z), q0, sc.set(t.s, t.s * (k === 9 ? 1.15 : 1), t.s)));
+        const b = 0.88 + (t.rot % 1) * 0.24; mesh.setColorAt(i, cc.setRGB(b, b, b * 0.96));
+      });
+      mesh.castShadow = mesh === meshes[0]; mesh.receiveShadow = mesh === meshes[0]; mesh.computeBoundingSphere(); scene.add(mesh);
+    }
   }
 
   // rocks
@@ -912,8 +1040,8 @@ export function buildProps(scene, cols) {
     const m = 3 + Math.floor(R() * 4);
     for (let k = 0; k < m; k++) { const a = R() * 6.28, r = k ? 0.8 + R() * 1.6 : 0; rocks.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, s: (k ? 0.8 : 1.6) + R() * 0.9, sy: 0.45 + R() * 0.5, rot: R() * 6 }); }
   }
-  const rockGeos = [0, 1, 2, 3].map((k) => rockGeometry(700 + k));
-  const rockMat = envLambert(0xffffff, { vertexColors: true, flatShading: true });
+  const rockGeos = [0, 1, 2, 3].map((k) => paintedRockGeometry(700 + k));
+  const rockMat = paintedMaterial(stoneRamp(LOOK.stone[0]), { speck: 0.16, cell: 0.08, snow: LOOK.moss[LOOK.moss.length - 1], snowAmt: 0.32 });
   rockGeos.forEach((geo, k) => {
     const list = rocks.filter((r, i) => i % 4 === k);
     const mesh = new THREE.InstancedMesh(geo, rockMat, list.length);
@@ -1185,7 +1313,10 @@ function buildSetPieces(scene, cols, R, trees, rocks) {
 // Bushes you can cut. Returns their state list.
 export function buildBushes(scene) {
   const R = rng(77), list = [];
-  const geos = BUSHES.map((rp, h) => [0, 1, 2].map((k) => leafGeometry(500 + k + h * 13, [[0, 0.5, 0, 0.6], [0.35, 0.45, 0.1, 0.42], [-0.32, 0.42, -0.08, 0.44], [0.05, 0.85, 0, 0.36]], 230, 0.1, 0.04, rp)));
+  const bushBlobs = [[0, 0.5, 0, 0.6], [0.35, 0.45, 0.1, 0.42], [-0.32, 0.42, -0.08, 0.44], [0.05, 0.85, 0, 0.36]];
+  const clumps = [0, 1, 2].map((k) => clumpGeometry(500 + k, bushBlobs, 0.04, 1.4));
+  const geos = BUSHES.map((rp, h) => [0, 1, 2].map((k) => fringeGeometry(500 + k + h * 13, bushBlobs, rp, 40, 0.1, 0.04)));
+  const mats = BUSHES.map((rp) => paintedMaterial(rp, { sway: true }));
   const mat = leafMaterial();
   // along paths
   for (const pl of PATHS) for (let i = 0; i < pl.length - 1; i++) {
@@ -1208,9 +1339,10 @@ export function buildBushes(scene) {
   for (const b of list) {
     const s = 0.85 + R() * 0.3;
     const hue = Math.min(BUSHES.length - 1, Math.floor((vnoise(b.x * 0.09 - 2, b.z * 0.09 + 6) * 0.7 + R() * 0.3) * BUSHES.length));
-    const g = new THREE.Mesh(geos[hue][Math.floor(R() * 3)], mat);
-    g.scale.set(s * (R() < 0.5 ? -1 : 1), s, s); g.castShadow = true;
-    g.position.set(b.x, 0, b.z); scene.add(g);
+    const vk = Math.floor(R() * 3); R();   // (the second draw used to pick a mirror; kept so placement is unchanged)
+    const g = new THREE.Group(), body = new THREE.Mesh(clumps[vk], mats[hue]); body.castShadow = body.receiveShadow = true;
+    g.add(body, new THREE.Mesh(geos[hue][vk], mat));
+    g.scale.set(s, s, s); g.position.set(b.x, 0, b.z); scene.add(g);
     b.mesh = g; b.r = 0.6; b.alive = true;
   }
   return list;

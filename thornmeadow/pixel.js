@@ -13,7 +13,7 @@ export const MARGIN = 1;   // extra low-res pixels drawn on each side, to cover 
 const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
 // Call after positioning / orienting the camera. rows = height of the low-res target in pixels.
 // Moves the camera onto the pixel grid and returns the sub-pixel remainder [x, y] in low-res pixels.
-export function snapCamera(camera, rows, out = [0, 0]) {
+export function snapCamera(camera, rows, out = [0, 0, 0, 0]) {
   camera.updateMatrixWorld();
   const e = camera.matrixWorld.elements;
   _r.set(e[0], e[1], e[2]); _u.set(e[4], e[5], e[6]); _f.set(-e[8], -e[9], -e[10]);
@@ -25,7 +25,7 @@ export function snapCamera(camera, rows, out = [0, 0]) {
   const as = Math.round(a), bs = Math.round(b);
   camera.position.addScaledVector(_r, (as - a) * ppx).addScaledVector(_u, (bs - b) * ppx);
   camera.updateMatrixWorld();
-  out[0] = a - as; out[1] = b - bs;
+  out[0] = a - as; out[1] = b - bs; out[2] = as; out[3] = bs;   // remainder, then the whole-pixel position
   return out;
 }
 
