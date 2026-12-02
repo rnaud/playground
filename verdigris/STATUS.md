@@ -484,3 +484,14 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   recover); Matron 14-17 / 21 (space now kills, 164 s; was 0 damage dealt); Warden A5 test 13 / 2. Known: the generic
   boss bot in A6 pins the spacing bot in the corner under the Warden's full-width contact box (99 hits) - bot artefact,
   the dedicated test=warden space run is fair. Brute torso blob not addressed this round.
+- 2026-12-02 enemies (R3, R2-animation #3/#9-#12): contextual 1 px rim on every enemy/boss (top + back silhouette
+  edge, room ambient-sky colour lifted ~30%, faint emissive so it reads in dark rooms; `this.rim = false` opts out,
+  `rimK` scales). Wraith: rounded fog head with 3 upward flame-wisps, slanted 2x1 mint slit eyes, longer arms (hands to
+  the hem). Keeper: blunt rounded cowl, pale 5 px beard wedge, robe lifted one value (#3a3450 -> #4a4462 ramp).
+  Brute: 2 riveted torso bands (#3a4450 / #141a20, rivets, rust only at band ends) + 4 accordion back pleats (2 px
+  light / 1 px crease) that open 1 px with inhale/vent. Lampmoth abdomen 6x3 protruding behind the wings. Drowned:
+  single 4x4 front porthole + cross bar, side port a dull brass ring (no glow). Husk: front arm lighter rust ramp
+  (#8a4a2a), 2 px forearm, bright claw tips, sep gap kept. Choir rings: solid 2 px arc + 1 px #a8f0e8 leading edge +
+  dithered trailing band; faces' mouths glow up during the 0.6 s ring telegraph. Warden weak window: lamp turns warm
+  white then pulsing red (never cyan) so it separates from A6's cyan window. Shots: game/enemies/shots/lineup-r3.png,
+  bosses-0-r3.png, bosses-1-r3.png.

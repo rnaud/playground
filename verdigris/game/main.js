@@ -7,6 +7,7 @@
 //   ?lit=all|A2_x,C3_y (lit Wayflames)  ?flags=warden,shortcut_A6
 //   ?bench=N  ?autoplay=1  ?abilities=all|dash,hook  ?title=1 (force title)  ?map=1 / ?pause=1 (open at start)
 //   ?fresh=1 (ignore + clear localStorage save)  ?hp=N  ?embers=N
+//   ?boss=1 (with ?room=<boss room>: Wren starts on the boss trigger and the boss wakes)
 
 import { Renderer } from '../engine/renderer.js';
 import { Loop } from '../engine/loop.js';
@@ -629,6 +630,17 @@ function toTitle() {
   title.open(hasSave());
 }
 
+// ?boss=1 (dev / critics' boss shots): put Wren on the room's boss trigger and wake the boss right away.
+function bossShortcut() {
+  const A = game.arena, p = game.player;
+  if (!A || !p || !p.body) { console.warn('?boss=1: room has no live boss arena'); return; }
+  p.body.x = A.trigX - p.body.w / 2; p.body.y = A.trigY - p.body.h; p.body.vx = 0; p.body.vy = 0;
+  updateArena();
+  if (A.bossEnt && A.bossEnt.start) A.bossEnt.start();
+  if (!A.started) lockArena();
+  trackSafe(p); camera.snap(camTarget());
+}
+
 // ------------------------------------------------------------------ boot
 applyUrlState(game.state);
 const wantTitle = Q.get('title') === '1' || (!SHOT && !Q.has('room') && !Q.has('x') && !Q.get('autoplay') && !Q.get('bench') && Q.get('title') !== '0');
@@ -636,6 +648,7 @@ if (wantTitle) toTitle();
 else {
   loadRoom(Q.get('room') || startRoomId(), Q.has('x') ? { x: +Q.get('x'), y: +Q.get('y'), newPlayer: true } : { newPlayer: true });
   game.mode = 'play';
+  if (Q.get('boss') === '1') bossShortcut();
   if (Q.get('map') === '1') { game.mode = 'map'; mapScreen.open(); }
   if (Q.get('pause') === '1') { game.mode = 'pause'; pause.open(); }
 }
