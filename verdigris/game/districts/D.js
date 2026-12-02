@@ -76,7 +76,7 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
           if (sh < 0.05 && (wx % 5) === 2 && dy < ln) { ramp = rust; v = 0.42 - (dy / ln) * 0.22; }
           else if (sh < 0.05 && (wx % 5) === 3 && dy < ln * 0.6) { ramp = rust; v = 0.3 - (dy / ln) * 0.15; }
         }
-        v = Math.max(isStone ? 0.2 : 0.16, v - Math.max(0, (depth * S + j) / (S * 3) - 0.35) * 0.25); // never a black hole
+        v = Math.max(isStone ? 0.32 : 0.3, v - Math.max(0, (depth * S + j) / (S * 3) - 0.35) * 0.2); // never a black hole
         pc.set(px + i, py + j, rampAt(ramp, v, px + i, py + j), { h: 0.6 });
       }
       if (!up) for (let i = 0; i < S; i++) { // sunset-lit lip

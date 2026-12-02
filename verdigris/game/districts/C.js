@@ -94,7 +94,7 @@ function facadeTile(pc, px, py, tx, ty, S, ramp, st) {
 // C_brick: soot-dark green brick with riveted iron walkway caps; deep walls carry occasional lit windows.
 function cBrick(pc, m, ox, oy, st, roofs) {
   const S = m.size;
-  const ramp = (st.ramp || ['#04180f', '#082419', '#0c3022', '#113d2d', '#184c3a', '#225e48']).map(hex); // lifted (R2-style #3: no near-black masses)
+  const ramp = (st.ramp || ['#0a2c20', '#0e3829', '#134434', '#19523f', '#21604b', '#2d725b']).map(hex); // lifted (R2-style #3: no near-black masses)
   const iron = CP.iron;
   const tx0 = Math.floor(ox / S), ty0 = Math.floor(oy / S), tx1 = Math.ceil((ox + pc.w) / S), ty1 = Math.ceil((oy + pc.h) / S);
   const solid = (x, y) => { const t = m.get(x, y); return t === T.SOLID; };

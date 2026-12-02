@@ -38,4 +38,4 @@ const emitters = [
   { preset: 'drip', x: 240, y: 34, w: 440, h: 0, rate: 0.6 },
 ];
 
-export default { ...base, layers, props, lights, emitters, env: { ...(base.env || {}), ambient: { sky: '#2a6a5a', ground: '#3a8a74', strength: 0.75 } } };
+export default { ...base, layers, props, lights, emitters, env: { ...(base.env || {}), ambient: { sky: '#3a7a68', ground: '#4a9a84', strength: 1.0 } } };

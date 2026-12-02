@@ -8,6 +8,8 @@ const props = [
   { type: 'C_backwall', x: 16, y: 64, w: 448, h: 80, seed: 61, pil: 0, course: 40, soot: 0.3, windows: [[56, 14, 12, 26, 'green'], [400, 12, 10, 22, 'dark']], z: -46 },
   { type: 'C_attic', x: 16, y: 64, w: 448, h: 80, z: -30 },
   { type: 'C_chimney_breast', x: 216, y: 144, w: 64, h: 80 },
+  // soot-brick lining of the chimney shaft down to C2 (no black hole)
+  { type: 'C_backwall', x: 192, y: 144, w: 48, h: 128, seed: 62, pil: 0, course: 32, soot: 0.15, z: -46 },
   { type: 'C_crates', x: 60, y: 144, w: 34, h: 20, seed: 61 },
   { type: 'C_crates', x: 300, y: 144, w: 22, h: 12, seed: 63 },
   { type: 'C_lamplighter_kit', x: 420, y: 144 },
@@ -25,4 +27,4 @@ const emitters = [
 ];
 // soot-dark: low ambient, no parallax city (enclosed attic)
 export default { ...base, props, lights, emitters, layers: [], fg: [], tileStyle: { kind: 'C_brick', seed: 61, windows: 0, facade: false },
-  env: { ...(base.env || {}), ambient: { sky: '#1a3a32', ground: '#3a5a48', strength: 0.85 }, sky: { stops: ['#020806', '#04100c', '#061812'], steps: 20 } } };
+  env: { ...(base.env || {}), ambient: { sky: '#3a7a68', ground: '#5a8a70', strength: 1.0 }, sky: { stops: ['#020806', '#04100c', '#061812'], steps: 20 } } };

@@ -167,7 +167,7 @@ reg('D_shaft', (d) => ({ sprite: cached(`D_shaft:${K(d, 'w', 'h', 'bars', 'slope
 // heat (mouth glow scale, 1), runnels (false hides the glowing base runnels)}
 function genFurnaceWall(o) {
   const W = o.w || 900, H = o.h || 420, rng = new RNG(o.seed || 3), pc = new PixelCanvas(W, H);
-  const brick = makeRamp(['#120808', '#22100e', '#341816', '#4a2220', '#5e2e26', '#74402e'], 9);
+  const brick = makeRamp(['#2a1414', '#3a1c1a', '#4a2420', '#5c2e28', '#703a30', '#86503c'], 9); // lifted firebrick (R2-style #1)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const row = y >> 3, off = (row & 1) * 8, bx = (x + off) % 16, by = y & 7;
     let t = 0.36 + (bx === 0 || by === 7 ? -0.25 : 0) + (by === 0 ? 0.1 : 0) + (hash2((x + off) >> 4, row, 3) - 0.5) * 0.2 - (y / H) * 0.05;

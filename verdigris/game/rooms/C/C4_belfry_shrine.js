@@ -44,4 +44,4 @@ const emitters = [
   { preset: 'mote', x: 240, y: 400, w: 400, h: 140, rate: 0.8 },
 ];
 
-export default { ...base, layers, props, lights, emitters, env: { ...(base.env || {}), ambient: { sky: '#2a6a5a', ground: '#3a8a74', strength: 0.8 } } };
+export default { ...base, layers, props, lights, emitters, env: { ...(base.env || {}), ambient: { sky: '#3a7a68', ground: '#4a9a84', strength: 1.0 } } };

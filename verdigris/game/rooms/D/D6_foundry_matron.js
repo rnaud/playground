@@ -63,4 +63,4 @@ const emitters = [
 ];
 
 export default { ...base, layers, fg: [], props, lights, emitters,
-  env: { ...(base.env || {}), ambient: { sky: '#9a8aa8', ground: '#8a4a40', strength: 0.6 } } };
+  env: { ...(base.env || {}), ambient: { sky: '#9a8aa8', ground: '#8a4a40', strength: 0.9 } } };

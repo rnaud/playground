@@ -548,3 +548,27 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   docs/shots/rooms-BF-vs-ref.png (ref2 | B1 | B4 / locked F | F2 | F1). Remaining: B pillars are square piers, not round
   banded columns, and there are no explicit floor light pools under lamps yet. F4 ribs are plain tubes. Other owners:
   bloom octagons and steam squares (#4/#6) belong to systems; the Keeper rim (#14) belongs to enemies.
+- 2026-12-02 district-C/D (R3 art round, reviews/R2-style.md items #1 #3 #7 #8 #9 #10 #13 #19 #20 #23 #28):
+  D interiors (D3-D7) get the sunset back. Back walls have tall arched windows onto `layersD`, the D_backwall plates are
+  now iron #272f38/#2e3844/#3d3f54, and rust is sparse long drips (the regular red dash is gone, in tiles too). D_shaft
+  is now solid banded bars (#ffb08a core, #7c586c fringe, 3 length steps, checker only on band edges). Boilers, stacks and
+  tanks stand against the lower walls. A new `D_haze` floor strip (#745364 -> #7c586c) sits behind actors. `doorPlugs(base)`
+  puts iron behind side doors, so there are no flat pink door rectangles (D3). The furnace wall is lifted firebrick.
+  Furnace mouths and the D_furnace_door glow are 3 flat bands (#ff7030/#ffb050/#fff0c0, bars #3a2a20). Interior ambient is
+  `AMB_D_IN`, and D6 ambient goes 0.35 -> 0.9 (art review over the meta value). D1/D2: colossal near-silhouette masses
+  (150-260 px boilers/stacks, darkened, rim + red lamps). The ENV_D sky is now #c8636c -> #ff785b, banded (steps 18), with
+  a small #ffb08a sun glow. Quay stone is #28312e with a #3d3f54 lip. fgD is now irregular chains only (the repeated black
+  L-pipe stamp is gone), and an iron plug sits behind the D1 hatch pit. Smoke: D blackSmoke #0d1314/#20232b with a
+  #745364 underside. C plumes are #1f6f61/#2e7a68/#449d88, lit from below and drifting right (engine banded plume).
+  C: far `C_tower` is rewritten as gothic stages with gable/spire/crenel/belfry caps, chimneys, 1 px #726f40/#e8c070
+  windows and a #e05040 beacon. The far tower layer overscans the room width (#28). Facade bays mix small, dot-pair,
+  tall arched green (#78b277) and unlit #726f40 windows, with less window bloom. C_brick and CP.wall ramps are lifted
+  toward #0e4e3e, and the deep-tile darkening is capped, so there are no black masses. C3/C4/C6 ambient is raised, and
+  C6 has a lined chimney shaft. One-way platforms (C and D tile styles): 3 px deck, 1 px lit lip (C #e8c070 / D #ffb08a),
+  dark underside, strut bracket every 32 px.
+  Measured (native 480x270, L<0.04 = dark): ref3 C 0.1%/median L 0.226, ref4 D 4.7%/0.196. Rooms: C1 8-9%/0.10,
+  C2 5-12%/0.13-0.15, C3 11%/0.13, C4 12-14%/0.08, C5 4%/0.17, C6 17%/0.10. D1 6-11%/0.27-0.29, D2 11-14%/0.09-0.12,
+  D3 2-3%/0.09-0.10, D4 3%/0.10, D5 5%/0.09, D6 10-13%/0.08, D7 4-6%/0.08-0.09. Before: D3-D7 were 46-86% dark, C6 83%.
+  Sheets: docs/shots/district-D-rooms-vs-ref.png, district-C-rooms-vs-ref.png, rooms-CD.png. Remaining gaps: D interior
+  median L is ~0.09 vs 0.196 (dark share is in range). C ref3 has ~0% dark vs our 4-17%. ART.md's ~24-colour cap is not
+  enforced (no palette quantise; systems). Steam squares (#4) and the death checker (#24) belong to systems.

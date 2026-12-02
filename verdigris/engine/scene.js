@@ -39,7 +39,8 @@ function toLight(l) {
 const CHUNK_O = { z: 0, occluder: true };
 // Deep-mass fill (style review #3): solid tiles >= 1 tile inside a mass get a faint emissive floor (their own albedo
 // texture + the district 'deep' colour) so unlit interiors read as dressed wall instead of flat #000.
-// tileStyle.deep: false | '#hex' | { color, k (0..1 strength, default 1), tex (albedo share, default 0.45) }.
+// tileStyle.deep: false | '#hex' | { color, k (strength multiplier, default 1), tex (albedo share, default 0.45),
+//   lum (target emissive luminance of the deep colour in bytes, default 45) }.
 export const DEEP_DEFAULT = { A: '#272b21', B: '#10412b', C: '#125545', D: '#2e3844', E: '#1e4a4a', F: '#2f6a5a' };
 export class Scene {
   constructor(renderer) { this.r = renderer; this.gl = renderer.gl; this.t = 0; }
@@ -90,7 +91,7 @@ export class Scene {
     const fn = TILESTYLES.get(style.kind) || TILESTYLES.get('masonry');
     const CH = 256, out = [], m = this.map;
     const dv = style.deep ?? DEEP_DEFAULT[this.def && this.def.district], dO = typeof dv === 'string' ? { color: dv } : dv;
-    const deep = dO && dO.color ? { c: hex(dO.color), k: dO.k ?? 1, tex: dO.tex ?? 0.45 } : null;
+    const deep = dO && dO.color ? { c: hex(dO.color), k: dO.k ?? 1, tex: dO.tex ?? 0.45, lum: dO.lum ?? 45 } : null;
     for (let cy = 0; cy < m.ph; cy += CH) for (let cx = 0; cx < m.pw; cx += CH) {
       const w = Math.min(CH, m.pw - cx), h = Math.min(CH, m.ph - cy);
       // skip empty chunks
@@ -161,7 +162,10 @@ function deepFill(pc, m, ox, oy, deep) {
     if (solid(tx, ty)) { d = R; for (let r = 1; r <= R && d === R; r++) for (let v = -r; v <= r && d === R; v++) for (let u = -r; u <= r; u++) if ((Math.abs(u) === r || Math.abs(v) === r) && !solid(tx + u, ty + v)) { d = r - 1; break; } }
     D[j * tw + i] = d;
   }
-  const A = pc.albedo, E = pc.emissive, c = deep.c, k = deep.k, tex = deep.tex;
+  const A = pc.albedo, E = pc.emissive, c = deep.c, tex = deep.tex;
+  // scale so the deep colour itself emits at luminance `lum` (bytes, default 45 ~ L 0.18 before grade/levels;
+  // anything much lower is crushed to #000 by the post levels quantiser)
+  const k = deep.k * deep.lum / Math.max(4, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]);
   for (let y = 0; y < pc.h; y++) {
     const fy = (oy + y + 0.5) / S - 0.5 - ty0, j0 = Math.floor(fy), wy = fy - j0;
     for (let x = 0; x < pc.w; x++) {
@@ -169,11 +173,11 @@ function deepFill(pc, m, ox, oy, deep) {
       if (m.get(Math.floor((ox + x) / S), Math.floor((oy + y) / S)) !== T.SOLID) continue;
       const fx = (ox + x + 0.5) / S - 0.5 - tx0, i0 = Math.floor(fx), wx = fx - i0;
       const d = (D[j0 * tw + i0] * (1 - wx) + D[j0 * tw + i0 + 1] * wx) * (1 - wy) + (D[(j0 + 1) * tw + i0] * (1 - wx) + D[(j0 + 1) * tw + i0 + 1] * wx) * wy;
-      const q = Math.floor(Math.min(1, d / 2) * 3 + 0.001) / 3 * k; // 0..1 in 4 bands, full from 2 tiles deep
+      const q = Math.floor(Math.min(1, d / 2) * 3 + 0.001) / 3 * k; // 4 flat bands, full strength from 2 tiles deep
       if (q <= 0) continue;
       const i3 = (y * pc.w + x) * 3;
       for (let ch = 0; ch < 3; ch++) {
-        const e = (A[i4 + ch] * tex + c[ch] * (1 - tex)) * 0.42 * q;
+        const e = (A[i4 + ch] * tex + c[ch] * (1 - tex)) * q;
         if (e > E[i3 + ch]) E[i3 + ch] = e;
       }
     }
