@@ -12,10 +12,10 @@ import './D/dress.js';
 // Black smoke column rising from (x, y), lit by the sunset behind (soft alpha plume with chunky puff edges, C/smog.js).
 // o: {w, h, parallax, drift:[dx], seed, ramp (5 colours dark->light), density, alpha, hard}
 export function blackSmoke(x, y, o = {}) {
-  const ramp = o.ramp || DP.smoke;
+  const ramp = o.ramp || ['#0d1314', '#161a1f', '#20232b', '#20232b', '#745364']; // R2-style #8: 3 flat steps, #745364 underside
   return plume({ x, y, h: o.h || 150, w1: (o.w || 60) * 0.7, w0: o.w0, parallax: o.parallax ?? 0.5, drift: [o.drift ? o.drift[0] : -0.45, 0],
     seed: o.seed || 1, scale: o.scale || 15, speed: o.speed ?? 0.22, density: (o.density ?? 1.05) * (o.alpha ?? 1), hard: o.hard ?? 0.55,
-    dark: ramp[0], light: ramp[3], hi: ramp[4], ldir: o.ldir || [0.8, 0.4], levels: 7, maxA: o.maxA ?? 0.95, fade: o.fade ?? 0.5 });
+    dark: ramp[0], light: ramp[3], hi: ramp[4], ldir: o.ldir || [0.35, 1], levels: 8, maxA: o.maxA ?? 0.95, fade: o.fade ?? 0.5 });
 }
 // Sunset haze bank (pink-violet) for D rooms.
 export function haze(o = {}) {
@@ -70,18 +70,21 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
           if (ry === 0) v = 0.08; else if (ry === 1) v += 0.14; else if (rx === 0) v = 0.1; else if (rx === 1) v += 0.06;
           if ((rx === 3 || rx === pw - 3) && (ry === 3)) v = 0.75;               // rivets
           if ((rx === 3 || rx === pw - 3) && ry === 4) v = 0.12;
-          const streak = hash2(bx * 2 + (rx > 8 ? 1 : 0), row, seed + 3) < 0.35 && (rx === 3 || rx === pw - 3) && ry > 4;
-          if (streak) ramp = rust, v = 0.45 - (ry - 4) * 0.04;
+          // irregular rust: long drips that start under a random rivet row and fade downward (no regular dash motif)
+          const sc = Math.floor(wx / 5), sh = hash2(sc, 7, seed + 3), y0 = Math.floor(hash2(sc, 8, seed + 3) * 160), ln = 12 + Math.floor(hash2(sc, 9, seed) * 40);
+          const dy = ((wy - y0) % 200 + 200) % 200;
+          if (sh < 0.12 && (wx % 5) === 2 && dy < ln) { ramp = rust; v = 0.42 - (dy / ln) * 0.22; }
+          else if (sh < 0.12 && (wx % 5) === 3 && dy < ln * 0.6) { ramp = rust; v = 0.3 - (dy / ln) * 0.15; }
         }
-        v -= Math.max(0, (depth * S + j) / (S * 3) - 0.35) * 0.4;
+        v = Math.max(isStone ? 0.2 : 0.16, v - Math.max(0, (depth * S + j) / (S * 3) - 0.35) * 0.25); // never a black hole
         pc.set(px + i, py + j, rampAt(ramp, v, px + i, py + j), { h: 0.6 });
       }
       if (!up) for (let i = 0; i < S; i++) { // sunset-lit lip
         const wx = tx * S + i;
         if (isStone) {
-          const c0 = mixc(rampAt(stone, 0.75, px + i, py), rim, 0.45 + (hash2(wx >> 2, ty, 5) < 0.3 ? 0.2 : 0));
+          const c0 = mixc(hex('#3d3f54'), rim, 0.3 + (hash2(wx >> 2, ty, 5) < 0.3 ? 0.2 : 0));
           pc.set(px + i, py, c0, { h: 1, n: [0, -0.9], e: mulc(rim, 0.12) });
-          pc.set(px + i, py + 1, mixc(rampAt(stone, 0.6, px + i, py + 1), rim, 0.18), { h: 0.95 });
+          pc.set(px + i, py + 1, mixc(hex('#3d3f54'), hex('#28312e'), 0.5), { h: 0.95 });
         } else {
           pc.set(px + i, py, mixc(iron[7], rim, 0.5), { h: 1, n: [0, -0.9], e: mulc(rim, 0.12) });
           pc.set(px + i, py + 1, iron[5], { h: 0.95 });
@@ -93,11 +96,16 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
       if (!dn) for (let j = S - 3; j < S; j++) for (let i = 0; i < S; i++) pc.tint(px + i, py + j, 0.55);
       if (!(tx === 0 || solid(tx - 1, ty))) for (let j = 0; j < S; j++) pc.set(px, py + j, mixc(iron[5], rim, 0.25), { h: 1, n: [-0.8, 0] });
       if (!(tx === m.w - 1 || solid(tx + 1, ty))) for (let j = 0; j < S; j++) pc.set(px + S - 1, py + j, mixc(iron[5], rim, 0.25), { h: 1, n: [0.8, 0] });
-    } else if (t === T.ONEWAY) {
+    } else if (t === T.ONEWAY) { // 3 px deck + 1 px sunset lip + dark underside, strut bracket every 32 px
       for (let i = 0; i < S; i++) {
-        pc.set(px + i, py, mixc(iron[6], rim, 0.4), { h: 1, n: [0, -0.8], e: mulc(rim, 0.08) });
-        pc.set(px + i, py + 1, iron[(i & 1) ? 1 : 4], { h: 0.8 }); pc.set(px + i, py + 2, iron[(i & 1) ? 1 : 3], { h: 0.8 }); pc.set(px + i, py + 3, iron[2], { h: 0.6 });
-        if (i % 8 === 2) for (let j = 4; j < 9; j++) pc.set(px + i, py + j, iron[2], { h: 0.6 });
+        const wx = tx * S + i;
+        pc.set(px + i, py, hex('#ffb08a'), { h: 1, n: [0, -0.9], e: mulc(rim, 0.18) });
+        pc.set(px + i, py + 1, (wx % 4) ? iron[5] : iron[3], { h: 0.9 });
+        pc.set(px + i, py + 2, iron[4], { h: 0.8 }); pc.set(px + i, py + 3, iron[3], { h: 0.8 });
+        pc.set(px + i, py + 4, iron[0], { h: 0.6 });
+        const m32 = wx % 32;
+        if (m32 < 7) pc.set(px + i, py + 5 + m32, iron[m32 === 0 ? 4 : 2], { h: 0.6 });
+        if (m32 === 0) for (let j = 5; j < 12; j++) pc.set(px + i, py + j, iron[3], { h: 0.6 });
       }
     } else if (t === T.SPIKE) {
       for (let k = 0; k < S; k += 4) for (let j = 0; j < 8; j++) { const w = Math.floor((8 - j) / 3); for (let i = -w; i <= w; i++) pc.set(px + k + 2 + i, py + S - 1 - j, i > 0 ? mixc(iron[6], rim, 0.4) : iron[2], { h: 0.8 }); }
@@ -110,7 +118,7 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
 // ------------------------------------------------------------------ env
 export const ENV_D = {
   ambient: { sky: '#8c92b8', ground: '#4a3a4c', strength: 1.0 },
-  sky: { stops: ['#d4584c', '#ec7068', '#f27c90'], glow: { x: 0.58, y: 0.6, r: 0.4, color: '#ff9a7a', strength: 0.3 }, steps: 40 },
+  sky: { stops: ['#c8636c', '#e06a66', '#ff785b'], glow: { x: 0.58, y: 0.62, r: 0.22, color: '#ffb08a', strength: 0.3 }, steps: 18 }, // banded #c8636c -> #ff785b (R2-style #9; renderer takes 3 stops)
   fogColor: { top: '#b85a62', bottom: '#d87088' },
   bloom: { threshold: 0.85, strength: 0.45 },
   grade: { lift: [0.02, 0.0, 0.02], gamma: [1, 1, 1], gain: [1.02, 0.98, 1.0], saturation: 1.02, contrast: 1.06, exposure: 1.0 },
@@ -149,13 +157,18 @@ export function layersD(room, opts = {}) {
   return L;
 }
 export function fgD(room) {
-  const { maxCx, maxCy } = roomSize(room), f = 1.3, items = [], rng = new RNG(7);
-  for (let x = rng.int(40, 200); x < VIEW_W + maxCx * f; x += rng.int(260, 420))
-    items.push({ type: 'D_pipe', x, y: 272 + maxCy * f + 6, w: 70, h: 40, thick: 12, path: [[0, 34], [24, 34], [24, 6], [70, 6]], rim: 1, tint: [0.18, 0.13, 0.17, 1] });
+  // Near silhouettes, varied (R2-style #10: no repeated stamp): low pipe runs of different shapes and sizes along the
+  // bottom edge and chains hanging into the top edge, irregularly spaced, dark #0d1314 with a sunset rim.
+  const { maxCx, maxCy } = roomSize(room), f = 1.3, items = [], rng = new RNG(hashStr(room.id || 'D') % 997 + 7), T = [0.09, 0.08, 0.1, 1];
+  const bot = 272 + maxCy * f + 6, top = maxCy * f;
+  for (let x = rng.int(60, 260), k = 0; x < VIEW_W + maxCx * f; x += rng.int(300, 560), k++) {
+    const kind = rng.int(0, 3), th = rng.int(9, 15);
+    if (kind === 0) { const w = rng.int(50, 110), h = rng.int(26, 50); items.push({ type: 'D_pipe', x, y: bot, w, h, thick: th, path: [[0, h - 6], [w * 0.4, h - 6], [w * 0.4, 6], [w, 6]], rim: 1, tint: T }); }
+    else if (kind === 1) { const h = rng.int(30, 60); items.push({ type: 'D_pipe', x, y: bot, w: th + 4, h, thick: th, path: [[th / 2 + 2, 0], [th / 2 + 2, h]], rim: 1, flange: 12, tint: T }); }
+    else items.push({ type: 'D_chain', x, y: top - 4, len: rng.int(30, 70), seed: k, hook: rng.chance(0.5), tint: T });
+  }
   return [{ kind: 'sprites', parallax: f, items }];
 }
-
-// Room dressing basics: marker lamps (lamp posts / caged red wall lamps) + hook ring visuals.
 export function dMarkers(base, o = {}) {
   const props = [];
   for (const m of base.markers || []) {
@@ -175,3 +188,21 @@ export const district = {
   fg: fgD,
   music: 'rustfall',
 };
+
+// ------------------------------------------------------------------ interior helpers (R2-style #1)
+// Iron plugs behind side doorways of enclosed rooms, so a door opening never shows a flat sky rectangle.
+export function doorPlugs(base, o = {}) {
+  const W = (base.size?.tw || 30) * 16, out = [];
+  for (const d of base.doors || []) {
+    if (d.side !== 'L' && d.side !== 'R') continue;
+    if (o.skip && o.skip.includes(d.to)) continue;
+    out.push({ type: 'D_backwall', x: d.side === 'L' ? 0 : W - 16, y: (d.at - 1) * 16, w: 16, h: 48, seed: d.at * 7 + 3, ribEvery: 0, girder: false, z: -46 });
+  }
+  return out;
+}
+// Low violet floor haze strip (#745364 -> #7c586c) standing on a floor line: a D_haze front prop.
+export function floorHaze(y, x0, x1, o = {}) {
+  return { type: 'D_haze', x: x0, y: y - (o.h || 14), w: x1 - x0, h: o.h || 14, seed: o.seed ?? 21 };
+}
+// Sunset interior ambient: violet sky fill, warm floor bounce. Keeps median luminance near ref4.
+export const AMB_D_IN = { sky: '#9a8aa8', ground: '#8a5a5a', strength: 0.95 };

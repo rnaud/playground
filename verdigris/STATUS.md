@@ -22,6 +22,7 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
 - [~] R2 atmosphere rework (steam/fog banding) · [~] R2 gameplay re-review · [ ] R2 style critique · [ ] R3 polish
 
 ## Open issues
+- systems: (player R4) optional `scene.backdropLum(x, y)` -> 0..1 luminance of the backdrop behind a point. Wren already calls it if it exists (wren.js update) and switches to a 4-side outline on bright fog/sky; without it she uses the art-bible selective outline everywhere.
 - systems: (district-B/F) `game/rooms/manifest.js` lost entries twice when builders rewrote it at the same time. I re-added A/C/B/D/F lines. Please append with a fresh read-modify-write (or have the lead own it). My viewer also falls back to importing `rooms/<X>/<name>.js` directly.
 - systems: (district-B) `B_gate` props expose `setOpen(v)` (animated bars lift) and `gate.open`. Please link `room.gates` / flags to the matching `B_gate` prop (find it in `scene.props` by `def.type === 'B_gate'`). The prop has no collider itself.
 - systems: (district-B/F) parallax layers are unlit, so lamps don't light the far hall. B layers are pre-shaded to work around this. A cheap 'lit layer' option (ambient + nearest-light tint) would help B and F.
@@ -495,3 +496,18 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   dithered trailing band; faces' mouths glow up during the 0.6 s ring telegraph. Warden weak window: lamp turns warm
   white then pulsing red (never cyan) so it separates from A6's cyan window. Shots: game/enemies/shots/lineup-r3.png,
   bosses-0-r3.png, bosses-1-r3.png.
+- 2026-12-02 player (R4): reviews/R2-animation.md player items #2 #4-#8 + R2-style #14. Files: game/player/{rig,clips,fx,wren}.js.
+  #2 scarf: angle clamps removed; the sim now has a final inextensible pass, a 25 deg inter-segment bend limit (rest of
+      the tail carried along), rise/fall airflow (back+up while rising, streams back while falling) and endpoint
+      limits that rotate the whole curve: tip never below hip+2, never within ~48 deg of vertical or forward. No pole
+      through the floor (jump/land/hurt), no antenna (fall/wall), no forward flip in atk3.
+  #4 dash afterimages: solid ember ghosts (#ff7030/#ffb050/#fff0c0) that erode 0->1->2 px with age plus flame tongues
+      off the feet; no checker. atk3 ground smear solid and tapered (2 px -> 1 px, white -> cyan -> gone).
+  #5 hood tilts with the torso (run ~13 deg, dash ~30 deg); front hem 0.55 in run so 4-5 px of leg shows.
+  #6 hookThrow arm outside the cloak (reach arms, 45 deg) with the chain to the ring; kneel one knee down (<=17 px);
+      abilityGet both arms raised in a V with the relic above.
+  #7 wall: 2x3 glove+sleeve reaching the wall; wallJump tuck ball <=14x14 flipped away; FX.dust on the kick.
+  #8 outline only on the side away from light (+top), continuous rim (stipple removed), open-crescent hook blade.
+  Style #14: lit rim #4a4c58 -> #6a6e7c (hi #848898). Rim pixels bypass the self-light bake so they read ~#6a6a70 on
+      screen even in B1. Lantern adds a shadowless warm #ff9030 floor pool at the feet (radius 30, fades in the air).
+  Shots: game/player/shots/r4/{posesheet,lineup,demo-dash,demo-wall,demo-hook,ingame-A1,ingame-B1,ingame-E1}.png.

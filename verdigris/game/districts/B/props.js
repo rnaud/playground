@@ -10,11 +10,12 @@ import { slab, box, rivets, cyl, crack, cable, inPoly, L_KEY } from './util.js';
 
 // ------------------------------------------------------------------ palettes (albedo; lit by low ambient)
 export const BPAL = {
-  stone: makeRamp(['#010403', '#03120d', '#072219', '#0c3024', '#123f2f', '#18503c', '#1f624b', '#29765c', '#3a8f76', '#58ae96', '#88d2bc'], 16),
-  wall: makeRamp(['#010302', '#030d09', '#061812', '#0a241b', '#0f3024', '#143c2e', '#1a4a39', '#24604b', '#347862'], 12),
-  iron: makeRamp(['#010202', '#040b09', '#091613', '#10221d', '#183029', '#224038', '#30564c', '#467468', '#6c9a8e'], 12),
-  dark: makeRamp(['#000101', '#020604', '#050e0a', '#09160f', '#0e2017', '#152c21', '#1f3c2f'], 9),
-  far: makeRamp(['#020806', '#05130f', '#082016', '#0c2b1f', '#11382a', '#174635', '#225846', '#337262', '#4c9a88', '#70c4ae'], 12),
+  // R3: re-based on ref2 samples — wall mid #10412b/#184631, pillar lit #1c5842, edge #3b8972 (was 2-4x darker)
+  stone: makeRamp(['#020806', '#06180f', '#0a2a18', '#0d3522', '#10412b', '#184631', '#1c5842', '#27705a', '#3b8972', '#59ab94', '#88d2bc'], 16),
+  wall: makeRamp(['#020a06', '#0a2a18', '#0d3522', '#10412b', '#164a35', '#1c5842', '#256650', '#2f7862', '#3b8972'], 12),
+  iron: makeRamp(['#010303', '#06100c', '#0c1c17', '#132a23', '#1b3a31', '#26493f', '#345e52', '#4a7a6c', '#6c9a8e'], 12),
+  dark: makeRamp(['#010302', '#040c08', '#08160f', '#0d2017', '#132c21', '#1a382b', '#24483a'], 9),
+  far: makeRamp(['#030c08', '#081a12', '#0c2a1c', '#103424', '#15402e', '#1a4c38', '#245c48', '#337262', '#4c9a88', '#70c4ae'], 12),
 };
 export const CYAN = { core: hex('#e2fffc'), mid: hex('#62fefa'), edge: hex('#27a9a1'), deep: hex('#0e5a56') };
 const WARM = { core: hex('#fff2c8'), mid: hex('#ffb070'), edge: hex('#ba6955') };
@@ -423,7 +424,6 @@ export function genMachineTower(o = {}) {
       if (kind === 'grille') for (let j = 3; j < sh - 2; j += 3) for (let i = 3; i < w - 3; i++) { pc.tint(x0 + i, y + j, 0.35); pc.tint(x0 + i, y + j + 1, 1.3); }
       if (kind === 'pipes') { pipe(pc, x0 + 4, y, sh, 4, { ramp: iron.slice(1), flange: 10 }); pipe(pc, x0 + 11, y, sh, 3, { ramp: iron.slice(1), flange: 8 }); }
       if (kind === 'gauge') { const gx = x0 + w / 2, gy = y + sh / 2; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const d = Math.hypot(i, j); if (d > 6) continue; pc.set(gx + i, gy + j, rampAt(iron, d > 5 ? 0.7 : d < 1 ? 0.8 : 0.15, gx + i, gy + j), { h: 0.9 }); } pc.set(gx + 2, gy - 3, CYAN.mid, { e: mulc(CYAN.mid, 0.7) }); }
-      if (rng.chance(0.4)) { const lx = side > 0 ? x0 + w - 4 : x0 + 2; pc.set(lx, y + 4, CYAN.mid, { e: mulc(CYAN.mid, 1.1) }); }
     }
     y += sh;
   }

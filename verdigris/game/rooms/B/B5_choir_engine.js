@@ -8,7 +8,7 @@ import { ENVS, lampsAt, backwall, colonnade, motes } from '../../districts/B/dre
 const F = 480, C = 32;
 export default {
   ...base,
-  env: { ...ENVS.choir, ambient: { sky: '#a0e8d8', ground: '#3a6a60', strength: 0.6 } },
+  env: ENVS.choir,
   bg: 'choir',
   props: [
     ...backwall(96, 944, C, F, {
@@ -34,9 +34,7 @@ export default {
   lights: [
     { x: 480, y: -60, color: '#3a9a88', radius: 420, intensity: 0.35, z: 160, halo: 0, shadow: false },
   ],
-  front: [{ kind: 'fog', parallax: 1, y: 466, h: 16, density: 0.22, color: '#1f5a4c', scale: 0.03, speed: 0.06, steps: 4, seed: 53 }],
   emitters: [
     motes(520, 200, 800, 300, 1.4),
-    { preset: 'steam', x: 236, y: 140, w: 150, h: 4, rate: 4, over: { vy: [-40, -18], life: [1.2, 2.4], color: [0.45, 0.8, 0.72] } },
   ],
 };

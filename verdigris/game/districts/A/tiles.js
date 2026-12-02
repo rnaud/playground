@@ -122,6 +122,19 @@ export function paintMasonry(pc, m, ox, oy, st, P) {
       }
     }
   }
+  fillSolids(pc, P);
+}
+
+// pass 3 (R2-style #3): ambient fill so solid masses read as dressed wall in the district wall colour instead of
+// pure black (dir lights only reach ~6 px into walls). Emissive = albedo * fill (per channel), stronger deeper in.
+function fillSolids(pc, P) {
+  if (!P.fill) return;
+  const [fr, fg, fb] = P.fill, A = pc.albedo, E = pc.emissive, deep = P.fillDeep ?? 0;
+  for (let i = 0, n = pc.w * pc.h; i < n; i++) {
+    if (!A[i * 4 + 3]) continue;
+    const k = 1 + deep * (1 - Math.min(1, pc.height[i]));
+    E[i * 3] = Math.max(E[i * 3], A[i * 4] * fr * k); E[i * 3 + 1] = Math.max(E[i * 3 + 1], A[i * 4 + 1] * fg * k); E[i * 3 + 2] = Math.max(E[i * 3 + 2], A[i * 4 + 2] * fb * k);
+  }
 }
 
 export const A_TILE_PARAMS = {
@@ -129,5 +142,6 @@ export const A_TILE_PARAMS = {
   stain: APAL.verdigris, streakRate: 0.16,
   tuft: [APAL.moss[1], APAL.moss[2], APAL.moss[3]], tuftRate: 0.06, tuftH: 2,
   fringe: [APAL.moss[1], APAL.moss[0]], fringeRate: 0.07, fringeLen: 3,
+  fill: [0.5, 0.5, 0.42],
 };
 registerTileStyle('A_masonry', (pc, m, ox, oy, st) => paintMasonry(pc, m, ox, oy, st, A_TILE_PARAMS));

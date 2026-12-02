@@ -7,7 +7,7 @@ import { ENVS, lampsAt, backwall, colonnade, motes, dripSteam } from '../../dist
 const F = 208, C = 32;
 export default {
   ...base,
-  env: { ...ENVS.gate, ambient: { sky: '#9ee4d8', ground: '#3a7068', strength: 0.62 } },
+  env: ENVS.gate,
   bg: 'hall',
   props: [
     ...backwall(16, 944, C, F, {
@@ -23,13 +23,16 @@ export default {
     { type: 'B_pipes', x: 286, y: F, w: 20, h: 130, count: 2, seed: 52 },
     { type: 'B_ladder', x: 160, y: F + 48, w: 16, h: 48, z: -1 },
     // --- the lattice gate (room gate 0) under the ceiling block, with a cog lock on its east jamb
-    { type: 'B_lattice_gate', x: 400, y: 64, w: 16, h: 144, gate: 0, cogSide: 'R' },
-    ...colonnade(352, F, 70, { seed: 13, pw: 64, cw: 42, ph: 70 }),
+    // monumental arched lattice gate bound to room gate 0 (collider x 400-416): 80 px wide, 176 px tall
+    { type: 'B_archgate', x: 408, y: F, w: 84, h: 176, ring: 12, seed: 21, gate: 0, z: -16 },
+    ...colonnade(326, F, C, { seed: 13, pw: 70, cw: 50 }),
+    ...colonnade(490, F, C, { seed: 14, pw: 70, cw: 50 }),
     // --- east hall: ref2 pairing of columns around a tall window, lamp engine over the bone pit
-    ...colonnade(568, F, C + 4, { seed: 15 }),
-    ...colonnade(860, F, C + 4, { seed: 17, pw: 76, cw: 50 }),
-    { type: 'B_lamp_engine', x: 684, y: C, w: 104, seed: 35, anchor: 'tc' },
-    { type: 'B_chain', x: 612, y: C, len: 70 },
+    ...colonnade(600, F, C, { seed: 15 }),
+    ...colonnade(860, F, C, { seed: 17, pw: 76, cw: 50 }),
+    // lamp engine bolted to the east face of the 600 pillar, fed by a pipe run from the ceiling
+    { type: 'B_lamp_engine', x: 628 + 50, y: 52, w: 100, seed: 35, anchor: 'tc' },
+    { type: 'B_pipes', x: 640, y: 60, w: 16, h: 28, count: 2, valve: false, seed: 66, z: -11 },
     { type: 'B_chain', x: 760, y: C, len: 44 },
     { type: 'B_relic', x: 790, y: F, w: 70, h: 44, seed: 47, intensity: 0.45 },
     { type: 'B_candles', x: 752, y: F, n: 2, w: 8, seed: 3 },
@@ -41,6 +44,5 @@ export default {
     { x: 700, y: -40, color: '#58c8b0', radius: 330, intensity: 0.55, z: 140, halo: 0, shadow: false },   // cold fill over the east hall
     { x: 640, y: 248, color: '#ff8a50', radius: 40, intensity: 0.5, z: 6, halo: 0.2, shadow: false },      // glints on the pit spikes
   ],
-  front: [{ kind: 'fog', parallax: 1, y: 196, h: 16, density: 0.22, color: '#1f5a4c', scale: 0.03, speed: 0.06, steps: 4, seed: 13 }],
   emitters: [motes(480, 120, 900, 150), dripSteam(668, 96, 2)],
 };

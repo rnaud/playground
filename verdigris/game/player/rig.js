@@ -11,7 +11,7 @@
 import { hex } from '../../engine/pixel.js';
 
 export const PAL = {
-  cloak: ['#0f0f13', '#141418', '#1e1f24', '#2c2d34'], rim: '#4a4c58', rimHi: '#5c5f6e',
+  cloak: ['#0f0f13', '#141418', '#1e1f24', '#2c2d34'], rim: '#6a6e7c', rimHi: '#848898',   // STYLE R2 #14: lit rim lifted so she reads on dark/teal
   scarf: ['#1c5a50', '#2f8a78', '#4fb8a0'], scarfRim: '#4fb8a0',
   leg: '#1a1c22', legLit: '#2a2c34', boot: ['#3a2a20', '#5a4030'],
   brass: ['#6a4a20', '#b8803a', '#e0b060'], glow: ['#ff9030', '#ffb050', '#fff0c0'],
@@ -230,7 +230,7 @@ export class WrenSecondary {
       let rot = 0;
       for (let k = 0; k < 24; k++) {
         const tp = P[P.length - 1];
-        const low = tp.y > hipY, overUp = tp.y < o.y && (tp.x - o.x) * facing > -0.45 * (o.y - tp.y);   // within ~25 deg of straight up (antenna) or forward
+        const low = tp.y > hipY, overUp = tp.y < o.y && (tp.x - o.x) * facing > -1.1 * (o.y - tp.y);   // within ~48 deg of straight up (antenna) or forward
         if (!low && !overUp) break;
         this.scarf.rotate((low ? 1 : -1) * facing * 6 * RAD); rot++;                  // low: swing back/up; over: swing back
       }
@@ -250,7 +250,7 @@ export class WrenSecondary {
 }
 
 // ------------------------------------------------------------------ painter
-const RIM = [], OUTL = [], GE = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; let GEi = 0;
+const RIM = [], OUTL = [], BRIM = [], GE = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]; let GEi = 0;
 const E_SMW = [150, 180, 190], E_SMC = [60, 110, 120], E_RING = [255, 230, 170], E_EYE = [255, 236, 196], E_EYE2 = [200, 184, 150];
 const E_RELIC = [200, 255, 240], E_RELIC2 = [90, 230, 200], E_RELIC3 = [255, 255, 255];
 export function makeMatBuffer(pc) { return new Uint8Array(pc.w * pc.h); }
@@ -446,7 +446,7 @@ export function paintWren(pc, mat, J, sec, o) {
     if (nb === 0) clearPx(x, y);
   }
   // ---- post 2: rim highlight on the light side + top
-  const rim = RIM; rim.length = 0;
+  const rim = RIM; rim.length = 0; const brim = BRIM; brim.length = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const m = mat[y * w + x]; if (!m) continue;
     if (m !== M.CLOAK && m !== M.HOOD && m !== M.SCARF && m !== M.LEG && m !== M.BOOT) continue;
@@ -457,6 +457,7 @@ export function paintWren(pc, mat, J, sec, o) {
     const x = rim[i], y = rim[i + 1], m = rim[i + 2], both = rim[i + 3];
     const c = m === M.SCARF ? (both ? C.scarf[2] : C.scarf[1]) : m === M.BOOT ? C.boot[1] : m === M.LEG ? C.legLit : both ? C.rimHi : C.rim;
     put(x, y, c, m);
+    if (m === M.CLOAK || m === M.HOOD) brim.push(y * w + x, both);
   }
   // ---- post 3: full 1 px dark outline (orthogonal) so she reads on bright fog; smears/glow stay unoutlined
   const out = OUTL; out.length = 0;
@@ -485,8 +486,16 @@ export function paintWren(pc, mat, J, sec, o) {
     if (!(E[i * 3] || E[i * 3 + 1] || E[i * 3 + 2]) || m === M.CLOAK || m === M.HOOD) { E[i * 3] = r * ke; E[i * 3 + 1] = gg * ke; E[i * 3 + 2] = b * ke; }
     A[i * 4] = r * ka * 0.8; A[i * 4 + 1] = gg * ka * 0.92; A[i * 4 + 2] = Math.min(255, b * ka * 1.12);
   }
+  // lit rim keeps its palette value on screen regardless of scene light (the bake above would crush it to ~1/3):
+  // small albedo + emissive that the x1.5 sprite emissive lifts to ~#6a6e7c / #848898 even in near-black rooms
+  if (o.selfLit && !p.white) for (let k = 0; k < brim.length; k += 2) {
+    const i = brim[k], e = brim[k + 1] ? BR_HI : BR_E;
+    if (mat[i] !== M.CLOAK && mat[i] !== M.HOOD) continue;           // overpainted by the outline / FX
+    A[i * 4] = 16; A[i * 4 + 1] = 17; A[i * 4 + 2] = 20; E[i * 3] = e[0]; E[i * 3 + 1] = e[1]; E[i * 3 + 2] = e[2];
+  }
   return { lantern: lc, blade: bladeC, hand: Hc };
 }
+const BR_E = [0x6a * 0.55, 0x6e * 0.55, 0x7c * 0.55], BR_HI = [0x84 * 0.55, 0x88 * 0.55, 0x98 * 0.55];
 
 // Chain: two-tone 2 px links (#6a7070 / #a8b0b0) with a slight sag when it runs sideways.
 function chainLinks(put, a, b) {

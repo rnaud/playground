@@ -448,3 +448,61 @@ registerProp('B_hanglamp', (d) => {
       { x: d.x, y: ly, color: '#5ef0e8', radius: 30, intensity: 1, z: 30, halo: 1.0, shadow: false },
     ] };
 });
+
+// ------------------------------------------------------------------ R3 full-height faceted pillar (ref2)
+// Flat faceted faces (lit left #1c5842 with a #3b8972 edge, face #184631, shade #10412b), coursed blocks with a
+// seam every 9 px and staggered joints, engraved recessed panels, riveted iron rings, banded capital at the top.
+// o: {w, h, seed, rings:[y], cap (capital height), base (plinth height)}
+export function genPillar(o = {}) {
+  const W = o.w || 56, H = o.h || 200, seed = o.seed || 7, rng = new RNG(seed), capH = o.cap ?? 18, baseH = o.base ?? 8;
+  const pc = new PixelCanvas(W + 12, H), X = 6;
+  const C = { hi: hex('#3b8972'), lit: hex('#1c5842'), face: hex('#184631'), mid: hex('#14472f'), shade: hex('#10412b'), deep: hex('#0a2a18'), seam: hex('#06180f'), void: hex('#030c07') };
+  const pick = (a, b, k, x, y) => (((x * 7 + y * 13) & 3) / 4 < k ? b : a);
+  const rings = o.rings || [Math.round(H * 0.42), Math.round(H * 0.78)].filter((y) => y > capH + 12 && y < H - baseH - 10);
+  const courseH = 9;
+  for (let y = capH; y < H - baseH; y++) {
+    const row = Math.floor((y - capH) / courseH), ry = (y - capH) % courseH, off = (row & 1) ? Math.round(W * 0.33) : Math.round(W * 0.66);
+    for (let i = 0; i < W; i++) {
+      const x = X + i, u = i / W;
+      let c = u < 0.06 ? C.hi : u < 0.3 ? C.lit : u < 0.72 ? C.face : u < 0.9 ? C.shade : C.deep;
+      if (u >= 0.3 && u < 0.33) c = C.mid;                                  // facet crease
+      if (u >= 0.72 && u < 0.74) c = C.seam;
+      const n = fbm(x * 0.12, y * 0.07, 2, seed);
+      if (n > 0.66 && u > 0.06) c = pick(c, mixc(c, hex('#2f7862'), 0.5), 0.5, x, y);      // verdigris bloom
+      if (n < 0.3 && u > 0.06) c = pick(c, mixc(c, C.deep, 0.5), 0.5, x, y);
+      if (ry === 0) c = C.seam; else if (ry === 1 && u < 0.9) c = mixc(c, C.hi, 0.35);    // block seam + lit lip
+      if (ry > 1 && Math.abs(i - (off % W)) < 1) c = C.seam;                           // staggered joint
+      // engraved recessed panel on every third course pair
+      if (row % 3 === 1 && u > 0.38 && u < 0.66) { if (ry === 2 || Math.abs(u - 0.38) < 1 / W) c = C.seam; else if (ry === courseH - 1 || Math.abs(u - 0.655) < 1 / W) c = mixc(c, C.hi, 0.4); else if (ry > 2) c = mixc(c, C.shade, 0.5); }
+      pc.set(x, y, c, { h: 0.7, n: [u < 0.3 ? -0.6 : u > 0.72 ? 0.6 : 0, ry === 1 ? -0.4 : 0] });
+    }
+  }
+  for (let k = 0; k < Math.round(H / 50); k++) crack(pc, X + rng.int(4, W - 5), rng.int(capH, H - 30), rng.int(5, 16), rng, 0.6);
+  // iron rings
+  for (const ry0 of rings) for (let j = 0; j < 7; j++) for (let i = -2; i < W + 2; i++) {
+    const x = X + i, u = (i + 2) / (W + 4);
+    let c = mixc(BPAL.iron[4], BPAL.iron[7], u < 0.3 ? 0.6 : u > 0.72 ? 0 : 0.3);
+    if (j === 0) c = hex('#3b8972'); else if (j === 6) c = C.seam; else if (j === 3 && i % 6 === 2) c = BPAL.iron[10];
+    pc.set(x, ry0 + j, c, { h: 0.95, n: [0, j === 0 ? -0.8 : j === 6 ? 0.7 : 0] });
+  }
+  // banded capital: three corbel steps widening upward + abacus
+  for (let y = 0; y < capH; y++) {
+    const step = y < 5 ? 6 : y < 10 ? 4 : y < 14 ? 2 : 0, x0 = X - step, x1 = X + W + step;
+    for (let x = x0; x < x1; x++) {
+      const u = (x - x0) / (x1 - x0), ly = y < 5 ? y : y < 10 ? y - 5 : y < 14 ? y - 10 : y - 14;
+      let c = u < 0.08 ? C.hi : u < 0.3 ? C.lit : u < 0.75 ? C.face : C.shade;
+      if (ly === 0) c = C.hi; else if (ly === (y < 5 ? 4 : y < 10 ? 4 : 3)) c = C.seam;
+      if (y >= 5 && y < 10 && (x - x0) % 5 === 2 && ly > 0 && ly < 4) c = C.seam;          // dentils
+      pc.set(x, y, c, { h: 0.95, n: [0, ly === 0 ? -0.8 : 0] });
+    }
+  }
+  // plinth
+  for (let y = H - baseH; y < H; y++) for (let x = X - 3; x < X + W + 3; x++) {
+    const u = (x - X + 3) / (W + 6), ly = y - (H - baseH);
+    let c = ly === 0 ? C.hi : u < 0.3 ? C.lit : u < 0.75 ? C.face : C.shade; if (ly === baseH - 1) c = C.deep;
+    pc.set(x, y, c, { h: 0.9, n: [0, ly === 0 ? -0.8 : 0] });
+  }
+  pc.computeNormals(0.6);
+  return pc;
+}
+registerProp('B_pillar', (d) => ({ sprite: cached(key('B_pillar', d, ['w', 'h', 'seed', 'cap', 'base']) + (d.rings || []).join(','), () => genPillar(d)), z: d.z ?? -20 }));

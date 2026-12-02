@@ -17,10 +17,10 @@ export function roomSize(room) {
 // Animated soft smoke plume rising from (x, y) in a layer of parallax f (alpha-blended custom layer, see C/smog.js).
 // o: {w (top width), h, parallax, drift:[dx], seed, ramp (5 colours dark->light, uses [1] and [4]), density, alpha}
 export function smokeLayer(x, y, o = {}) {
-  const ramp = o.ramp || ['#0d3f35', '#14503f', '#1d6252', '#2a7563', '#3c8c78'];
-  return plume({ x, y, h: o.h || 110, w1: (o.w || 46) * 0.75, w0: o.w0, parallax: o.parallax ?? 0.5, drift: [o.drift ? o.drift[0] * 0.9 : -0.3, 0],
-    seed: o.seed || 1, scale: o.scale || 13, speed: o.speed ?? 0.3, density: (o.density ?? 1.0) * (o.alpha ?? 1), dark: ramp[1], light: ramp[4], hi: o.hi || ramp[4],
-    ldir: o.ldir || [0.2, -1], levels: 8, maxA: o.maxA ?? 0.85, fade: o.fade ?? 0.4 });
+  const ramp = ['#123f36', '#1f6f61', '#256f60', '#2e7a68', '#449d88']; // R2-style #8: fixed 3-step C smoke (#1f6f61/#2e7a68/#449d88); o.ramp ignored
+  return plume({ x, y, h: o.h || 110, w1: (o.w || 46) * 0.75, w0: o.w0, parallax: o.parallax ?? 0.5, drift: [Math.abs(o.drift ? o.drift[0] * 0.9 : 0.3), 0],
+    seed: o.seed || 1, scale: o.scale || 13, speed: o.speed ?? 0.3, density: (o.density ?? 1.0) * (o.alpha ?? 1), dark: ramp[1], light: ramp[3], hi: o.hi || ramp[4],
+    ldir: o.ldir || [0.2, 1], levels: 8, maxA: o.maxA ?? 0.85, fade: o.fade ?? 0.4 });
 }
 export { smogBank, plume };
 

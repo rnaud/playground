@@ -6,7 +6,7 @@ import { ENVS, lampsAt, backwall, motes, dripSteam } from '../../districts/B/dre
 
 export default {
   ...base,
-  env: { ...ENVS.deep, ambient: { sky: '#7fbca4', ground: '#2a4a40', strength: 0.58 } },
+  env: ENVS.deep,
   bg: 'stair',
   props: [
     ...backwall(16, 464, 16, 480, {
@@ -32,6 +32,5 @@ export default {
     { x: 240, y: -60, color: '#3a9a88', radius: 300, intensity: 0.5, z: 140, halo: 0, shadow: false },
     { x: 240, y: 300, color: '#3a9a88', radius: 260, intensity: 0.35, z: 160, halo: 0, shadow: false },
   ],
-  front: [{ kind: 'fog', parallax: 1, y: 466, h: 16, density: 0.22, color: '#1f5a4c', scale: 0.03, speed: 0.06, steps: 4, seed: 23 }],
   emitters: [motes(240, 120, 420, 200, 0.8), motes(240, 380, 420, 180, 0.8), dripSteam(452, 230, 1.5)],
 };

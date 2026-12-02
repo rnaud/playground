@@ -6,7 +6,7 @@ import { ENVS, lampsAt, backwall, motes } from '../../districts/B/dress.js';
 const F = 208, C = 48;
 export default {
   ...base,
-  env: { ...ENVS.gate, ambient: { sky: '#9ee4d8', ground: '#3a7068', strength: 0.55 } },
+  env: ENVS.gate,
   bg: 'cell',
   props: [
     ...backwall(16, 464, C, F, { seed: 201, windows: [[226, 28, 60, 96]], pilasters: [[60, 10], [178, 10], [304, 10], [410, 10]], friezes: [150] }),

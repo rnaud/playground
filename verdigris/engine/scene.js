@@ -55,6 +55,7 @@ export class Scene {
     this.bounds = { x: 0, y: 0, w: this.map.pw, h: def.height ?? this.map.ph };
     this.particles = new Particles(def.maxParticles || 2048);
     this.particles.wind = def.wind || [0, 0];
+    this.particles.setTint(def.steamDistrict || def.district); // steam puffs tinted per district
     this.entities = [];
     // environment: resolve sprite items in layers
     const env = { ...(def.env || {}) };

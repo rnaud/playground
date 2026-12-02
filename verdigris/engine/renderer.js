@@ -432,7 +432,7 @@ void main(){ vec3 c = texture(uSrc, vUv).rgb * 0.227;
   o = vec4(c, 1.0); }`;
 
 const POST_FS = HEAD + `
-uniform sampler2D uScene, uGod, uBloomA, uBloomB, uAlb; uniform vec2 uRes; uniform float uEntHaze;
+uniform sampler2D uScene, uGod, uBloomA, uBloomB, uBloomS, uAlb; uniform vec2 uRes; uniform float uEntHaze, uBloomWide;
 uniform vec3 uLift, uGamma, uGain, uGodColor; uniform float uSat, uContrast, uBloom, uGodStr, uVig, uLevels, uDither, uExposure, uBloomSteps, uGodSteps;
 uniform float uFade, uFlash, uDim; uniform vec3 uFadeCol, uFlashCol;
 out vec4 o;
@@ -445,7 +445,7 @@ void main(){
   // characters (G-buffer albedo alpha 0.75) only take uEntHaze of the bloom / god-ray wash so they stay dark
   // figures against glowing fog (the entity's own emissive glow still blooms onto its surroundings)
   float ea = texelFetch(uAlb, ip, 0).a, ek = (ea > 0.6 && ea < 0.9) ? uEntHaze : 1.0;
-  vec3 bl = (texture(uBloomA, uv).rgb * 0.6 + texture(uBloomB, uv).rgb * 0.8) * uBloom * ek;
+  vec3 bl = (texture(uBloomS, uv).rgb * 1.2 + (texture(uBloomA, uv).rgb * 0.6 + texture(uBloomB, uv).rgb * 0.8) * uBloomWide) * uBloom * ek;
   c += qbandv(bl, uBloomSteps, 0.25, 1.0, gl_FragCoord.xy);
   if (uGodStr > 0.0) c += qbandv(texture(uGod, uv).rgb * uGodColor * uGodStr * ek, uGodSteps, 0.25, 1.0, gl_FragCoord.xy + 2.0);
   c = softclip(max(c, 0.0));
@@ -566,7 +566,7 @@ export class Renderer {
       jfaA: createTarget(gl, W, H, [HDR(gl)]), jfaB: createTarget(gl, W, H, [HDR(gl)]),
       sdf: createTarget(gl, W, H, [HDR(gl)]), light: createTarget(gl, W, H, [HDR(gl)]),
       godMask: createTarget(gl, hW, hH, [HDR(gl, lin)]), god: createTarget(gl, hW, hH, [HDR(gl, lin)]),
-      b1: createTarget(gl, hW, hH, [HDR(gl, lin)]),
+      b1: createTarget(gl, hW, hH, [HDR(gl, lin)]), b1t: createTarget(gl, hW, hH, [HDR(gl, lin)]), b1b: createTarget(gl, hW, hH, [HDR(gl, lin)]),
       b2: createTarget(gl, Math.ceil(W / 4), Math.ceil(H / 4), [HDR(gl, lin)]), b2t: createTarget(gl, Math.ceil(W / 4), Math.ceil(H / 4), [HDR(gl, lin)]),
       b3: createTarget(gl, Math.ceil(W / 8), Math.ceil(H / 8), [HDR(gl, lin)]), b3t: createTarget(gl, Math.ceil(W / 8), Math.ceil(H / 8), [HDR(gl, lin)]),
       final: createTarget(gl, W, H, [LDR(gl)]),
@@ -716,22 +716,25 @@ export class Renderer {
 
     // 10. bloom
     const bl = env.bloom;
-    t.b1.bind(); this.p.bright.use().set({ uThr: bl.threshold }).tex('uSrc', t.hdrA.tex, 0); drawFullscreen(gl);
+    // small bloom (style review #6): bright pass with a threshold floor, one half-res blur (halo <= ~6 native px),
+    // 3 posterised steps. The old wide 1/4 + 1/8 pyramid is opt-in per room via bloom.wide (0..1).
+    const wide = bl.wide ?? 0;
+    t.b1.bind(); this.p.bright.use().set({ uThr: Math.max(bl.threshold, bl.minThreshold ?? 0.72) }).tex('uSrc', t.hdrA.tex, 0); drawFullscreen(gl);
     const blur = (src, tmp, dst, w, h) => {
       tmp.bind(); this.p.blur.use().set({ uDir: [1 / w, 0] }).tex('uSrc', src.tex, 0); drawFullscreen(gl);
       dst.bind(); this.p.blur.use().set({ uDir: [0, 1 / h] }).tex('uSrc', tmp.tex, 0); drawFullscreen(gl);
     };
-    blur(t.b1, t.b2t, t.b2, t.b2.w, t.b2.h);
-    blur(t.b2, t.b3t, t.b3, t.b3.w, t.b3.h);
+    blur(t.b1, t.b1t, t.b1b, t.b1.w, t.b1.h);
+    if (wide > 0) { blur(t.b1, t.b2t, t.b2, t.b2.w, t.b2.h); blur(t.b2, t.b3t, t.b3, t.b3.w, t.b3.h); }
 
     // 11. post
     t.final.bind();
     const gr = env.grade, po = env.post;
     this.p.post.use().set({ uRes: [W, H], uLift: gr.lift, uGamma: gr.gamma, uGain: gr.gain, uSat: gr.saturation, uContrast: gr.contrast,
       uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? this._c(g.color || '#bff5e6') : [0, 0, 0],
-      uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1, uBloomSteps: bl.steps ?? 14, uGodSteps: g ? (g.steps ?? 10) : 10,
+      uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1, uBloomSteps: bl.steps ?? 3, uBloomWide: wide, uGodSteps: g ? (g.steps ?? 10) : 10,
       uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor, uEntHaze: (env.frontGuard || {}).haze ?? 0.15 })
-      .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', t.b2.tex, 2).tex('uBloomB', t.b3.tex, 3).tex('uAlb', t.gbuf.textures[0], 4);
+      .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', (wide > 0 ? t.b2 : t.b1b).tex, 2).tex('uBloomB', (wide > 0 ? t.b3 : t.b1b).tex, 3).tex('uBloomS', t.b1b.tex, 5).tex('uAlb', t.gbuf.textures[0], 4);
     drawFullscreen(gl);
 
     // 12. UI overlay

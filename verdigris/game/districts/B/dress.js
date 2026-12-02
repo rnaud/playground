@@ -34,14 +34,13 @@ export function backwall(x0, x1, y0, y1, o = {}) {
   return out;
 }
 
-// A colossal banded column standing on a corbelled pedestal (ref2), floor at fy, column top at ty.
+// A full-height faceted pillar (ref2) on a short corbelled pedestal, floor at fy, capital meeting the ceiling ty.
 export function colonnade(x, fy, ty, o = {}) {
-  const ph = o.ph || 84, pw = o.pw || 84, cw = o.cw || 56, ch = fy - ph + 15 - ty;
-  const bands = o.bands || [12, Math.round(ch * 0.5), ch - 10];
-  return [
-    { type: 'B_pedestal', x, y: fy, w: pw, h: ph, colW: cw, seed: (o.seed || 11) },
-    { type: 'B_column', x, y: fy - ph + 15, w: cw, h: ch, seed: (o.seed || 11) + 3, bands, bandH: 9, panels: 5 },
-  ];
+  const ph = o.ph ?? 46, pw = o.pw || 80, cw = o.cw || 56;
+  const out = [];
+  if (ph > 0) out.push({ type: 'B_pedestal', x, y: fy, w: pw, h: ph, colW: cw, seed: (o.seed || 11), panel: ph > 60 });
+  out.push({ type: 'B_pillar', x, y: fy - (ph > 0 ? ph - 10 : 0), w: cw, h: fy - (ph > 0 ? ph - 10 : 0) - ty, seed: (o.seed || 11) + 3, cap: o.cap ?? 18 });
+  return out;
 }
 
 export const motes = (x, y, w, h, rate = 1.2) => ({ preset: 'mote', x, y, w, h, rate, over: { color: [0.5, 1, 0.9] } });

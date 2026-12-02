@@ -11,7 +11,7 @@ import { cyl, put, glowPx, reg } from '../C/util.js';
 export const DP = {
   iron: makeRamp(['#090c12', '#131a24', '#1d2633', '#293342', '#364254', '#445066', '#54607a', '#6a7590', '#8a90a8'], 11),
   rust: makeRamp(['#1e1016', '#3a1c24', '#542a34', '#6e3a40', '#8a4a3a', '#a85840', '#c87050'], 9),
-  stone: makeRamp(['#10161a', '#1c2428', '#283236', '#344044', '#424e52', '#545e60', '#6c7472', '#868a84'], 10),
+  stone: makeRamp(['#0e1312', '#161d1b', '#1f2724', '#28312e', '#323c38', '#3e4844', '#545c58', '#6c7270'], 10), // quay body #28312e (R2-style #9)
   rim: hex('#ff8a62'), rimHot: hex('#ffc49a'), rimDim: hex('#b8505a'),
   red: hex('#ff4030'), orange: hex('#ff9a40'), ember: hex('#ffb060'),
   far: makeRamp(['#7a3e52', '#8e4858', '#a25260', '#b35a64', '#c2646a'], 6),

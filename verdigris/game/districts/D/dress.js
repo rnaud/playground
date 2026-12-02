@@ -140,17 +140,27 @@ reg('D_bucket', (d) => ({ sprite: cached(`D_bucket:${d.molten ? 1 : 0}`, () => {
 // Sunset light through a grate: slanted bars of warm light (front pass, alpha-dithered). o: {w, h, bars, slope}
 // slope < 0 slants the bars to the left going down (light from an east grate); x is then the sprite's left edge.
 function genShaft(o) {
+  // Solid banded light bars (R2-style #20): per bar a bright #ffb08a core band and a dimmer #7c586c fringe; along
+  // the length 3 flat brightness steps; 50% checker only on the band boundaries.
   const W = o.w || 60, H = o.h || 120, slope = o.slope ?? 0.5, bars = o.bars || 4, xo = slope < 0 ? Math.ceil(-H * slope) : 0, pc = new PixelCanvas(W + Math.ceil(H * Math.abs(slope)), H);
-  const c = hex(o.color || '#ffb08a');
+  const core = hex(o.color || '#ffb08a'), fringe = hex(o.fringe || '#7c586c'), bw = W / bars, fill = o.fill ?? 0.3;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const bw = W / bars, inBar = (x % bw) < bw * 0.55; if (!inBar) continue;
-    const fade = (1 - y / H) * (0.7 + 0.3 * valueNoise(x * 0.1, y * 0.03, 3));
-    pc.set(xo + Math.round(x + y * slope), y, mulc(c, 0.5), { h: 0, e: mulc(c, 0.6 * fade) });
-    const i = (xo + Math.round(x + y * slope) + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * clamp(fade * 0.55));
+    const lx = x % bw, bwid = bw * fill; if (lx >= bwid) continue;
+    const u = lx / bwid, ac = Math.abs(u - 0.5) * 2;                        // 0 centre .. 1 edge
+    let across = ac < 0.45 ? 2 : 1; const ea = Math.abs(ac - 0.45) < 0.08;
+    let along = y < H * 0.4 ? 3 : y < H * 0.7 ? 2 : 1; const el = Math.abs(y - H * 0.4) < 2 || Math.abs(y - H * 0.7) < 2;
+    const chk = ((x + y) & 1) === 0;
+    if (ea && chk) across = across === 2 ? 1 : 2;
+    if (el && chk) along = Math.max(1, along - 1);
+    if (y > H - 3 && chk) continue;
+    const k = along / 3, c = across === 2 ? mixc(fringe, core, 0.35 + 0.65 * k) : mixc(fringe, core, 0.15 * k);
+    const X = xo + Math.round(x + y * slope);
+    pc.set(X, y, mulc(c, 0.75), { h: 0, e: mulc(c, (across === 2 ? 0.55 : 0.3) * (0.5 + 0.5 * k)) });
+    const i = (X + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * (across === 2 ? (along > 1 ? 1 : 0.6) : 0.5)); // front pass dithers alpha: keep cores solid
   }
   return pc;
 }
-reg('D_shaft', (d) => ({ sprite: cached(`D_shaft:${K(d, 'w', 'h', 'bars', 'slope', 'color')}`, () => genShaft(d)), z: d.z ?? 5, anchor: 'tl', pass: 'front', emissive: d.emissive ?? 1 }));
+reg('D_shaft', (d) => ({ sprite: cached(`D_shaft:${K(d, 'w', 'h', 'bars', 'slope', 'color', 'fringe', 'fill')}`, () => genShaft(d)), z: d.z ?? 5, anchor: 'tl', pass: 'front', emissive: d.emissive ?? 1 }));
 
 // Furnace interior back wall (D6 arena): firebrick wall with glowing furnace mouths, pour spouts, slag runnels,
 // iron ribs. Large; use as a back-wall piece at parallax ~0.9. o: {w, h, mouths, seed, spouts, ribEvery,
@@ -175,7 +185,7 @@ function genFurnaceWall(o) {
     for (let y = my - 10; y < my + mh + 8; y++) for (let x = mx - 10; x < mx + mw + 10; x++) {
       const dx = x + 0.5 - (mx + r), dy = y + 0.5 - (my + r), inA = y >= my + r ? (x >= mx && x < mx + mw && y < my + mh) : Math.hypot(dx, dy) < r;
       const inF = y >= my + r ? (x >= mx - 8 && x < mx + mw + 8 && y < my + mh + 8) : Math.hypot(dx, dy) < r + 8;
-      if (inA) { const g = clamp(1 - Math.hypot(dx / r, (y - (my + mh)) / mh) * 0.7); const bar = (x - mx) % 9 < 2 && y > my + r; if (bar) put(pc, DP.iron, x, y, 0.3, { h: 0.7 }); else glowPx(pc, x, y, mixc(hex('#ff5a20'), hex('#ffe0a0'), g * Math.min(1, heat)), (1.2 + g * 1.4) * heat); }
+      if (inA) { const g = clamp(1 - Math.hypot(dx / r, (y - (my + mh)) / mh) * 0.7); const bar = (x - mx) % 9 < 2 && y > my + r; if (bar) pc.set(x, y, hex('#3a2a20'), { h: 0.7 }); else { const b = g < 0.4 ? 0 : g < 0.72 ? 1 : 2; glowPx(pc, x, y, hex(['#ff7030', '#ffb050', '#fff0c0'][b]), [1.0, 1.25, 1.5][b] * heat); } } // 3 flat bands (R2-style #19)
       else if (inF) put(pc, DP.iron, x, y, 0.35 + (Math.hypot(dx, dy) > r + 6 ? 0.25 : 0) + ((Math.round(Math.atan2(dy, dx) * 5) & 1) ? 0.08 : 0), { h: 0.9 });
     }
   }
@@ -217,13 +227,15 @@ function genBackWallD(o) {
       const row = Math.floor(y / 9), ry = y - row * 9, off = Math.floor(hash2(row, 1, seed) * 18), bw = 14 + Math.floor(hash2(Math.floor((x + off) / 18), row, seed) * 3) * 3, bx = Math.floor((x + off) / bw), rx = (x + off) - bx * bw;
       t = 0.36 + (hash2(bx, row, seed + 2) - 0.5) * 0.2; if (ry === 0 || rx === 0) t = 0.08; else if (ry === 1) t += 0.12; else if (ry === 8) t -= 0.1;
     } else {
+      // iron plates #272f38/#2e3844/#3d3f54 (R2-style #1), seams, rivet rows, irregular long rust drips
       const ph = 20, pw = 32, row = Math.floor(y / ph), ry = y - row * ph, off = (row & 1) * 16, bx = Math.floor((x + off) / pw), rx = (x + off) - bx * pw;
-      t = 0.3 + (hash2(bx, row, seed) - 0.5) * 0.1; if (ry === 0 || rx === 0) t = 0.1; else if (ry === 1) t += 0.1;
+      t = 0.4 + (hash2(bx, row, seed) - 0.5) * 0.12; if (ry === 0 || rx === 0) t = 0.2; else if (ry === 1) t += 0.08;
       if ((rx === 3 || rx === pw - 3) && (ry % 5 === 3)) t = 0.62;
-      if (hash2(bx, row, seed + 3) < 0.25 && rx > 4 && rx < 8 && ry > 3) t = -1; // rust streak
+      const sc = Math.floor(x / 4), sh = hash2(sc, 11, seed), y0 = Math.floor(hash2(sc, 12, seed) * H), ln = 16 + Math.floor(hash2(sc, 13, seed) * 70);
+      if (sh < 0.1 && (x % 4) < 2 && y >= y0 && y < y0 + ln) t = -1 - (y - y0) / ln; // rust drip (fades down)
     }
     t += (valueNoise(x * 0.03, y * 0.03, seed) - 0.5) * 0.08 - dk - (y / H) * 0.06;
-    if (t < 0 && !o.stone) put(pc, DP.rust, x, y, 0.3, { h: 0.5 }); else put(pc, ramp, x, y, t, { h: 0.5 });
+    if (t < -0.5 && !o.stone) put(pc, DP.rust, x, y, 0.5 + (t + 1) * 0.3 + 0.1, { h: 0.5 }); else put(pc, ramp, x, y, Math.max(0.18, t), { h: 0.5 });
   }
   const rib = o.ribEvery ?? 120;
   if (rib) for (let rx = Math.round(rib / 2); rx < W; rx += rib) for (let y = 0; y < H; y++) for (let i = 0; i < 10; i++) {
@@ -267,3 +279,18 @@ function genPour(o) {
 }
 reg('D_pour', (d) => ({ sprite: cached(`D_pour:${K(d, 'len', 'k')}`, () => genPour(d)), z: d.z ?? -44, anchor: 'tc',
   lights: d.light === false ? [] : [{ x: d.x, y: d.y + (d.len || 260) + 6, color: '#ff7a30', radius: 60, intensity: 0.5, z: 20, halo: 0.4, flicker: 0.1, flickerHz: 2, shadow: false }] }));
+
+// Floor haze strip (R2-style #1): a low violet band #745364 -> #7c586c with a scalloped top, front pass. Translucency
+// comes from the front pass's dithered alpha, so only the thin top band is dithered; the body stays a flat veil.
+function genHazeStrip(o) {
+  const W = o.w || 480, H = o.h || 14, pc = new PixelCanvas(W, H), seed = o.seed || 1, a = hex('#745364'), b = hex('#7c586c');
+  for (let x = 0; x < W; x++) {
+    const top = Math.round(2 + (Math.sin(x * 0.11 + seed) * 0.5 + 0.5) * 2 + (valueNoise(x * 0.05, 1, seed) - 0.5) * 4);
+    for (let y = Math.max(0, top); y < H; y++) {
+      const band = y < top + 2 ? 0 : y < H * 0.6 ? 1 : 2, c = band === 2 ? b : mixc(a, b, 0.4);
+      pc.set(x, y, c, { h: 0 }); pc.albedo[(x + y * W) * 4 + 3] = [70, 110, 140][band];
+    }
+  }
+  return pc;
+}
+reg('D_haze', (d) => ({ sprite: cached(`D_haze:${K(d, 'w', 'h', 'seed')}`, () => genHazeStrip(d)), z: d.z ?? 8, anchor: 'tl', pass: 'front', emissive: 0 }));

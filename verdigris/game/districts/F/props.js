@@ -15,7 +15,7 @@ export const FPAL = {
   rust: [hex('#3a1a10'), hex('#6a2e18'), hex('#9a4a24'), hex('#c06a34')],
   verd: [hex('#2f6a5a'), hex('#4f9a80'), hex('#8fd6b8'), hex('#bfeed8')],
   brick: makeRamp(['#0e0907', '#1e1410', '#2e2018', '#3e2c20', '#523a2a', '#684a34', '#7e5c40'], 10),
-  cloud: [hex('#9ad8c6'), hex('#72bcae'), hex('#55a096'), hex('#3f8480'), hex('#2e6866'), hex('#214e50')],
+  cloud: [hex('#8fd6b8'), hex('#6ab8a0'), hex('#4f9a80'), hex('#3f8270'), hex('#2f6a5a'), hex('#24544a')],
   cloudLow: [hex('#7ab2a4'), hex('#5e968e'), hex('#4a7e7a'), hex('#3a6666'), hex('#2c5052'), hex('#203c3e')],
   sky: [hex('#ffb07c'), hex('#ff8a5e'), hex('#f06a56'), hex('#d4544e'), hex('#b0444c'), hex('#8a3a4a')],
 };
@@ -236,41 +236,72 @@ export function genFarSpire(o = {}) {
 
 // ------------------------------------------------------------------ skyline / clouds
 export function genSkyline(o = {}) {
+  // R3: gothic far city — pitched gables, conical towers with needles, belfries with open arches, crenellated
+  // keeps, chimney stacks; sparse 1 px warm windows and red beacons on the tallest spires. No flat boxes.
   const W = o.w || 300, H = o.h || 60, seed = o.seed || 21, rng = new RNG(seed), pc = new PixelCanvas(W, H);
-  const c0 = hex(o.color || '#8a4a5a'), c1 = mixc(c0, hex('#ffd0b0'), 0.15), c2 = mulc(c0, 0.85);
-  let x = 0;
+  const c0 = hex(o.color || '#b35a64'), c1 = mixc(c0, hex('#ffd0b0'), 0.18), c2 = mulc(c0, 0.86), win = hex('#e8c070'), red = hex('#e05040');
+  const col = (x, y, x0, w) => (x === x0 ? c1 : x === x0 + w - 1 ? c2 : c0);
+  const fill = (x0, w, yTop) => { for (let y = Math.max(0, Math.round(yTop)); y < H; y++) for (let i = 0; i < w; i++) pc.set(x0 + i, y, col(x0 + i, y, x0, w)); };
+  const roof = (x0, w, yb, rh) => { for (let j = 0; j < rh; j++) { const hw = (w / 2) * (1 - j / rh); for (let x = Math.round(x0 + w / 2 - hw); x < x0 + w / 2 + hw; x++) pc.set(x, Math.round(yb - j), x < x0 + w / 2 ? c1 : c0); } };
+  const needle = (cx, yb, h) => { for (let j = 0; j < h; j++) pc.set(Math.round(cx), Math.round(yb - j), j < h * 0.4 ? c0 : c2); };
+  let x = rng.int(-4, 2);
   while (x < W) {
-    const w = rng.int(3, 10), h = rng.int(H * 0.2, H * 0.8), spire = rng.chance(0.35);
-    for (let y = H - h; y < H; y++) for (let i = 0; i < w; i++) pc.set(x + i, y, i === 0 ? c1 : (i === w - 1 ? c2 : c0));
-    if (spire) { const sh = rng.int(6, H * 0.35); for (let j = 0; j < sh; j++) { const ww = Math.max(1, Math.round(w * (1 - j / sh))); for (let i = 0; i < ww; i++) pc.set(x + Math.floor((w - ww) / 2) + i, H - h - j, c0); } }
-    if (rng.chance(0.3)) for (let j = 0; j < rng.int(3, 9); j++) pc.set(x + rng.int(0, w - 1), H - h - j, c0);
-    x += w + rng.int(-1, 2);
+    const kind = rng.pick(['gable', 'gable', 'cone', 'belfry', 'keep', 'chimney', 'gable', 'cone']);
+    const w = kind === 'chimney' ? rng.int(2, 3) : kind === 'cone' ? rng.int(5, 9) : rng.int(7, 14);
+    const h = kind === 'chimney' ? rng.int(H * 0.35, H * 0.6) : rng.int(H * 0.2, H * (kind === 'belfry' || kind === 'cone' ? 0.65 : 0.45));
+    const top = H - h;
+    fill(x, w, top);
+    if (kind === 'gable') roof(x - 1, w + 2, top, Math.round(w * 0.6));
+    else if (kind === 'cone') { roof(x - 1, w + 2, top, Math.round(w * 1.4)); needle(x + w / 2, top - w * 1.4, rng.int(3, 8)); if (h > H * 0.45 && rng.chance(0.6)) { const by = Math.round(top - w * 1.4 - 6); pc.set(Math.round(x + w / 2), by, red); pc.setEmissive(Math.round(x + w / 2), by, mulc(red, 1.4)); } }
+    else if (kind === 'belfry') { const ay = top + 2; for (let j = 0; j < 5; j++) for (let i = 2; i < w - 2; i++) if (j > 1 || Math.abs(i - (w - 1) / 2) < (w - 4) / 2 - (1 - j)) pc.erase(x + i, ay + j); roof(x - 1, w + 2, top, Math.round(w * 0.9)); needle(x + w / 2, top - w * 0.9, 4); }
+    else if (kind === 'keep') { for (let i = 0; i < w; i += 2) { pc.set(x + i, top - 1, c0); pc.set(x + i, top - 2, i === 0 ? c1 : c0); } }
+    else if (kind === 'chimney') { for (let j = 1; j < 6; j++) pc.set(x + (j >> 1), top - j - 2, mixc(c0, hex('#e8a0a0'), 0.3 + j * 0.06)); }
+    // windows: sparse warm dots
+    for (let y = top + 3; y < H - 2; y += 4) for (let i = 1; i < w - 1; i += 3) if (hash2(x + i, y, seed) < 0.12) { pc.set(x + i, y, win); pc.setEmissive(x + i, y, mulc(win, 0.6)); }
+    x += w + rng.int(-2, 2);
   }
   return pc;
 }
 export function genCloudSea(o = {}) {
   const W = o.w || 320, H = o.h || 90, pc = new PixelCanvas(W, H);
-  cloudBank(pc, 0, 0, W, H, o.tones || FPAL.cloud, { seed: o.seed || 5, rmin: o.rmin || 7, rmax: o.rmax || 20, depth: o.depth || 12, spread: o.spread ?? 0.45 });
+  cloudBank(pc, 0, 0, W, H, o.tones || FPAL.cloud, { seed: o.seed || 5, rmin: (o.rmin || 7) * 1.4, rmax: (o.rmax || 20) * 1.3, depth: o.depth || 12, spread: o.spread ?? 0.45, dither: 0.12 });
+  // 1 px warm rim on puff tops facing the sun (upper-left), plus a mint step under it
+  if (o.rim !== false) {
+    const rim = hex(o.rimColor || '#ffb08a');
+    for (let x = 0; x < W; x++) for (let y = 1; y < H; y++) if (pc.alpha(x, y) && !pc.alpha(x, y - 1)) {
+      if (hash2(x, y, 3) < 0.85) pc.set(x, y, mixc(pc.get(x, y), rim, 0.75));
+      if (pc.alpha(x, y + 1)) pc.set(x, y + 1, mixc(pc.get(x, y + 1), FPAL.cloud[0], 0.5));
+    }
+  }
   return pc;
 }
 // Sunset cloud deck: mottled flattened puffs in warm tones, denser and darker toward the top.
 export function genSkyClouds(o = {}) {
-  const W = o.w || 320, H = o.h || 120, seed = o.seed || 9, rng = new RNG(seed), pc = new PixelCanvas(W, H), tones = o.tones || FPAL.sky;
+  // R3: banded lens strips with 3 flat steps (dark top, body, sunlit underside) and 2x2 Bayer only on the step
+  // boundaries; strips wrap around x so adjacent tiles join seamlessly (no hard vertical cuts).
+  const W = o.w || 320, H = o.h || 120, seed = o.seed || 9, rng = new RNG(seed), pc = new PixelCanvas(W, H);
   const rows = o.count || 14;
+  const B4b = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], bay = (x, y) => (B4b[((y & 3) << 2) | (x & 3)] + 0.5) / 16;
+  const sets = o.tones || [
+    [hex('#693b49'), hex('#8a4a54'), hex('#b35a64')],     // high: dark plum, lit underside rose
+    [hex('#8a4a54'), hex('#c8636c'), hex('#e8826a')],
+    [hex('#b35a64'), hex('#d96160'), hex('#ffb08a')],     // low near the horizon: rose with sunlit underside
+  ];
   for (let k = 0; k < rows; k++) {
-    const y = Math.round(rng.range(-6, H - 20)), x = rng.int(-60, W - 40), w = rng.int(80, 220), h = rng.int(14, 30);
-    const f = y / H;   // 0 top .. 1 horizon
-    const tt = f < 0.35 ? [tones[3], tones[4], tones[5], tones[5]] : f < 0.7 ? [tones[1], tones[2], tones[3], tones[4]] : [tones[0], tones[1], tones[2], tones[3]];
-    const sub = new PixelCanvas(w, h);
-    cloudBank(sub, 0, 0, w, h, tt, { seed: seed + k * 7, rmin: 3, rmax: 8, squash: 0.5, spread: 0.5, count: Math.round(w * h / 14), noBase: true });
-    // feather the strip ends
-    // lens-shaped strip: thick in the middle, tapering, lumpy top, flatter bottom
+    const y0 = Math.round(rng.range(-4, H - 18)), x0 = rng.int(0, W - 1), w = rng.int(70, 200), h = rng.int(10, 22), f = clamp(y0 / H, 0, 0.999);
+    const tt = sets[Math.floor(f * sets.length)];
     for (let i = 0; i < w; i++) {
-      const p = Math.pow(Math.sin(Math.PI * (i + 0.5) / w), 0.6) * (0.65 + 0.35 * valueNoise(i * 0.08, k, seed));
-      const top = h * (0.62 - 0.6 * p), bot = h * (0.62 + 0.3 * p);
-      for (let j = 0; j < h; j++) if (j < top || j > bot) sub.erase(i, j);
+      const p = Math.pow(Math.sin(Math.PI * (i + 0.5) / w), 0.7);
+      const bump = Math.abs(Math.sin(i * 0.19 + k)) * 2.5 + Math.abs(Math.sin(i * 0.07 + k * 3)) * 3;
+      const top = h * (0.62 - 0.55 * p) - bump * p, bot = h * (0.62 + 0.22 * p);
+      const x = (x0 + i) % W;
+      for (let j = Math.floor(top); j <= Math.ceil(bot); j++) {
+        if (j < top || j > bot) continue;
+        const rel = (j - top) / Math.max(1, bot - top) + (bay(x, y0 + j) - 0.5) * 0.18;
+        const c = rel < 0.38 ? tt[0] : rel < 0.78 ? tt[1] : tt[2];
+        pc.set(x, y0 + j, c, { h: 0.3 });
+      }
     }
-    pc.blit(sub, x, y);
   }
   return pc;
 }

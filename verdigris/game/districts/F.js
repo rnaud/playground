@@ -64,8 +64,8 @@ registerTileStyle('F_spire', (pc, m, ox, oy, st) => {
       bricks(pc, px, py, S, S, { ramp, mortar: '#0a0605', bh: st.bh || 4, bw: st.bw || 9, ox, oy, seed, topLight: 0.1, depthShade: 0 });
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
         const wx = tx * S + i, wy = ty * S + j;
-        if (hash2(wx, wy, seed + 3) < 0.05) pc.tint(px + i, py + j, 1, [30, 10, 0]);           // rust bloom
-        if (fbm(wx * 0.1, wy * 0.1, 2, seed) > 0.68) pc.tint(px + i, py + j, 0.8, [16, 6, 0]);
+        // R3: no per-pixel speckle; rust runs as soft vertical streaks under some bricks
+        if (fbm(wx * 0.5, wy * 0.04, 2, seed + 3) > 0.74) pc.tint(px + i, py + j, 0.9, [14, 5, 0]);
       }
       const up = m.get(tx, ty - 1) === T.SOLID, dn = ty + 1 >= m.h ? true : m.get(tx, ty + 1) === T.SOLID;
       let depth = 0; for (let k = 1; k < 4; k++) if (m.get(tx, ty - k) === T.SOLID) depth++; else break;
@@ -84,11 +84,18 @@ registerTileStyle('F_spire', (pc, m, ox, oy, st) => {
       const lf = m.get(tx - 1, ty) === T.SOLID, rt = m.get(tx + 1, ty) === T.SOLID;
       if (!lf) for (let j = 0; j < S; j++) pc.tint(px, py + j, 1.3);
       if (!rt) for (let j = 0; j < S; j++) pc.tint(px + S - 1, py + j, 0.5);
-    } else if (t === T.ONEWAY) {   // iron catwalk
-      const iron = FPAL.iron;
+    } else if (t === T.ONEWAY) {   // R3: 3 px iron deck with a 1 px verdigris lit lip, dark underside, bracket every 32 px
+      const iron = FPAL.iron, lip = hex('#8fd6b8'), lip2 = hex('#4f9a80');
+      const lEnd = m.get(tx - 1, ty) !== T.ONEWAY, rEnd = m.get(tx + 1, ty) !== T.ONEWAY;
       for (let i = 0; i < S; i++) {
-        pc.set(px + i, py, rampAt(iron, 0.75, px + i, py), { h: 1, n: [0, -0.9] }); pc.set(px + i, py + 1, rampAt(iron, 0.45, 0, 0)); pc.set(px + i, py + 2, rampAt(iron, 0.2, 0, 0));
-        if ((tx * S + i) % 8 < 2) for (let j = 3; j < 8; j++) pc.set(px + i, py + j, rampAt(iron, 0.3, 0, 0));
+        const wx = tx * S + i;
+        pc.set(px + i, py, lip, { h: 1, n: [0, -0.9] });
+        pc.set(px + i, py + 1, wx % 6 === 0 ? lip2 : rampAt(iron, 0.62, px + i, py + 1), { h: 1, n: [0, -0.4] });
+        pc.set(px + i, py + 2, rampAt(iron, 0.4, px + i, py + 2), { h: 0.9 });
+        pc.set(px + i, py + 3, rampAt(iron, 0.28, px + i, py + 3), { h: 0.9 });
+        pc.set(px + i, py + 4, rampAt(iron, 0.08, px + i, py + 4), { h: 0.8 });
+        if (wx % 8 === 4) pc.set(px + i, py + 2, rampAt(iron, 0.85, 0, 0), { h: 1 });
+        if (wx % 32 === 16 || (lEnd && i === 2) || (rEnd && i === S - 3)) for (let j = 5; j < 12; j++) { pc.set(px + i, py + j, rampAt(iron, 0.45, 0, 0), { h: 0.8 }); if (j - 5 < 5) { const dx = (lEnd && i === 2) ? 1 : -1; pc.set(px + i + dx * (j - 4), py + j, rampAt(iron, 0.3, 0, 0), { h: 0.8 }); } }
       }
     } else if (t === T.SPIKE) {
       for (let k = 0; k < S; k += 4) for (let j = 0; j < 7; j++) { const w = Math.floor((7 - j) / 3); for (let i = -w; i <= w; i++) pc.set(px + k + 2 + i, py + S - 1 - j, rampAt(FPAL.iron, i < 0 ? 0.75 : 0.3, 0, 0), { h: 0.8 }); }

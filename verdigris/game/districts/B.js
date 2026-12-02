@@ -9,9 +9,9 @@ import './B/machines.js';
 
 // ------------------------------------------------------------------ environment presets
 const BASE_ENV = {
-  ambient: { sky: '#a8ece4', ground: '#4a8480', strength: 0.62 },
+  ambient: { sky: '#e0f4ec', ground: '#7aa49a', strength: 0.95 },
   sky: { stops: ['#010604', '#05160d', '#020805'], glow: null, steps: 32 },
-  fogColor: { top: '#06170e', bottom: '#0d2a1d' },
+  fogColor: { top: '#0d301e', bottom: '#113120' },
   water: null, godrays: null,
   bloom: { threshold: 0.62, strength: 0.75 },
   grade: { lift: [0.0, 0.008, 0.006], gamma: [1.02, 0.98, 1.0], gain: [0.88, 1.0, 1.04], saturation: 1.0, contrast: 1.1, exposure: 1.0 },
@@ -20,8 +20,8 @@ const BASE_ENV = {
 };
 export const ENVS = {
   gate: BASE_ENV,                                                           // Reliquary Gate halls
-  deep: { ...BASE_ENV, ambient: { sky: '#7fbca4', ground: '#2a4a40', strength: 0.42 }, post: { levels: 36, dither: 0.5, vignette: 0.65 } },  // Undervault
-  choir: { ...BASE_ENV, ambient: { sky: '#a0e8d8', ground: '#3a6a60', strength: 0.55 }, bloom: { threshold: 0.55, strength: 0.9 }, halo: 0.9 }, // Choir Engine arena
+  deep: { ...BASE_ENV, ambient: { sky: '#d0ece2', ground: '#6a948a', strength: 0.82 }, post: { levels: 36, dither: 0.5, vignette: 0.65 } },  // Undervault
+  choir: { ...BASE_ENV, ambient: { sky: '#d8f4ec', ground: '#709e94', strength: 0.9 }, bloom: { threshold: 0.55, strength: 0.9 }, halo: 0.9 }, // Choir Engine arena
 };
 
 // ------------------------------------------------------------------ tile style: B_vaultstone
@@ -39,11 +39,13 @@ registerTileStyle('B_vaultstone', (pc, m, ox, oy, st) => {
       const open = [];
       for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (!solidAt(tx + i, ty + j)) open.push([(tx + i) * S, (ty + j) * S]);
       const up = solidAt(tx, ty - 1), dn = solidAt(tx, ty + 1), lf = solidAt(tx - 1, ty), rt = solidAt(tx + 1, ty);
+      let underFloor = false; for (let k = ty - 1; k >= 0 && !underFloor; k--) if (!solidAt(tx, k)) underFloor = true;
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
         const wx = tx * S + i, wy = ty * S + j;
         let d = 99;
         for (const [ax, ay] of open) { const dx = Math.max(ax - wx, 0, wx - (ax + S - 1)), dy = Math.max(ay - wy, 0, wy - (ay + S - 1)); d = Math.min(d, Math.max(dx, dy)); }
-        const f = d <= fade0 ? 1 : Math.max(0, 1 - (d - fade0) / fadeLen);
+        let f = d <= fade0 ? 1 : Math.max(0, 1 - (d - fade0) / fadeLen);
+        if (!underFloor) f = Math.max(f, 0.62);                              // ceilings / wall cores stay dressed masonry
         if (f <= 0) { pc.set(px + i, py + j, hex('#000201'), { h: 0.3 }); continue; }
         const row = Math.floor(wy / bh), ry = wy - row * bh;
         let v, n = [0, 0], col;
@@ -68,8 +70,9 @@ registerTileStyle('B_vaultstone', (pc, m, ox, oy, st) => {
         if (ry === 0) n = [0, 0.4]; else if (ry === 1) n = [0, -0.4];
         // exposed faces
         if (!up && j < 4) {
-          const cv = [0.78, 0.6, 0.42, 0.14][j] + (fbm(wx * 0.3, 1, 2, seed) - 0.5) * 0.12 - (wx % 23 === 0 ? 0.3 : 0);
-          col = rampAt(ramp, cv, px + i, py + j); n = [0, j === 0 ? -0.9 : j === 3 ? 0.5 : -0.3];
+          const seam = wx % 23 === 0;
+          col = j === 0 ? hex(seam ? '#27705a' : '#3b8972') : j === 1 ? hex('#1c5842') : j === 2 ? hex(seam ? '#0a2a18' : '#10412b') : hex('#0a2a18');
+          n = [0, j === 0 ? -0.9 : j === 3 ? 0.5 : -0.3];
         } else if (!up && j < 6) col = col.map((c) => c * (j === 4 ? 0.55 : 0.78));
         if (!dn && j >= S - 3) col = col.map((c) => c * (0.6 - (j - S + 3) * 0.12));
         if (!lf && i === 0) { col = col.map((c) => c * 1.35); n = [-0.7, n[1]]; }

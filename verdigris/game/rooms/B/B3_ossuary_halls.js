@@ -7,7 +7,7 @@ import { ENVS, lampsAt, backwall, colonnade, motes } from '../../districts/B/dre
 const F = 208, C = 64;
 export default {
   ...base,
-  env: { ...ENVS.deep, ambient: { sky: '#7fbca4', ground: '#2a4a40', strength: 0.46 } },
+  env: ENVS.deep,
   bg: 'ossuary',
   props: [
     ...backwall(16, 944, C, F, {
@@ -38,6 +38,5 @@ export default {
     { x: 288, y: 250, color: '#ff8a50', radius: 34, intensity: 0.4, z: 6, halo: 0.2, shadow: false },
     { x: 624, y: 250, color: '#ff8a50', radius: 34, intensity: 0.4, z: 6, halo: 0.2, shadow: false },
   ],
-  front: [{ kind: 'fog', parallax: 1, y: 196, h: 16, density: 0.25, color: '#1f5a4c', scale: 0.03, speed: 0.06, steps: 4, seed: 33 }],
   emitters: [motes(480, 140, 900, 120, 1)],
 };

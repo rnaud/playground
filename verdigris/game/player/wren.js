@@ -660,6 +660,10 @@ export class Wren {
     this._lightR = R;
     const lx = this.lanternWorld[0] + (ix - body.x), ly = this.lanternWorld[1] + (iy - body.y);
     r.light({ x: lx, y: ly, color: [1, 0.70, 0.42], radius: R * (0.97 + 0.03 * fl), intensity: I * fl, z: 14, halo: 0.08, shadow: true, k: 10, falloff: 2 });
+    // warm floor pool (STYLE R2 #14): a small shadowless fill at the feet so the floor under her always glows
+    // (radius >= 24 px) even where the lantern's main light is occluded by her own cloak / a lip
+    { const b = this.body, fy = iy + 18, pool = b.onGround ? 1 : Math.max(0, 1 - this.airT * 3);
+      if (pool > 0) r.light({ x: lx, y: fy - 3, color: [1, 0.565, 0.19], radius: 30, intensity: 0.55 * pool * fl * this.lightScale * (this.isDead ? Math.max(0.15, 1 - this.deathT * 0.6) : 1), z: 4, halo: 0, shadow: false, falloff: 2 }); }
     if (this.flareT >= 0 && this.flareT < K.flareUp + 0.15) r.light({ x: lx, y: ly - 6, color: [1, 0.92, 0.75], radius: K.flareR1 * 0.6, intensity: 0.8 * (1 - this.flareT / (K.flareUp + 0.15)), z: 40, halo: 0.5, shadow: false });
   }
   // Repaint only from update() (never while paused / in hitstop / per draw) and only when something visible

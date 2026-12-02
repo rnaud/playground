@@ -21,6 +21,7 @@ registerTileStyle('E_masonry', (pc, m, ox, oy, st) => paintMasonry(pc, m, ox, oy
   tuft: [EPAL.algae[2], EPAL.algae[3], EPAL.algae[4]], tuftRate: 0.05, tuftH: 3,
   fringe: [EPAL.algae[2], EPAL.algae[1], EPAL.algae[0]], fringeRate: 0.22, fringeLen: 7,
   barnacles: 0.07, shell: [[42, 66, 62], [74, 102, 96], [10, 24, 26]], cobble: true,
+  fill: [0.42, 0.55, 0.55],
 }));
 
 const env = {

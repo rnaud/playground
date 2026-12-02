@@ -7,7 +7,7 @@ import { ENVS, lampsAt, backwall, colonnade, motes } from '../../districts/B/dre
 const F = 208, C = 32;
 export default {
   ...base,
-  env: { ...ENVS.choir, ambient: { sky: '#a0e8d8', ground: '#3a6a60', strength: 0.58 } },
+  env: ENVS.choir,
   bg: 'choir',
   props: [
     ...backwall(16, 464, C, F, {
@@ -29,6 +29,5 @@ export default {
   lights: [
     { x: 240, y: 80, color: '#62fefa', radius: 120, intensity: 0.5, z: 60, halo: 0.3, shadow: false },   // organ glow spilling through the window
   ],
-  front: [{ kind: 'fog', parallax: 1, y: 196, h: 16, density: 0.2, color: '#1f5a4c', scale: 0.03, speed: 0.06, steps: 4, seed: 43 }],
   emitters: [motes(240, 120, 420, 150, 1)],
 };
