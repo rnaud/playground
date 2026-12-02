@@ -314,7 +314,7 @@ export function genFurnaceDoor(o = {}) {
     const d = y >= r ? Math.min(x, W - 1 - x) : r - Math.hypot(dx, dy);
     if (d < 4) { put(pc, ramp, x, y, 0.3 + (d < 1 ? 0.3 : 0) + ((Math.round(Math.atan2(dy, dx) * 6) & 1) && y < r ? 0.1 : 0) + (y >= r && y % 6 === 0 ? 0.12 : 0), { h: 0.9 }); continue; }
     const lx = x - 4, ly = y - 4;
-    if (y > H - 14 && y < H - 4 && x > 7 && x < W - 7) { const bar = (x % 3) === 0; if (bar) put(pc, ramp, x, y, 0.4, { h: 0.8 }); else glowPx(pc, x, y, y > H - 8 ? DP.ember : DP.orange, 1.8 - (H - 4 - y) * 0.05); continue; }
+    if (y > H - 14 && y < H - 4 && x > 7 && x < W - 7) { const bar = (x % 3) === 0; if (bar) put(pc, ramp, x, y, 0.4, { h: 0.8 }); else glowPx(pc, x, y, hex(y > H - 7 ? '#fff0c0' : y > H - 10 ? '#ffb050' : '#ff7030'), y > H - 7 ? 1.5 : y > H - 10 ? 1.3 : 1.1); continue; } // 3 flat bands (R2-style #19)
     let t = 0.2 + ((lx % 8) === 0 ? 0.12 : 0) + (ly % 10 === 0 ? 0.15 : 0) + ((lx % 8 === 4 && ly % 10 === 5) ? 0.4 : 0);
     put(pc, ramp, x, y, t, { h: 0.6 });
   }

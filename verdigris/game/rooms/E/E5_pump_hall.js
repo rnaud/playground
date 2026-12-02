@@ -6,7 +6,7 @@ import { motes } from '../../districts/A/dress.js';
 
 const F = 256;
 const room = { ...base, env: { ambient: { sky: '#3a6a74', ground: '#060c10', strength: 0.5 } } };
-room.backdrop = { shafts: [], gearsW: [[120, 150, 30], [380, 140, 40]], glowW: 260 };
+room.backdrop = { shafts: [], gearsW: [[390, 180, 64]], glowW: 260 };
 room.props = [
   { type: 'E_column', x: 40, y: F, w: 40, h: 240, capY: 30, seed: 61, z: -22, rimSide: 'right' },
   { type: 'E_column', x: 440, y: F, w: 40, h: 240, capY: 50, seed: 62, z: -22, rimSide: 'left' },

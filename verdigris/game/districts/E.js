@@ -20,17 +20,17 @@ registerTileStyle('E_masonry', (pc, m, ox, oy, st) => paintMasonry(pc, m, ox, oy
   mortar: [2, 8, 10], iron: EPAL.iron, stain: EPAL.algae, streakRate: 0.3,
   tuft: [EPAL.algae[2], EPAL.algae[3], EPAL.algae[4]], tuftRate: 0.05, tuftH: 3,
   fringe: [EPAL.algae[2], EPAL.algae[1], EPAL.algae[0]], fringeRate: 0.22, fringeLen: 7,
-  barnacles: 0.07, shell: [[42, 66, 62], [74, 102, 96], [10, 24, 26]], cobble: true,
-  fill: [0.42, 0.55, 0.55],
+  barnacles: 0.035, shell: [[42, 66, 62], [74, 102, 96], [10, 24, 26]], cobble: true,
+  fill: [0.55, 0.72, 0.7], fillDeep: 0.4, lip: [127, 232, 208], lipE: 0.18,
 }));
 
 const env = {
-  ambient: { sky: '#4a8494', ground: '#0a1216', strength: 0.66 },
-  sky: { stops: ['#11505a', '#072634', '#01060a'], glow: { x: 0.45, y: 0.0, r: 0.42, color: '#3fb8b0', strength: 0.7 }, steps: 40 },
-  fogColor: { top: '#0b3a46', bottom: '#03121a' },
+  ambient: { sky: '#5a8a8c', ground: '#10161a', strength: 0.66 },
+  sky: { stops: ['#184448', '#0a2e36', '#020c10'], glow: { x: 0.45, y: 0.0, r: 0.42, color: '#4aa8a0', strength: 0.6 }, steps: 40 },
+  fogColor: { top: '#10363a', bottom: '#06161a' },
   godrays: { x: 225, y: -30, parallax: 0, strength: 0.42, threshold: 0.62, decay: 0.965, density: 0.9, color: '#9ffff0' },
   bloom: { threshold: 0.8, strength: 0.5 },
-  grade: { lift: [0.0, 0.012, 0.018], gamma: [1.02, 1, 0.98], gain: [0.95, 1.02, 1.04], saturation: 1.0, contrast: 1.12, exposure: 1.02 },
+  grade: { lift: [0.0, 0.012, 0.018], gamma: [1.02, 1, 0.98], gain: [0.95, 1.02, 1.04], saturation: 0.74, contrast: 1.08, exposure: 1.02 },
   post: { levels: 48, dither: 0.5, vignette: 0.55 },
   halo: 0.7, lightBands: 7, wallPenetration: 6,
 };
@@ -49,18 +49,18 @@ function layers(room) {
   // 2. the surface far above: rippling bright band (animated), parallax-scrolled
   const sw = 240, surfItems = []; for (let x = -sw; x < span(0.12) + sw; x += sw) surfItems.push({ x, y: (H - 270) * 0.12 - 6 });
   out.push(animLayer({ parallax: 0.12, fps: 6, items: surfItems, emissive: 0.7, frames: () => [0, 1, 2, 3, 4, 5, 6, 7].map((f) => cached(`E_surfL:${f}`, () => genSurface(f, { w: sw, h: 34 }))) }));
-  out.push({ kind: 'fog', parallax: 0.08, parallaxY: 0.08, y: hz(0.08, 120), h: 140, mode: 'ground', density: 0.55, color: '#0a3644', scale: 0.016, speed: 0.03, steps: 48, seed: 3 });
+  out.push({ kind: 'fog', parallax: 0.08, parallaxY: 0.08, y: hz(0.08, 120), h: 140, mode: 'ground', density: 0.55, color: '#123a3e', scale: 0.016, speed: 0.03, steps: 48, seed: 3 });
   // 3. mid ruins
   out.push({ kind: 'sprites', parallax: 0.18, fog: 0.4, tint: [0.75, 0.9, 0.9, 1], items: spread(0.18, 120, 40, (x) => rng.chance(0.5) ? ({ type: 'E_tower', x, y: hz(0.18, 268), w: rng.int(80, 120), h: rng.int(220, 280), seed: rng.int(1, 6) }) : ({ type: 'E_ruin', x, y: hz(0.18, 262), w: rng.int(80, 150), h: rng.int(140, 210), seed: rng.int(10, 20) })) });
   // 4. slanted light shafts from the surface (alpha-dithered, emissive)
   const shafts = bd.shaftsW ? bd.shaftsW.map((x) => wl(x, 0.25)) : bd.shafts ? bd.shafts.map((X) => sx(X, 0.25)) : spread(0.25, 70, 30, (x) => x);
   out.push({ kind: 'sprites', parallax: 0.25, fog: 0, items: shafts.map((x, i) => ({ type: 'E_shaft', x, y: (H - 270) * 0.25 - 4, w: rng.int(18, 40), h: rng.int(170, 230), slant: 0.2 + rng.range(0, 0.25), alpha: rng.range(0.16, 0.28), seed: i, anchor: 'tc' })) });
-  out.push({ kind: 'fog', parallax: 0.3, parallaxY: 0.3, y: hz(0.3, 150), h: 120, mode: 'ground', density: 0.55, color: '#082c38', scale: 0.022, speed: 0.04, steps: 48, seed: 9,
-    glow: { x: bd.glowW !== undefined ? wl(bd.glowW, 0.3) : sx(bd.glowX ?? 240, 0.3), y: hz(0.3, 60), r: 220, strength: 0.4, color: '#2a8a80' } });
+  out.push({ kind: 'fog', parallax: 0.3, parallaxY: 0.3, y: hz(0.3, 150), h: 120, mode: 'ground', density: 0.55, color: '#0e3236', scale: 0.022, speed: 0.04, steps: 48, seed: 9,
+    glow: { x: bd.glowW !== undefined ? wl(bd.glowW, 0.3) : sx(bd.glowX ?? 240, 0.3), y: hz(0.3, 60), r: 220, strength: 0.4, color: '#3a8a80' } });
   // 5. sunken machinery: big gears and broken arches, dark teal
-  const gears = bd.gearsW ? bd.gearsW.map(([x, Y, r]) => ({ x: wl(x, 0.45), y: hz(0.45, Y), r })) : bd.gears ? bd.gears.map(([X, Y, r]) => ({ x: sx(X, 0.45), y: hz(0.45, Y), r })) : spread(0.45, 200, 60, (x) => ({ x, y: hz(0.45, rng.int(150, 190)), r: rng.int(28, 52) }));
+  const gears = bd.gearsW ? bd.gearsW.map(([x, Y, r]) => ({ x: wl(x, 0.45), y: hz(0.45, Y), r })) : bd.gears ? bd.gears.map(([X, Y, r]) => ({ x: sx(X, 0.45), y: hz(0.45, Y), r })) : spread(0.45, 420, 80, (x) => ({ x, y: hz(0.45, rng.int(170, 200)), r: [24, 40, 64][rng.int(0, 2)] }));
   out.push({ kind: 'sprites', parallax: 0.45, fog: 0.28, tint: [0.6, 0.78, 0.78, 1], items: gears.map((g, i) => ({ type: 'E_gear', x: g.x, y: g.y, r: g.r, seed: 20 + i, broken: i % 2 ? 0.18 : 0 })) });
-  out.push({ kind: 'fog', parallax: 0.6, parallaxY: 0.6, y: hz(0.6, 185), h: 40, mode: 'ground', density: 0.5, color: '#0a3440', scale: 0.03, speed: 0.06, steps: 48, seed: 5 });
+  out.push({ kind: 'fog', parallax: 0.6, parallaxY: 0.6, y: hz(0.6, 185), h: 40, mode: 'ground', density: 0.5, color: '#12383a', scale: 0.03, speed: 0.06, steps: 48, seed: 5 });
   return out;
 }
 

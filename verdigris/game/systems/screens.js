@@ -31,11 +31,23 @@ function genTitle(text) {
   return pc;
 }
 
+const OUTLINE = [0, 0.031, 0.039, 1]; // #00080a
+// Banded backing panel (style review #25): flat #0a1414 core, a darker 1 px rim and a 50% outer band.
+export function drawPanel(r, x, y, w, h, a = 1) {
+  r.uiRect(x - 2, y - 2, w + 4, h + 4, C('#050c0c', 0.5 * a));
+  r.uiRect(x - 1, y - 1, w + 2, h + 2, C('#050c0c', a));
+  r.uiRect(x, y, w, h, C('#0a1414', a));
+  r.uiRect(x, y, w, 1, C('#1d3a34', a)); // lit top edge
+}
 export function drawMenu(r, items, sel, x, y, t, o = {}) {
+  if (o.panel) {
+    const w = Math.max(...items.map((it) => it.label.length * 6)) + 34, px = o.align === 'left' ? x - 16 : x - Math.floor(w / 2);
+    drawPanel(r, px, y - 6, w, items.length * 14 + 6, o.panelA ?? 1);
+  }
   items.forEach((it, i) => {
     const on = i === sel, dis = it.disabled;
     const col = dis ? C('#3e5650') : on ? C('#e8c070') : C('#a8c8bc');
-    drawText(r, it.label, x, y + i * 14, { color: col, align: o.align || 'center' });
+    drawText(r, it.label, x, y + i * 14, { color: col, align: o.align || 'center', outline: OUTLINE, shadow: null });
     if (on) {
       const w = it.label.length * 6, fx = (o.align === 'left' ? x : x - w / 2) - 10, fy = y + i * 14;
       const f = Math.floor(t * 8) % 2;
@@ -74,10 +86,11 @@ export class TitleScreen {
     const a = Math.min(1, this.t / 1.5);
     const y = 54 + Math.round(Math.sin(this.t * 0.8) * 1.5);
     r.uiSprite(spr, 240 - Math.floor(spr.w / 2), y, { tint: [1, 1, 1, a] });
-    drawText(r, 'A TALE OF THE LAST LAMPLIGHTER', 240, y + spr.h + 8, { align: 'center', color: C('#8fd6c8', a) });
+    const uw = spr.w - 24; r.uiRect(240 - Math.floor(uw / 2), y + spr.h + 3, uw, 1, C('#b8803a', a)); // brass underline
+    drawText(r, 'A TALE OF THE LAST LAMPLIGHTER', 240, y + spr.h + 8, { align: 'center', color: C('#c3fddc', a), outline: C('#00080a', a), shadow: null });
     if (this.showControls) { drawControls(r, 150); return; }
-    if (this.t > 0.6) drawMenu(r, this.items, this.sel, 240, 168, this.t);
-    drawText(r, 'Z / ENTER SELECT', 240, 252, { align: 'center', color: C('#5a7a70'), shadow: null });
+    if (this.t > 0.6) drawMenu(r, this.items, this.sel, 240, 168, this.t, { panel: true, panelA: Math.min(1, (this.t - 0.6) / 0.4) });
+    drawText(r, 'Z / ENTER SELECT', 240, 252, { align: 'center', color: C('#8fb0a6'), outline: OUTLINE, shadow: null });
   }
 }
 

@@ -511,3 +511,21 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   Style #14: lit rim #4a4c58 -> #6a6e7c (hi #848898). Rim pixels bypass the self-light bake so they read ~#6a6a70 on
       screen even in B1. Lantern adds a shadowless warm #ff9030 floor pool at the feet (radius 30, fades in the air).
   Shots: game/player/shots/r4/{posesheet,lineup,demo-dash,demo-wall,demo-hook,ingame-A1,ingame-B1,ingame-E1}.png.
+- 2026-12-02 room dresser (A/E), R3 art round from reviews/R2-style.md. #3: the shared masonry painter
+  (game/districts/A/tiles.js, also used by E) adds an ambient emissive fill on solids. The fill is albedo x the
+  district wall tint (A `fill [0.6,0.58,0.48]`, E `[0.55,0.72,0.7]` + `fillDeep`), so ceilings, slabs, E5's centre block and
+  under-floor masses read as dressed stone instead of black. Dark (L<0.04) per frame: A 19-33%, E 14-28% (was A
+  33-64%, E 18-44%). #11: the A1 fg seam was A_foliage blobs clipped by the sprite canvas (flat top + vertical edge).
+  genFoliage now insets blobs and tapers the ends, and A fg is kept below the bridge face. #12: A2/A5 upper walls
+  are open arcades (new `A_arch lit:1`: warm stone ramp + 1 px teal rim) onto the fog hole, with chains and banners.
+  The A5 façades were removed. #13: one-way platforms are now a 1 px lit lip (A #c08a5a, E #7fe8d0, faintly emissive),
+  a 3 px deck, a 1 px dark underside and an iron bracket every 32 px. #15: E_gear is 6-12 chunky teeth, 4/5/6/8 spokes and a
+  random tooth phase. Radii are 24/40/64, at most ~2 per screen, half-buried at floor level. Room gear lists were
+  rebalanced (E1/E2/E3/E4/E5). The caustic surface/net uses #3fa89a lines, #7fe8d0 only near junctions, no white,
+  dimmer alpha, and stays animated. #16: E palette has its red channel back (sky #184448/#0a2e36/#020c10, fog
+  #10363a/#06161a, far ramp, layer fogs). Grade saturation is 0.74, giving mean sat 0.68-0.72 (was 0.73-0.88). Barnacles
+  were halved. A6: the rose window has amber glass (`glass:'amber'`), is raised, and its light is warm, so cyan stays the
+  Warden's weak-point lamp. Before/after: docs/shots/R3-style-AE-before-after.png. Contact sheet:
+  docs/shots/rooms-AE.png. A comparison: docs/shots/district-A-vs-ref.png. Not done (other owners): the A3 "grate" is
+  the systems fog-veil gate render (#29). Warden limbs (#30) are enemies. Steam squares (#4) are systems particles.
+  A5 is still 33% dark (floor mass + fg band). E5 is 28%.

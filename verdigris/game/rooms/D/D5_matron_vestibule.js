@@ -2,12 +2,18 @@
 // banked furnace mouths flanking the Wayflame altar, slag buckets, pipe racks, two red lamps, and the
 // Matron's furnace glow pulsing through the west door.
 import base from './D5_matron_vestibule.base.js';
-import { dMarkers } from '../../districts/D.js';
+import { dMarkers, layersD, doorPlugs, floorHaze, AMB_D_IN } from '../../districts/D.js';
 
 const props = [
   ...dMarkers(base),
-  { type: 'D_furnace_wall', x: 16, y: 32, w: 448, h: 176, mouths: 2, spouts: 0, ribEvery: 112, seed: 1701, heat: 0.55, runnels: false, mouthW: 50, mouthH: 50, z: -45 },
-  { type: 'D_pipe_rack', x: 16, y: 34, w: 448, n: 3, seed: 1702, z: -30 },
+  ...doorPlugs(base),
+  // clerestory: a band of sunset windows above the furnace bay
+  { type: 'D_backwall', x: 16, y: 32, w: 448, h: 80, seed: 1703, ribEvery: 112, girder: false, windows: [[22, 10, 64, 64], [134, 10, 64, 64], [250, 10, 64, 64], [362, 10, 64, 64]], z: -46 },
+  { type: 'D_shaft', x: 50, y: 70, w: 90, h: 120, bars: 2, slope: 0.5, z: 5 },
+  { type: 'D_shaft', x: 280, y: 70, w: 90, h: 120, bars: 2, slope: 0.5, z: 5 },
+  floorHaze(208, 16, 464, { seed: 51 }),
+  { type: 'D_furnace_wall', x: 16, y: 104, w: 448, h: 104, mouths: 2, spouts: 0, ribEvery: 112, seed: 1701, heat: 0.55, runnels: false, mouthW: 46, mouthH: 46, z: -45 },
+  { type: 'D_pipe_rack', x: 16, y: 100, w: 448, n: 2, seed: 1702, z: -30 },
   { type: 'D_bucket', x: 70, y: 208, molten: true },
   { type: 'D_bucket', x: 96, y: 208 },
   { type: 'D_bucket', x: 412, y: 208, molten: true },
@@ -28,5 +34,5 @@ const emitters = [
   { preset: 'dust', x: 240, y: 120, w: 420, h: 80, rate: 0.8, over: { color: ['#ffb070', '#a06040'] } },
 ];
 
-export default { ...base, layers: [], fg: [], props, lights, emitters,
-  env: { ...(base.env || {}), ambient: { sky: '#5a4a60', ground: '#8a4030', strength: 0.5 }, sky: { stops: ['#1a0c0c', '#2a1210', '#3a1a14'], steps: 20 } } };
+export default { ...base, layers: layersD(base, { seed: 1704, sy: -30 }), fg: [], props, lights, emitters,
+  env: { ...(base.env || {}), ambient: AMB_D_IN } };

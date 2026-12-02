@@ -10,11 +10,16 @@ const layers = [
 
 const props = [
   ...dMarkers(base, { lamp: { h: 36 } }),
-  // west machinery mass behind the C5 doorway
-  { type: 'D_stack', x: 92, y: 208, w: 34, h: 200, seed: 1321, rim: 1, bandStep: 18, rust: 0.15, greeble: true, z: -40 },
-  { type: 'D_boiler', x: 44, y: 208, w: 70, h: 120, seed: 1322, rim: 1, lamps: 1, z: -36, greeble: true },
-  { type: 'D_pipe', x: 118, y: 208, w: 70, h: 90, thick: 10, path: [[0, 12], [50, 12], [50, 90]], radius: 10, rim: 1, flange: 20, rust: 0.3, z: -32 },
-  { type: 'D_machine', x: 268, y: 208, w: 64, h: 40, seed: 1323, rim: 1, lamps: 2, z: -30 },
+  // colossal near-silhouette masses (ref4 scale: 150-250 px, dark iron, sunset rim on right/top, red lamps)
+  { type: 'D_stack', x: 96, y: 208, w: 58, h: 260, seed: 1321, rim: 1, bandStep: 22, rust: 0.15, greeble: true, z: -40, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_boiler', x: 40, y: 208, w: 96, h: 200, seed: 1322, rim: 1, lamps: 2, z: -38, greeble: true, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_tank', x: 150, y: 120, w: 60, h: 64, seed: 1325, rim: 1, dark: 0.72, z: -36 },
+  { type: 'D_pipe', x: 160, y: 208, w: 90, h: 120, thick: 16, path: [[0, 16], [60, 16], [60, 120]], radius: 16, rim: 1, flange: 24, rust: 0.3, z: -32, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_machine', x: 268, y: 208, w: 70, h: 48, seed: 1323, rim: 1, lamps: 2, z: -30 },
+  { type: 'D_boiler', x: 470, y: 208, w: 120, h: 190, seed: 1326, rim: 1, lamps: 2, greeble: true, z: -42, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_stack', x: 545, y: 208, w: 26, h: 230, seed: 1327, rim: 1, ribbed: true, z: -43, tint: [0.55, 0.55, 0.62, 1] },
+  // iron plug behind the hatch pit (no sky panel under the floor)
+  { type: 'D_backwall', x: 160, y: 208, w: 64, h: 64, seed: 1328, ribEvery: 0, girder: false, stone: true, dark: 0.18, z: -46 },
   // quay furniture
   { type: 'D_bollard', x: 330, y: 208 },
   { type: 'D_bollard', x: 560, y: 208 },

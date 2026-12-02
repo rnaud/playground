@@ -79,7 +79,8 @@ const game = {
   get particles() { return scene.particles; },
   hitstop(frames) { hitstopF = Math.max(hitstopF, frames | 0); },
   shake(trauma) { camera.addTrauma(trauma); },
-  flash(color, t = 0.05) { flash = { c: Array.isArray(color) ? color.slice(0, 3) : hexf(color), t, dur: t }; },
+  // red (hurt) flashes become an edge-vignette pulse (style review #24); others stay a short dithered screen flash
+  flash(color, t = 0.05) { const c = Array.isArray(color) ? color.slice(0, 3) : hexf(color); flash = { c, t, dur: t, vig: c[0] > 0.7 && c[1] < 0.5 && c[2] < 0.5 }; },
   spawnEmbers(x, y, n, exact) {
     n = Math.max(0, Math.round(n)); if (!n) return;
     const count = Math.min(n, exact ? 30 : 18), base = Math.floor(n / count); let rem = n - base * count;
@@ -697,7 +698,13 @@ function update(dt) {
   input.update(dt);
   doorCooldown -= dt;
   updateFade(dt);
-  if (flash) { flash.t -= dt; renderer.flash = flash.t > 0 ? 0.35 : 0; renderer.flashColor = flash.c; if (flash.t <= 0) flash = null; } else renderer.flash = 0;
+  if (flash) {
+    flash.t -= dt; renderer.flashColor = flash.c; renderer.flashVig = flash.vig ? 1 : 0;
+    // vignette pulse holds a little longer than the raw flash so it reads (min 0.18 s), easing out
+    renderer.flash = flash.vig ? Math.max(0, Math.min(1, (flash.t + 0.15) / (flash.dur + 0.15))) : flash.t > 0 ? 0.35 : 0;
+    if (flash.t <= -(flash.vig ? 0.15 : 0)) flash = null;
+  } else renderer.flash = 0;
+  if (game.mode === 'dying' && death && !flash) { renderer.flashVig = 1; renderer.flashColor = [1, 0.25, 0.2]; renderer.flash = 0.55 + 0.25 * Math.sin(death.t * 9); }
   game.hud.update(dt);
   renderer.dim += ((game.mode === 'pause' ? 1 : 0) - renderer.dim) * Math.min(1, dt * 12);
   switch (game.mode) {
@@ -706,7 +713,9 @@ function update(dt) {
       scene.update(dt);
       const b = scene.bounds, sp = scene.spawns.default || [b.w / 2, b.h];
       const u = 0.5 - 0.5 * Math.cos(titleT * 0.045);
-      camera.x = b.x + Math.max(0, b.w - 480) * u; camera.y = Math.max(b.y, Math.min(b.y + b.h - 270, sp[1] - 190));
+      // pan stays inside the room (never shows the room edge): 200 px margins, at most world x 200..900
+      const m = Math.min(200, Math.max(0, (b.w - 480) / 2)), lo = b.x + m, hi = Math.max(lo, Math.min(b.x + b.w - 480 - m, b.x + 900 - 480));
+      camera.x = lo + (hi - lo) * u; camera.y = Math.max(b.y, Math.min(b.y + b.h - 270, sp[1] - 190));
       if (fade) break;
       const act = title.update(dt, input);
       if (act === 'new') { audio.sfx('pickup'); startFade(0.6, 0.5, newGame, 0.2); }

@@ -143,7 +143,7 @@ function genShaft(o) {
   // Solid banded light bars (R2-style #20): per bar a bright #ffb08a core band and a dimmer #7c586c fringe; along
   // the length 3 flat brightness steps; 50% checker only on the band boundaries.
   const W = o.w || 60, H = o.h || 120, slope = o.slope ?? 0.5, bars = o.bars || 4, xo = slope < 0 ? Math.ceil(-H * slope) : 0, pc = new PixelCanvas(W + Math.ceil(H * Math.abs(slope)), H);
-  const core = hex(o.color || '#ffb08a'), fringe = hex(o.fringe || '#7c586c'), bw = W / bars, fill = o.fill ?? 0.3;
+  const core = hex(o.color || '#ffb08a'), fringe = hex(o.fringe || '#7c586c'), bw = W / bars, fill = o.fill ?? 0.45;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const lx = x % bw, bwid = bw * fill; if (lx >= bwid) continue;
     const u = lx / bwid, ac = Math.abs(u - 0.5) * 2;                        // 0 centre .. 1 edge
@@ -156,7 +156,7 @@ function genShaft(o) {
     const k = along / 3, c = across === 2 ? mixc(fringe, core, 0.35 + 0.65 * k) : mixc(fringe, core, 0.15 * k);
     const X = xo + Math.round(x + y * slope);
     pc.set(X, y, mulc(c, 0.75), { h: 0, e: mulc(c, (across === 2 ? 0.55 : 0.3) * (0.5 + 0.5 * k)) });
-    const i = (X + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * (across === 2 ? (along > 1 ? 1 : 0.6) : 0.5)); // front pass dithers alpha: keep cores solid
+    const i = (X + y * pc.w) * 4 + 3; pc.albedo[i] = Math.round(255 * (across === 2 ? 1 : 0.5)); // front pass dithers alpha: keep cores solid
   }
   return pc;
 }
@@ -225,14 +225,14 @@ function genBackWallD(o) {
     let t;
     if (o.stone) {
       const row = Math.floor(y / 9), ry = y - row * 9, off = Math.floor(hash2(row, 1, seed) * 18), bw = 14 + Math.floor(hash2(Math.floor((x + off) / 18), row, seed) * 3) * 3, bx = Math.floor((x + off) / bw), rx = (x + off) - bx * bw;
-      t = 0.36 + (hash2(bx, row, seed + 2) - 0.5) * 0.2; if (ry === 0 || rx === 0) t = 0.08; else if (ry === 1) t += 0.12; else if (ry === 8) t -= 0.1;
+      t = 0.48 + (hash2(bx, row, seed + 2) - 0.5) * 0.2; if (ry === 0 || rx === 0) t = 0.22; else if (ry === 1) t += 0.12; else if (ry === 8) t -= 0.1;
     } else {
       // iron plates #272f38/#2e3844/#3d3f54 (R2-style #1), seams, rivet rows, irregular long rust drips
       const ph = 20, pw = 32, row = Math.floor(y / ph), ry = y - row * ph, off = (row & 1) * 16, bx = Math.floor((x + off) / pw), rx = (x + off) - bx * pw;
       t = 0.4 + (hash2(bx, row, seed) - 0.5) * 0.12; if (ry === 0 || rx === 0) t = 0.2; else if (ry === 1) t += 0.08;
       if ((rx === 3 || rx === pw - 3) && (ry % 5 === 3)) t = 0.62;
       const sc = Math.floor(x / 4), sh = hash2(sc, 11, seed), y0 = Math.floor(hash2(sc, 12, seed) * H), ln = 16 + Math.floor(hash2(sc, 13, seed) * 70);
-      if (sh < 0.1 && (x % 4) < 2 && y >= y0 && y < y0 + ln) t = -1 - (y - y0) / ln; // rust drip (fades down)
+      if (sh < 0.035 && (x % 4) < 2 && y >= y0 && y < y0 + ln) t = -1 - (y - y0) / ln; // rust drip (fades down)
     }
     t += (valueNoise(x * 0.03, y * 0.03, seed) - 0.5) * 0.08 - dk - (y / H) * 0.06;
     if (t < -0.5 && !o.stone) put(pc, DP.rust, x, y, 0.5 + (t + 1) * 0.3 + 0.1, { h: 0.5 }); else put(pc, ramp, x, y, Math.max(0.18, t), { h: 0.5 });
@@ -285,12 +285,12 @@ reg('D_pour', (d) => ({ sprite: cached(`D_pour:${K(d, 'len', 'k')}`, () => genPo
 function genHazeStrip(o) {
   const W = o.w || 480, H = o.h || 14, pc = new PixelCanvas(W, H), seed = o.seed || 1, a = hex('#745364'), b = hex('#7c586c');
   for (let x = 0; x < W; x++) {
-    const top = Math.round(2 + (Math.sin(x * 0.11 + seed) * 0.5 + 0.5) * 2 + (valueNoise(x * 0.05, 1, seed) - 0.5) * 4);
+    const top = Math.round(1 + (Math.sin(x * 0.11 + seed) * 0.5 + 0.5) * 2 + (valueNoise(x * 0.05, 1, seed) - 0.5) * 2);
     for (let y = Math.max(0, top); y < H; y++) {
-      const band = y < top + 2 ? 0 : y < H * 0.6 ? 1 : 2, c = band === 2 ? b : mixc(a, b, 0.4);
-      pc.set(x, y, c, { h: 0 }); pc.albedo[(x + y * W) * 4 + 3] = [70, 110, 140][band];
+      const band = y < top + 1 ? 0 : y < H * 0.6 ? 1 : 2, c = band === 2 ? mixc(a, hex('#28312e'), 0.35) : band === 1 ? a : b;
+      pc.set(x, y, c, { h: 0 }); pc.albedo[(x + y * W) * 4 + 3] = [128, 255, 255][band]; // only the crest is dithered
     }
   }
   return pc;
 }
-reg('D_haze', (d) => ({ sprite: cached(`D_haze:${K(d, 'w', 'h', 'seed')}`, () => genHazeStrip(d)), z: d.z ?? 8, anchor: 'tl', pass: 'front', emissive: 0 }));
+reg('D_haze', (d) => ({ sprite: cached(`D_haze:${K(d, 'w', 'h', 'seed')}`, () => genHazeStrip(d)), z: d.z ?? -2, anchor: 'tl' })); // behind actors, in front of the back walls

@@ -371,41 +371,41 @@ export function genScaffold(o = {}) {
 
 // Far skyscraper tower with dense 1px window grid and red beacon lights (ref3 background).
 export function genTower(o = {}) {
-  const W = o.w || 44, H = o.h || 240, seed = o.seed || 1, rng = new RNG(seed), ramp = o.ramp || CP.far;
-  const pc = new PixelCanvas(W, H);
-  const steps = o.steps || rng.int(2, 4);
-  let x0 = 0, x1 = W, y = H;
-  const segs = [];
-  for (let s = 0; s < steps; s++) {
-    const sh = s === steps - 1 ? y - 14 : Math.round((H - 14) * (s === 0 ? 0.55 : 0.45 / (steps - 1)));
-    segs.push({ x0, x1, y0: y - sh, y1: y }); y -= sh;
-    const ins = Math.max(2, Math.round((x1 - x0) * rng.range(0.08, 0.2))); x0 += ins; x1 -= ins;
+  // Gothic far silhouette (R2-style #7): a stack of narrowing stone stages, each capped by a pitched gable, a
+  // conical spire, a crenellated parapet or a belfry with openings; chimney stacks; 1 px window dots
+  // (#726f40 unlit / #e8c070 lit); red beacon #e05040 on the tallest tip. Values #0e4e3e/#125545 (smog fades them).
+  const W = o.w || 44, H = o.h || 240, seed = o.seed || 1, rng = new RNG(seed);
+  const ramp = o.ramp || makeRamp(['#0a3a2e', '#0e4e3e', '#125545', '#1a6352'], 5);
+  const pc = new PixelCanvas(W, H), cx = W / 2, unlit = hex('#726f40'), lit = hex('#e8c070');
+  const body = (x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    let t = 0.4 + (x === x0 ? 0.2 : 0) + (x === x1 - 1 ? -0.2 : 0) + ((y - y0) % 16 === 0 ? 0.12 : 0);
+    const win = (x - x0) % 4 === 2 && (y - y0) % 6 === 3 && x > x0 + 1 && x < x1 - 2;
+    if (win) { const r = hash2(x, y, seed); if (r < (o.lit ?? 0.12) * 1.6) { glowPx(pc, x, y, lit, 0.9); continue; } if (r < 0.45) { pc.set(x, y, unlit, { h: 0.5 }); continue; } }
+    put(pc, ramp, x, y, t, { h: 0.5 }); } };
+  const roof = (x0, x1, y1, kind) => {
+    const w = x1 - x0, c = (x0 + x1) / 2;
+    if (kind === 0) { const rh = Math.round(w * 0.7); for (let y = 0; y < rh; y++) { const hw = (w / 2) * (y / rh); for (let x = Math.floor(c - hw); x < Math.ceil(c + hw); x++) put(pc, ramp, x, y1 - rh + y, x < c ? 0.55 : 0.3, { h: 0.6 }); } return y1 - rh; }
+    if (kind === 1) { const rh = Math.round(w * 2.2); for (let y = 0; y < rh; y++) { const hw = Math.max(0.5, (w / 2) * Math.pow(y / rh, 1.2)); for (let x = Math.floor(c - hw); x < Math.ceil(c + hw); x++) put(pc, ramp, x, y1 - rh + y, x < c ? 0.5 : 0.28, { h: 0.6 }); } return y1 - rh; }
+    if (kind === 2) { for (let x = x0; x < x1; x++) for (let y = 0; y < 4; y++) if (y >= 2 || (x - x0) % 4 < 2) put(pc, ramp, x, y1 - 4 + y, 0.5, { h: 0.6 }); return y1 - 4; }
+    // belfry: open arches + small pyramid cap
+    const bh = 12; for (let y = y1 - bh; y < y1; y++) for (let x = x0; x < x1; x++) { const lx = x - x0, open = lx % 5 > 1 && lx > 0 && lx < w - 1 && y > y1 - bh + 3 && y < y1 - 1; if (!open) put(pc, ramp, x, y, 0.42, { h: 0.6 }); }
+    return roof(x0 - 1, x1 + 1, y1 - bh, 0);
+  };
+  let x0 = Math.round(W * 0.08), x1 = W - Math.round(W * 0.08), y = H, top = H, tipX = cx;
+  const stages = o.steps || rng.int(2, 4);
+  for (let s = 0; s < stages && x1 - x0 > 5; s++) {
+    const sh = Math.round((H * 0.62) / stages * rng.range(0.7, 1.2));
+    body(x0, x1, y - sh, y); y -= sh;
+    if (s === 0) for (let k = 0; k < 2; k++) if (rng.chance(0.6)) { const ccx = rng.chance(0.5) ? x0 + 2 : x1 - 5, chh = rng.int(8, 16); for (let yy = y - chh; yy < y; yy++) for (let xx = ccx; xx < ccx + 3; xx++) put(pc, ramp, xx, yy, 0.35, { h: 0.6 }); }
+    const last = s === stages - 1 || x1 - x0 < 10;
+    const kind = last ? (rng.chance(0.6) ? 1 : 3) : rng.int(0, 3);
+    if (!last && kind !== 2) { const t2 = roof(x0, x1, y, kind === 1 ? 0 : kind); top = Math.min(top, t2); }
+    if (last) { top = roof(x0, x1, y, kind); tipX = (x0 + x1) / 2; break; }
+    const ins = Math.max(2, Math.round((x1 - x0) * rng.range(0.15, 0.25))); x0 += ins; x1 -= ins;
   }
-  for (const s of segs) {
-    for (let yy = s.y0; yy < s.y1; yy++) for (let x = s.x0; x < s.x1; x++) {
-      const lx = x - s.x0, ly = yy - s.y0;
-      let t = 0.32 + (lx === 0 ? 0.25 : 0) + (lx === s.x1 - s.x0 - 1 ? -0.2 : 0) + (ly === 0 ? 0.3 : 0);
-      if (lx % 7 === 0) t += 0.12; if (ly % 14 === 0) t += 0.16; else if (ly % 14 === 1) t -= 0.1;
-      const win = (lx % 7 !== 0) && (lx % 2 === 1) && (ly % 3 === 1) && (ly % 14 > 1) && lx > 0 && lx < s.x1 - s.x0 - 1;
-      if (win) {
-        const r = hash2(x >> 3, yy, seed) * 0.6 + hash2(x, yy, seed) * 0.4;
-        if (r < (o.lit ?? 0.07)) { const c = r < 0.025 ? CP.warm : mixc(CP.teal, CP.green, 0.4); glowPx(pc, x, yy, mulc(c, 0.85), 0.9); continue; }
-        t -= 0.18;
-      }
-      put(pc, ramp, x, yy, t + (hash2(x >> 2, yy >> 3, seed) - 0.5) * 0.1, { h: 0.5 });
-    }
-    // beacons at setback corners
-    if (rng.chance(0.7)) glowPx(pc, s.x0, s.y0 - 1, CP.red, 1.8);
-    if (rng.chance(0.5)) glowPx(pc, s.x1 - 1, s.y0 - 1, CP.red, 1.8);
-  }
-  const top = segs[segs.length - 1], mx = Math.floor((top.x0 + top.x1) / 2);
-  for (let j = 1; j < 14; j++) pc.set(mx, top.y0 - j, ramp[2]);
-  glowPx(pc, mx, top.y0 - 14, CP.red, 2.2);
+  glowPx(pc, Math.floor(tipX), Math.max(0, top - 1), hex('#e05040'), 1.8);
   return pc;
 }
-
-// Arched bridge on columns: railing, lattice deck girder, arches, lamps and string lights.
-// o: {w, h, deck (deck top y), span, colW, seed, lamps, strings, ramp, rise, lampEvery}
 export function genBridge(o = {}) {
   const W = o.w || 240, H = o.h || 160, seed = o.seed || 1, ramp = o.ramp || CP.iron;
   const pc = new PixelCanvas(W, H), deck = o.deck ?? 18, span = o.span || 56, cw = o.colW || 7, gird = o.girder || 7;

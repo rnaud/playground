@@ -1,4 +1,4 @@
-// A6 Warden Arena — cathedral nave: a rose window fog hole in the centre (brightest pixels, cold backlight),
+// A6 Warden Arena — cathedral nave: an amber rose window high in the centre (warm backlight; cyan is kept for the Warden lamp),
 // symmetric reeded columns, chains and banners, a fog band over the floor, cracked flagstones (rubble), the Ember
 // Dash shrine niche at x52 and the one-way shortcut portcullis on the E door. Floor and perches kept clear.
 import base from './A6_warden_arena.base.js';
@@ -9,7 +9,7 @@ const room = { ...base, env: { ambient: { sky: '#4a625e', ground: '#1a1410', str
 room.backdrop = { towersW: [480], holesW: [480], glowW: 480, noSteam: true };
 room.front = A_front(room);
 room.props = [
-  { type: 'A_rosewindow', x: 480, y: 150, r: 66, seed: 5, z: -36 },
+  { type: 'A_rosewindow', x: 480, y: 118, r: 62, seed: 5, z: -36, glass: 'amber' },
   { type: 'A_arch', x: 480, y: -10, w: 620, h: 64, apex: 20, thick: 16, seed: 88, z: -30 },
   { type: 'A_column', x: 330, y: F, w: 44, h: 220, seed: 61, z: -26, rimSide: 'right' },
   { type: 'A_column', x: 630, y: F, w: 44, h: 220, seed: 63, z: -26, rimSide: 'left' },
@@ -27,7 +27,7 @@ room.props = [
 ];
 room.lights = [
   A_LIGHTS[0], { ...A_LIGHTS[1], intensity: 0.6 },
-  { x: 480, y: 120, color: '#9ff0de', radius: 280, intensity: 0.55, z: 50, halo: 0.3, k: 10 },
+  { x: 480, y: 110, color: '#e8b878', radius: 260, intensity: 0.45, z: 50, halo: 0.25, k: 10 },   // warm rose-window backlight (Warden lamp stays the only cyan)
 ];
 room.emitters = [motes(40, 40, 880, 160, 5)];
 export default room;

@@ -81,6 +81,7 @@ function atlas() {
 export function textWidth(s, scale = 1) { return s.length ? (s.length * ADV - 1) * scale : 0; }
 
 const WHITE = [1, 1, 1, 1], SHADOW = [0.02, 0.03, 0.03, 1];
+const OUT8 = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]; // o.outline: [r,g,b,a] 1 px ring
 export function drawText(r, s, x, y, o = {}) {
   const sc = o.scale || 1, spr = atlas();
   s = String(s);
@@ -94,6 +95,7 @@ export function drawText(r, s, x, y, o = {}) {
     if (k === undefined) continue;
     const gx = x + i * ADV * sc;
     const opt = { sx: k * ADV, sy: 0, sw: 5, sh: 7, w: 5 * sc, h: 7 * sc, z };
+    if (o.outline) for (const [ox, oy] of OUT8) r.uiSprite(spr, gx + ox * sc, y + oy * sc, { ...opt, tint: o.outline, z: z - 0.02 });
     if (sh) r.uiSprite(spr, gx + sc, y + sc, { ...opt, tint: sh, z: z - 0.01 });
     r.uiSprite(spr, gx, y, { ...opt, tint: col });
   }

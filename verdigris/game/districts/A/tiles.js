@@ -99,15 +99,19 @@ export function paintMasonry(pc, m, ox, oy, st, P) {
       if (!lf) for (let j = 0; j < S; j++) { pc.tint(px, py + j, 1.3); pc.tint(px + 1, py + j, 1.12); }
       if (!rt) for (let j = 0; j < S; j++) { pc.tint(px + S - 1, py + j, 0.45); pc.tint(px + S - 2, py + j, 0.75); }
     } else if (t === T.ONEWAY) {
-      // stone slab ledge on iron corbels
+      // R2-style #13: 1 px lit lip + 3 px deck + 1 px dark underside, iron bracket every 32 px, lip faintly emissive
+      const lip = P.lip || cap[cap.length - 2], lipE = P.lipE ?? 0.22;
       for (let i = 0; i < S; i++) {
         const wx = tx * S + i;
-        const rows = [0.95, 0.7, 0.5, 0.3, 0.12];
-        for (let j = 0; j < rows.length; j++) {
-          let v = rows[j] + (valueNoise(wx * 0.4, j, seed) - 0.5) * 0.2; if ((wx % 13) === 0 && j > 0) v = 0.05;
-          pc.set(px + i, py + j, rampAt(cap, v, px + i, py + j), { h: 0.9, n: [0, j === 0 ? -0.9 : j === 4 ? 0.6 : 0] });
+        pc.set(px + i, py, lip, { h: 1, n: [0, -0.9], e: lip.map((v) => v * lipE) });
+        const rows = [0.62, 0.45, 0.3];
+        for (let j = 0; j < 3; j++) {
+          let v = rows[j] + (valueNoise(wx * 0.4, j, seed) - 0.5) * 0.18; if ((wx % 13) === 0 && j > 0) v = 0.08;
+          pc.set(px + i, py + 1 + j, rampAt(cap, v, px + i, py + 1 + j), { h: 0.85, n: [0, 0] });
         }
-        if (wx % 16 === 3 || wx % 16 === 4) for (let j = 5; j < 9; j++) if (j - 5 <= (wx % 16 === 3 ? 3 : 2)) pc.set(px + i, py + j, P.iron[wx % 16 === 3 ? 3 : 1], { h: 0.6 });
+        pc.set(px + i, py + 4, mulc(cap[0], 0.5), { h: 0.6, n: [0, 0.7] });
+        const b = wx % 32;
+        if (b >= 2 && b <= 4) for (let j = 5; j < (b === 3 ? 10 : 7); j++) pc.set(px + i, py + j, P.iron[b === 2 ? 3 : 1], { h: 0.6 });
         if (hash2(wx, ty, seed + 3) < P.fringeRate) pc.set(px + i, py + 5, P.fringe[0]);
       }
     } else if (t === T.SPIKE) {
@@ -142,6 +146,6 @@ export const A_TILE_PARAMS = {
   stain: APAL.verdigris, streakRate: 0.16,
   tuft: [APAL.moss[1], APAL.moss[2], APAL.moss[3]], tuftRate: 0.06, tuftH: 2,
   fringe: [APAL.moss[1], APAL.moss[0]], fringeRate: 0.07, fringeLen: 3,
-  fill: [0.5, 0.5, 0.42],
+  fill: [0.6, 0.58, 0.48], lip: hex('#c08a5a'),
 };
 registerTileStyle('A_masonry', (pc, m, ox, oy, st) => paintMasonry(pc, m, ox, oy, st, A_TILE_PARAMS));

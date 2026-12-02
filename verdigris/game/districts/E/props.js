@@ -12,7 +12,7 @@ export const EPAL = {
   // sunken stone: teal-black shadows -> olive-grey -> warm-olive lit (lantern/caustic catches)
   stone: makeRamp(['#020707', '#071010', '#0d1614', '#141c18', '#1c211b', '#26281e', '#322e22', '#403626', '#4f3f2a', '#61492f', '#765535', '#8e643d'], 15),
   stoneTeal: makeRamp(['#01070a', '#031015', '#06181d', '#0a2025', '#0e282c', '#133134', '#1a3a3a', '#244644', '#30524e'], 12),
-  far: makeRamp(['#051c26', '#08242f', '#0c2d38', '#113640', '#18414a', '#214c54'], 8),
+  far: makeRamp(['#07181c', '#0b2226', '#102a2e', '#163236', '#1e3c3e', '#284646'], 8),   // R2-style #16: red channel back
   iron: makeRamp(['#030809', '#0a1214', '#121c1c', '#1c2622', '#2a3028', '#3c3a2c', '#5a3a2a', '#7a5236', '#8e6a44'], 10),
   algae: ['#081a14', '#0e281a', '#153720', '#1f4826', '#2e5e2e'].map(hex),
   silt: makeRamp(['#050d0d', '#0c1a18', '#162420', '#20302a', '#2a3a30', '#3a4a3a'], 8),
@@ -41,7 +41,8 @@ export function genEColumn(o = {}) {
 // ------------------------------------------------------------------ sunken gear wheel
 // o: {r, teeth, spokes, seed, broken (fraction of rim missing), ramp, bg}
 export function genGear(o = {}) {
-  const r = o.r || 48, teeth = o.teeth || R(r / 3.2), spokes = o.spokes || 6, seed = o.seed || 3, rng = new RNG(seed);
+  // R2-style #15: chunky 6-12 teeth, 4/5/6/8 spokes and a random tooth phase so no two gears read the same
+  const r = o.r || 48, seed = o.seed || 3, rng = new RNG(seed), teeth = o.teeth || clamp(R(r / 5) + (seed % 3), 6, 12), spokes = o.spokes || [4, 5, 6, 8][seed % 4], rot = rng.range(0, 1);
   const S = r * 2 + 10, pc = new PixelCanvas(S, S), c = S / 2, ramp = o.ramp || EPAL.iron, L = o.light || L_DOWN;
   const rimIn = r * 0.78, hubR = r * 0.24, hubIn = r * 0.1, sw = Math.max(2, r * 0.09), tooth = Math.max(3, r * 0.1);
   const brokenA = o.broken ? rng.range(0, Math.PI * 2) : 99, brokenW = (o.broken || 0) * Math.PI * 2;
@@ -49,8 +50,8 @@ export function genGear(o = {}) {
     const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
     let da = Math.abs(((a - brokenA + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     if (da < brokenW / 2 && d > rimIn - 2) continue;
-    const ta = (a / (Math.PI * 2)) * teeth, tf = ta - Math.floor(ta);
-    const toothOn = tf > 0.2 && tf < 0.7;
+    const ta = (a / (Math.PI * 2)) * teeth + rot, tf = ta - Math.floor(ta);
+    const toothOn = tf > 0.25 && tf < 0.65;
     let part = null, n = [0, 0], t = 0;
     if (d <= r + (toothOn ? tooth : 0) && d > rimIn) { part = 'rim'; const k = (d - rimIn) / (r - rimIn); n = [dx / d * (k > 0.7 ? 0.7 : -0.4), dy / d * (k > 0.7 ? 0.7 : -0.4)]; if (d > r) n = [dx / d * 0.8, dy / d * 0.8]; t = 0.4; if (Math.abs(d - rimIn - 2) < 1) t -= 0.18; if (Math.abs(d - r) < 0.8) t += 0.12; }
     else if (d <= hubR) { part = 'hub'; n = d < hubIn ? [-dx / (hubIn + 1) * 0.6, -dy / (hubIn + 1) * 0.6] : [dx / hubR * 0.7, dy / hubR * 0.7]; t = d < hubIn ? 0.12 : 0.5; if (Math.abs(d - hubR + 1.5) < 1) t -= 0.15; }
@@ -190,12 +191,14 @@ export function genSurface(frame, o = {}) {
     const sx = x * 0.09 + Math.cos(ph) * 0.6, sy = y * 0.22 + Math.sin(ph) * 0.6;
     const cn = cellular(sx, sy, seed), edge = cn.f2 - cn.f1;
     const glow = clamp(1 - edge * 3.2, 0, 1) * (1 - v) ** 1.5;
+    const jn = clamp(1 - (cn.f1 > 0 ? edge / Math.max(0.05, cn.f1) : 1) * 1.6, 0, 1);   // ~junction: edge thin relative to cell size
     const base = (1 - v) * 0.5;
-    const k = base * 0.6 + glow * 0.9;
-    if (k < 0.12 + v * 0.3) continue;
-    const c = k > 0.8 ? EPAL.bio : k > 0.55 ? EPAL.caustic : k > 0.35 ? EPAL.causticDim : hex('#1f6a66');
-    const a = clamp(k * 1.6, 0, 1);
-    pc.set(x, y, [c[0], c[1], c[2], R(a * 255)], { e: mulc(c, k * 0.45), h: 0 });
+    const k = base * 0.5 + glow * 0.7;
+    if (k < 0.14 + v * 0.3) continue;
+    // R2-style #15: lines #3fa89a on deep #0a2e36, #7fe8d0 only near junctions, never white
+    const c = glow > 0.75 && jn > 0.35 ? EPAL.caustic : k > 0.36 ? EPAL.causticDim : hex('#0f3a3e');
+    const a = clamp(k * 1.25, 0, 0.85);
+    pc.set(x, y, [c[0], c[1], c[2], R(a * 255)], { e: mulc(c, k * 0.3), h: 0 });
   }
   return pc;
 }
@@ -210,8 +213,8 @@ export function genCaustics(frame, o = {}) {
     const k = clamp(1 - edge * 5, 0, 1);
     const fade = o.fade === 'down' ? 1 - y / H : 1;
     if (k * fade < 0.3) continue;
-    const c = k > 0.8 ? EPAL.bio : EPAL.caustic;
-    pc.set(x, y, [c[0], c[1], c[2], R(clamp(k * fade * (o.alpha ?? 0.8), 0, 1) * 255)], { e: mulc(c, 0.5 * k * fade), h: 0 });
+    const c = k > 0.85 ? EPAL.caustic : EPAL.causticDim;
+    pc.set(x, y, [c[0], c[1], c[2], R(clamp(k * fade * (o.alpha ?? 0.8), 0, 1) * 255)], { e: mulc(c, 0.4 * k * fade), h: 0 });
   }
   return pc;
 }

@@ -7,19 +7,19 @@ import { E_LIGHTS } from '../../districts/E.js';
 import { motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base };
-room.backdrop = { shaftsW: [300, 560, 640, 720, 1000, 1300, 1560, 1700], gearsW: [[260, 150, 40], [1000, 140, 56], [1500, 160, 44], [1800, 150, 30]], glowW: 640 };
+room.backdrop = { shaftsW: [300, 560, 640, 720, 1000, 1300, 1560, 1700], gearsW: [[1060, 160, 40], [1820, 175, 24]], glowW: 640 };
 const bio = { color: ['#9ffff0', '#5fd8c4', '#3fa89a'], vy: [-6, -1], emissive: 1.4 };
 const col = (x, w, s, capY, side, o = {}) => ({ type: 'E_column', x, y: F, w, h: 250, capY, seed: s, z: -22, rimSide: side, ...o });
 room.props = [
   // screen 1
   col(150, 44, 51, 80, 'right'), col(230, 28, 52, 100, 'right', { dark: 0.5, z: -26 }),
   { type: 'E_vine', x: 128, y: 14, len: 110, seed: 21, strands: 4 }, { type: 'E_vine', x: 180, y: 14, len: 70, seed: 22 },
-  { type: 'E_gear', x: 360, y: F + 20, r: 36, seed: 61, z: -24, broken: 0.25 },
+  { type: 'E_gear', x: 360, y: F + 22, r: 40, seed: 61, z: -24, broken: 0.25 },
   { type: 'E_rubble', x: 370, y: F + 2, w: 120, h: 30, seed: 62, count: 14, rmin: 5, rmax: 10, z: -20 },
   { type: 'E_kelp', x: 60, y: F, h: 60, w: 24, seed: 31 }, { type: 'E_kelp', x: 290, y: F, h: 80, w: 28, strands: 5, seed: 32 },
   { type: 'E_bio_lamp', x: 270, y: F, seed: 33 },
   // the great gear behind the hub ledge (x 576-688, y 64-96) + chains
-  { type: 'E_gear', x: 632, y: 160, r: 76, seed: 63, z: -28, teeth: 26, spokes: 8 },
+  { type: 'E_gear', x: 632, y: 160, r: 76, seed: 63, z: -28, teeth: 12, spokes: 8 },
   { type: 'E_chain', x: 560, y: 14, len: 120 }, { type: 'E_chain', x: 712, y: 14, len: 150 },
   { type: 'E_vine', x: 600, y: 96, len: 50, seed: 23 }, { type: 'E_vine', x: 670, y: 96, len: 36, seed: 24 },
   { type: 'E_kelp', x: 520, y: F, h: 90, w: 30, strands: 6, seed: 34 }, { type: 'E_kelp', x: 760, y: F, h: 56, w: 24, seed: 35 },
@@ -37,7 +37,7 @@ room.props = [
   // second channel x 1376-1440
   { type: 'E_bubbles', x: 1408, y: 214, rate: 2 },
   { type: 'E_kelp', x: 1360, y: F, h: 64, w: 24, seed: 37 },
-  { type: 'E_gear', x: 1540, y: 150, r: 50, seed: 65, z: -24, broken: 0.15 },
+  { type: 'E_gear', x: 1540, y: F + 26, r: 64, seed: 66, z: -24, broken: 0.15 },
   { type: 'E_rubble', x: 1560, y: F + 2, w: 160, h: 56, seed: 66, count: 26, rmin: 6, rmax: 13, z: -22 },
   { type: 'E_chain', x: 1520, y: 14, x2: 1532, y2: 104, len: 100 },
   { type: 'E_kelp', x: 1630, y: F, h: 96, w: 30, strands: 6, seed: 38 },

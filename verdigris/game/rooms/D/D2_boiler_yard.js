@@ -12,9 +12,10 @@ const layers = [
 const props = [
   ...dMarkers(base),
   // big domed boilers against the back (world plane, behind the play space)
-  { type: 'D_boiler', x: 470, y: 208, w: 110, h: 168, seed: 1421, rim: 1, lamps: 2, greeble: true, z: -40 },
-  { type: 'D_boiler', x: 840, y: 208, w: 128, h: 150, seed: 1422, rim: 1, lamps: 1, greeble: true, z: -40 },
-  { type: 'D_boiler', x: 1330, y: 208, w: 96, h: 140, seed: 1423, rim: 1, lamps: 2, greeble: true, z: -40 },
+  { type: 'D_boiler', x: 470, y: 208, w: 140, h: 192, seed: 1421, rim: 1, lamps: 2, greeble: true, z: -40, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_boiler', x: 840, y: 208, w: 150, h: 190, seed: 1422, rim: 1, lamps: 2, greeble: true, z: -40, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_boiler', x: 1330, y: 208, w: 130, h: 190, seed: 1423, rim: 1, lamps: 2, greeble: true, z: -40, tint: [0.55, 0.55, 0.62, 1] },
+  { type: 'D_stack', x: 200, y: 160, w: 40, h: 150, seed: 1427, rim: 1, ribbed: true, z: -41, tint: [0.55, 0.55, 0.62, 1] },
   { type: 'D_stack', x: 1012, y: 208, w: 30, h: 210, seed: 1424, rim: 1, ribbed: true, greeble: true, z: -42 },
   { type: 'D_tank', x: 660, y: 208, w: 60, h: 70, seed: 1425, rim: 1, iron: true, z: -38 },
   // the boiler sitting on the plinth (x 128-304, top y 160)

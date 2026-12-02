@@ -3,7 +3,7 @@
 // onto the sunset (arched gaps), crane rails with trolleys, red lamps. Ambient 0.35 so the furnace light
 // carries the fight. Parallax is a slim sunset set (perf: one haze bank only).
 import base from './D6_foundry_matron.base.js';
-import { dMarkers, haze, blackSmoke } from '../../districts/D.js';
+import { dMarkers, haze, blackSmoke, floorHaze } from '../../districts/D.js';
 
 const layers = [
   { kind: 'sprites', parallax: 0.02, fog: 0.1, items: [
@@ -24,7 +24,11 @@ const props = [
   ...dMarkers(base),
   // broken roof: riveted wall with three ragged arched gaps onto the sunset
   { type: 'D_backwall', x: 16, y: 16, w: 928, h: 200, seed: 1811, ribEvery: 155, girderY: 150,
-    windows: [[150, 24, 90, 110], [430, 10, 110, 120], [730, 30, 80, 100]], greeble: 0.25, z: -46 },
+    windows: [[60, 20, 70, 120], [170, 24, 90, 120], [430, 10, 110, 130], [600, 20, 60, 120], [730, 30, 80, 110], [850, 24, 50, 110]], greeble: 0.2, z: -46 },
+  { type: 'D_shaft', x: 170, y: 140, w: 110, h: 200, bars: 2, slope: 0.45, z: 5 },
+  { type: 'D_shaft', x: 460, y: 130, w: 120, h: 210, bars: 2, slope: 0.45, z: 5 },
+  { type: 'D_shaft', x: 740, y: 140, w: 90, h: 190, bars: 2, slope: 0.45, z: 5 },
+  floorHaze(480, 16, 192, { seed: 61 }), floorHaze(480, 256, 944, { seed: 62 }),
   // the furnace wall (arena back)
   { type: 'D_furnace_wall', x: 16, y: 176, w: 928, h: 304, mouths: 3, spouts: 0, ribEvery: 155, seed: 1812, heat: 0.6, runnels: false, z: -45 },
   // plug the sky behind the floor-gate pit and the D5 doorway
@@ -59,4 +63,4 @@ const emitters = [
 ];
 
 export default { ...base, layers, fg: [], props, lights, emitters,
-  env: { ...(base.env || {}), ambient: { sky: '#6a5a78', ground: '#8a4030', strength: 0.35 } } };
+  env: { ...(base.env || {}), ambient: { sky: '#9a8aa8', ground: '#8a4a40', strength: 0.6 } } };

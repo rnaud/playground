@@ -443,7 +443,7 @@ export function genLamp(o = {}) {
 
 // ------------------------------------------------------------------ great arch overhead
 export function genArch(o = {}) {
-  const W = o.w || 360, H = o.h || 80, pc = new PixelCanvas(W, H), ramp = o.ramp || APAL.stoneDark, seed = o.seed || 81;
+  const W = o.w || 360, H = o.h || 80, pc = new PixelCanvas(W, H), ramp = o.ramp || (o.lit ? APAL.stone : APAL.stoneDark), seed = o.seed || 81, lit = o.lit ? 0.14 : 0;
   const apex = o.apex ?? 30, thick = o.thick || 16, d = H - apex, hw = W / 2;
   const Rr = (hw * hw + d * d) / (2 * d), cx = W / 2, cy = apex + Rr;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -458,10 +458,11 @@ export function genArch(o = {}) {
       if (ra > thick - 2) t += 0.15;
     } else {
       const row = Math.floor(y / 7), bx = Math.floor((x + row * 9) / 18);
-      t = 0.16 + hash2(bx, row, seed) * 0.1 + (fbm(x * 0.08, y * 0.1, 3, seed) - 0.5) * 0.18;
+      t = 0.16 + lit + hash2(bx, row, seed) * 0.1 + (fbm(x * 0.08, y * 0.1, 3, seed) - 0.5) * 0.18;
       if (y % 7 === 0 || (x + row * 9) % 18 === 0) t -= 0.1;
     }
-    pc.set(x, y, rampAt(ramp, t, x, y), { h: ra < thick ? 0.8 : 0.5 });
+    pc.set(x, y, rampAt(ramp, t + (ra < thick ? lit : 0), x, y), { h: ra < thick ? 0.8 : 0.5 });
+    if (lit && ra < 1) pc.set(x, y, hex('#5fb8a6'), { h: 0.9 });   // 1 px teal rim on the opening (fog backlight)
   }
   weather(pc, { seed, drip: APAL.verdigris, moss: APAL.moss, dripRate: 0.05, dripLen: 10, dripK: 0.3 });
   // hanging roots / moss fringe from the intrados
@@ -692,10 +693,14 @@ export function genGateBars(o = {}) {
 // ------------------------------------------------------------------ foreground foliage silhouettes
 export function genFoliage(o = {}) {
   const W = o.w || 200, H = o.h || 60, pc = new PixelCanvas(W, H), rng = new RNG(o.seed || 71);
-  foliage(pc, 0, 0, W, H, { color: o.color || '#030f0e', rim: o.rim || '#16302b', seed: o.seed || 71, blobs: o.blobs, fronds: o.fronds ?? R(W / 2.5), rimChance: 0.55 });
+  // R2-style #11: blobs live in an inset box so they never clip against the canvas (no flat tops or vertical seams);
+  // the clump tapers to the ends and fronds/curls break the top contour.
+  const bh = Math.max(8, R(H * 0.55)), pad = Math.min(R(W * 0.3), R(Math.min(bh, W * 0.25) * 0.85));
+  foliage(pc, pad, H - bh, W - pad * 2, bh, { color: o.color || '#030f0e', rim: o.rim || '#16302b', seed: o.seed || 71, blobs: o.blobs, fronds: o.fronds ?? R(W / 2.5), rimChance: 0.55 });
+  for (let x = 0; x < W; x++) { const e = Math.min(x, W - 1 - x) / Math.max(1, pad); if (e < 1) for (let y = H - 4; y < H; y++) if (y < H - 4 * e) pc.erase(x, y); }
   // curled fern fronds (ref1 bottom)
   for (let k = 0; k < (o.curls ?? R(W / 60)); k++) {
-    const x0 = rng.range(10, W - 10), y0 = H - rng.range(4, H * 0.4), r0 = rng.range(6, 14), dir = rng.chance(0.5) ? 1 : -1;
+    const x0 = rng.range(pad + 6, W - pad - 6), y0 = H - rng.range(4, bh * 0.5), r0 = rng.range(5, 11), dir = rng.chance(0.5) ? 1 : -1;
     for (let a = 0; a < Math.PI * 2.4; a += 0.05) {
       const r = r0 * (1 - a / (Math.PI * 3)), px = x0 + Math.cos(a) * r * dir, py = y0 - r0 - Math.sin(a) * r;
       pc.set(px, py, hex(o.color || '#020a0a')); pc.set(px + 1, py, hex(o.color || '#020a0a'));
@@ -716,7 +721,7 @@ registerProp('A_spire', (d) => ({ sprite: cached(key('A_spire', d, ['w', 'h', 's
 registerProp('A_midstack', (d) => ({ sprite: cached(key('A_midstack', d, ['w', 'h', 'seed']) + JSON.stringify(d.cols || ''), () => genMidStack(d)), z: d.z ?? -35 }));
 registerProp('A_boulders', (d) => ({ sprite: cached(key('A_boulders', d, ['w', 'h', 'seed', 'shape', 'count', 'rmin', 'rmax', 'wide']), () => { const pc = genBoulders(d); pc.computeNormals(1); return pc; }), z: d.z ?? -8, occluder: d.occluder }));
 registerProp('A_rubble', (d) => ({ sprite: cached(key('A_rubble', d, ['w', 'h', 'seed', 'count', 'rmax']), () => genRubble(d)), z: d.z ?? 4 }));
-registerProp('A_arch', (d) => ({ sprite: cached(key('A_arch', d, ['w', 'h', 'seed', 'apex', 'thick']), () => genArch(d)), z: d.z ?? -24, anchor: 'tc' }));
+registerProp('A_arch', (d) => ({ sprite: cached(key('A_arch', d, ['w', 'h', 'seed', 'apex', 'thick', 'lit']), () => genArch(d)), z: d.z ?? -24, anchor: 'tc' }));
 registerProp('A_bridge_rail', (d) => ({ sprite: cached(key('A_rail', d, ['w', 'h', 'seed']), () => genRail(d)), z: d.z ?? 6 }));
 registerProp('A_statue', (d) => ({ sprite: cached(key('A_statue', d, ['h', 'seed', 'lit']), () => genStatue(d)), z: d.z ?? -6 }));
 registerProp('A_foliage', (d) => ({ sprite: cached(key('A_foliage', d, ['w', 'h', 'seed', 'color', 'rim']), () => genFoliage(d)), z: d.z ?? 20 }));
@@ -865,7 +870,8 @@ registerProp('A_banner', (d) => ({ sprite: cached(key('A_banner', d, ['w', 'h', 
 // ------------------------------------------------------------------ rose window (A6 nave): stone tracery over glowing fog glass
 export function genRoseWindow(o = {}) {
   const r = o.r || 64, S = r * 2 + 8, c = S / 2, seed = o.seed || 3, pc = new PixelCanvas(S, S), ramp = APAL.stoneDark;
-  const glass = [hex('#24584f'), hex('#3f8a7a'), hex('#7fd8c0'), hex('#c3fddc')];
+  // o.glass 'amber' (A6, R2-style: keeps the Warden's cyan weak-point lamp readable against the window)
+  const glass = o.glass === 'amber' ? [hex('#3a2a16'), hex('#7a5228'), hex('#c08a4a'), hex('#e8c07c')] : [hex('#24584f'), hex('#3f8a7a'), hex('#7fd8c0'), hex('#c3fddc')];
   const petals = o.petals || 12;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (d > r + 3) continue;
@@ -885,4 +891,4 @@ export function genRoseWindow(o = {}) {
   return pc;
 }
 const bayerV = (x, y) => [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)] / 16;
-registerProp('A_rosewindow', (d) => ({ sprite: cached(key('A_rose', d, ['r', 'seed', 'petals']), () => genRoseWindow(d)), z: d.z ?? -36, occluder: false }));
+registerProp('A_rosewindow', (d) => ({ sprite: cached(key('A_rose', d, ['r', 'seed', 'petals', 'glass']), () => genRoseWindow(d)), z: d.z ?? -36, occluder: false }));

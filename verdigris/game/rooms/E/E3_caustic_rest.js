@@ -7,7 +7,7 @@ import { motes, wayflame } from '../../districts/A/dress.js';
 
 const F = 480;
 const room = { ...base };
-room.backdrop = { shaftsW: [216, 250], gearsW: [[100, 330, 40], [400, 300, 30]], glowW: 216 };
+room.backdrop = { shaftsW: [216, 250], gearsW: [[100, 340, 40]], glowW: 216 };
 const bio = { color: ['#9ffff0', '#5fd8c4', '#3fa89a'], vy: [-6, -1], emissive: 1.4 };
 room.props = [
   { type: 'E_rubble', x: 362, y: F + 2, w: 70, h: 18, seed: 71, count: 8, rmin: 4, rmax: 8, z: -8 },

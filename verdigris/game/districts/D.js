@@ -73,8 +73,8 @@ registerTileStyle('D_iron', (pc, m, ox, oy, st) => {
           // irregular rust: long drips that start under a random rivet row and fade downward (no regular dash motif)
           const sc = Math.floor(wx / 5), sh = hash2(sc, 7, seed + 3), y0 = Math.floor(hash2(sc, 8, seed + 3) * 160), ln = 12 + Math.floor(hash2(sc, 9, seed) * 40);
           const dy = ((wy - y0) % 200 + 200) % 200;
-          if (sh < 0.12 && (wx % 5) === 2 && dy < ln) { ramp = rust; v = 0.42 - (dy / ln) * 0.22; }
-          else if (sh < 0.12 && (wx % 5) === 3 && dy < ln * 0.6) { ramp = rust; v = 0.3 - (dy / ln) * 0.15; }
+          if (sh < 0.05 && (wx % 5) === 2 && dy < ln) { ramp = rust; v = 0.42 - (dy / ln) * 0.22; }
+          else if (sh < 0.05 && (wx % 5) === 3 && dy < ln * 0.6) { ramp = rust; v = 0.3 - (dy / ln) * 0.15; }
         }
         v = Math.max(isStone ? 0.2 : 0.16, v - Math.max(0, (depth * S + j) / (S * 3) - 0.35) * 0.25); // never a black hole
         pc.set(px + i, py + j, rampAt(ramp, v, px + i, py + j), { h: 0.6 });
@@ -162,7 +162,7 @@ export function fgD(room) {
   const { maxCx, maxCy } = roomSize(room), f = 1.3, items = [], rng = new RNG(hashStr(room.id || 'D') % 997 + 7), T = [0.09, 0.08, 0.1, 1];
   const bot = 272 + maxCy * f + 6, top = maxCy * f;
   for (let x = rng.int(60, 260), k = 0; x < VIEW_W + maxCx * f; x += rng.int(300, 560), k++) {
-    const kind = rng.int(0, 3), th = rng.int(9, 15);
+    const kind = 2, th = rng.int(9, 15); // chains only: low pipe silhouettes read as black floor holes (R2-style #10)
     if (kind === 0) { const w = rng.int(50, 110), h = rng.int(26, 50); items.push({ type: 'D_pipe', x, y: bot, w, h, thick: th, path: [[0, h - 6], [w * 0.4, h - 6], [w * 0.4, 6], [w, 6]], rim: 1, tint: T }); }
     else if (kind === 1) { const h = rng.int(30, 60); items.push({ type: 'D_pipe', x, y: bot, w: th + 4, h, thick: th, path: [[th / 2 + 2, 0], [th / 2 + 2, h]], rim: 1, flange: 12, tint: T }); }
     else items.push({ type: 'D_chain', x, y: top - 4, len: rng.int(30, 70), seed: k, hook: rng.chance(0.5), tint: T });
@@ -202,7 +202,7 @@ export function doorPlugs(base, o = {}) {
 }
 // Low violet floor haze strip (#745364 -> #7c586c) standing on a floor line: a D_haze front prop.
 export function floorHaze(y, x0, x1, o = {}) {
-  return { type: 'D_haze', x: x0, y: y - (o.h || 14), w: x1 - x0, h: o.h || 14, seed: o.seed ?? 21 };
+  return { type: 'D_haze', x: x0, y: y - (o.h || 8), w: x1 - x0, h: o.h || 8, seed: o.seed ?? 21 };
 }
 // Sunset interior ambient: violet sky fill, warm floor bounce. Keeps median luminance near ref4.
 export const AMB_D_IN = { sky: '#9a8aa8', ground: '#8a5a5a', strength: 0.95 };

@@ -7,12 +7,12 @@ import { E_LIGHTS } from '../../districts/E.js';
 import { motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base };
-room.backdrop = { shaftsW: [260, 640, 1150, 1190, 1230], gearsW: [[420, 160, 34], [900, 150, 46]], glowW: 1184 };
+room.backdrop = { shaftsW: [260, 640, 1150, 1190, 1230], gearsW: [[640, 175, 24]], glowW: 1184 };
 const bio = { color: ['#9ffff0', '#5fd8c4', '#3fa89a'], vy: [-6, -1], emissive: 1.4 };
 room.props = [
   { type: 'E_column', x: 70, y: F, w: 46, h: 250, capY: 70, seed: 31, z: -22, rimSide: 'right' },
   { type: 'E_column', x: 150, y: F, w: 30, h: 240, capY: 90, seed: 32, dark: 0.55, z: -26, rimSide: 'right' },
-  { type: 'E_gear', x: 300, y: F + 18, r: 30, seed: 41, z: -24, broken: 0.2 },
+  { type: 'E_gear', x: 300, y: F + 22, r: 40, seed: 41, z: -24, broken: 0.2 },
   { type: 'E_rubble', x: 300, y: F + 2, w: 110, h: 34, seed: 42, count: 16, rmin: 5, rmax: 11, z: -20 },
   { type: 'E_kelp', x: 410, y: F, h: 70, w: 26, seed: 11 }, { type: 'E_kelp', x: 590, y: F, h: 46, w: 22, seed: 12 },
   { type: 'E_bubbles', x: 500, y: 212, rate: 2 }, { type: 'E_bubbles', x: 556, y: 214, rate: 1.4 },
@@ -21,7 +21,7 @@ room.props = [
   { type: 'E_pipe', x: 640, y: F, len: 196, thick: 10, seed: 3, z: -18 },
   { type: 'E_pipe', x: 760, y: F, len: 196, thick: 10, seed: 4, z: -18 },
   { type: 'E_pipe', x: 640, y: 40, len: 130, thick: 7, vertical: false, seed: 5, z: -19 },
-  { type: 'E_gear', x: 700, y: 120, r: 38, seed: 43, z: -22 },
+  { type: 'E_gear', x: 1010, y: 150, r: 64, seed: 43, z: -26, broken: 0.1 },
   { type: 'E_chain', x: 700, y: 14, x2: 700, y2: 64, len: 54 },
   { type: 'E_chain', x: 840, y: 14, len: 110 }, { type: 'E_chain', x: 990, y: 14, len: 70 },
   { type: 'E_vine', x: 420, y: 14, len: 90, seed: 3 }, { type: 'E_vine', x: 560, y: 14, len: 60, seed: 4 },

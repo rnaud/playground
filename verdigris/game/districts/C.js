@@ -67,23 +67,26 @@ function facadeTile(pc, px, py, tx, ty, S, ramp, st) {
     if (fy === 29 || fy === 30) { if (hash2(seg, fl, seed + 7) < 0.2 && sx >= 4 && sx <= 61) { pc.tint(X, Y, 0.45); continue; } }
     if (style === 4) continue; // blank party wall
     // window in this bay
-    const ww = style === 1 ? 4 : 6, wx0 = 5 + (style === 1 ? 1 : 0), wy0 = style === 2 ? 6 : 9, wh = style === 2 ? 17 : 12;
+    // per-bay window type (R2-style #23: no two adjacent bays identical): small, dot pair, tall arched green, or style default
+    const bt = hash2(seg * 4 + bay, fl * 3 + 1, seed + 21), small = bt < 0.22, dots = bt >= 0.22 && bt < 0.34, tall = bt > 0.88;
+    if (dots) { const dx = bx - 6, dy = fy - 12; if ((dx === 0 || dx === 3) && dy === 0) { const on = hash2(wx, fl, seed + 23) < 0.6; pc.set(X, Y, on ? mulc(hex('#e8c070'), 0.5) : hex('#726f40'), { h: 0.3, e: on ? mulc(hex('#e8c070'), 0.7) : [0, 0, 0] }); } continue; }
+    const ww = small ? 2 : tall ? 4 : style === 1 ? 4 : 6, wx0 = small ? 7 : 5 + (style === 1 || tall ? 1 : 0), wy0 = tall ? 4 : small ? 11 : style === 2 ? 6 : 9, wh = tall ? 20 : small ? 4 : style === 2 ? 17 : 12;
     const lx = bx - wx0, ly = fy - wy0;
     if (lx >= -1 && lx <= ww && ly >= -1 && ly <= wh) {
       const frame = lx === -1 || lx === ww || ly === -1 || ly === wh;
-      const arch = (style === 2 || style === 3) && ly < 3 && (lx < 2 - ly || lx > ww - 3 + ly);
+      const arch = (style === 2 || style === 3 || tall) && !small && ly < 3 && (lx < 2 - ly || lx > ww - 3 + ly);
       if (arch) continue;
       if (frame) { pc.set(X, Y, rampAt(ramp, ly === wh ? 1 : ly === -1 ? 0.85 : lx === -1 ? 0.75 : 0.2, X, Y), { h: 0.8 }); continue; }
       const cl = valueNoise(wx * 0.03, fl * 0.7, seed) * 0.55 + hash2(seg * 4 + bay, fl, seed + 2) * 0.45;
       const lit = cl < litK + 0.2 && hash2(seg * 4 + bay, fl, seed + 5) < 0.85;
       const mull = (ww >= 6 && (lx === 2 || lx === 3)) || ly === Math.floor(wh * 0.45);
       if (lit) {
-        const green = hash2(seg, fl, seed + 11) < 0.15, g = green ? CP.green : CP.warm, core = green ? CP.greenCore : CP.warmCore;
+        const green = tall || hash2(seg, fl, seed + 11) < 0.15, g = green ? hex('#78b277') : CP.warm, core = green ? hex('#9fd08a') : CP.warmCore;
         if (mull) { pc.set(X, Y, mulc(g, 0.25), { h: 0.3, e: mulc(g, 0.12) }); continue; }
         const shade = hash2(seg * 4 + bay, fl, seed + 13) < 0.3 && ly < wh * 0.4; // half-drawn blind
         const c = shade ? mulc(g, 0.55) : ly > wh * 0.6 ? core : g;
-        pc.set(X, Y, mulc(c, 0.4), { h: 0.2, e: mulc(c, shade ? 0.5 : 1.05) });
-      } else pc.set(X, Y, mull ? ramp[3] : (lx === 1 && ly <= 2 ? ramp[4] : ramp[1]), { h: 0.2 });
+        pc.set(X, Y, mulc(c, 0.4), { h: 0.2, e: mulc(c, shade ? 0.4 : 0.75) });
+      } else pc.set(X, Y, mull ? ramp[3] : hash2(seg * 4 + bay, fl, seed + 29) < 0.4 ? hex('#726f40') : (lx === 1 && ly <= 2 ? ramp[4] : ramp[1]), { h: 0.2 });
     }
   }
 }
@@ -91,7 +94,7 @@ function facadeTile(pc, px, py, tx, ty, S, ramp, st) {
 // C_brick: soot-dark green brick with riveted iron walkway caps; deep walls carry occasional lit windows.
 function cBrick(pc, m, ox, oy, st, roofs) {
   const S = m.size;
-  const ramp = (st.ramp || ['#010a06', '#03140d', '#062017', '#0a2d21', '#103c2d', '#184c3a']).map(hex);
+  const ramp = (st.ramp || ['#04180f', '#082419', '#0c3022', '#113d2d', '#184c3a', '#225e48']).map(hex); // lifted (R2-style #3: no near-black masses)
   const iron = CP.iron;
   const tx0 = Math.floor(ox / S), ty0 = Math.floor(oy / S), tx1 = Math.ceil((ox + pc.w) / S), ty1 = Math.ceil((oy + pc.h) / S);
   const solid = (x, y) => { const t = m.get(x, y); return t === T.SOLID; };
@@ -112,7 +115,7 @@ function cBrick(pc, m, ox, oy, st, roofs) {
       // drain pipes, iron balconies, neon signs) — ref3's ornate near blocks instead of a plain brick grid.
       let depth = 0; for (let k = 1; k < 5; k++) if (solid(tx, ty - k)) depth++; else break;
       if (!roofs && depth >= 1 && st.facade !== false && tx > 0 && tx < m.w - 1 && solid(tx - 1, ty) && solid(tx + 1, ty)) facadeTile(pc, px, py, tx, ty, S, ramp, st);
-      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const d = (depth * S + j) / (S * 3); if (d > 0.3) pc.tint(px + i, py + j, 1 - Math.min(0.45, (d - 0.3) * 0.4)); }
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const d = (depth * S + j) / (S * 3); if (d > 0.3) pc.tint(px + i, py + j, 1 - Math.min(0.22, (d - 0.3) * 0.3)); } // no black holes (R2-style #3)
       if (!up) { // riveted iron walkway cap
         for (let i = 0; i < S; i++) {
           const wx = tx * S + i;
@@ -128,13 +131,15 @@ function cBrick(pc, m, ox, oy, st, roofs) {
       const lf = tx === 0 || solid(tx - 1, ty), rt = tx === m.w - 1 || solid(tx + 1, ty);
       if (!lf) for (let j = 0; j < S; j++) { pc.set(px, py + j, iron[4], { h: 1, n: [-0.8, 0] }); pc.tint(px + 1, py + j, 1.2); }
       if (!rt) for (let j = 0; j < S; j++) { pc.set(px + S - 1, py + j, iron[1], { h: 1, n: [0.8, 0] }); }
-    } else if (t === T.ONEWAY) { // iron grating walkway
+    } else if (t === T.ONEWAY) { // R2-style #13: 3 px deck, 1 px warm lit lip, dark underside, bracket every 32 px
       for (let i = 0; i < S; i++) {
-        pc.set(px + i, py, rampAt(iron, 0.85, px + i, py), { h: 1, n: [0, -0.8] });
-        pc.set(px + i, py + 1, iron[(i & 1) ? 2 : 4], { h: 0.8 });
-        pc.set(px + i, py + 2, iron[1], { h: 0.6 });
-        if (i % 8 === 1) for (let j = 3; j < 7; j++) pc.set(px + i, py + j, iron[2 + (j === 3)], { h: 0.6 });
-        if ((i + 4) % 8 < 2 && i % 8 !== 1) pc.set(px + i, py + 3 + ((i + 4) % 8), iron[2], { h: 0.6 });
+        const wx = tx * S + i, m32 = wx % 32;
+        pc.set(px + i, py, hex('#e8c070'), { h: 1, n: [0, -0.8], e: mulc(hex('#e8c070'), 0.15) });
+        pc.set(px + i, py + 1, (wx % 4) ? iron[5] : iron[3], { h: 0.9 });
+        pc.set(px + i, py + 2, iron[4], { h: 0.8 }); pc.set(px + i, py + 3, iron[3], { h: 0.8 });
+        pc.set(px + i, py + 4, iron[0], { h: 0.6 });
+        if (m32 < 7) pc.set(px + i, py + 5 + m32, iron[m32 === 0 ? 4 : 2], { h: 0.6 });
+        if (m32 === 0) for (let j = 5; j < 12; j++) pc.set(px + i, py + j, iron[3], { h: 0.6 });
       }
     } else if (t === T.SPIKE) {
       for (let k = 0; k < S; k += 4) for (let j = 0; j < 8; j++) {
@@ -168,7 +173,7 @@ export function layersC(room, opts = {}) {
   const span = (f) => VIEW_W + maxCx * f, Y = (sy, f) => sy + (opts.sy || 0) + maxCy * f;
   const L = [];
   // far skyscrapers with red beacons
-  { const f = 0.03, items = []; for (let x = rng.int(0, 40); x < span(f) + 40; x += rng.int(55, 120)) items.push({ type: 'C_tower', x, y: Y(232, f), w: rng.int(26, 56), h: rng.int(150, 250), seed: seed + x, lit: 0.06 });
+  { const f = 0.03, items = []; for (let x = rng.int(-60, -20); x < span(f) + 120; x += rng.int(45, 95)) items.push({ type: 'C_tower', x, y: Y(232, f), w: rng.int(26, 56), h: rng.int(150, 250), seed: seed + x, lit: 0.06 });
     L.push({ kind: 'sprites', parallax: f, fog: 0.5, items }); }
   L.push(smogBank({ parallax: 0.05, y: Y(170, 0.05), h: 90, edge: 14, density: 0.45, maxA: 0.55, top: '#0e4438', bot: '#1d6a59', hi: '#2a8070', scale: 0.02, speed: 0.02, seed: 3, floor: 0.1 }));
   // distant city mass

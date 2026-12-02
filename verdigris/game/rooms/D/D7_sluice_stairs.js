@@ -2,13 +2,17 @@
 // iron sluice grates in the east wall throwing slanted bars of sunset across the stairs, big sluice wheels,
 // pipes and chains, red lamps, water dripping down toward E1.
 import base from './D7_sluice_stairs.base.js';
-import { dMarkers } from '../../districts/D.js';
+import { dMarkers, layersD, doorPlugs, floorHaze, AMB_D_IN } from '../../districts/D.js';
 
 const props = [
   ...dMarkers(base),
   // stone back wall; sluice grates (emissive slits) high on the east side
   { type: 'D_backwall', x: 16, y: 16, w: 448, h: 464, seed: 1901, stone: true, ribEvery: 0, girderY: 200,
-    slits: [[400, 30, 30, 70], [400, 300, 30, 60]], greeble: 0.15, z: -45 },
+    slits: [[400, 30, 30, 70], [400, 300, 30, 60]], windows: [[40, 20, 50, 110], [250, 30, 50, 110], [150, 230, 40, 80]], greeble: 0.15, z: -45 },
+  ...doorPlugs(base),
+  { type: 'D_backwall', x: 192, y: 480, w: 64, h: 64, seed: 1905, ribEvery: 0, girder: false, stone: true, z: -46 },
+  { type: 'D_shaft', x: 60, y: 60, w: 80, h: 140, bars: 2, slope: 0.45, z: 5 },
+  floorHaze(480, 16, 192, { seed: 71 }), floorHaze(480, 256, 464, { seed: 72 }), floorHaze(208, 16, 176, { seed: 73 }),
   // sunset bars from the grates, slanting down-left across the stairs
   { type: 'D_shaft', x: 440 - 50 - 100, y: 46, w: 50, h: 200, bars: 3, slope: -0.5, z: 5 },
   { type: 'D_shaft', x: 440 - 50 - 80, y: 316, w: 50, h: 160, bars: 3, slope: -0.5, z: 5 },
@@ -34,6 +38,9 @@ const props = [
 ];
 
 const lights = [
+  { type: 'dir', dir: [-0.6, 0.8], color: '#ffb08a', intensity: 0.3, z: 0.3, shadow: false },
+  { x: 65, y: 80, color: '#ffb08a', radius: 170, intensity: 0.5, z: 40, halo: 0.2, shadow: false },
+  { x: 275, y: 90, color: '#ffb08a', radius: 170, intensity: 0.5, z: 40, halo: 0.2, shadow: false },
   { x: 420, y: 70, color: '#ffb08a', radius: 160, intensity: 0.6, z: 40, halo: 0.3, shadow: false },
   { x: 420, y: 330, color: '#ffb08a', radius: 130, intensity: 0.5, z: 40, halo: 0.25, shadow: false },
   { x: 224, y: 540, color: '#62d5c0', radius: 120, intensity: 0.35, z: 30, halo: 0.2, shadow: false },
@@ -44,5 +51,5 @@ const emitters = [
   { preset: 'mote', x: 330, y: 200, w: 200, h: 200, rate: 1, over: { color: ['#ffc0a0', '#ff9a8a'] } },
 ];
 
-export default { ...base, layers: [], fg: [], props, lights, emitters, tileStyle: { kind: 'D_iron', seed: 19, stoneRow: 0 },
-  env: { ...(base.env || {}), ambient: { sky: '#6a5a78', ground: '#3a4a50', strength: 0.75 }, sky: { stops: ['#140c10', '#1e1216', '#28181c'], steps: 20 } } };
+export default { ...base, layers: layersD(base, { seed: 1904, sy: -40 }), fg: [], props, lights, emitters, tileStyle: { kind: 'D_iron', seed: 19, stoneRow: 0 },
+  env: { ...(base.env || {}), ambient: AMB_D_IN } };

@@ -9,6 +9,11 @@ const room = { ...base, env: { water: { y: 240, color: '#0b2723', reflect: 0.4, 
 room.backdrop = { towersW: [240], holesW: [240], glowW: 250, steamW: [120] };
 room.front = A_front(room);
 room.props = [
+  // R2-style #12: the vault is carved into lit arches onto the fog hole (not a flat black ceiling)
+  { type: 'A_arch', x: 240, y: 48, w: 184, h: 64, apex: 26, thick: 14, seed: 121, lit: 1, z: -26 },
+  { type: 'A_arch', x: 104, y: 48, w: 80, h: 44, apex: 18, thick: 10, seed: 122, lit: 1, z: -27 },
+  { type: 'A_arch', x: 376, y: 48, w: 80, h: 44, apex: 18, thick: 10, seed: 123, lit: 1, z: -27 },
+  { type: 'A_banner', x: 132, y: 70, w: 14, h: 40, seed: 31, color: 'red' }, { type: 'A_banner', x: 348, y: 70, w: 14, h: 40, seed: 32, color: 'red' },
   ...wayflame(base),
   { type: 'A_column', x: 162, y: F, w: 34, h: 180, seed: 17, z: -18, rimSide: 'right' },
   { type: 'A_column', x: 316, y: F, w: 34, h: 180, seed: 19, z: -18, rimSide: 'left' },

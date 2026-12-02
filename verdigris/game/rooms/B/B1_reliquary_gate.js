@@ -23,8 +23,8 @@ export default {
     { type: 'B_pipes', x: 286, y: F, w: 20, h: 130, count: 2, seed: 52 },
     { type: 'B_ladder', x: 160, y: F + 48, w: 16, h: 48, z: -1 },
     // --- the lattice gate (room gate 0) under the ceiling block, with a cog lock on its east jamb
-    // monumental arched lattice gate bound to room gate 0 (collider x 400-416): 80 px wide, 176 px tall
-    { type: 'B_archgate', x: 408, y: F, w: 84, h: 176, ring: 12, seed: 21, gate: 0, z: -16 },
+    // monumental arched lattice gate bound to room gate 0 (collider x 400-416): 84 px wide, 142 px tall (arch clears the ceiling block)
+    { type: 'B_archgate', x: 408, y: F, w: 84, h: 142, ring: 12, seed: 21, gate: 0, z: -16 },
     ...colonnade(326, F, C, { seed: 13, pw: 70, cw: 50 }),
     ...colonnade(490, F, C, { seed: 14, pw: 70, cw: 50 }),
     // --- east hall: ref2 pairing of columns around a tall window, lamp engine over the bone pit

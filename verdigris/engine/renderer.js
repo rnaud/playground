@@ -434,7 +434,7 @@ void main(){ vec3 c = texture(uSrc, vUv).rgb * 0.227;
 const POST_FS = HEAD + `
 uniform sampler2D uScene, uGod, uBloomA, uBloomB, uBloomS, uAlb; uniform vec2 uRes; uniform float uEntHaze, uBloomWide;
 uniform vec3 uLift, uGamma, uGain, uGodColor; uniform float uSat, uContrast, uBloom, uGodStr, uVig, uLevels, uDither, uExposure, uBloomSteps, uGodSteps;
-uniform float uFade, uFlash, uDim; uniform vec3 uFadeCol, uFlashCol;
+uniform float uFade, uFlash, uDim, uFlashVig; uniform vec3 uFadeCol, uFlashCol;
 out vec4 o;
 vec3 softclip(vec3 c){ return mix(c, 0.8 + 0.2 * (1.0 - exp(-(c - 0.8) / 0.2)), step(0.8, c)); }
 void main(){
@@ -457,9 +457,19 @@ void main(){
   c = clamp(c, 0.0, 1.0);
   c = mix(c, vec3(lum(c)) * vec3(0.55, 0.75, 0.75) * 0.35, uDim); // menu dim (pause): darken + desaturate
   if (uLevels > 0.0) c = qbandp3(c, uLevels, max(0.001, 0.2 * uDither), 1.0, gl_FragCoord.xy); // narrow band: flat clusters
-  // dithered (Bayer-threshold) screen flash and fade: stays on the pixel grid, no alpha blending
-  if (bayer4(gl_FragCoord.xy + 1.0) < uFlash) c = uFlashCol;
-  if (bayer4(gl_FragCoord.xy) < uFade) c = uFadeCol;
+  // short non-hurt flashes stay a dithered (Bayer-threshold) screen flash
+  if (uFlashVig > 0.5) {
+    // hurt / death: banded edge vignette (outer ~20% of the frame, 3 flat steps toward a dark tint of the flash
+    // colour) + slight desaturation; no full-screen checker
+    if (uFlash > 0.0) {
+      vec2 d = abs(uv - 0.5) * 2.0; float e = mix(length(d) * 0.7071, max(d.x, d.y), 0.6);
+      float k = (e > 0.94 ? 0.5 : e > 0.87 ? 0.3 : e > 0.8 ? 0.14 : 0.0) * uFlash;
+      c = mix(c, vec3(lum(c)), 0.35 * uFlash);
+      c = mix(c, uFlashCol * vec3(0.35, 0.22, 0.22), k);
+    }
+  } else if (bayer4(gl_FragCoord.xy + 1.0) < uFlash) c = uFlashCol;
+  // fades: flat 6-step blend toward the fade colour (no full-screen Bayer checker mid-fade)
+  if (uFade > 0.0) c = mix(c, uFadeCol, uFade >= 0.999 ? 1.0 : floor(uFade * 6.0) / 6.0);
   o = vec4(c, 1.0);
 }`;
 
@@ -518,7 +528,7 @@ export class Renderer {
     this._items = []; this._itemN = 0; this._rgb = new Map();
     this._initGL();
     this.world = []; this.front = []; this.fg = []; this.lights = []; this.uiItems = [];
-    this.fade = 0; this.dim = 0; this.fadeColor = [0, 0, 0]; this.flash = 0; this.flashColor = [1, 1, 1];
+    this.fade = 0; this.dim = 0; this.fadeColor = [0, 0, 0]; this.flash = 0; this.flashColor = [1, 1, 1]; this.flashVig = 0;
     this.env = defaultEnv();
     this.cam = { x: 0, y: 0 }; this.time = 0;
     this.stats = { drawCalls: 0, quads: 0, lights: 0 };
@@ -733,7 +743,7 @@ export class Renderer {
     this.p.post.use().set({ uRes: [W, H], uLift: gr.lift, uGamma: gr.gamma, uGain: gr.gain, uSat: gr.saturation, uContrast: gr.contrast,
       uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? this._c(g.color || '#bff5e6') : [0, 0, 0],
       uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1, uBloomSteps: bl.steps ?? 3, uBloomWide: wide, uGodSteps: g ? (g.steps ?? 10) : 10,
-      uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor, uEntHaze: (env.frontGuard || {}).haze ?? 0.15 })
+      uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor, uFlashVig: this.flashVig || 0, uEntHaze: (env.frontGuard || {}).haze ?? 0.15 })
       .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', (wide > 0 ? t.b2 : t.b1b).tex, 2).tex('uBloomB', (wide > 0 ? t.b3 : t.b1b).tex, 3).tex('uBloomS', t.b1b.tex, 5).tex('uAlb', t.gbuf.textures[0], 4);
     drawFullscreen(gl);
 

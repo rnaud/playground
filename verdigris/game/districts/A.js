@@ -94,7 +94,7 @@ function fg(room) {
   const items = [];
   for (let x = -rng.int(0, 120); x < (W - 480) * f + 600; x += rng.int(120, 200)) {
     const big = rng.chance(0.4);
-    items.push({ type: 'A_foliage', x, y: (H - 270) * f + 286 + rng.int(0, 6), w: rng.int(150, 240), h: big ? rng.int(70, 92) : rng.int(42, 60), seed: rng.int(70, 90) });
+    items.push({ type: 'A_foliage', x, y: (H - 270) * f + 286 + rng.int(0, 6), w: rng.int(150, 240), h: big ? rng.int(64, 84) : rng.int(44, 60), seed: rng.int(70, 90) });
   }
   return [{ kind: 'sprites', parallax: f, items }];
 }

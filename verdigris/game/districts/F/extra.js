@@ -203,3 +203,63 @@ registerProp('F_heartlamp_live', (d) => {
     },
   };
 });
+
+// ------------------------------------------------------------------ R3: sky panel (world-height colour journey)
+// Vertical banded gradient (stops top -> bottom) with 2x2 Bayer only at band boundaries. o: {w, h, stops, seed}
+export function genSkyPanel(o = {}) {
+  const W = o.w || 120, H = o.h || 400, stops = (o.stops || ['#ff785b', '#ed7672', '#c8636c', '#4f9a80', '#2f6a5a', '#284b51']).map(hex), pc = new PixelCanvas(W, H);
+  const n = stops.length;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const f = (y / H) * (n - 1), i = Math.floor(f), fr = f - i;
+    const c = fr > 0.82 && bayer(x, y) < (fr - 0.82) / 0.18 ? stops[Math.min(n - 1, i + 1)] : stops[i];
+    pc.set(x, y, c, { h: 0 });
+  }
+  return pc;
+}
+// Stair flight climbing left->right (flipX for the other way): treads + risers, stringer, rail, under-rib.
+export function genStairFlight(o = {}) {
+  const W = o.w || 120, H = o.h || 80, iron = FPAL.iron, pc = new PixelCanvas(W, H + 14), tread = o.tread || 8, rise = Math.max(2, Math.round(H * tread / W));
+  const slope = H / W;
+  for (let x = 0; x < W; x++) {
+    const yStr = Math.round(H + 10 - x * slope);                        // stringer underside
+    const step = Math.floor(x / tread), yt = H + 6 - (step + 1) * rise;     // tread top
+    for (let y = yt; y < yStr; y++) {
+      const top = y === yt, edge = x % tread === 0 && y < yt + rise;
+      const c = top ? hex('#6a5a4a') : edge ? rampAt(iron, 0.55, x, y) : y > yStr - 3 ? rampAt(iron, 0.15, x, y) : rampAt(iron, 0.32 + (y - yt < 2 ? 0.1 : 0), x, y);
+      pc.set(x, y + 0, c, { h: top ? 1 : 0.8, n: [0, top ? -0.8 : 0] });
+    }
+    const yr = yt - 10;                                                     // handrail
+    if (yr >= 0) { pc.set(x, yr, rampAt(iron, 0.6, x, yr), { h: 1 }); if (x % 12 === 0) for (let y = yr; y < yt; y++) pc.set(x, y, rampAt(iron, 0.4, x, y)); }
+  }
+  pc.computeNormals(0.6);
+  return pc;
+}
+// Lift winch: riveted A-frame, big cable drum with wraps, gear train, brake wheel. Cable drop point at meta.cable.
+export function genWinch(o = {}) {
+  const W = o.w || 120, H = o.h || 90, iron = FPAL.iron, pc = new PixelCanvas(W, H), rng = new RNG(o.seed || 5);
+  const brass = makeRamp(['#1a1008', '#3a2414', '#6a4422', '#9a6a34', '#c89a54'], 10);
+  // A-frame legs + top beam
+  for (const [x0, x1] of [[6, 26], [W - 6, W - 26]]) { const n = H - 10; for (let j = 0; j < n; j++) { const x = Math.round(x0 + (x1 - x0) * j / n); for (let k = 0; k < 4; k++) pc.set(x + k - 2, H - 1 - j, rampAt(iron, k === 0 ? 0.6 : 0.3, 0, 0), { h: 0.9 }); } }
+  box(pc, 14, 6, W - 28, 6, iron, 0.45, { hi: 0.3 }); rivets(pc, 14, 8, W - 28, 5, iron);
+  // drum
+  const dx = W / 2, dy = 34, dr = 18;
+  for (let y = dy - dr; y <= dy + dr; y++) for (let x = Math.round(dx - 26); x < dx + 26; x++) {
+    const v = (y - dy) / dr; if (Math.abs(v) > 1) continue; const c = cyl(v, L_SUN);
+    const flange = Math.abs(x - dx) > 22; const wrap = !flange && (x & 1) === (y & 1 ? 1 : 0);
+    let t = 0.15 + Math.pow(c.b, 1.2) * 0.6 + (flange ? 0.12 : wrap ? 0.08 : 0);
+    pc.set(x, y, flange ? rampAt(iron, t, x, y) : rampAt(brass, t * 0.9, x, y), { h: 0.9, n: [0, c.nx] });
+  }
+  // gear train
+  const gear = (gx, gy, r, teeth) => { for (let y = -r - 2; y <= r + 2; y++) for (let x = -r - 2; x <= r + 2; x++) { const d = Math.hypot(x, y), a = Math.atan2(y, x); const tooth = d > r && d <= r + 2 && Math.cos(a * teeth) > 0.3; const spoke = d < r - 2 && Math.abs(Math.sin(a * 2)) * d < 1.3; if (!(tooth || (d <= r && d > r - 2.2) || spoke || d < 2.5)) continue; pc.set(gx + x, gy + y, rampAt(iron, 0.35 + lambert(x / r, y / r, 0.6, L_SUN) * 0.35, 0, 0), { h: 0.9 }); } };
+  gear(Math.round(dx - 34), 58, 11, 10); gear(Math.round(dx + 30), 62, 7, 8);
+  // brake wheel + lever
+  for (let a = 0; a < 6.3; a += 0.05) pc.set(Math.round(dx + 40 + Math.cos(a) * 5), Math.round(44 + Math.sin(a) * 5), brass[6], { h: 1 });
+  for (let j = 0; j < 18; j++) pc.set(Math.round(dx + 40 + j * 0.4), 44 - j, rampAt(iron, 0.55, 0, 0));
+  for (let k = 0; k < W * H * 0.04; k++) { const x = rng.int(0, W - 1), y = rng.int(0, H - 1); if (pc.alpha(x, y)) pc.set(x, y, mixc(pc.get(x, y), FPAL.rust[1], 0.4)); }
+  pc.computeNormals(0.8);
+  pc.meta = { cable: [Math.round(dx - 10), dy + dr], cable2: [Math.round(dx + 10), dy + dr] };
+  return pc;
+}
+registerProp('F_skypanel', (d) => ({ sprite: cached(key('F_skypanel', d, ['w', 'h']) + (d.stops || []).join(','), () => genSkyPanel(d)) }));
+registerProp('F_stair', (d) => ({ sprite: cached(key('F_stair', d, ['w', 'h', 'tread']), () => genStairFlight(d)), z: d.z ?? -18 }));
+registerProp('F_winch', (d) => ({ sprite: cached(key('F_winch', d, ['w', 'h', 'seed']), () => genWinch(d)), z: d.z ?? -16, anchor: d.anchor || 'tc' }));

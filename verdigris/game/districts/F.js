@@ -5,7 +5,7 @@
 // matching env with `env: ENVS.<name>` (import { ENVS } from '../../districts/F.js').
 import { registerTileStyle } from '../../engine/scene.js';
 import { T } from '../../engine/physics.js';
-import { bricks, rampAt, hash2, fbm, mixc, hex } from '../../engine/pixel.js';
+import { bricks, rampAt, hash2, fbm, mixc, mulc, hex } from '../../engine/pixel.js';
 import { FPAL } from './F/props.js';
 import './F/extra.js';
 
@@ -89,13 +89,14 @@ registerTileStyle('F_spire', (pc, m, ox, oy, st) => {
       const lEnd = m.get(tx - 1, ty) !== T.ONEWAY, rEnd = m.get(tx + 1, ty) !== T.ONEWAY;
       for (let i = 0; i < S; i++) {
         const wx = tx * S + i;
-        pc.set(px + i, py, lip, { h: 1, n: [0, -0.9] });
-        pc.set(px + i, py + 1, wx % 6 === 0 ? lip2 : rampAt(iron, 0.62, px + i, py + 1), { h: 1, n: [0, -0.4] });
-        pc.set(px + i, py + 2, rampAt(iron, 0.4, px + i, py + 2), { h: 0.9 });
-        pc.set(px + i, py + 3, rampAt(iron, 0.28, px + i, py + 3), { h: 0.9 });
-        pc.set(px + i, py + 4, rampAt(iron, 0.08, px + i, py + 4), { h: 0.8 });
+        pc.set(px + i, py, lip, { h: 1, n: [0, -0.9], e: mulc(lip, 0.18) });
+        pc.set(px + i, py + 1, wx % 6 === 0 ? rampAt(iron, 0.5, px + i, py + 1) : lip2, { h: 1, n: [0, -0.4] });
+        pc.set(px + i, py + 2, rampAt(iron, 0.36, px + i, py + 2), { h: 0.9 });
+        pc.set(px + i, py + 3, rampAt(iron, 0.26, px + i, py + 3), { h: 0.9 });
+        pc.set(px + i, py + 4, rampAt(iron, 0.18, px + i, py + 4), { h: 0.9 });
+        pc.set(px + i, py + 5, rampAt(iron, 0.04, px + i, py + 5), { h: 0.8 });
         if (wx % 8 === 4) pc.set(px + i, py + 2, rampAt(iron, 0.85, 0, 0), { h: 1 });
-        if (wx % 32 === 16 || (lEnd && i === 2) || (rEnd && i === S - 3)) for (let j = 5; j < 12; j++) { pc.set(px + i, py + j, rampAt(iron, 0.45, 0, 0), { h: 0.8 }); if (j - 5 < 5) { const dx = (lEnd && i === 2) ? 1 : -1; pc.set(px + i + dx * (j - 4), py + j, rampAt(iron, 0.3, 0, 0), { h: 0.8 }); } }
+        if (wx % 32 === 16 || (lEnd && i === 2) || (rEnd && i === S - 3)) for (let j = 6; j < 13; j++) { pc.set(px + i, py + j, rampAt(iron, 0.45, 0, 0), { h: 0.8 }); if (j - 5 < 5) { const dx = (lEnd && i === 2) ? 1 : -1; pc.set(px + i + dx * (j - 4), py + j, rampAt(iron, 0.3, 0, 0), { h: 0.8 }); } }
       }
     } else if (t === T.SPIKE) {
       for (let k = 0; k < S; k += 4) for (let j = 0; j < 7; j++) { const w = Math.floor((7 - j) / 3); for (let i = -w; i <= w; i++) pc.set(px + k + 2 + i, py + S - 1 - j, rampAt(FPAL.iron, i < 0 ? 0.75 : 0.3, 0, 0), { h: 0.8 }); }
@@ -115,7 +116,7 @@ export function layers(room) {
   const yb = (f, extra = 0) => Math.round((H - 270) * f + 270 + extra);      // layer-space y of the screen bottom at max camera
   const L = [];
   if (zone === 'upper') {
-    L.push({ kind: 'sprites', parallax: 0.02, items: spread(W, 0.02, 320).map((x, i) => ({ type: 'F_skyclouds', x: x + 160, y: yb(0.02, -128), w: 320, h: 130, seed: 9 + i, count: 18 })) });
+    L.push({ kind: 'sprites', parallax: 0.02, items: spread(W, 0.02, 320).map((x, i) => ({ type: 'F_skyclouds', x: x + 160, y: yb(0.02, -128), w: 320, h: 130, seed: 9, count: 18 })) });
     L.push({ kind: 'sprites', parallax: 0.04, fog: 0.35, fogColor: '#c8707a', items: spread(W, 0.04, 300).map((x, i) => ({ type: 'F_skyline', x: x + 150, y: yb(0.04, -112), w: 300, h: 44, seed: 21 + i, color: '#74405a' })) });
     L.push({ kind: 'sprites', parallax: 0.06, fog: 0.4, fogColor: '#b4606e', items: spread(W, 0.06, 110).map((x, i) => ({ type: 'F_farspire', x: x + 55 + (i % 3) * 13, y: yb(0.06, -96 + (i % 2) * 8), w: 26 + (i % 3) * 8, h: 70 + (i % 4) * 16, seed: 31 + i })) });
     L.push({ kind: 'fog', parallax: 0.07, y: yb(0.07, -110), h: 40, density: 0.55, color: '#d27a76', scale: 0.02, speed: 0.02, steps: 6, seed: 4 });
@@ -135,7 +136,7 @@ export function layers(room) {
     L.push({ kind: 'sprites', parallax: 0.45, fog: 0.05, lit: 1.6, tint: [0.55, 0.6, 0.6, 1], items: spread(W, 0.45, 160).map((x, i) => ({ type: 'F_spire_rib', x: x + 80, y: yb(0.45, 30), w: 30, h: Math.round(270 + (H - 270) * 0.45 + 60), seed: 341 + i, bend: 22 })) });
     L.push({ kind: 'fog', parallax: 0.5, y: yb(0.5, -80), h: 80, mode: 'ground', density: 0.5, color: '#2a5a52', scale: 0.03, speed: 0.04, steps: 6, seed: 17 });
   } else { // heart chamber interior: huge iron ribs, glimpses of dusk
-    L.push({ kind: 'sprites', parallax: 0.05, items: spread(W, 0.05, 320).map((x, i) => ({ type: 'F_skyclouds', x: x + 160, y: yb(0.05, -120), w: 320, h: 130, seed: 211 + i, count: 10 })) });
+    L.push({ kind: 'sprites', parallax: 0.05, items: spread(W, 0.05, 320).map((x, i) => ({ type: 'F_skyclouds', x: x + 160, y: yb(0.05, -120), w: 320, h: 130, seed: 211, count: 10 })) });
     L.push({ kind: 'sprites', parallax: 0.3, tint: [0.35, 0.3, 0.32, 1], items: spread(W, 0.3, 90).map((x, i) => ({ type: 'F_spire_rib', x: x + 45, y: yb(0.3, 30), w: 34, h: Math.round(300 + (H - 270) * 0.3), seed: 221 + i, bend: 16 })) });
     L.push({ kind: 'fog', parallax: 0.4, y: yb(0.4, -90), h: 90, mode: 'ground', density: 0.5, color: '#2a1414', scale: 0.02, speed: 0.04, steps: 6, seed: 11 });
     L.push({ kind: 'sprites', parallax: 0.55, tint: [0.22, 0.2, 0.22, 1], items: spread(W, 0.55, 150).map((x, i) => ({ type: 'F_spire_rib', x: x + 75, y: yb(0.55, 30), w: 44, h: Math.round(320 + (H - 270) * 0.55), seed: 231 + i, bend: 20 })) });

@@ -6,7 +6,7 @@ import { E_LIGHTS } from '../../districts/E.js';
 import { motes, FLOOR as F } from '../../districts/A/dress.js';
 
 const room = { ...base };
-room.backdrop = { shaftsW: [200, 520, 800, 1080, 1300], gearsW: [[700, 160, 40], [1300, 150, 34]], glowW: 1080 };
+room.backdrop = { shaftsW: [200, 520, 800, 1080, 1300], gearsW: [[1300, 175, 24]], glowW: 1080 };
 const bio = { color: ['#9ffff0', '#5fd8c4', '#3fa89a'], vy: [-6, -1], emissive: 1.4 };
 room.props = [
   // west: green creeping in from the Undervault
@@ -18,7 +18,7 @@ room.props = [
   { type: 'E_bio_lamp', x: 300, y: F, seed: 52 }, { type: 'E_bio_lamp', x: 660, y: F, seed: 53, h: 14, intensity: 0.4 },
   { type: 'E_column', x: 480, y: F, w: 34, h: 240, capY: 70, seed: 52, dark: 0.55, z: -26, rimSide: 'right' },
   { type: 'E_chain', x: 470, y: 14, len: 100 }, { type: 'E_vine', x: 540, y: 14, len: 100, seed: 43 },
-  { type: 'E_gear', x: 760, y: F + 16, r: 30, seed: 71, z: -24, broken: 0.3 },
+  { type: 'E_gear', x: 760, y: F + 22, r: 40, seed: 71, z: -24, broken: 0.3 },
   { type: 'E_rubble', x: 770, y: F + 2, w: 100, h: 30, seed: 72, count: 12, rmin: 5, rmax: 10, z: -20 },
   // the aqueduct arch under the crown + piers
   { type: 'A_arch', x: 1056, y: 144, w: 300, h: 40, apex: 14, thick: 10, seed: 89, z: -3 },
