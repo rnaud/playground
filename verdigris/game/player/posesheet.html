@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wren pose sheet</title>
+<style>
+  body { margin: 0; background: #20262b; color: #cfe; font: 11px ui-monospace, Menlo, monospace; }
+  .row { display: flex; border-bottom: 1px solid #333c44; padding: 4px 0; }
+  .lab { width: 64px; padding: 4px; flex: none; color: #8fd6b8; }
+  .cells { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cell { display: flex; flex-direction: column; align-items: center; }
+  .cell canvas { image-rendering: pixelated; display: block; }
+  .cap { color: #9ab; padding: 1px 0; }
+  .ref { width: 240px; height: auto; display: block; opacity: 0.95; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script type="module" src="posesheet.js"></script>
+</body>
+</html>

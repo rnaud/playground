@@ -1,0 +1,379 @@
+{
+ "mode": "rooms",
+ "at": "2026-12-02T16:22:00.051Z",
+ "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+ "rooms": [
+  {
+   "id": "A6_warden_arena",
+   "navMs": 253,
+   "shaderMs": 28,
+   "programs": 20,
+   "bootMs": 553,
+   "texMBBoot": 61.8,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4,
+    "p95": 7,
+    "update": 0.2,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 2.6,
+     "p95": 17.12,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 112,
+   "lights": 4,
+   "2560x1440": {
+    "total": 4.6,
+    "p95": 7.6,
+    "update": 0.2,
+    "renderCpu": 0.2,
+    "gpu": {
+     "med": 5.45,
+     "p95": 9.82,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "A6_warden_arena",
+   "loadMs": 177.1,
+   "atlasPages": 1,
+   "atlasUsedPx": 844898,
+   "chunks": 8,
+   "props": 18,
+   "sceneLights": 3,
+   "entities": 4,
+   "enemies": 1,
+   "particles": 21,
+   "layers": 11,
+   "mapPx": "960x272",
+   "liveTex": 69,
+   "texMB": 61.83,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 14.97,
+    "heapEndMB": 14.97,
+    "heapAfterGcMB": 14.97,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 62.23,
+    "texSubCallsPerFrame": 3.53,
+    "particles": 60,
+    "room": "A6_warden_arena",
+    "sampledAllocKBPerFrame": 455.9,
+    "topAlloc": [
+     "111.1KB/f capsule enemies/base.js:74",
+     "82.6KB/f poly enemies/base.js:103",
+     "50.5KB/f hypot :0",
+     "32.7KB/f hash2 engine/pixel.js:24",
+     "17.8KB/f update engine/anim.js:164",
+     "13.7KB/f sort :0",
+     "12.9KB/f paintWren player/rig.js:217",
+     "11.8KB/f disc enemies/base.js:92",
+     "9.1KB/f computeNormals engine/pixel.js:223",
+     "8.4KB/f draw A/props.js:767",
+     "7.9KB/f _layer engine/renderer.js:669",
+     "6.7KB/f uiSprite engine/renderer.js:509"
+    ],
+    "passes": {
+     "total": 12.54,
+     "passes": [
+      [
+       "fog>hdrA",
+       1.78
+      ],
+      [
+       "mrt>gbuf",
+       1.67
+      ],
+      [
+       "fwd>hdrA",
+       1.06
+      ],
+      [
+       "step>jfaB",
+       0.88
+      ],
+      [
+       "fwdLit>hdrA",
+       0.82
+      ],
+      [
+       "step>jfaA",
+       0.66
+      ],
+      [
+       "up>canvas",
+       0.46
+      ],
+      [
+       "fwd>ui",
+       0.41
+      ],
+      [
+       "sky>hdrA",
+       0.38
+      ],
+      [
+       "fog>hdrB",
+       0.38
+      ],
+      [
+       "entfog>jfaA",
+       0.38
+      ],
+      [
+       "water>hdrA",
+       0.37
+      ],
+      [
+       "comp>hdrB",
+       0.35
+      ],
+      [
+       "copy>jfaB",
+       0.33
+      ],
+      [
+       "godBlur>god",
+       0.33
+      ],
+      [
+       "godMask>godMask",
+       0.32
+      ],
+      [
+       "light>light",
+       0.31
+      ],
+      [
+       "dist>sdf",
+       0.26
+      ],
+      [
+       "bright>b1",
+       0.25
+      ],
+      [
+       "blur>b2t",
+       0.23
+      ],
+      [
+       "blur>b2",
+       0.22
+      ],
+      [
+       "blur>b3t",
+       0.2
+      ],
+      [
+       "blur>b3",
+       0.19
+      ],
+      [
+       "post>final",
+       0.19
+      ],
+      [
+       "seed>jfaA",
+       0.11
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 7.1
+   },
+   "title": "",
+   "console": []
+  },
+  {
+   "id": "E2_gear_cathedral",
+   "navMs": 294,
+   "shaderMs": 28,
+   "programs": 20,
+   "bootMs": 595,
+   "texMBBoot": 64.4,
+   "timerQuery": true,
+   "480x270": {
+    "total": 4.3,
+    "p95": 5.3,
+    "update": 0.3,
+    "renderCpu": 0.5,
+    "gpu": {
+     "med": 1.85,
+     "p95": 14.43,
+     "n": 40
+    },
+    "scale": 1
+   },
+   "draws": 45,
+   "quads": 123,
+   "lights": 6,
+   "2560x1440": {
+    "total": 4.3,
+    "p95": 6.4,
+    "update": 0.2,
+    "renderCpu": 0.4,
+    "gpu": {
+     "med": 5.05,
+     "p95": 11.13,
+     "n": 40
+    },
+    "scale": 5
+   },
+   "room": "E2_gear_cathedral",
+   "loadMs": 210.7,
+   "atlasPages": 1,
+   "atlasUsedPx": 1099764,
+   "chunks": 16,
+   "props": 42,
+   "sceneLights": 5,
+   "entities": 7,
+   "enemies": 5,
+   "particles": 68,
+   "layers": 9,
+   "mapPx": "1920x272",
+   "liveTex": 105,
+   "texMB": 64.42,
+   "mode": "play",
+   "nanLights": 2,
+   "heap": {
+    "frames": 2000,
+    "allocKBPerFrame": 0,
+    "gcDrops": 0,
+    "heapStartMB": 23.63,
+    "heapEndMB": 23.63,
+    "heapAfterGcMB": 23.63,
+    "retainedKB": 0,
+    "uploadKBPerFrame": 23.87,
+    "texSubCallsPerFrame": 7.45,
+    "particles": 26,
+    "room": "E2_gear_cathedral",
+    "sampledAllocKBPerFrame": 452.2,
+    "topAlloc": [
+     "56.2KB/f fbm engine/pixel.js:39",
+     "43.4KB/f hypot :0",
+     "41.6KB/f capsule enemies/base.js:74",
+     "35.5KB/f poly enemies/base.js:103",
+     "25.9KB/f update engine/anim.js:164",
+     "24.5KB/f paintMasonry A/tiles.js:11",
+     "18.3KB/f bricks engine/pixel.js:272",
+     "14.7KB/f set engine/pixel.js:115",
+     "12.6KB/f paintWren player/rig.js:217",
+     "11.3KB/f computeNormals engine/pixel.js:223",
+     "8KB/f sort :0",
+     "7.3KB/f drum A/gen.js:10"
+    ],
+    "passes": {
+     "total": 11.2,
+     "passes": [
+      [
+       "fwd>hdrA",
+       2.13
+      ],
+      [
+       "mrt>gbuf",
+       1.91
+      ],
+      [
+       "fog>hdrA",
+       0.99
+      ],
+      [
+       "step>jfaB",
+       0.73
+      ],
+      [
+       "step>jfaA",
+       0.52
+      ],
+      [
+       "up>canvas",
+       0.52
+      ],
+      [
+       "fwd>ui",
+       0.49
+      ],
+      [
+       "sky>hdrA",
+       0.42
+      ],
+      [
+       "fwd>hdrB",
+       0.38
+      ],
+      [
+       "copy>jfaB",
+       0.29
+      ],
+      [
+       "comp>hdrB",
+       0.28
+      ],
+      [
+       "light>light",
+       0.25
+      ],
+      [
+       "entfog>jfaA",
+       0.25
+      ],
+      [
+       "godBlur>god",
+       0.24
+      ],
+      [
+       "water>hdrA",
+       0.23
+      ],
+      [
+       "dist>sdf",
+       0.22
+      ],
+      [
+       "godMask>godMask",
+       0.21
+      ],
+      [
+       "bright>b1",
+       0.18
+      ],
+      [
+       "blur>b2t",
+       0.18
+      ],
+      [
+       "blur>b2",
+       0.17
+      ],
+      [
+       "post>final",
+       0.17
+      ],
+      [
+       "blur>b3t",
+       0.16
+      ],
+      [
+       "blur>b3",
+       0.15
+      ],
+      [
+       "seed>jfaA",
+       0.13
+      ]
+     ]
+    },
+    "cdpHeapUsedMB": 12.5
+   },
+   "title": "",
+   "console": []
+  }
+ ]
+}
