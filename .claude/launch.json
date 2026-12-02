@@ -1,7 +1,35 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "playground", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8123"], "port": 8123 },
-    { "name": "verdigris", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8140"], "port": 8140 }
+    {
+      "name": "playground",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8123"
+      ],
+      "port": 8123
+    },
+    {
+      "name": "verdigris",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8140"
+      ],
+      "port": 8140
+    },
+    {
+      "name": "long-noon",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8155"
+      ],
+      "port": 8155
+    }
   ]
 }

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A small isometric adventure rendered entirely with 3D gaussian splats, across a pastel desert in the spirit of French bande dessinée.">
+<title>The Long Noon</title>
+<style>
+  :root { --ink:#2b1f40; --paper:#fbf0d9; --coral:#e56a5c; --teal:#2f9e9a; --lemon:#f3d96a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#f6e6c4; }
+  body { font:15px/1.45 "Avenir Next", Futura, "Gill Sans", "Trebuchet MS", system-ui, sans-serif; color:var(--ink); -webkit-user-select:none; user-select:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; background:transparent; }
+  .panel { background:var(--paper); border:2px solid var(--ink); box-shadow:4px 4px 0 rgba(43,31,64,.85); }
+  #goal { position:fixed; top:14px; left:14px; max-width:min(440px, 70vw); padding:7px 12px; font-size:13px; letter-spacing:.02em; pointer-events:none; z-index:2; }
+  #goal:empty { display:none; }
+  #goal::before { content:"\25C6\00a0\00a0"; color:var(--coral); }
+  #tools { position:fixed; top:14px; right:14px; display:flex; gap:8px; z-index:2; }
+  #tools button, #end button { font:600 12px/1 inherit; letter-spacing:.08em; text-transform:uppercase; color:var(--ink); padding:8px 11px; cursor:pointer; background:var(--paper); border:2px solid var(--ink); box-shadow:3px 3px 0 rgba(43,31,64,.85); }
+  #tools button:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
+  #banner { position:fixed; left:50%; top:16%; transform:translate(-50%,-6px); text-align:center; opacity:0; transition:opacity .6s, transform .6s; pointer-events:none; z-index:3; }
+  #banner.on { opacity:1; transform:translate(-50%,0); }
+  #banner b { display:block; font-weight:700; font-size:clamp(24px,4vw,46px); letter-spacing:.22em; text-transform:uppercase; color:var(--paper); -webkit-text-stroke:1.5px var(--ink); text-shadow:3px 3px 0 var(--ink); }
+  #banner span { display:inline-block; margin-top:8px; padding:3px 10px; font-size:13px; letter-spacing:.14em; text-transform:uppercase; background:var(--paper); border:2px solid var(--ink); }
+  #dlg { position:fixed; left:50%; bottom:max(20px, env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(640px, calc(100vw - 24px)); min-height:100px; padding:14px 18px 22px; z-index:4; cursor:pointer; }
+  #dlg[hidden] { display:none; }
+  #dlgName { display:inline-block; margin:-28px 0 6px -6px; padding:3px 10px; font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; background:var(--coral); color:var(--paper); border:2px solid var(--ink); }
+  #dlgText { font-size:16px; min-height:2.9em; }
+  #dlg .more { position:absolute; right:12px; bottom:6px; font-size:11px; letter-spacing:.1em; text-transform:uppercase; opacity:.6; }
+  #prompt { position:fixed; transform:translate(-50%,-100%); padding:4px 9px; font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; z-index:2; cursor:pointer; white-space:nowrap; }
+  #prompt[hidden] { display:none; }
+  #prompt kbd { font:inherit; padding:0 5px; margin-right:6px; background:var(--lemon); border:1.5px solid var(--ink); }
+  #hint { position:fixed; left:14px; bottom:12px; font-size:11px; letter-spacing:.04em; color:var(--ink); opacity:.72; pointer-events:none; z-index:1; max-width:60vw; }
+  #hint kbd { font:inherit; font-weight:700; padding:0 4px; border:1.5px solid var(--ink); background:rgba(251,240,217,.7); }
+  #fps { position:fixed; right:14px; bottom:12px; font-size:10px; opacity:.5; z-index:1; pointer-events:none; }
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; cursor:pointer;
+           background:radial-gradient(ellipse at 50% 42%, #fff6df 0%, #f8deb4 48%, #efb492 100%); transition:opacity .9s; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title .sun { width:120px; height:120px; border-radius:50%; background:#fff9e6; border:2.5px solid var(--ink); box-shadow:0 0 0 14px rgba(255,249,230,.45); margin-bottom:26px; }
+  #title h1 { margin:0; font-size:clamp(36px,7vw,82px); letter-spacing:.24em; font-weight:700; text-transform:uppercase; color:var(--paper); -webkit-text-stroke:2px var(--ink); text-shadow:5px 5px 0 var(--ink); padding-left:.24em; }
+  #title p { margin:14px 0 0; max-width:520px; padding:0 20px; font-size:15px; }
+  #title .tag { margin-top:10px; font-size:11px; letter-spacing:.18em; text-transform:uppercase; opacity:.7; }
+  #loading { margin-top:30px; padding:8px 16px; font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; border:2px solid var(--ink); background:var(--paper); }
+  #title:not(.ready) #loading { animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.45; } }
+  #end { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:min(420px, calc(100vw - 32px)); padding:20px 22px; text-align:center; z-index:5; }
+  #end[hidden] { display:none; }
+  #end h2 { margin:0 0 8px; letter-spacing:.18em; text-transform:uppercase; font-size:20px; }
+  #end p { margin:0 0 14px; }
+  #home { color:var(--ink); }
+  @media (max-width:640px) { #hint { display:none; } #dlgText { font-size:15px; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="The Long Noon, an isometric desert"></canvas>
+<div id="goal" class="panel"></div>
+<div id="tools"><button id="rotL" title="Turn view (Q)">&#8634;</button><button id="rotR" title="Turn view (E)">&#8635;</button></div>
+<div id="banner"><b></b><span></span></div>
+<div id="prompt" class="panel" hidden><kbd>Space</kbd><span>Talk</span></div>
+<div id="dlg" class="panel" hidden><div id="dlgName"></div><div id="dlgText"></div><div class="more">Space &#9656;</div></div>
+<div id="hint"><kbd>WASD</kbd> walk &middot; <kbd>Shift</kbd> run &middot; click to walk there &middot; <kbd>Space</kbd> talk &middot; <kbd>Q</kbd>/<kbd>E</kbd> turn view &middot; scroll to zoom &middot; <a id="home" href="../">playground</a></div>
+<div id="fps"></div>
+<div id="end" class="panel" hidden>
+  <h2>Evening</h2>
+  <p>The Lantern drinks the sun, and the desert gets its first evening in a thousand noons. Thanks for walking.</p>
+  <button id="endBtn">Keep wandering</button>
+</div>
+<div id="title">
+  <div class="sun"></div>
+  <h1>The Long Noon</h1>
+  <p>The sun has stood at noon for a thousand years. Find the three fallen sun-shards and light the Lantern, so the desert can have an evening.</p>
+  <div class="tag">An isometric gaussian-splat adventure</div>
+  <div id="loading">Sculpting the desert&hellip;</div>
+</div>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>
