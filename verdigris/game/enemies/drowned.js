@@ -96,12 +96,13 @@ export class Drowned extends Enemy {
     P.disc(H[0], H[1], 6.6, 6.3, BRASS, { tex: [VERD, 0.16, 0.6, 2], bias: 0.1, sep: true });
     P.rect(H[0] - 2, H[1] - 7, 3, 1, BRASS, { n: [0, -0.5] });                                 // valve
     P.capsule(H[0] - 5, H[1] + 1, -6, -19 + bob, 0.9, 0.9, HOSE, {});                         // hose to the back
-    P.disc(H[0] - 2.5, H[1] - 0.8, 2, 2, PORTRING, { bias: 0.25 });                          // side port
-    P.px(H[0] - 2.2, H[1] - 0.8, [20, 30, 28]); P.px(H[0] - 3.2, H[1] - 0.8, BRASS[0]); P.px(H[0] - 2.2, H[1] - 1.8, BRASS[0]);
+    P.disc(H[0] - 3, H[1] - 0.5, 1.8, 1.8, PORTRING.slice(0, 2), { bias: 0.1 });            // side port: dull brass ring, no glow
+    P.px(H[0] - 3, H[1] - 0.5, BRASS[1]);
     const k = this.port, ek = 0.75 + (k - 1) * 0.4, px = H[0] + 4.5, py = H[1] + 0.5;
-    P.disc(px, py, 3, 3, PORTRING, { bias: 0.2, sep: true });
-    P.disc(px, py, 1.9, 1.9, null, { flat: EMI.teal, e: EMI.teal.map((v) => Math.min(255, v * ek)) });
-    P.line(px, py - 1.9, px, py + 1.9, PORTRING[1], { e: [0, 0, 0] }); P.line(px - 1.9, py, px + 1.9, py, PORTRING[1], { e: [0, 0, 0] });
+    P.disc(px, py, 3.4, 3.4, PORTRING, { bias: 0.2, sep: true });                            // single front porthole: 4x4 glass + cross bar
+    const qx = Math.round(px) - 2, qy = Math.round(py) - 2;
+    P.rect(qx, qy, 4, 4, null, { flat: EMI.teal, e: EMI.teal.map((v) => Math.min(255, v * ek)) });
+    P.line(qx + 2, qy, qx + 2, qy + 3, PORTRING[1], { e: [0, 0, 0] }); P.line(qx, qy + 2, qx + 3, qy + 2, PORTRING[1], { e: [0, 0, 0] });
     arm(hand(false), false);
     this._H = H;
   }

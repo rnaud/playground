@@ -55,7 +55,7 @@ export class Wren {
     this.uploader = new RectUploader(CW, CH);
     this.lanternWorld = [x, y - 8]; this.handWorld = [x, y - 8];
     this.J = solvePose(this.pose);
-    this.lightScale = 1;
+    this.lightScale = 1; this._vel = [0, 0];
     this.usesHazardRespawn = true;   // Wren calls game.hazardRespawn() herself (systems skips its wrapper)
     this.jumpT = 1; this.airT = 0; this.lungeT = 0; this.atkCd = 0; this.inputLock = 0; this.dirty = true; this.sig = '';
   }
@@ -113,7 +113,13 @@ export class Wren {
   get particles() { return (this.scene && this.scene.particles) || this.game.particles || null; }
 
   // ---------------------------------------------------------------- update
-  update(dt, scene) { this._update(dt, scene); this.repaint(); }
+  update(dt, scene) {
+    this._update(dt, scene);
+    // contextual outline: full outline only when the scene reports a bright backdrop behind her (systems hook)
+    const bl = scene && scene.backdropLum; const c = this.center;
+    this.brightBackdrop = typeof bl === 'function' ? bl.call(scene, c.x, c.y) > 0.35 : false;
+    this.repaint();
+  }
   _update(dt, scene) {
     this.scene = scene;
     const g = this.game, inp = g.input || NULL_INPUT, b = this.body, ph = scene.physics, A = this.abilities;
@@ -342,7 +348,7 @@ export class Wren {
     const b = this.body;
     this.dashT -= dt;
     // afterimage every 2 f, captured before moving so rig + strands are consistent
-    if ((this.ghostTick++ % 2) === 0) this.ghosts.capture(this.rasterize(), b.x + 4 - OX, b.y + 18 - OY);
+    if ((this.ghostTick++ % 2) === 0) this.ghosts.capture(this.rasterize(), b.x + 4 - OX, b.y + 18 - OY, 0.22, this.dashDir);
     b.vx = this.dashDir * K.dashV; b.vy = 0;
     // ledge pop: blocked ahead but free up to 4 px higher
     if (ph.blocked(b, b.x + this.dashDir, b.y, 0, 0)) {
@@ -614,7 +620,8 @@ export class Wren {
     const W = (q) => [f.x + q[0] * F, f.y + q[1]];
     const pw = (scene && scene.particles && scene.particles.wind) || [0, 0];
     const wind = [pw[0] * 6, pw[1] * 6];
-    this.sec.update(dt, J, W, F, wind, Math.hypot(this.body.vx, this.body.vy));
+    this._vel[0] = this.body.vx; this._vel[1] = this.body.vy;
+    this.sec.update(dt, J, W, F, wind, Math.hypot(this.body.vx, this.body.vy), this._vel);
     // world-space hand + lantern (for hook throw, flare and the light)
     this.handWorld = W(J.hand);
     const lp = W(J.lanPivot), le = this.sec.lantern.end(0, 0);
@@ -666,7 +673,7 @@ export class Wren {
     for (const q of sec.scarf.p) { mix(Math.round(q.x - ox)); mix(Math.round(q.y - oy)); }
     for (const s of sec.hem) for (const q of s.p) { mix(Math.round(q.x - ox)); mix(Math.round(q.y - oy)); }
     mix(Math.round(sec.lantern.a * 4)); mix(Math.round(sec.hook.a * 4)); mix(this.blinkEyes() ? 1 : 0);
-    mix(this.flareT >= 0 ? 1 : 0); mix(((this.t * 12) | 0) & 3);                     // lantern flicker at 12 fps
+    mix(this.flareT >= 0 ? 1 : 0); mix(this.brightBackdrop ? 1 : 0); mix(((this.t * 12) | 0) & 3);                     // lantern flicker at 12 fps
     if (!force && this.painted && h === this.sig) return;
     this.sig = h; this.painted = true;
     this.rasterize(); this.dirty = true;
@@ -681,7 +688,7 @@ export class Wren {
     const hookOut = this.hook && (this.state === 'hookThrow' || this.state === 'swing');
     paintWren(pc, this.mat, this.J, this.sec, {
       ox: OX, oy: OY, wox: body.x + 4 - OX, woy: body.y + 18 - OY, facing: this.facing, rimSide: -1, t: this.t,
-      lanternGlow: 1 + (this.flareT >= 0 ? 0.8 : 0), selfLit: true, noBlade: hookOut, blink: this.blinkEyes(),
+      lanternGlow: 1 + (this.flareT >= 0 ? 0.8 : 0), selfLit: true, fullOutline: this.brightBackdrop, noBlade: hookOut, blink: this.blinkEyes(),
     });
     pc.computeNormals(1.3);
     return pc;

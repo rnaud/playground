@@ -20,14 +20,14 @@ const CORES = [{ x: 0, y: -96, w: 26, h: 24 }, { x: -48, y: -90, w: 20, h: 20 },
 
 export class ChoirEngine extends Boss {
   constructor(gl, x, y, game, opts = {}) {
-    super(gl, x, y, game, opts, { id: 'choir', name: 'The Choir Engine', w: 220, h: 160, cw: 244, ch: 184, cox: 122, coy: 178, hp: 66, embers: 45, gravity: 0, fps: 10, debrisStride: 2, contact: 0 });
+    super(gl, x, y, game, opts, { id: 'choir', name: 'The Choir Engine', w: 220, h: 160, cw: 244, ch: 184, cox: 122, coy: 178, hp: 72, embers: 45, gravity: 0, fps: 10, debrisStride: 2, contact: 0 });
     this.side = opts.wall === 'west' ? -1 : 1; // +1: machine on east wall, arena to the west
     this.facing = 1; this.sing = 0; this.eyes = this.display ? 1 : 0.2; this.breath = 0; this.cracked = [false, false, false]; this.faceCue = 0;
     this.moves = [
       { name: 'columns', w: 3 },
       { name: 'rings', w: 2.4 },
       { name: 'stones', w: 2, phase: 2 },
-      { name: 'vent', w: 8, when: () => this.hugT > 1.0 },   // anti-hug: plinth/console steam blast over its own face
+      { name: 'vent', w: 12, when: () => this.hugT > 0.5 },   // anti-hug: plinth/console steam blast over its own face
     ];
     this.hugT = 0;
     this.introDur = 1.8; this.canStagger = true;
@@ -47,7 +47,7 @@ export class ChoirEngine extends Boss {
   introUpdate() { this.eyes = sstep(0.3, 1.6, this.st); }
   idleMove(dt, Pi) {
     if (!this.mounted) this.mount(this.scene);
-    this.hugT = Pi && Math.abs(Pi.x - this.cx) < 118 ? this.hugT + dt : Math.max(0, this.hugT - dt * 2);
+    this.hugT = Pi && Math.abs(Pi.x - this.cx) < 78 ? this.hugT + dt : Math.max(0, this.hugT - dt * 2);
     this.breath += dt * (1 + (this.phase - 1) * 0.3);
     if (this.state === 'idle' || this.state === 'recover') { this.eyes += (1 - this.eyes) * Math.min(1, dt * 3); this.sing = Math.max(0, this.sing - dt * 3); this.faceCue = 0; }
     if (this.state === 'transition') { this.sing = 1; this.eyes = 1.5 + Math.sin(this.st * 25) * 0.5; }
@@ -83,7 +83,7 @@ export class ChoirEngine extends Boss {
       xs.forEach((x, i) => this.stone(x, i * 0.18));
       this.mvEnd = 2.2;
     } else if (m === 'vent') {
-      this.hugT = 0; this.sfx('choir_hiss', 'dash'); this.vent(); this.mvEnd = 0.6 / sp + 0.5 + 0.3;
+      this.hugT = 0; this.sfx('choir_hiss', 'dash'); this.vent(); this.mvEnd = 0.8 / sp + 0.5 + 0.2;
     }
   }
   updateMove(dt, scene, P) {
@@ -122,10 +122,10 @@ export class ChoirEngine extends Boss {
       light(r) { const tt = this.t - delay; if (tt > 0.6 && tt < 1.3) safeLight(r, { x, y: (top + bot) / 2, color: [0.7, 1, 0.95], radius: 60, intensity: 0.5, z: 20, halo: 0.6 }); },
     });
   }
-  // Anti-hug vent: 0.6 s telegraph (plinth grilles + face eyes flicker, hissing drips) -> 0.5 s steam blast
+  // Anti-hug vent: 0.8 s telegraph (plinth grilles + face eyes flicker, hissing drips) -> 0.5 s steam blast
   // covering the machine front from the floor to the core shelf. Back off to dodge.
   vent() {
-    const self = this, sp = this.speedMul, tele = 0.6 / sp, fy = this.feetY, x0 = this.cx - 116, W = 232, top = fy - 112;
+    const self = this, sp = this.speedMul, tele = 0.8 / sp, fy = this.feetY, x0 = this.cx - 86, W = 172, top = fy - 112;
     this.addHazard({ x: x0, y: top, w: W, h: fy - top, life: tele + 0.55, kind: 'vent', damage: 0, active: false,
       update(dt, h) {
         const tt = h.t; h.active = tt > tele && tt < tele + 0.5; h.damage = h.active ? 1 : 0;
@@ -156,12 +156,15 @@ export class ChoirEngine extends Boss {
         }
         return out;
       },
-      draw(r, h) {
-        const n = Math.ceil(h.R * PI / 3), a0 = clamp(h.life / 0.6);
+      draw(r, h) { // solid 2 px arc + 1 px #a8f0e8 leading edge + dithered trailing band
+        const n = Math.ceil(h.R * PI / 1.5), a0 = clamp(h.life / 0.6);
         for (let i = 0; i <= n; i++) {
-          const a = PI * 0.5 + (i / n) * PI, x = cx + sd * Math.cos(a) * h.R, y = cy + Math.sin(a) * h.R * 0.9;
+          const a = PI * 0.5 + (i / n) * PI, ca = sd * Math.cos(a), sa = Math.sin(a) * 0.9;
+          const x = cx + ca * h.R, y = cy + sa * h.R;
           if ((y > gap[0] && y < gap[1]) || y > floor) continue;
-          r.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 3, [0.55, 1, 0.95, 0.85 * a0], { pass: 'front', z: 62, emissive: 1.6 });
+          r.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 2, [0.45, 0.95, 0.9, 0.95 * a0], { pass: 'front', z: 62, emissive: 1.1 });
+          r.rect(Math.round(cx + ca * (h.R + 2)), Math.round(cy + sa * (h.R + 2)), 1, 1, [0.66, 0.94, 0.91, a0], { pass: 'front', z: 63, emissive: 1.6 });
+          if (i & 1) r.rect(Math.round(cx + ca * (h.R - 4)), Math.round(cy + sa * (h.R - 4)), 1, 1, [0.35, 0.8, 0.75, 0.6 * a0], { pass: 'front', z: 61, emissive: 0.6 });
         }
       },
     });
@@ -232,7 +235,7 @@ export class ChoirEngine extends Boss {
       P.rect(x - ex - ew / 2, ey, ew, 1, null, { flat: EMI.cyan, e: ec }); P.rect(x + ex - ew / 2, ey, ew, 1, null, { flat: EMI.cyan, e: ec });
       const open = Math.round(big ? 1 + this.sing * 3 : 1 + this.sing * 1.5), mw = big ? 4 : 2, my = Math.round(cy + ry * 0.4);
       P.rect(x - mw - 1, my - 1, mw * 2 + 2, open + 2, STONE.slice(0, 2), {});
-      P.rect(x - mw, my, mw * 2, open, null, { flat: EMI.cyan.map((v) => v * 0.6), e: ec.map((v) => v * 0.8) });
+      P.rect(x - mw, my, mw * 2, open, null, { flat: EMI.cyan.map((v) => v * 0.6), e: ec.map((v) => Math.min(255, v * (0.6 + (big ? 1.4 : 0.6) * this.sing))) }); // mouth glows up during the ring telegraph
       P.px(x - 1, cy + ry * 0.05, STONE[1]); P.px(x - ex - 1, ey + 2, STONE[1]); P.px(x + ex + 1, ey + 3, STONE[1]); // nose shadow + cracks
       P.line(x, cy - ry * 0.1, x, cy + ry * 0.2, STONE[1]);
     });

@@ -5,6 +5,7 @@
 // Vent: bellows inflate 0.55 s -> scalding steam burst around it. Ref: references/locked/enemy-bellowsbrute.png.
 
 import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, clamp, safeLight, ramp, hex, drawCrescent } from './base.js';
+const BAND_HI = hex('#3a4450'), BAND_SEAM = hex('#141a20'), RIVET = hex('#5a6470');
 import { T } from '../../engine/physics.js';
 
 export class BellowsBrute extends Enemy {
@@ -91,15 +92,19 @@ export class BellowsBrute extends Enemy {
     const bob = walking ? (Math.abs(Math.sin(ph)) > 0.5 ? 0 : 1) : 0;
     const oy = crouch + bob, ox = lean, I = IRON, D = IROND, sep = { sep: true };
     const rustEdge = (x0, y0, x1, y1) => P.line(x0, y0, x1, y1, RUST); // rust only on plate edges / rivet rows
-    // bellows on the back: 4 pleated plates stacked + folds
-    const bw = 7 + bell * 4;
+    // bellows on the back: 4 accordion pleats (2 px light row over 1 px dark crease), zig-zag outer edge;
+    // each pleat opens 1 px with the vent cycle (bell 0..1)
+    const gap = Math.round(bell), pw = 5 + Math.round(bell * 2);
+    let py = -40 + oy;
     for (let k = 0; k < 4; k++) {
-      const y0 = -42 + oy + k * 5.5, w = bw - (k % 2) * 1.5;
-      P.poly([[-11 + ox, y0], [-11 - w + ox, y0 + 1], [-12 - w + ox, y0 + 5], [-11 + ox, y0 + 5.5]], k % 2 ? D : I, { n: [-0.5, -0.3], bands: 3 });
-      P.line(-11 - w + ox, y0 + 1, -11 + ox, y0, I[3]);
-      P.line(-11 - w + ox, y0 + 5, -11 + ox, y0 + 5.5, SEP2);
-      P.px(-11 - w + ox, y0 + 1, RUST);
+      const w = pw - (k % 2), x1 = -12 + ox;
+      P.rect(x1 - w, py, w, 2, I.slice(1, 4), { n: [-0.4, -0.5] });
+      P.line(x1 - w, py, x1 - 1, py, RIVET);                     // lit fold edge
+      P.rect(x1 - w + 1, py + 2, w - 1, 1 + gap, null, { flat: [16, 14, 14], n: [0, 0] }); // dark crease
+      P.px(x1 - w - 1, py + 1, SEP2); if (k === 1 || k === 3) P.px(x1 - w, py + 1, RUST);
+      py += 3 + gap;
     }
+    P.rect(-13 + ox, -41 + oy, 2, py - (-41 + oy) + 1, D, { n: [-0.3, 0] });      // bellows frame against the torso
     // legs: thick blocks, knee joint, flat boots
     const step = walking ? 3 : 0;
     const feet = [[6 + Math.sin(ph) * step, Math.max(0, Math.cos(ph)) * 2 * (walking ? 1 : 0)], [-6 - Math.sin(ph) * step, Math.max(0, -Math.cos(ph)) * 2 * (walking ? 1 : 0)]];
@@ -130,7 +135,12 @@ export class BellowsBrute extends Enemy {
     leg(0, false);
     // torso: riveted furnace barrel with a mouth grille
     P.poly([[-11 + ox, -38 + oy], [9 + ox, -39 + oy], [13 + ox, -33 + oy], [14 + ox, -24 + oy], [11 + ox, -19 + oy], [-10 + ox, -19 + oy], [-13 + ox, -25 + oy], [-13 + ox, -33 + oy]], I, { pillow: 0.8, sep: true });
-    for (let k = -8; k <= 8; k += 4) P.px(k + ox, -37 + oy, RUST);
+    // 2 riveted horizontal bands (highlight row over a seam row), rust only along band edges
+    for (const by of [-35, -26]) {
+      P.line(-12 + ox, by + oy, 13 + ox, by + oy, BAND_HI); P.line(-12 + ox, by + 1 + oy, 13 + ox, by + 1 + oy, BAND_SEAM);
+      for (let k = -10; k <= 12; k += 4) P.px(k + ox, by + oy, RIVET);
+      P.px(-11 + ox, by + 2 + oy, RUST); P.px(12 + ox, by + 2 + oy, RUST);
+    }
     rustEdge(-10 + ox, -20 + oy, 10 + ox, -20 + oy);
     const g = this.grill, pulse = this.state === 'raise' ? (Math.floor(this.st * 12) % 2 ? 1.25 : 0.7) : 1;
     P.rect(1 + ox, -30 + oy, 11, 8, null, { flat: [14, 8, 6], n: [0, 0] });

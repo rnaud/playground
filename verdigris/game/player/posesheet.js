@@ -29,7 +29,7 @@ function renderFrame(clip, index) {
     J = solvePose(fr);
     bx += vel[0] * dt; by += vel[1] * dt;
     const W = (q) => [bx + q[0] * F, by + q[1]];
-    sec.update(dt, J, W, F, wind, Math.hypot(vel[0], vel[1]));
+    sec.update(dt, J, W, F, wind, Math.hypot(vel[0], vel[1]), vel);
   }
   J = solvePose(shown.frames[index]);
   const pc = new PixelCanvas(CW, CH), mat = makeMatBuffer(pc);

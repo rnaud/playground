@@ -2,13 +2,14 @@
 // long claw arms). Patrol -> notice -> chase -> crouch + eye flare telegraph (0.4 s) -> lunge -> recover.
 // ~31 px tall (1.3x Wren). Ref: references/locked/husk-side-base.png, references/anim/husk-walk/NOTES.md.
 
-import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, ramp } from './base.js';
+import { Enemy, PAL, EMI, ik2, PI, sstep, lerp, ramp, hex } from './base.js';
 
 const SPEED = 22, CHASE = 38, LUNGE = 210;
 const HUSK = ramp('#1c120c', '#3c281c', '#603f2a', '#8e5e3e');     // rusted iron, 4 shades
 const HUSKD = ramp('#120c08', '#261a12', '#3e2a1c', '#5a3c28');    // far-side limbs
 const PATINA = ramp('#1a2422', '#2c3c38', '#44584f', '#62786c');   // teal-grey patina clusters
 const CLAW = ramp('#8a4a2a', '#c07a48'), CLAWD = ramp('#4a2814', '#6e3c20');
+const ARMR = ramp('#3a1c10', '#5e301a', '#8a4a2a', '#a8643c', '#c07a48'), CLAWTIP = hex('#f0b080');
 const BRASS4 = ramp('#2a1c10', '#4a3214', '#7a5424', '#a07034');
 
 export class Husk extends Enemy {
@@ -120,11 +121,11 @@ export class Husk extends Enemy {
     const handF = L > 0.5 ? [sh[0] + 11, sh[1] + 3] : c > 0 ? [sh[0] - 3, sh[1] + 9] : [sh[0] + 3 + swing, sh[1] + 11.5];
     const handB = L > 0.5 ? [sh[0] + 9, sh[1] + 5] : c > 0 ? [sh[0] - 5, sh[1] + 9] : [sh[0] + 1 - swing, sh[1] + 11.5];
     const arm = (h, back) => {
-      const rp = back ? D : R, sx = sh[0] - (back ? 2 : 0), sy = sh[1] + (back ? 0.5 : 0);
+      const rp = back ? D : ARMR, sx = sh[0] - (back ? 2 : 0), sy = sh[1] + (back ? 0.5 : 0);   // front arm: lighter rust
       const [ex, ey, wx, wy] = ik2(sx, sy, h[0], h[1], 6, 6.5, L > 0.5 ? -1 : 1);
       const sp = back ? {} : { sep: true };
       P.capsule(sx, sy, ex, ey, 1.2, 1.1, rp, sp);
-      P.capsule(ex, ey, wx, wy, 1.4, 1.8, rp, { ...pat, ...sp });
+      P.capsule(ex, ey, wx, wy, 1.1, 1.2, rp, back ? { ...pat } : sp);   // 2 px forearm to knee height
       P.disc(ex, ey, 1.3, 1.3, rp, { bias: 0.15 });
       const ang = Math.atan2(wy - ey, wx - ex), cl = back ? CLAWD : CLAW;
       for (let k = -1; k <= 1; k++) {
@@ -132,6 +133,7 @@ export class Husk extends Enemy {
         const mx = wx + Math.cos(a) * 2.6, my = wy + Math.sin(a) * 2.6;
         P.line(wx + Math.cos(a), wy + Math.sin(a), mx, my, cl[0]);
         P.line(mx, my, mx + Math.cos(a2) * 1.6, my + Math.sin(a2) * 1.6, cl[1]);
+        if (!back) P.px(mx + Math.cos(a2) * 1.6, my + Math.sin(a2) * 1.6, CLAWTIP);
       }
     };
     leg(1, true); arm(handB, true);

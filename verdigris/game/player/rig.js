@@ -116,9 +116,10 @@ export function solvePose(pose) {
     const e1 = [S[0] + (ux * c - uy * sn) * UPPER, S[1] + (ux * sn + uy * c) * UPPER], e2 = [S[0] + (ux * c + uy * sn) * UPPER, S[1] + (-ux * sn + uy * c) * UPPER];
     elbow = e1[1] > e2[1] ? e1 : e2; hand = [S[0] + ux * d, S[1] + uy * d];
   }
-  if (!hand) { elbow = add(S, dirDown(p.fa), UPPER); hand = add(elbow, dirDown(p.fa + p.ff), FORE); }
+  const UP = p.reach ? UPPER + 0.8 : UPPER, FO = p.reach ? FORE + 0.8 : FORE;   // reaching arms extend past the cloak
+  if (!hand) { elbow = add(S, dirDown(p.fa), UP); hand = add(elbow, dirDown(p.fa + p.ff), FO); }
   let arm2 = null;
-  if (p.ba !== undefined) { const e = add(S2, dirDown(p.ba), UPPER); arm2 = { s: S2, e, h: add(e, dirDown(p.ba + (p.bf || 0)), FORE) }; }
+  if (p.ba !== undefined) { const e = add(S2, dirDown(p.ba), UP); arm2 = { s: S2, e, h: add(e, dirDown(p.ba + (p.bf || 0)), FO) }; }
   const lanPivot = p.lanGround !== undefined ? [p.x + p.lanGround, -3.4 + dy * 0] : p.lanHand ? add(hand, [0, 0.5]) : T(2.2, 2.2 + (p.lanY || 0));
   const J = { p, hip, neck, legF, legB, hood, face, eyeA, eyeB, hoodFold, scarfBand, scarfKnot, scarfAnchor, cloakFront, cloakBack, hem,
     belt, S, elbow, hand, arm2, bladeAt, lanPivot, T, Hd };
@@ -156,6 +157,34 @@ class Strand {
       const a = P[i], b = P[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6, df = (d - this.seg) / d;
       if (i === 0) { b.x -= dx * df; b.y -= dy * df; } else { a.x += dx * df * 0.5; a.y += dy * df * 0.5; b.x -= dx * df * 0.5; b.y -= dy * df * 0.5; }
     }
+    this.inext();
+  }
+  inext() { // inextensible pass from the anchor out (no stretching under strong airflow / after bend)
+    const P = this.p;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+      if (d > this.seg) { b.x = a.x + dx / d * this.seg; b.y = a.y + dy / d * this.seg; }
+    }
+  }
+  // Bend limit: consecutive segments differ by <= maxDeg (rotates the outer point about its parent).
+  bend(maxDeg) {
+    const P = this.p, lim = maxDeg * RAD;
+    for (let i = 2; i < P.length; i++) {
+      const a = P[i - 2], b = P[i - 1], c = P[i];
+      const a1 = Math.atan2(b.y - a.y, b.x - a.x), a2 = Math.atan2(c.y - b.y, c.x - b.x);
+      let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      if (Math.abs(d) <= lim) continue;
+      const na = a1 + Math.sign(d) * lim, l = Math.hypot(c.x - b.x, c.y - b.y);
+      const nx = b.x + Math.cos(na) * l, ny = b.y + Math.sin(na) * l, ddx = nx - c.x, ddy = ny - c.y;
+      for (let j = i; j < P.length; j++) { P[j].x += ddx; P[j].y += ddy; }   // carry the rest of the tail along
+    }
+  }
+  // Rotate the whole strand about its anchor by ang (rad).
+  rotate(ang) {
+    const P = this.p, o = P[0], cs = Math.cos(ang), sn = Math.sin(ang);
+    for (let i = 1; i < P.length; i++) {
+      const q = P[i], dx = q.x - o.x, dy = q.y - o.y; q.x = o.x + dx * cs - dy * sn; q.y = o.y + dx * sn + dy * cs;
+    }
   }
   shift(dx, dy) { for (const q of this.p) { q.x += dx; q.y += dy; q.px += dx; q.py += dy; } }
 }
@@ -182,7 +211,7 @@ export class WrenSecondary {
     this.t = Math.random() * 10; this.init = false;
   }
   // J: solved pose; W(q) local->world mapper; facing; wind world accel; vel = body velocity (for heuristics)
-  update(dt, J, W, facing, wind, speed = 0) {
+  update(dt, J, W, facing, wind, speed = 0, vel = null) {
     this.t += dt;
     const p = J.p, sa = W(J.scarfAnchor);
     const restDir = (deg) => { const d = dirDown(deg); return [d[0] * facing, d[1]]; };
@@ -191,10 +220,25 @@ export class WrenSecondary {
       this.scarf.reset(sa[0], sa[1], restDir(-30 - p.scarfUp));
       J.hem.forEach((h, i) => { const a = W(h.anchor); this.hem[i].reset(a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack)); });
     }
-    this.scarf.step(dt, sa[0], sa[1], restDir(-14 - p.scarfUp), 16, 160 / (1 + speed / 50), 0.9, [wind[0] * 0.9, wind[1] * 0.9 - 30], this.t, 1.3, 0.12);
+    // rising: the airflow pushes the tail back and up instead of gravity dragging it under the feet
+    const rise = vel && vel[1] < 0 ? -vel[1] : 0, fall = vel && vel[1] > 0 ? vel[1] : 0;
+    this.scarf.step(dt, sa[0], sa[1], restDir(-14 - p.scarfUp), 16, 160 / (1 + speed / 50), 0.9,
+      [wind[0] * 0.9 - facing * (rise * 0.6 + fall * 0.9), wind[1] * 0.9 - 30 - rise * 0.5], this.t, 1.3, 0.12);
+    this.scarf.bend(25);
+    { // endpoint limits: tip never below hip height - 2, never past straight up (rotate the curve, keep its shape)
+      const P = this.scarf.p, hipY = W(J.hip)[1] + 2, o = P[0];
+      let rot = 0;
+      for (let k = 0; k < 24; k++) {
+        const tp = P[P.length - 1];
+        const low = tp.y > hipY, overUp = tp.y < o.y && (tp.x - o.x) * facing > -0.45 * (o.y - tp.y);   // within ~25 deg of straight up (antenna) or forward
+        if (!low && !overUp) break;
+        this.scarf.rotate((low ? 1 : -1) * facing * 6 * RAD); rot++;                  // low: swing back/up; over: swing back
+      }
+      if (rot) for (const q of P) { q.px = q.x - (q.x - q.px) * 0.7; q.py = q.y - (q.y - q.py) * 0.7; }
+    }
     J.hem.forEach((h, i) => {
       const a = W(h.anchor);
-      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5) * (p.hemLen || 1);
+      this.hem[i].seg = (h.len / HEM_SEGS) * (1 + p.flare * 0.5) * (p.hemLen || 1) * (h.a > 1 ? (p.hemFront || 1) : 1);
       this.hem[i].step(dt, a[0], a[1], restDir(h.s * p.flare * 100 - p.hemBack - p.lean * 0.4), 70 + p.flare * 90, 160, 0.84, [wind[0] * 0.7, wind[1] * 0.6], this.t, i * 2.1, 0.07, 0.022);
     });
     const lp = W(J.lanPivot);
@@ -247,7 +291,7 @@ export function paintWren(pc, mat, J, sec, o) {
     stroke(hp, kn, 0.85, dark ? C.cloak[0] : C.leg, M.LEG);
     const bootStart = [kn[0] + (ft[0] - kn[0]) * 0.5, kn[1] + (ft[1] - kn[1]) * 0.5];
     stroke(kn, bootStart, 0.8, dark ? C.cloak[0] : C.leg, M.LEG);
-    stroke(bootStart, ft, 0.9, dark ? C.boot[0] : C.boot[0], M.BOOT);
+    stroke(bootStart, ft, dark ? 0.6 : 0.9, C.boot[0], M.BOOT);
     // toe: perpendicular to the shin, on the facing side
     const sdx = ft[0] - kn[0], sdy = ft[1] - kn[1], sl = Math.hypot(sdx, sdy) || 1;
     let tx = -sdy / sl, ty = sdx / sl; if (tx * F < 0) { tx = -tx; ty = -ty; }
@@ -300,26 +344,18 @@ export function paintWren(pc, mat, J, sec, o) {
   line(L(J.T(1.2, 3.0)), L(J.T(3.4, 3.4)), C.boot[0], M.BOOT);
   put(...L(J.T(2.4, 3.2)), C.brass[1], M.BRASS);
 
-  // 4b. scarf tail, painted OVER the cloak so it always reads: >= 12 px, 2 px wide for the first 5 points,
-  // 1 px for the rest, frayed dark tip. Segment directions are clamped >= 35 deg off straight up (no antenna)
-  // and >= 15 deg off straight down, trailing to the side the strand already leans to (default: behind).
+  // 4b. scarf tail, painted OVER the cloak so it always reads: ~13 px, 2 px wide for the first 5 points,
+  // 1 px for the rest, frayed dark tip. Shape comes from the verlet sim (bend <= 25 deg, tip >= hip height).
   {
     const raw = sec.scarf.p.map(Wc), sp = [raw[0]], sn = raw.length;
     { // travelling ripple across the streamer (stronger when it streams sideways)
       const ex = raw[sn - 1][0] - raw[0][0], ey = raw[sn - 1][1] - raw[0][1], el = Math.hypot(ex, ey) || 1;
-      const nx = -ey / el, ny = ex / el, amp = 0.6 + 1.4 * Math.abs(ex) / el, tt = o.t || 0;
+      const nx = -ey / el, ny = ex / el, amp = 0.3 + 0.8 * Math.abs(ex) / el, tt = o.t || 0;
       for (let i = 1; i < sn; i++) { const k = Math.sin(tt * 11 - i * 0.85) * amp * (i / (sn - 1)); raw[i] = [raw[i][0] + nx * k, raw[i][1] + ny * k]; }
     }
-    let side = 0;
-    for (let i = 1; i < sn; i++) side += raw[i][0] - raw[0][0];
-    side = Math.abs(side) < 1.5 ? -F : Math.sign(side);
-    for (let i = 1; i < sn; i++) {
-      const dx = raw[i][0] - raw[i - 1][0], dy = raw[i][1] - raw[i - 1][1], l = Math.hypot(dx, dy) || 1;
-      let ang = Math.abs(Math.atan2(dx, -dy));                      // 0 = up, PI = down
-      ang = Math.max(35 * RAD, Math.min(150 * RAD, ang));
-      const sg = Math.abs(dx) < 0.3 ? side : Math.sign(dx);
-      const q = sp[i - 1]; sp.push([q[0] + Math.sin(ang) * sg * l, q[1] - Math.cos(ang) * l]);
-    }
+    const side = -F;
+    for (let i = 1; i < sn; i++) sp.push(raw[i]);
+    if (p.curl) for (let i = sn - 3; i < sn; i++) sp[i] = [sp[i][0] + F * (i - sn + 4) / 3, sp[i][1]];   // idle: tip curls forward
     for (let i = 0; i < sn - 1; i++) {
       const a = sp[i], b = sp[i + 1];
       if (i < 5) {
@@ -369,12 +405,13 @@ export function paintWren(pc, mat, J, sec, o) {
   // 8. front arm (sleeve + glove), chain + hooked blade
   const Sc = L(J.S), Ec = L(J.elbow), Hc = L(J.hand);
   const raised = J.hand[1] < J.S[1] - 1.5 || p.reach;
-  if (raised) { stroke(Sc, Ec, 1.4, C.outline, M.OUT); stroke(Ec, Hc, 1.3, C.outline, M.OUT); }   // separate the arm from hood/cloak
-  stroke(Sc, Ec, 0.85, raised ? C.rim : C.cloak[3], M.CLOAK);
-  stroke(Ec, Hc, 0.7, raised ? C.rimHi : C.cloak[3], M.CLOAK);
+  if (raised) { stroke(Sc, Ec, 1.6, C.outline, M.OUT); stroke(Ec, Hc, 1.5, C.outline, M.OUT); }   // separate the arm from hood/cloak
+  stroke(Sc, Ec, raised ? 1.0 : 0.85, raised ? C.rim : C.cloak[3], M.CLOAK);
+  stroke(Ec, Hc, raised ? 0.9 : 0.7, raised ? C.rimHi : C.cloak[3], M.CLOAK);
   if (raised || p.glove2) { // 2x2 glove so the hand reads at the end of the reach
     const gx = Math.round(Hc[0] - (F > 0 ? 0 : 1)), gy = Math.round(Hc[1] - 0.5);
     put(gx, gy, C.boot[1], M.GLOVE); put(gx + 1, gy, C.boot[1], M.GLOVE); put(gx, gy + 1, C.glove, M.GLOVE); put(gx + 1, gy + 1, C.glove, M.GLOVE);
+    if (p.glove3) { put(gx, gy + 2, C.glove, M.GLOVE); put(gx + 1, gy + 2, C.glove, M.GLOVE); }
   } else put(Hc[0], Hc[1], C.glove, M.GLOVE);
   let bladeC, chainFrom = p.bladeTuck ? L(J.T(2.8, 1.2)) : Hc;   // bladeTuck: hook hangs from the belt (hand busy)
   if (J.bladeAt) bladeC = L(J.bladeAt);
@@ -413,8 +450,8 @@ export function paintWren(pc, mat, J, sec, o) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const m = mat[y * w + x]; if (!m) continue;
     if (m !== M.CLOAK && m !== M.HOOD && m !== M.SCARF && m !== M.LEG && m !== M.BOOT) continue;
-    const top = !op(x, y - 1), side = !op(x + rs, y), back = m === M.CLOAK && !op(x - rs, y) && (y & 1);
-    if (top || side || back) rim.push(x, y, m, top && side);
+    const top = !op(x, y - 1), side = !op(x + rs, y);
+    if (top || side) rim.push(x, y, m, top && side);
   }
   for (let i = 0; i < rim.length; i += 4) {
     const x = rim[i], y = rim[i + 1], m = rim[i + 2], both = rim[i + 3];
@@ -426,7 +463,9 @@ export function paintWren(pc, mat, J, sec, o) {
   const solidN = (xx, yy) => { if (!op(xx, yy)) return false; const m = mat[yy * w + xx]; return m !== M.SMEAR && m !== M.GLOW && m !== M.EYE && m !== M.CHAIN; };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (op(x, y)) continue;
-    if (solidN(x + 1, y) || solidN(x - 1, y) || solidN(x, y + 1) || solidN(x, y - 1)) out.push(x, y);
+    // selective (ART): outline only edges facing away from the light (+ bottom); o.fullOutline = contextual
+    // bright-backdrop case (scene reports a bright backdrop) -> all four sides
+    if (solidN(x + rs, y) || solidN(x, y - 1) || (o.fullOutline && (solidN(x - rs, y) || solidN(x, y + 1)))) out.push(x, y);
   }
   for (let i = 0; i < out.length; i += 2) { put(out[i], out[i + 1], C.outline, M.OUT); PH[out[i + 1] * w + out[i]] = 0.1; }
   // ---- post 4: hurt flash = solid pale silhouette for one frame
@@ -461,17 +500,14 @@ function chainLinks(put, a, b) {
   }
 }
 
-// Crescent hook ~3x4: arc opening away from the chain, curling in the facing direction, bright tip.
+// Open hook crescent (~3x4 "C"), gap toward the chain: shank along the chain, curl round in the facing
+// direction and back. Template in (u = along chain, v = facing-side perpendicular) pixel offsets.
+const HOOK_T = [[0, 0, 1], [1, 0, 1], [2, 1, 2], [2, 2, 2], [1, 3, 1], [0, 3, 2]];   // [u, v, shade 1=body 2=edge]
 function hookBlade(put, B, from, F) {
   const dx = B[0] - from[0], dy = B[1] - from[1], d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d;
-  const cx = B[0] + ux * 1.4, cy = B[1] + uy * 1.4;
-  const a0 = Math.atan2(-uy, -ux);
-  for (let k = 0; k <= 14; k++) {
-    const a = a0 + F * (k / 14) * 3.4, r = 1.45;
-    const c = k >= 13 ? C.blade[2] : k > 5 && k < 12 ? C.blade[1] : C.blade[0];
-    put(cx + Math.cos(a) * r, cy + Math.sin(a) * r, c, M.BLADE);
-  }
+  let vx = -uy * F, vy = ux * F; if (vy < -0.2) { vx = -vx; vy = -vy; }        // curl downward/forward, never into the arm
+  for (const [u, v, sh] of HOOK_T) put(B[0] + ux * u + vx * v, B[1] + uy * u + vy * v, sh === 2 ? C.blade[2] : C.blade[1], M.BLADE);
 }
 
 // Smear arc around shoulder S: [a0, a1, r, width, flat, tone]. Crescent 1 -> width -> 1 px;
@@ -495,16 +531,14 @@ function drawSmear(put, S, sm, F, groundY = 1e9) {
   }
 }
 
-// Ground-level smear for the finisher: [x0, x1, stage] flat crescent hugging the floor in front.
-// stage 0 = solid white, 1 = cyan, 2 = fading dotted ring.
+// Ground-level smear for the finisher: [x0, x1, stage] solid line hugging the floor in front, 2 px at the
+// root tapering to 1 px at the tip. stage 0 = white, 1 = #a8e8f0, 2 = cleared (like the other smears).
 function groundSmear(put, ox, gy, gs, F) {
   const [x0, x1, st = 0] = gs;
+  if (st >= 2) return;
+  const c = st === 0 ? C.smear[1] : C.smear[0], e = st === 0 ? E_SMW : E_SMC;
   for (let x = x0; x <= x1; x++) {
-    const t = (x - x0) / Math.max(1, x1 - x0), hgt = Math.max(1, Math.round(3.2 * Math.sin(Math.PI * t)));
-    if (st === 2 && (x & 1)) continue;
-    for (let k = 0; k < (st === 2 ? 1 : hgt); k++) {
-      const c = st === 0 && k < hgt - 1 ? C.smear[1] : C.smear[0];
-      put(ox + x * F, gy - k + 0.6, c, M.SMEAR, st === 0 ? E_SMW : E_SMC);
-    }
+    const t = (x - x0) / Math.max(1, x1 - x0), hgt = t < 0.6 ? 2 : 1;
+    for (let k = 0; k < hgt; k++) put(ox + x * F, gy - k + 0.6, c, M.SMEAR, e);
   }
 }

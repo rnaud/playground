@@ -94,8 +94,8 @@ export class FogWraith extends Enemy {
       const ang = Math.atan2(hand[1] - el[1], hand[0] - el[0]);
       for (let k = -1; k <= 1; k++) { const a = ang + k * 0.45, a2 = a + 0.5 * Math.sign(k || 1); const mx = hand[0] + Math.cos(a) * 2, my = hand[1] + Math.sin(a) * 2; P.line(hand[0], hand[1], mx, my, rp[3]); P.px(mx + Math.cos(a2), my + Math.sin(a2), rp[2]); }
     };
-    const handB = swipe > 0 ? [10 + swipe * 2, Y(-14)] : [-1 + raise * 2 + sw(5), Y(-7 - raise * 22)];
-    const handF = swipe > 0 ? [15 + swipe * 3, Y(-17)] : [11 - raise * 3 + sw(6), Y(-8 - raise * 22)];
+    const handB = swipe > 0 ? [12 + swipe * 2, Y(-12)] : [-2 + raise * 2 + sw(5), Y(-3 - raise * 26)];
+    const handF = swipe > 0 ? [18 + swipe * 3, Y(-15)] : [12 - raise * 3 + sw(6), Y(-3 - raise * 26)];
     arm(handB, true);
     // robe: tall, tapering, vertical strands, ragged hem
     const robe = [[-5, Y(-26)], [5, Y(-25)], [7, Y(-17)], [7, Y(-10)]];
@@ -103,12 +103,16 @@ export class FogWraith extends Enemy {
     robe.push([-7, Y(-14)], [-6, Y(-21)]);
     P.poly(robe, F, { pillow: 0.5, bands: 3 });
     for (let x = -4; x <= 5; x += 2) P.line(x, Y(-22 + (x & 2)), x + sw(x, 0.6), Y(-9 + (x & 2)), x % 4 ? FD[1] : F[1]);
-    // hood: pointed tip drooping back with wisps, hollow black face, 2 mint eyes
-    P.poly([[-2, Y(-37)], [-6, Y(-39) + sw(9)], [-4, Y(-35)], [2, Y(-33)], [5, Y(-29)], [6, Y(-24)], [-5, Y(-22)], [-6, Y(-28)], [-5, Y(-33)]], F, { pillow: 0.6, bands: 3, sep: SEPF });
-    P.px(-8, Y(-38) + sw(9), FD[2]); P.px(-7, Y(-31) + sw(3), FD[2]); P.px(-8, Y(-27) + sw(4), FD[1]);
-    P.poly([[1, Y(-31)], [4, Y(-29)], [5, Y(-25)], [3, Y(-23)], [0, Y(-24)], [-0.5, Y(-28)]], null, { flat: [4, 12, 10], n: [0, 0] });
+    // head: rounded fog skull-blob crowned by 3 upward flame-wisps (not a pointed hood), hollow face, slanted slit eyes
+    for (let k = 0; k < 3; k++) {
+      const bx = -3 + k * 3, top = -40 - (k === 1 ? 3 : 0) + sw(k + 9, 1.2), lean = sw(k + 4, 1) - 1;
+      P.poly([[bx - 1.8, Y(-32)], [bx + 1.8, Y(-32)], [bx + 0.6 + lean, Y(top + 4)], [bx + lean, Y(top)], [bx - 0.8 + lean, Y(top + 4)]], k === 1 ? FL : F, { bands: 3, n: [0, -0.3] });
+    }
+    P.disc(1, Y(-29), 5.5, 5, F, { pillow: 0.6, bands: 3, sep: SEPF });
+    P.poly([[-1, Y(-31)], [4, Y(-31)], [5.5, Y(-27)], [4, Y(-24)], [0, Y(-24)], [-1.5, Y(-27)]], null, { flat: [4, 12, 10], n: [0, 0] });
     const ek = this.eyeK, eye = EMI.mint.map((v) => Math.min(255, v * 0.8 * ek));
-    P.px(1.5, Y(-27), EMI.mint, { e: eye }); P.px(3.5, Y(-27), EMI.mint, { e: eye });
+    P.px(0, Y(-29), EMI.mint, { e: eye }); P.px(1, Y(-28), EMI.mint, { e: eye });      // slanted 2x1 slits
+    P.px(4, Y(-29), EMI.mint, { e: eye }); P.px(3, Y(-28), EMI.mint, { e: eye });
     arm(handF, false);
     this._bob = bob;
   }

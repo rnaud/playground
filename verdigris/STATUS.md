@@ -461,3 +461,26 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
         the cloak.
       - Scarf ripple is stronger and longer-wavelength, so single frames show an S-wave instead of a rod.
       Shots: game/player/shots/r3/posesheet-run.png, ingame-lineup.png.
+- 2026-12-02 room dresser (A/E), R3 from reviews/R2-gameplay.md. #4 A4 spike: the counterweight + Chain Sentry moved
+  from col 50 (over the forced climb) to col 27. It is 10 tiles off the climb and now guards the optional L1->M dash
+  gap. The A4 climb is now three 2-tile plank steps (37-40/11, 42-45/9, 48-50/7) plus a 3-tile level gap to the E
+  ledge. The third step stays 4 tiles from M, so C1 keeps its Ember Dash gate (gen_md: C1 = S1, A1-A6 = S0, 7/34 at
+  S0). The A3 scaffold stair is now 2-tile rises (rows 28..12, alternating cols 33-37 / 28-32). The E ledge is 2 up +
+  3 across from the row-24 plank. The A3 lampmoth moved to (39,17) off the planks. A3/A4 are redressed (scaffold
+  posts, counterweight chains). #12 docs/WORLD.md regenerated with tools/world/gen_md.py: the file is fully generated
+  (same 1800 lines, only data changed), so nothing hand-written was clobbered. The reviews/harness/feel.js ROUTES for
+  A3/A4 were updated to the new layout (critic-owned file, route data only). The A4 final waypoint is now `exit:'R'`
+  because level `jd` waypoints never jump. apath: god bot reaches A6 in 40 s at 5/5. The 5-HP bot reaches A6 at 2/5,
+  0 deaths, with no sentry hits (3 husk hits in A1/A3/A4). compile verify OK, check.py exit 0.
+- 2026-12-02 enemies (R3, R2-gameplay #2/#3/#7/#9): Keeper anti-hug `pulse` (after 0.6 s within 56 px: 0.5 s
+  telegraph with robe gather + eye/lantern flicker -> fog burst box around the body + 2 floor rings), sweep now also
+  covers the floor under the body, teleport destination picked late (player's current x) and re-faces/aims on re-form.
+  Choir HP 55 -> 72 + anti-hug `vent` (after 0.5 s within 78 px of centre: 0.8 s plinth-grille telegraph -> 0.5 s steam
+  blast over the machine front, floor to core shelf). Warden kneel drop 10 -> 17 px (weak head box 95-135; up-slash
+  overlap 7 -> 14 px). Matron grab: adx < 100, target x + facing locked at telegraph start (clamped to +-100 px); contact
+  limited to the boiler (leg gap walkable) and off in recover/stagger/door-open; slag pool 3.2 -> 2.0 s (last 0.6 s
+  crusted/safe), dimmer light. Feel bots (feel.html?test=boss&arena=..., hits taken mash / space): Keeper 15-18 / 24-25
+  (space bot never jumps beams; 180 s cap, 10 HP left); Choir 8-10 / 23-33 (space bot lingers in the vent zone after
+  recover); Matron 14-17 / 21 (space now kills, 164 s; was 0 damage dealt); Warden A5 test 13 / 2. Known: the generic
+  boss bot in A6 pins the spacing bot in the corner under the Warden's full-width contact box (99 hits) - bot artefact,
+  the dedicated test=warden space run is fair. Brute torso blob not addressed this round.

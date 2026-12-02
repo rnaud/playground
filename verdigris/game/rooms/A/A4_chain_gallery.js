@@ -1,5 +1,5 @@
-// A4 Chain Gallery — enter high (W ledge), fight on the floor, climb planks + a 4-tile gap under the sentry to the
-// high E exit. Darker arcade of pointed arches on slender piers with chain curtains between them, the iron
+// A4 Chain Gallery — enter high (W ledge), fight on the floor, climb three 2-tile plank steps + a 3-tile gap to the
+// high E exit (R3: sentry moved off the climb, it now guards the dash gap L1 -> M). Darker arcade of pointed arches on slender piers with chain curtains between them, the iron
 // counterweight block hanging on heavy chains (E), the broken balcony L1 with the shard, cold smog light spilling
 // from the N opening (C1 above).
 import base from './A4_chain_gallery.base.js';
@@ -17,8 +17,8 @@ room.props = [
   { type: 'A_chain', x: 214, y: 30, len: 100, sway: 10 }, { type: 'A_chain', x: 236, y: 30, len: 140, sway: 12 }, { type: 'A_chain', x: 262, y: 30, len: 70, sway: 9 },
   { type: 'A_chain', x: 470, y: 30, len: 40, sway: 9 }, { type: 'A_chain', x: 520, y: 30, len: 60, sway: 9 },
   { type: 'A_chain', x: 590, y: 36, len: 110, sway: 14 },
-  // counterweight block (cols 48-52) on heavy chains
-  { type: 'A_chain', x: 772, y: 2, x2: 774, y2: 62, len: 70, sway: 2 }, { type: 'A_chain', x: 850, y: 2, x2: 848, y2: 62, len: 70, sway: 2 },
+  // counterweight block (cols 26-29) on heavy chains
+  { type: 'A_chain', x: 418, y: 2, x2: 420, y2: 46, len: 54, sway: 2 }, { type: 'A_chain', x: 478, y: 2, x2: 476, y2: 46, len: 54, sway: 2 },
   // broken balcony L1 (row 5 cols 16-24): rubble on top, chain dangling below
   { type: 'A_rubble', x: 368, y: 80, w: 30, count: 3, seed: 85, rmax: 4 },
   { type: 'A_chain', x: 384, y: 96, len: 46, sway: 8 },

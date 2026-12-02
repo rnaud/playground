@@ -138,7 +138,7 @@ export class Warden extends Boss {
   }
   updateChains(dt) {
     for (const [i, c] of this.chains.entries()) {
-      const [x, y] = this.wb(i ? 40 : -42, -90 + this.kneel * 10);
+      const [x, y] = this.wb(i ? 40 : -42, -90 + this.kneel * 17);
       c.pin(0, x, y);
       c.update(dt, [-this.body.vx * 20, 0], this.t);
     }
@@ -150,7 +150,7 @@ export class Warden extends Boss {
   damageMult(kind, box) { return box && box.part === 'head' ? (this.weakOpen ? 3 : 1.5) : 1; }
   boxes() {
     const b = this.body, out = [{ x: b.x + 4, y: b.y + 16, w: b.w - 8, h: b.h - 16, part: 'body' }];
-    const [hx, hy] = this.wb(0, -122 + this.kneel * 10);
+    const [hx, hy] = this.wb(0, -122 + this.kneel * 17);
     // during the weak window the head box reaches down to the shoulders (jump + up-slash from the floor)
     out.unshift(this.weakOpen ? { x: hx - 17, y: hy - 8, w: 34, h: 40, part: 'head', weak: true } : { x: hx - 15, y: hy - 16, w: 30, h: 30, part: 'head' });
     return out;
@@ -173,7 +173,7 @@ export class Warden extends Boss {
   }
   // ------------------------------------------------------------ rendering
   paint(P, pc, wx, wy) {
-    const k = this.kneel * 10, br = this.walking ? (Math.floor(this.stepPh / (PI / 2)) % 2) : Math.round(Math.sin(this.t * 2) * 0.6 + 0.4);
+    const k = this.kneel * 17, br = this.walking ? (Math.floor(this.stepPh / (PI / 2)) % 2) : Math.round(Math.sin(this.t * 2) * 0.6 + 0.4);
     const lift = this.lift || 0, oy = k + br - Math.round(lift * 3);
     const T = (s, a = 0.25) => ({ tex: [PAL.stone, a, 0.18, s] });
     const ox0 = wx + this.cox, oy0 = wy + this.coy, fl = this.facing < 0 ? -1 : 1;
@@ -226,8 +226,10 @@ export class Warden extends Boss {
     // ---- lamp head (cage) with cyan core
     const hy = -122 + oy, red = this.lampRed, L = this.lamp;
     P.disc(0, hy, 17, 17, null, { flat: [6, 16, 18], cut: (x, y) => y > 12 });
-    const core = red > 0 ? [255, Math.round(150 - red * 90), Math.round(130 - red * 90)] : EMI.cyan;
-    const cc = red > 0 ? [255, 220, 200] : EMI.cyanCore;
+    // weak window: lamp turns warm white then pulsing red so it never merges with cyan room art behind the head
+    const wk = this.weakOpen;
+    const core = red > 0 ? [255, Math.round(150 - red * 90), Math.round(130 - red * 90)] : wk ? [255, 226, 176] : EMI.cyan;
+    const cc = red > 0 || wk ? [255, 240, 214] : EMI.cyanCore;
     const ek = clamp(0.25 + L * 0.3, 0, 1.0); // emissive below the bloom blow-out
     P.disc(0, hy + 1, 8, 11, null, { flat: core.map((v) => v * 0.55), e: core.map((v) => Math.min(255, v * ek * 0.55)), h: 1 });
     P.disc(0, hy + 1, 5, 8, null, { flat: core, e: core.map((v) => Math.min(255, v * ek)), h: 1 });
@@ -269,10 +271,10 @@ export class Warden extends Boss {
   drawLights(r) {
     if (this.gone) return;
     const [hx, hy] = this._head || [0, -122], L = this.lamp, red = this.lampRed;
-    const col = red > 0 ? [1, 0.45 - red * 0.2, 0.35 - red * 0.2] : [0.5, 0.95, 1];
+    const col = red > 0 ? [1, 0.45 - red * 0.2, 0.35 - red * 0.2] : this.weakOpen ? [1, 0.88, 0.7] : [0.5, 0.95, 1];
     // red weak-point light stays local (r <= 24, I <= 0.4) - the cage emissive carries the red;
     // the cyan lamp lights the arena moderately and its flare is clamped to the cage
-    if (red > 0) this.light(r, hx, hy + 1, col, 24, 0.4, { halo: 0.15, z: 20 });
+    if (red > 0 || this.weakOpen) this.light(r, hx, hy + 1, col, 24, 0.4, { halo: 0.15, z: 20 });
     else this.light(r, hx, hy - 8, col, 70 + Math.min(L, 1.6) * 20, 0.35 + Math.min(L, 1.6) * 0.2, { halo: 0.2 + Math.min(L, 1.6) * 0.1, z: 40, shadow: true, k: 10 });
     if (this.beamOn) {
       const [x0, y0] = this.w(hx + 4, hy), tx = this.beamX, ty = this.feetY - 2;

@@ -22,7 +22,7 @@ export class FoundryMatron extends Boss {
     super(gl, x, y, game, opts, { id: 'matron', name: 'The Foundry Matron', w: 96, h: 124, cw: 270, ch: 196, cox: 135, coy: 190, hp: 60, embers: 50, debrisStride: 2, fps: 12 });
     this.ha = -0.5; this.hc = 26; this.la = PI + 0.7; this.tilt = 0; this.door = 0; this.belly = this.display ? 1 : 0.3; this.pouring = false; this.minions = [];
     this.moves = [
-      { name: 'grab', w: 3, when: (P) => P.adx < 125 },
+      { name: 'grab', w: 3, when: (P) => P.adx < 100 },
       { name: 'pour', w: 2.6, when: (P) => P.adx < 105 },
       { name: 'summon', w: 1.6, phase: 2, when: () => this.minions.filter((m) => !m.dead).length < 2 },
     ];
@@ -52,6 +52,7 @@ export class FoundryMatron extends Boss {
   armTipLocal(s, a, L = AL) { return [s[0] + Math.cos(a) * L, s[1] + Math.sin(a) * L]; }
   startMove(m, P) {
     this.mv = { x: P ? P.x : this.cx + this.facing * 80, hit: false, pours: this.phase === 3 ? 2 : 1 };
+    if (m === 'grab') { if (P) this.facing = P.side; this.mv.x = clamp(this.mv.x, this.cx - 100, this.cx + 100); } // target + facing locked at telegraph start
     if (m === 'grab') this.sfx('matron_chain', 'door');
     if (m === 'pour') this.sfx('matron_ladle', 'door');
     if (m === 'summon') this.sfx('matron_roar', 'door');
@@ -67,7 +68,7 @@ export class FoundryMatron extends Boss {
     this.idleMove(dt, P, true);
     if (this.state === 'grab') {
       const t1 = 0.6 / sp, t2 = t1 + 0.3, t3 = t2 + 1.0, t4 = t3 + 0.5;
-      if (st < t1) { this.ha = lerp(this.ha, -1.35, Math.min(1, dt * 8)); this.hc = lerp(this.hc, 10, Math.min(1, dt * 8)); this.belly = 1.6; if (P) m.x = P.x; }
+      if (st < t1) { this.ha = lerp(this.ha, -1.35, Math.min(1, dt * 8)); this.hc = lerp(this.hc, 10, Math.min(1, dt * 8)); this.belly = 1.6; }
       else if (st < t2) {
         const f = sstep(0, 1, (st - t1) / 0.3); const target = this.aimAngle(HS, m.x);
         this.ha = lerp(-1.35, target, f);
@@ -114,20 +115,20 @@ export class FoundryMatron extends Boss {
   }
   pool(x) {
     const self = this, fy = this.feetY;
-    this.addHazard({ x: x - 18, y: fy - 5, w: 36, h: 5, life: 3.2, kind: 'slag', damage: 1,
+    this.addHazard({ x: x - 18, y: fy - 5, w: 36, h: 5, life: 2.0, kind: 'slag', damage: 1, // hot 1.4 s, then crusts over (safe) 0.6 s
       draw(r, h) {
         const a = clamp(h.life / 0.8);
         for (let i = 0; i < 36; i += 2) { const hh = 2 + ((i * 7 + Math.floor(h.t * 8)) % 3 === 0 ? 1 : 0); r.rect(Math.round(h.x + i), fy - hh, 2, hh, [1, 0.5 + 0.2 * ((i / 2) % 2), 0.15, 1], { z: 9, emissive: 1.2 * a }); }
       },
-      light(r, h) { safeLight(r, { x: h.x + 18, y: fy - 4, color: [1, 0.5, 0.2], radius: 50, intensity: 0.9 * clamp(h.life / 0.8), z: 10, halo: 0.5 }); },
-      update(dt, h) { if (self.particles && Math.random() < dt * 6) self.particles.emit('ember', h.x + Math.random() * 36, fy - 4, 1); },
+      light(r, h) { safeLight(r, { x: h.x + 18, y: fy - 4, color: [1, 0.5, 0.2], radius: 40, intensity: 0.5 * clamp(h.life / 0.8), z: 10, halo: 0.25 }); },
+      update(dt, h) { h.damage = h.life > 0.6 ? 1 : 0; if (self.particles && Math.random() < dt * 6) self.particles.emit('ember', h.x + Math.random() * 36, fy - 4, 1); },
     });
   }
   hookWorld() { const [tx, ty] = this.armTipLocal(HS, this.ha); return this.wb(tx, ty + this.hc + 6); }
   ladleWorld() { const [tx, ty] = this.armTipLocal(LS, this.la); return this.wb(tx + 14, ty + 18); }
   boxes() {
     const b = this.body, [dx, dy] = this.wb(16, -84);
-    const out = [{ x: b.x + 4, y: b.y, w: b.w - 8, h: b.h - 50 }];
+    const out = [{ x: b.x + 4, y: b.y, w: b.w - 8, h: b.h - 42 }]; // boiler belly reachable by a grounded/up slash
     if (this.door > 0.4) out.push({ x: dx - 12, y: dy - 14, w: 24, h: 28, weak: true });
     return out;
   }
@@ -136,7 +137,7 @@ export class FoundryMatron extends Boss {
     const out = [];
     if (this.state === 'grab' && this.st > 0.6 / this.speedMul) { const [hx, hy] = this.hookWorld(); out.push({ x: hx - 8, y: hy - 6, w: 16, h: 16, damage: 1, kind: 'hook' }); }
     if (this.pouring && this.mv && this.mv.px != null) { const [lx, ly] = this.ladleWorld(); out.push({ x: this.mv.px - 5, y: ly, w: 10, h: this.feetY - ly, damage: 1, kind: 'molten' }); }
-    const b = this.body; out.push({ x: b.x + 14, y: b.y + 20, w: b.w - 28, h: b.h - 30, damage: 1, kind: 'contact' });
+    const b = this.body; if (this.door <= 0.4 && this.state !== 'recover' && this.state !== 'stagger') out.push({ x: b.x + 14, y: b.y + 14, w: b.w - 28, h: b.h - 70, damage: 1, kind: 'contact' }); // boiler only (leg gap walkable); off in recover/stagger or while the furnace door is open (punish windows)
     return out;
   }
   drawHazardLights(r) { for (const h of this.hazards) h.light && h.light(r, h); }

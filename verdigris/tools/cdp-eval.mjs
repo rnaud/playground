@@ -1,5 +1,6 @@
 // tools/cdp-eval.mjs — real-time (no virtual time) headless Chrome run: loads a URL, waits, prints an expression.
 // Use for perf numbers (?bench=N), where --virtual-time-budget freezes performance.now().
+//   SHOT=out.png [SHOT_WAIT=300] also saves a composited screenshot after the expression.
 //   node tools/cdp-eval.mjs "http://localhost:8140/verdigris/?room=B_showcase&bench=300" [waitMs=8000] [expr=document.title] [w=1440] [h=810]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -23,4 +24,5 @@ try {
   await sleep(+wait);
   const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   console.log(r && r.result ? r.result.value : JSON.stringify(r));
+  if (process.env.SHOT) { await sleep(+(process.env.SHOT_WAIT || 300)); const c = await send('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(process.env.SHOT, Buffer.from(c.data, 'base64')); }
 } finally { try { ws && ws.close(); } catch { /* */ } chrome.kill('SIGKILL'); await sleep(300); rmSync(prof, { recursive: true, force: true }); }

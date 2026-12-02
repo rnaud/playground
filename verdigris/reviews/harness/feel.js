@@ -579,8 +579,8 @@ const T16 = (tx) => tx * 16 + 8, F16 = (ty) => ty * 16; // tile col centre / fee
 const ROUTES = {
   A1_causeway_bridge: [{ exit: 'R', t: 30 }],
   A2_lamplighters_rest: [{ exit: 'R', t: 15 }],
-  A3_spire_footing: [{ x: T16(30), y: F16(27) }, { x: T16(32), y: F16(27), tol: 4 }, { x: T16(35), y: F16(24), jd: 400 }, { x: T16(37), y: F16(24), tol: 4 }, { x: T16(45), y: F16(22), jd: 400 }, { exit: 'R' }],
-  A4_chain_gallery: [{ x: T16(41), y: F16(10) }, { x: T16(43), y: F16(10), tol: 4 }, { x: T16(47), y: F16(7), jd: 400 }, { x: T16(49), y: F16(7), tol: 4 }, { x: T16(56), y: F16(7), jd: 400 }, { exit: 'R' }],
+  A3_spire_footing: [{ x: T16(35), y: F16(28) }, { x: T16(30), y: F16(26), jd: 400 }, { x: T16(35), y: F16(24), jd: 400 }, { x: T16(37), y: F16(24), tol: 4 }, { x: T16(45), y: F16(22), jd: 400 }, { exit: 'R' }],   // R3: 2-tile stair
+  A4_chain_gallery: [{ x: T16(39), y: F16(11) }, { x: T16(43), y: F16(9), jd: 400 }, { x: T16(45), y: F16(9), tol: 4 }, { x: T16(49), y: F16(7), jd: 400 }, { x: T16(48), y: F16(7), tol: 4 }, { exit: 'R' }],   // R3: 2+2+2 climb, exit R jumps the 3-tile gap
   A5_warden_vestibule: [{ exit: 'R', t: 15 }],
   // C route (abilities=all): up from A4 hatch
   C1_smog_stairs: [{ x: T16(13), y: F16(33), tol: 4 }, { x: T16(16), y: F16(30), jd: 400 }, { x: T16(19), y: F16(30), tol: 4 }, { x: T16(24), y: F16(27), jd: 400 }, { x: T16(22), y: F16(27), tol: 4 }, { x: T16(17), y: F16(24), jd: 400 }, { x: T16(14), y: F16(24), tol: 4 }, { x: T16(8), y: F16(22), jd: 400 }, { x: T16(10), y: F16(22), tol: 4 }, { x: T16(15), y: F16(19), jd: 400 }, { x: T16(18), y: F16(19), tol: 4 }, { x: T16(24), y: F16(16), jd: 400 }, { x: T16(21), y: F16(16), tol: 4 }, { x: T16(16), y: F16(13), jd: 400 }, { x: T16(13), y: F16(13), tol: 4 }, { x: T16(5), y: F16(11), jd: 400, dash: true }, { x: T16(7), y: F16(11), tol: 4 }, { x: T16(12), y: F16(8), jd: 400 }, { x: T16(12), y: F16(5) }, { x: T16(13), y: F16(2) }, { exit: 'U', x: T16(13) }],

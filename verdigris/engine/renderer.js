@@ -432,7 +432,7 @@ void main(){ vec3 c = texture(uSrc, vUv).rgb * 0.227;
   o = vec4(c, 1.0); }`;
 
 const POST_FS = HEAD + `
-uniform sampler2D uScene, uGod, uBloomA, uBloomB; uniform vec2 uRes;
+uniform sampler2D uScene, uGod, uBloomA, uBloomB, uAlb; uniform vec2 uRes; uniform float uEntHaze;
 uniform vec3 uLift, uGamma, uGain, uGodColor; uniform float uSat, uContrast, uBloom, uGodStr, uVig, uLevels, uDither, uExposure, uBloomSteps, uGodSteps;
 uniform float uFade, uFlash, uDim; uniform vec3 uFadeCol, uFlashCol;
 out vec4 o;
@@ -442,9 +442,12 @@ void main(){
   vec3 c = texelFetch(uScene, ip, 0).rgb * uExposure;
   // bloom + god rays are posterised (flat stepped halos / shafts, dither only at the step edges) so they read as
   // pixel art instead of a smooth haze over everything
-  vec3 bl = (texture(uBloomA, uv).rgb * 0.6 + texture(uBloomB, uv).rgb * 0.8) * uBloom;
+  // characters (G-buffer albedo alpha 0.75) only take uEntHaze of the bloom / god-ray wash so they stay dark
+  // figures against glowing fog (the entity's own emissive glow still blooms onto its surroundings)
+  float ea = texelFetch(uAlb, ip, 0).a, ek = (ea > 0.6 && ea < 0.9) ? uEntHaze : 1.0;
+  vec3 bl = (texture(uBloomA, uv).rgb * 0.6 + texture(uBloomB, uv).rgb * 0.8) * uBloom * ek;
   c += qbandv(bl, uBloomSteps, 0.25, 1.0, gl_FragCoord.xy);
-  if (uGodStr > 0.0) c += qbandv(texture(uGod, uv).rgb * uGodColor * uGodStr, uGodSteps, 0.25, 1.0, gl_FragCoord.xy + 2.0);
+  if (uGodStr > 0.0) c += qbandv(texture(uGod, uv).rgb * uGodColor * uGodStr * ek, uGodSteps, 0.25, 1.0, gl_FragCoord.xy + 2.0);
   c = softclip(max(c, 0.0));
   c = clamp(c * uGain + uLift * (1.0 - c), 0.0, 1.0);
   c = pow(c, 1.0 / uGamma);
@@ -460,7 +463,7 @@ void main(){
   o = vec4(c, 1.0);
 }`;
 
-// Front-fog guard: characters keep >= 75% of their pre-front colour; on bright backdrops they get a 1 px dark
+// Front-fog guard: characters keep >= 90% of their pre-front colour (front fog <= 10% over them); on bright backdrops they get a 1 px dark
 // outline (the "dark figure against glowing fog" read).
 const COPY_FS = HEAD + `
 uniform sampler2D uSrc; out vec4 o;
@@ -678,7 +681,7 @@ export class Renderer {
     if (guard) {
       t.jfaA.bind(); gl.disable(gl.BLEND);
       const fg = env.frontGuard || {};
-      this.p.entfog.use().set({ uKeep: fg.keep ?? 0.75, uOutline: fg.outline ?? 0.85 })
+      this.p.entfog.use().set({ uKeep: fg.keep ?? 0.9, uOutline: fg.outline ?? 0.85 })
         .tex('uPre', t.jfaB.tex, 0).tex('uPost', t.hdrB.tex, 1).tex('uAlb', t.gbuf.textures[0], 2);
       drawFullscreen(gl); scene = t.jfaA;
     }
@@ -727,8 +730,8 @@ export class Renderer {
     this.p.post.use().set({ uRes: [W, H], uLift: gr.lift, uGamma: gr.gamma, uGain: gr.gain, uSat: gr.saturation, uContrast: gr.contrast,
       uBloom: bl.strength, uGodStr: g ? (g.strength ?? 0.6) : 0, uGodColor: g ? this._c(g.color || '#bff5e6') : [0, 0, 0],
       uVig: po.vignette, uLevels: po.levels, uDither: po.dither, uExposure: gr.exposure ?? 1, uBloomSteps: bl.steps ?? 14, uGodSteps: g ? (g.steps ?? 10) : 10,
-      uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor })
-      .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', t.b2.tex, 2).tex('uBloomB', t.b3.tex, 3);
+      uDim: this.dim, uFade: this.fade, uFadeCol: this.fadeColor, uFlash: this.flash, uFlashCol: this.flashColor, uEntHaze: (env.frontGuard || {}).haze ?? 0.15 })
+      .tex('uScene', t.hdrA.tex, 0).tex('uGod', t.god.tex, 1).tex('uBloomA', t.b2.tex, 2).tex('uBloomB', t.b3.tex, 3).tex('uAlb', t.gbuf.textures[0], 4);
     drawFullscreen(gl);
 
     // 12. UI overlay

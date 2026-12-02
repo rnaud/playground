@@ -22,7 +22,7 @@ room.props = [
   { type: 'A_banner', x: 40, y: 58, w: 16, h: 50, seed: 3, color: 'red' },
   { type: 'A_column', x: 250, y: F, w: 34, h: 300, seed: 37, dark: 0.5, z: -28, rimSide: 'right' },
   // scaffold posts under the one-way decks (cols 28-37)
-  post(452, 240), post(528, 192), post(604, 288),
+  post(452, 224), post(532, 256), post(596, 192),   // R3: 2-tile stair rows 28..12
   // chains from the overhang
   { type: 'A_chain', x: 300, y: 46, len: 150, sway: 12 },
   { type: 'A_chain', x: 560, y: 46, len: 90, sway: 10 },

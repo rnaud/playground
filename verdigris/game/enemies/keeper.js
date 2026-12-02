@@ -14,7 +14,7 @@ import { Boss } from './boss.js';
 import { PAL, EMI, ik2, PI, sstep, lerp, clamp, ditherMask, ramp, safeLight } from './base.js';
 import { FogWraith } from './wraith.js';
 
-const ROBE = PAL.robe, BEARD = ramp('#3a3a3c', '#5a5a5a', '#7a7a76', '#9a9a92');
+const ROBE = ramp('#120f1a', '#1e1a2a', '#2c2640', '#3a3450', '#4a4462', '#5c5676'), BEARD = ramp('#5a5a58', '#7e7e78', '#a8a89e', '#cecabc');
 
 export class Keeper extends Boss {
   constructor(gl, x, y, game, opts = {}) {
@@ -176,14 +176,15 @@ export class Keeper extends Boss {
     for (let k = 0; k < 5; k++) P.px(-8 + k * 3.5, -12 + (k % 2), ROBE[0]);        // ragged hem notches
     P.line(-4, -31, 6, -30, PAL.brass[2]); P.px(1, -30, PAL.brass[3]); P.px(1, -29, PAL.brass[1]); // chain + medallion
     // hood: peak pulled back, deep cowl forward over the face
-    P.poly([[-6, -38], [-5, -46], [-2, -50], [1, -49], [6, -45], [8, -39], [5, -36], [-5, -36]], ROBE, tx(5));
+    P.poly([[-7, -38], [-7, -44], [-5, -48], [-1, -50], [3, -49], [6, -46], [8, -41], [8, -37], [5, -35], [-5, -36]], ROBE, tx(5)); // blunt rounded cowl
     P.disc(4, -41, 2.8, 3.2, null, { flat: [12, 9, 9] });            // cowl shadow
     P.rect(4, -44, 3, 5, PAL.skin.slice(1, 4), {});                 // gaunt face (profile)
     P.px(7, -42, PAL.skin[2]); P.px(7, -41, PAL.skin[1]); P.px(4, -44, PAL.skin[0]); P.px(5, -40, PAL.skin[0]); // nose, brow, cheek hollow
     const ek = this.eyes, ec = EMI.cyanCore.map((v) => Math.min(255, v * 0.55 * ek));
     P.px(6, -42, EMI.cyanCore, { e: ec });
-    // long beard: 3 strands, sways
-    for (let k = 0; k < 4; k++) P.line(4 + k, -39, 3 + k + Math.round(Math.sin(t * 2 + k) * 0.6), -27 + (k % 2) * 2 - (k === 3 ? 4 : 0), BEARD[k === 0 ? 1 : 2 + (k % 2)]);
+    // pale beard wedge (5 px wide at the chin, tapering to a point at the chest), 2 strand shades
+    P.poly([[3, -40], [8, -40], [7, -35], [5, -29 + Math.round(Math.sin(t * 2) * 0.6)], [3, -34]], BEARD.slice(1), { n: [0.2, -0.2] });
+    P.line(5, -39, 5, -32, BEARD[0]); P.px(7, -39, BEARD[3]); P.px(6, -37, BEARD[3]);
     // front arm + staff + lantern
     P.capsule(4, -36, hand[0], hand[1], 2.2, 1.8, ROBE, { edge: true });
     const [s0x, s0y] = [hand[0] - Math.cos(sa) * 26, hand[1] - Math.sin(sa) * 26];

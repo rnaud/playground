@@ -4,12 +4,12 @@
 // (attack box in local facing-right coords: [x0, y0, x1, y1] relative to the feet, y down).
 // `vel` / `air` are only hints for the pose sheet's secondary-motion settle.
 
-const STAND = { hip: 8, lean: 3, fF: [1.4, 0], fB: [-1.6, 0], fa: 12, ff: 22 };
+const STAND = { hip: 8, lean: 3, fF: [1.4, 0], fB: [-1.6, 0], fa: 12, ff: 22, curl: true };
 const S = (o) => ({ ...STAND, ...o });
 const mirrorRun = (f) => ({ ...f, lt: f.bt, ls: f.bs, bt: f.lt, bs: f.ls });
 
 // ---- run: 8-frame stride (loop f025–f032), lean ~15°, hood tilted back, 1 px bob twice per cycle
-const RUN_BASE = { hip: 8.6, lean: 15, head: -5, plant: true, fa: 40, ff: 50, flare: 0.35, hemBack: 28, hemLen: 0.62, scarfUp: 30 };   // shorter hem so the stride reads
+const RUN_BASE = { hip: 8.6, lean: 15, head: 12, plant: true, fa: 40, ff: 50, flare: 0.35, hemBack: 28, hemLen: 0.62, hemFront: 0.55, scarfUp: 30 };   // shorter hem so the stride reads
 const R1 = { ...RUN_BASE, lt: 48, ls: 26, bt: -36, bs: 58, lan: 35, ev: 'step' };          // contact
 const R2 = { ...RUN_BASE, lt: 24, ls: 38, bt: -18, bs: 104, lan: 50, y: -1 };               // passing high (airborne)
 const R3 = { ...RUN_BASE, lt: 0, ls: 52, bt: 12, bs: 96, lan: 20 };                         // pass
@@ -57,9 +57,9 @@ export const CLIPS = {
   // Low wide stance (hip -3, feet 10 px apart, torso 10-14 deg forward); smears: white frame, cyan frame, clear.
   atk1: { loop: false, frames: [
     { d: 3, hip: 5.4, lean: -2, head: -2, fF: [5, 0], fB: [-5, 0], blade: [168, 7], flare: 0.5, ev: 'swing' },             // wind-up: blade pulled behind
-    { d: 2, hip: 5, lean: 12, head: 2, fF: [5.5, 0], fB: [-5, 0], blade: [-2, 22], smear: [150, -2, 21, 3, 0.18, 0], flare: 0.8, hemBack: 40, reach: true, hit: [5, -19, 27, -5] },
-    { d: 2, hip: 5, lean: 12, head: 2, fF: [5.5, 0], fB: [-5, 0], blade: [0, 24], smear: [70, 0, 23, 3, 0.2, 1], flare: 0.8, hemBack: 40, reach: true, hit: [5, -19, 27, -5] },
-    { d: 5, hip: 5, lean: 10, fF: [5.5, 0], fB: [-5, 0], blade: [6, 22], flare: 0.6, hemBack: 30, reach: true },
+    { d: 2, hip: 5, lean: 12, head: 10, fF: [5.5, 0], fB: [-5, 0], blade: [-2, 22], smear: [150, -2, 21, 3, 0.18, 0], flare: 0.8, hemBack: 40, reach: true, hit: [5, -19, 27, -5] },
+    { d: 2, hip: 5, lean: 12, head: 10, fF: [5.5, 0], fB: [-5, 0], blade: [0, 24], smear: [70, 0, 23, 3, 0.2, 1], flare: 0.8, hemBack: 40, reach: true, hit: [5, -19, 27, -5] },
+    { d: 5, hip: 5, lean: 10, head: 8, fF: [5.5, 0], fB: [-5, 0], blade: [6, 22], flare: 0.6, hemBack: 30, reach: true },
     { d: 5, hip: 5.8, lean: 6, fF: [5, 0], fB: [-5, 0], blade: [40, 9], flare: 0.4 },
   ] },
   atk2: { loop: false, frames: [
@@ -96,8 +96,8 @@ export const CLIPS = {
   ] },
   // ---- ember dash (wren-dash f018–f028): whole body pitched ~34 deg, back leg straight behind, cloth flat back
   dash: { loop: true, air: true, vel: [400, 0], frames: [
-    { d: 3, hip: 6, lean: 34, head: 0, lt: 62, ls: 70, bt: -62, bs: 0, fa: 105, ff: 0, flare: 0.25, hemBack: 78, scarfUp: 70, lan: -75 },
-    { d: 3, hip: 6, lean: 34, head: 0, lt: 60, ls: 74, bt: -64, bs: 0, fa: 100, ff: 4, flare: 0.3, hemBack: 74, scarfUp: 66, lan: -70 },
+    { d: 3, hip: 6, lean: 32, head: 14, lt: 62, ls: 70, bt: -62, bs: 0, fa: 105, ff: 0, flare: 0.25, hemBack: 78, scarfUp: 70, lan: -75 },
+    { d: 3, hip: 6, lean: 32, head: 14, lt: 60, ls: 74, bt: -64, bs: 0, fa: 100, ff: 4, flare: 0.3, hemBack: 74, scarfUp: 66, lan: -70 },
   ] },
   dashEnd: { loop: false, vel: [120, 0], frames: [
     { d: 5, hip: 5.6, lean: -14, head: -4, fF: [6.5, 0], fB: [-4, 0], fa: 70, ff: 20, flare: 0.6, hemBack: -20, lan: 40, ev: 'brace' },  // front foot braces (sparks)
@@ -106,15 +106,15 @@ export const CLIPS = {
   // ---- wall slide (wall on the facing side): glove flat on the wall at head height, front boot braced at
   // 1/3 height, back knee drawn up, hood tip away from the wall, hem + scarf lifted up and away.
   wall: { loop: true, air: true, vel: [0, 60], wall: true, frames: [
-    { d: 8, x: -0.5, hip: 9.5, lean: 6, head: -24, fF: [4.2, -6], fB: [0.6, -4.6], handAt: [4.6, -18.5], glove2: true, flare: 0.55, hemBack: 60, scarfUp: 45, lan: -20 },
-    { d: 8, x: -0.5, hip: 9.5, lean: 6, head: -24, fF: [4.2, -6.5], fB: [0.4, -4.2], handAt: [4.6, -19], glove2: true, flare: 0.6, hemBack: 66, scarfUp: 52, lan: -24 },
+    { d: 8, x: -0.5, hip: 9.5, lean: 6, head: -24, fF: [4.2, -6], fB: [0.6, -4.6], handAt: [4.8, -18.5], glove2: true, glove3: true, flare: 0.55, hemBack: 60, scarfUp: 45, lan: -20 },
+    { d: 8, x: -0.5, hip: 9.5, lean: 6, head: -24, fF: [4.2, -6.5], fB: [0.4, -4.2], handAt: [4.8, -19], glove2: true, glove3: true, flare: 0.6, hemBack: 66, scarfUp: 52, lan: -24 },
   ] },
   // wall jump: sprite already mirrored away from the wall (controller flips facing). Kick with arms out,
   // then a ~14x14 tuck ball with the cloak wrapped round it.
   wallJump: { loop: false, air: true, vel: [150, -270], frames: [
     { d: 4, hip: 8, lean: 18, head: -6, lt: 30, ls: 40, bt: -55, bs: 0, fa: 95, ff: 0, ba: -95, bf: 0, reach: true, flare: 0.8, hemBack: 30 },   // kick off
-    { d: 5, hip: 7, lean: 34, head: 14, lt: 95, ls: 150, bt: 80, bs: 150, fa: 50, ff: 100, flare: 0.1, hemBack: -50, lan: -10 },              // tuck ball
-    { d: 600, hip: 7, lean: 30, head: 12, lt: 92, ls: 148, bt: 76, bs: 148, fa: 55, ff: 95, flare: 0.15, hemBack: -40, lan: -10 },
+    { d: 5, y: -2, hip: 6, lean: 40, head: 20, lt: 110, ls: 160, bt: 95, bs: 160, fa: 60, ff: 110, flare: 0.05, hemLen: 0.55, hemBack: -60, lan: -10 },   // tuck ball <= 14x14              // tuck ball
+    { d: 600, y: -2, hip: 6, lean: 36, head: 18, lt: 105, ls: 158, bt: 90, bs: 158, fa: 62, ff: 105, flare: 0.08, hemLen: 0.6, hemBack: -50, lan: -10 },
   ] },
   // ---- hurt: 1 white frame with the hood snapped back + squash, then knockback with arms flung back
   hurt: { loop: false, air: true, vel: [-160, -140], frames: [
@@ -131,7 +131,7 @@ export const CLIPS = {
   ] },
   // ---- hook chain: wind-up (arm back), then the arm extends at the ring (controller aims `fa`); swing
   hookThrow: { loop: false, air: true, vel: [60, -60], frames: [
-    { d: 3, hip: 8, lean: -4, head: -8, lt: 20, ls: 30, bt: -14, bs: 40, fa: -40, ff: -30, flare: 0.6, windup: true, reach: true },
+    { d: 3, hip: 8, lean: -6, head: -8, lt: 20, ls: 30, bt: -14, bs: 40, fa: -150, ff: 20, flare: 0.6, windup: true, reach: true },   // arm cocked behind the hood
     { d: 600, hip: 8, lean: 8, head: -14, lt: 14, ls: 24, bt: -12, bs: 36, fa: 135, ff: 0, flare: 0.7, reach: true },
   ] },
   swing: { loop: true, air: true, vel: [150, 0], frames: [
@@ -148,13 +148,13 @@ export const CLIPS = {
   // ---- interact / kneel at a Wayflame: one knee down (top ~16), head bowed
   kneel: { loop: false, frames: [
     { d: 6, hip: 6, lean: 12, head: 10, fF: [3.5, 0], fB: [-3, 0], fa: 40, ff: 30, flare: 0.5 },
-    { d: 600, hip: 4.2, lean: 14, head: 22, fF: [3.6, 0], bt: 8, bs: 95, fa: 60, ff: 40, flare: 0.8, lan: 10 },
+    { d: 600, hip: 3.2, lean: 24, head: 34, fF: [3.8, 0], bt: 40, bs: 130, fa: 70, ff: 30, flare: 0.8, lanGround: 6 },   // one knee down, top <= 17, lantern set down
   ] },
   // ---- ability get: crouch, then rise with BOTH arms up, relic floating above, cloak flared, float 2 px
   abilityGet: { loop: false, frames: [
     { d: 10, hip: 6, lean: 16, head: 20, fF: [3, 0], fB: [-3, 0], fa: 30, ff: 30, flare: 0.5 },
-    { d: 8, y: -1, hip: 8.4, lean: -4, head: -16, fF: [2, 0], fB: [-2, 0], fa: 135, ff: 10, ba: 150, bf: 0, flare: 0.8, bladeTuck: true, reach: true, glove2: true, relic: true, relicY: 2 },
-    { d: 600, y: -2, hip: 8.6, lean: -8, head: -24, fF: [1.5, 0], fB: [-1.5, 0], fa: 140, ff: 10, ba: 155, bf: 0, flare: 1.0, bladeTuck: true, reach: true, glove2: true, relic: true },
+    { d: 8, y: -1, hip: 8.6, lean: -4, head: -12, fF: [2, 0], fB: [-2, 0], fa: 160, ff: 0, ba: 200, bf: 0, sx: 0.92, sy: 1.08, flare: 0.8, bladeTuck: true, reach: true, glove2: true, relic: true, relicY: 2 },   // stretch
+    { d: 600, y: -2, hip: 8.6, lean: -4, head: -10, fF: [1.5, 0], fB: [-1.5, 0], fa: 158, ff: 4, ba: 202, bf: -4, flare: 1.0, bladeTuck: true, reach: true, glove2: true, relic: true },   // arms in a V above the hood
   ] },
 };
 

@@ -347,6 +347,7 @@ export class Enemy {
         const pc = this.pc; pc.clear();
         this.painter.begin(this.cox, this.coy, this.facing < 0);
         this.paint(this.painter, pc, wx, wy);
+        if (this.rim !== false) rimLight(pc, this.rimColor(), this.facing < 0 ? 1 : -1, this.rimK ?? 1);
         selOutline(pc, this.outlineColor || OUTLINE);
         if (this.post) this.post(pc);
         if (this.flash > 0) whiten(pc);
@@ -358,6 +359,16 @@ export class Enemy {
     this.drawLights && this.drawLights(r, wx, wy, fx, fy);
     this.drawExtra && this.drawExtra(r, alpha);
     if (this.game.debugBoxes) this.debugBoxes(r);
+  }
+  // rim colour = the room's ambient sky colour lifted ~30% (value separation in dark rooms, R2-animation #3)
+  rimColor() {
+    const env = (this.scene && this.scene.env) || (this.game.renderer && this.game.renderer.env) || null;
+    const key = env && env.ambient && env.ambient.sky;
+    if (this._rimKey === key && this._rimC) return this._rimC;
+    const c = typeof key === 'string' ? hex(key) : [96, 150, 146];
+    const L = Math.max(c[0], c[1], c[2]) || 1, k = Math.max(1, 150 / L);   // normalise very dark skies up to a readable value
+    this._rimKey = key; this._rimC = c.map((v) => Math.min(255, v * k * 0.7 + 255 * 0.3 * 0.6));
+    return this._rimC;
   }
   // free the private GL textures (systems calls this when the room unloads)
   dispose() {
@@ -392,6 +403,26 @@ export function whiten(pc) {
 // Selective outline: dark outline on the shadow side (below / right of the light), a darkened copy of the
 // neighbour on the lit side (top / left) so silhouettes stay crisp without a uniform black line.
 let _olBuf = new Int32Array(4096);
+// 1 px rim on the top + back silhouette edge (opaque pixels with an empty neighbour above or behind), skipping
+// emissive pixels: blends albedo toward the rim colour and adds a faint emissive so it survives unlit rooms.
+let _rimBuf = new Int32Array(1024);
+export function rimLight(pc, col, back = -1, k = 1) {
+  const w = pc.w, h = pc.h, A = pc.albedo, E = pc.emissive; let n = 0;
+  for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!A[i * 4 + 3]) continue;
+    if (A[(i - w) * 4 + 3] && A[(i + back) * 4 + 3]) continue;
+    if (E[i * 3] + E[i * 3 + 1] + E[i * 3 + 2] > 60) continue;
+    if (n >= _rimBuf.length) { const nb = new Int32Array(_rimBuf.length * 2); nb.set(_rimBuf); _rimBuf = nb; }
+    _rimBuf[n++] = i;
+  }
+  const a = 0.5 * k, e = 0.14 * k;
+  for (let q = 0; q < n; q++) {
+    const i = _rimBuf[q], j = i * 4;
+    A[j] += (col[0] - A[j]) * a; A[j + 1] += (col[1] - A[j + 1]) * a; A[j + 2] += (col[2] - A[j + 2]) * a;
+    E[i * 3] = Math.max(E[i * 3], col[0] * e); E[i * 3 + 1] = Math.max(E[i * 3 + 1], col[1] * e); E[i * 3 + 2] = Math.max(E[i * 3 + 2], col[2] * e);
+  }
+}
+
 export function selOutline(pc, dark = OUTLINE) {
   const w = pc.w, h = pc.h, A = pc.albedo; let n = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

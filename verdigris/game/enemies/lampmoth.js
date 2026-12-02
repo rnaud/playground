@@ -117,11 +117,11 @@ export class Lampmoth extends Enemy {
     // fore wing on top, 2 dark spots
     const w = wing(WING_FRAMES[fr], root, WING, true);
     if (fr !== 1) { const m = w[Math.floor(w.length / 2)], c = w[0]; const sx = lerp(c[0], m[0], 0.55), sy = lerp(c[1], m[1], 0.55); P.px(sx, sy, SPOT); P.px(sx + 2, sy + (fr === 0 ? 1 : -1), SPOT); }
-    // abdomen: 5x3 horizontal glow with 2 segment stripes, rounded tail
+    // abdomen: fat 6x3 horizontal glow protruding past the wings with 2 segment stripes, rounded tail
     const g = this.glow * (0.92 + 0.08 * Math.sin(this.t * 9)), e = EMI.amber.map((v) => Math.min(255, v * 0.55 * g));
-    for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 5; xx++) {
+    for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 6; xx++) {
       if (xx === 0 && yy !== 1) continue; // tapered tail
-      const x = X(-7 + xx), y = Y(yy, -5), stripe = xx === 1 || xx === 3;
+      const x = X(-9 + xx), y = Y(yy, -5), stripe = xx === 2 || xx === 4;
       P.px(x, y, stripe ? ABDS : ABD, { e: stripe ? e.map((v) => v * 0.45) : e, h: 0.9 });
     }
   }

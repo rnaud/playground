@@ -2,7 +2,6 @@
 // particle recipes (dust, sparks, flame streak, updraft ring, flare ring), audio with fallbacks.
 import { PixelCanvas, canvasSet, updateSet, hex } from '../../engine/pixel.js';
 
-const EMBER = ['#401010', '#c04020', '#ff7030', '#ffb040', '#ffd070', '#fff3c0'].map(hex);
 
 // Uploads only the dirty rectangle (bbox of this paint ∪ previous paint) of a PixelCanvas into a texture set,
 // packing into preallocated buffers (no per-frame allocation).
@@ -34,43 +33,55 @@ export class RectUploader {
 }
 export function deleteSet(gl, set) { if (gl && set) for (const k of ['albedo', 'nrm', 'emi']) if (set[k]) { gl.deleteTexture(set[k]); set[k] = null; } }
 
-// Ember afterimages: silhouette ghosts in the ember ramp. The deferred G-buffer has no translucency, so the
-// fade is an ordered dither (50% -> 33% -> 16% coverage) rebuilt when the ghost's age crosses a level.
+// Ember afterimages: SOLID silhouette ghosts in the ember palette (#ff7030 / #ffb050 / #fff0c0). The G-buffer
+// has no translucency, so a ghost fades by eroding 1 px per age step (and shedding its flame tongues).
+const GHOST = ['#ff7030', '#ffb050', '#fff0c0'].map(hex);
 export class Afterimages {
   constructor(gl, w, h, n = 4) {
-    this.gl = gl; this.list = []; this.up = new RectUploader(w, h);
+    this.gl = gl; this.list = [];
     for (let i = 0; i < n; i++) {
       const pc = new PixelCanvas(w, h);
-      this.list.push({ pc, src: new Uint8Array(w * h * 4), set: gl ? canvasSet(gl, pc) : null, x: 0, y: 0, life: 0, max: 0.22, level: -1, up: new RectUploader(w, h) });
+      this.list.push({ pc, src: new Uint8Array(w * h), tmp: new Uint8Array(w * h), set: gl ? canvasSet(gl, pc) : null, x: 0, y: 0, life: 0, max: 0.22, level: -1, dir: 1, up: new RectUploader(w, h) });
     }
     this.next = 0;
   }
-  // Copy the silhouette of src (current Wren raster) into a ghost, coloured by height in the ember ramp.
-  capture(src, x, y, life = 0.22) {
+  capture(src, x, y, life = 0.22, dir = 1) {
     const g = this.list[this.next]; this.next = (this.next + 1) % this.list.length;
-    const S = g.src, w = src.w, h = src.h, A = src.albedo; S.fill(0);
-    let top = h, bot = 0;
-    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (A[(yy * w + xx) * 4 + 3]) { if (yy < top) top = yy; bot = yy; }
-    const span = Math.max(1, bot - top);
-    for (let yy = top; yy <= bot; yy++) for (let xx = 0; xx < w; xx++) {
-      const i = yy * w + xx; if (!A[i * 4 + 3]) continue;
-      const v = 1 - (yy - top) / span;                                // brighter at the top
-      const edge = xx + 1 >= w || xx < 1 || !A[(i + 1) * 4 + 3] || !A[(i - 1) * 4 + 3];
-      const c = EMBER[Math.min(5, Math.max(1, Math.round(1 + v * 2.6 + (edge ? 1 : 0))))];
-      S[i * 4] = c[0]; S[i * 4 + 1] = c[1]; S[i * 4 + 2] = c[2]; S[i * 4 + 3] = 255;
-    }
-    g.x = x; g.y = y; g.life = g.max = life; g.level = -1;
+    const S = g.src, n = src.w * src.h, A = src.albedo;
+    for (let i = 0; i < n; i++) S[i] = A[i * 4 + 3] ? 1 : 0;
+    g.x = x; g.y = y; g.life = g.max = life; g.level = -1; g.dir = dir;
   }
   update(dt) { for (const g of this.list) if (g.life > 0) g.life -= dt; }
   rebuild(g, level) {
-    const pc = g.pc, w = pc.w, h = pc.h, S = g.src, A = pc.albedo, E = pc.emissive, H = pc.height;
+    const pc = g.pc, w = pc.w, h = pc.h, A = pc.albedo, E = pc.emissive, H = pc.height;
+    const M = g.tmp; M.set(g.src);
+    for (let k = 0; k < level; k++) { // erode 1 px (4-neighbourhood)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!M[i]) continue;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !M[i - 1] || !M[i + 1] || !M[i - w] || !M[i + w]) M[i] = 2;
+      }
+      for (let i = 0; i < w * h; i++) if (M[i] === 2) M[i] = 0;
+    }
     pc.clear();
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x; if (!S[i * 4 + 3]) continue;
-      const keep = level === 0 ? ((x + y) & 1) === 0 : level === 1 ? (x + 2 * y) % 3 === 0 : (x + 3 * y) % 6 === 0;
-      if (!keep) continue;
-      A[i * 4] = S[i * 4]; A[i * 4 + 1] = S[i * 4 + 1]; A[i * 4 + 2] = S[i * 4 + 2]; A[i * 4 + 3] = 255;
-      E[i * 3] = S[i * 4] * 0.55; E[i * 3 + 1] = S[i * 4 + 1] * 0.35; E[i * 3 + 2] = S[i * 4 + 2] * 0.2; H[i] = 0.3;
+    let top = h, bot = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (M[y * w + x]) { if (y < top) top = y; bot = y; }
+    const span = Math.max(1, bot - top);
+    const paint = (x, y, c, k) => { const i = y * w + x; A[i * 4] = c[0]; A[i * 4 + 1] = c[1]; A[i * 4 + 2] = c[2]; A[i * 4 + 3] = 255; E[i * 3] = c[0] * k; E[i * 3 + 1] = c[1] * k * 0.7; E[i * 3 + 2] = c[2] * k * 0.4; H[i] = 0.3; };
+    for (let y = top; y <= bot; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (!M[i]) continue;
+      const edge = !M[i - 1] || !M[i + 1] || !M[i - w] || !M[i + w];
+      const v = 1 - (y - top) / span;
+      const c = edge ? GHOST[0] : v > 0.55 ? GHOST[2] : GHOST[1];
+      paint(x, y, c, 0.45 - level * 0.12);
+    }
+    if (level < 2 && bot > 0) { // 2-3 flame tongues trailing back from the feet
+      let n = 0;
+      for (let x = g.dir > 0 ? 0 : w - 1; x >= 0 && x < w && n < 3; x += g.dir > 0 ? 1 : -1) {
+        if (!M[bot * w + x]) continue;
+        const len = 3 - n - level;
+        for (let k = 1; k <= len; k++) { const xx = x - g.dir * k, yy = bot - (n & 1); if (xx >= 0 && xx < w) paint(xx, yy, k === len ? GHOST[2] : GHOST[0], 0.5); }
+        n++; x += g.dir * 2;
+      }
     }
     g.level = level;
     if (this.gl) g.up.upload(this.gl, g.set, pc);
