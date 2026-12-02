@@ -67,7 +67,7 @@ for (const name of want) {
     if (ref && ref[1][i] && !Q.get('noref')) {
       const img = new Image(); pending++;
       img.onload = img.onerror = () => { pending--; if (!pending) document.title = 'posesheet ready'; };
-      img.src = `../../references/anim/${ref[0]}/f${String(ref[1][i]).padStart(3, '0')}.png`;
+      img.src = `../../references/anim/${ref[0]}/f${String(ref[1][i]).padStart(3, '0')}.webp`;
       img.className = 'ref'; cell.appendChild(img);
     }
     cells.appendChild(cell);

@@ -61,4 +61,4 @@ General caveat for all keyframes: the generator draws Wren 1/6–1/8 of screen h
 ## Animation references
 See `references/anim/README.md`. Sets (all 61 frames @ 12 fps, 5 s, Seedance 2.0 i2v 480p):
 wren-run, wren-idle, wren-jump, wren-attack, wren-dash, wren-wallslide, husk-walk, lampmoth-flutter,
-warden-attack. Each has NOTES.md (key poses, timing, secondary motion) and contact.png.
+warden-attack. Each has NOTES.md (key poses, timing, secondary motion) and contact.webp.

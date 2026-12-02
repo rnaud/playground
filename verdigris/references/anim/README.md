@@ -1,7 +1,7 @@
 # Animation references
 
 Each folder: `f###.png` frames extracted at 12 fps from a 5 s Seedance 2.0 image-to-video clip (`_raw/*.mp4`,
-480p), `contact.png` (8 frames per row, frame 1 top-left), `metrics.txt` (auto-measured silhouette data),
+480p), `contact.webp` (8 frames per row, frame 1 top-left), `metrics.txt` (auto-measured silhouette data),
 `NOTES.md` (key poses + what to encode).
 
 metrics.txt columns are in GAME PIXELS: the standing figure in frame 1 is normalised to 24 px tall; x/y are

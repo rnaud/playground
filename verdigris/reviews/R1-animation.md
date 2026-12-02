@@ -2,7 +2,7 @@
 
 Critic: animation / character art. Date: 2026-12-02. Build: worktree `priceless-proskuriakova-cc2c01` (uncommitted R1 state).
 Evidence: `reviews/shots-anim/*.png` (headless GPU shots via `tools/shot.sh`, plus PIL nearest-neighbour zooms).
-Compared against: `references/locked/wren-*.png`, `enemy-lineup.png`, `boss-*.png`, `references/anim/*/contact.png` + NOTES.md, `docs/ART.md` §3–5.
+Compared against: `references/locked/wren-*.png`, `enemy-lineup.png`, `boss-*.png`, `references/anim/*/contact.webp` + NOTES.md, `docs/ART.md` §3–5.
 
 **Verdict:** the rigs work technically and the timing data matches the references. They fall short as character art.
 Wren's design survives on a neutral grey card (`posesheet.png`). In real rooms it does not: the cloak turns **brown** under her

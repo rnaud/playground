@@ -19,7 +19,8 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
 - [x] R0 research · [x] R0 art bible + locked refs · [x] R0 engine core · [x] WORLD.md (34 rooms)
 - [x] R1 build (systems, player, enemies, 6 district kits) · [x] R1b world compiler + 34 rooms dressed
 - [x] R1 critique (reviews/R1-gameplay.md, R1-animation.md, R1-perf.md) · [x] R2 fixes (player, enemies, systems camera/perf, smog perf)
-- [~] R2 atmosphere rework (steam/fog banding) · [~] R2 gameplay re-review · [ ] R2 style critique · [ ] R3 polish
+- [x] R2 atmosphere rework (steam/fog banding) · [x] R2 gameplay re-review · [x] R2 style critique · [x] R3 polish (Wren, enemies, A–F style, systems)
+- [x] Release: references slimmed (gen/anim → webp, gen/locked downscaled, anim mp4s dropped), squashed onto main for GitHub Pages
 
 ## Open issues
 - systems: (player R4) optional `scene.backdropLum(x, y)` -> 0..1 luminance of the backdrop behind a point. Wren already calls it if it exists (wren.js update) and switches to a 4-side outline on bright fog/sky; without it she uses the art-bible selective outline everywhere.
@@ -616,3 +617,12 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   Notes for others:
   - [district-A/E] remaining near-black is in wall layers/props, not tiles.
   - [districts] big emitters should add lights rather than rely on bloom.
+
+### 2026-12-02 · lead · R3 verification + release
+- Composited shots (title, A1, C2) render correctly: title menu over the causeway, district cards, HUD, fog behind Wren.
+- References slimmed ~350 MB → ~52 MB: references/gen + anim converted to webp (posesheet.js and docs links updated),
+  gen ≤1024 px, locked/docs shots ≤1280 px, anim/_raw mp4s removed (still in branch history).
+- Shipped to main as one squashed commit so main doesn't carry the full-size image history.
+- Known gaps carried forward: D interiors darker than ref4 (median luma ~0.09 vs 0.20), D light shafts too white and
+  repetitive, D1 floor flat; B pillars square; A5/E5 28–33% near-black; palette snap off by default; Brute torso
+  blobby; Choir hug-bot still 8–10 hits; no surface caustics; static parallax not baked; ≤4 ms p95 perf unconfirmed.
