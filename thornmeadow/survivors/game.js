@@ -4,10 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261201k';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261201k';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261201k';
+} from '../world.js?v=20261202a';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261202a';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261202a';
 
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera } from '../pixel.js?v=20261202a';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -24,27 +25,29 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(LOOK.bg);
-const camera = new THREE.PerspectiveCamera(30, 16 / 9, 5, 220);
+const camera = makeCamera();
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: {
-    tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
+    tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uOff: { value: new THREE.Vector2() }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
     uSat: { value: LOOK.grade.sat }, uVib: { value: LOOK.grade.vib }, uGain: { value: new THREE.Vector3(...LOOK.grade.gain) }, uLift: { value: new THREE.Vector3(...LOOK.grade.lift) },
     uShadow: { value: new THREE.Vector3(...LOOK.grade.shadow) }, uHigh: { value: new THREE.Vector3(...LOOK.grade.high) }, uNight: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uFade, uHurt, uFlash, uSat, uNight; uniform vec3 uGain, uLift, uShadow, uHigh; uniform float uVib; varying vec2 vUv;
+    ${SAMPLE_GLSL}
     void main(){
-      vec2 px = 1.0 / uRes;
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float b = smoothstep(0.28, 0.5, vUv.y - 0.5) + smoothstep(0.38, 0.5, 0.5 - vUv.y) * 0.5;
+      vec2 px = 1.0 / (uRes + 2.0 * ${MARGIN.toFixed(1)}), sUv = srcUv(vUv, uRes);
+      vec3 c = texture2D(tDiffuse, sUv).rgb;
+      // tilt-shift: soften the far top a little (kept light: the references are crisp edge to edge)
+      float b = smoothstep(0.34, 0.5, vUv.y - 0.5) * 0.6;
       if (b > 0.0) {
         vec3 s = c;
-        s += texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb;
-        s += texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        s += texture2D(tDiffuse, vUv + px).rgb + texture2D(tDiffuse, vUv - px).rgb;
-        s += texture2D(tDiffuse, vUv + vec2(px.x, -px.y)).rgb + texture2D(tDiffuse, vUv + vec2(-px.x, px.y)).rgb;
+        s += texture2D(tDiffuse, sUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, sUv - vec2(px.x, 0.0)).rgb;
+        s += texture2D(tDiffuse, sUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, sUv - vec2(0.0, px.y)).rgb;
+        s += texture2D(tDiffuse, sUv + px).rgb + texture2D(tDiffuse, sUv - px).rgb;
+        s += texture2D(tDiffuse, sUv + vec2(px.x, -px.y)).rgb + texture2D(tDiffuse, sUv + vec2(-px.x, px.y)).rgb;
         c = mix(c, s / 9.0, b);
       }
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -72,9 +75,10 @@ let W = 320, H = 180;
 function resize() {
   const scale = Math.max(2, Math.round(innerHeight / 240));
   W = Math.ceil(innerWidth / scale); H = Math.ceil(innerHeight / scale);
-  renderer.setSize(W, H, false); rt.setSize(W, H);
+  // the scene is drawn at W x H (plus a margin) and blown up by the post pass at full size, see pixel.js
+  renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN);
   post.material.uniforms.uRes.value.set(W, H);
-  camera.aspect = W / H; camera.updateProjectionMatrix();
+  
   hudC.width = W; hudC.height = H;
 }
 addEventListener('resize', resize); resize();
@@ -1060,7 +1064,7 @@ function digits(n, x, y, color = '#f4f0dc', s = 1) {
   }
 }
 const proj = new THREE.Vector3();
-function toScreen(x, y, z) { proj.set(x, y, z).project(camera); return [Math.round((proj.x * 0.5 + 0.5) * W), Math.round((-proj.y * 0.5 + 0.5) * H)]; }
+function toScreen(x, y, z) { proj.set(x, y, z).project(camera); return [Math.round((proj.x * 0.5 + 0.5) * (W + 2 * MARGIN) - MARGIN - post.material.uniforms.uOff.value.x), Math.round((-proj.y * 0.5 + 0.5) * (H + 2 * MARGIN) - MARGIN + post.material.uniforms.uOff.value.y)]; }
 const timerEl = $('timer'), killsEl = $('kills');
 function drawHud(dt) {
   hud.clearRect(0, 0, W, H);
@@ -1112,8 +1116,10 @@ function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 6);
   cam.x += (hero.x - cam.x) * k; cam.z += (hero.z - cam.z) * k;
   const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 38;
+  frameCamera(camera, D, (W + 2 * MARGIN) / (H + 2 * MARGIN));
   camera.position.set(cam.x + ox, D * 0.8, cam.z + D * 0.6 + oz); camera.lookAt(cam.x + ox, 0, cam.z + oz);
-  sun.target.position.set(cam.x, 0, cam.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 60);
+  const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]);
+  snapShadow(sun, cam.x, cam.z, SUN_DIR);
   U.uPlayer.value.set(hero.x, 0, hero.z);
 }
 

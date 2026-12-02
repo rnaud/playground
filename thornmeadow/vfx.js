@@ -4,7 +4,7 @@
 // the damped-spring gust. Rebuilt here as small flat meshes with hard colour steps so they sit in
 // the game's low-resolution pixel look. See THIRD_PARTY_NOTICES.md.
 import * as THREE from 'three';
-import { U } from './world.js?v=20261201k';
+import { U } from './world.js?v=20261202a';
 
 let scene, camera;
 const live = [];
@@ -289,7 +289,7 @@ export function makeMist() {
           vec2 p = vWorld.xz * 0.055 + vec2(uTime * 0.03 * uSp, uTime * 0.012) + uOff;
           float n = vn2(p) * 0.6 + vn2(p * 2.3 + 4.1) * 0.3 + vn2(p * 5.1) * 0.1;
           float a = smoothstep(0.48, 0.85, n) * uMist;
-          a = floor(a * 5.0) / 5.0 * 0.2;
+          a = floor(a * 4.0) / 4.0 * 0.1;   // light: a heavy drifting haze hides the ground detail
           if (a <= 0.0) discard;
           gl_FragColor = vec4(mix(vec3(0.78, 0.84, 0.86), vec3(0.6, 0.66, 0.7), uRain), a);
         }`,

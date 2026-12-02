@@ -273,10 +273,10 @@ export function edgeDist(x, z) { return HALF - Math.max(Math.abs(x), Math.abs(z)
 // ---------- shared shader patch: world position, cloud shadows, wind ----------
 export const U = {
   uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRain: { value: 0 },
-  uMute: { value: 0 }, uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
+  uClouds: { value: 1 }, uMute: { value: 0 }, uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
 };
 export const CLOUD_GLSL = /* glsl */`
-uniform float uRain;
+uniform float uRain, uClouds;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
@@ -285,11 +285,11 @@ float cloudShade(vec2 p){
   p = p*0.055 + vec2(uTime*0.035, uTime*0.012);
   float n = vn(p)*0.6 + vn(p*2.03+3.7)*0.28 + vn(p*4.1-1.3)*0.12;
   float c = mix(0.6, 1.0, smoothstep(0.32, 0.62, n));
-  return mix(c, 0.55 + 0.1 * c, uRain * 0.85);   // overcast when it rains
+  return mix(1.0, mix(c, 0.55 + 0.1 * c, uRain * 0.85), uClouds);   // overcast when it rains; uClouds 0 turns them off
 }`;
 export function patch(mat, sway = false, mute = false) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain; sh.uniforms.uMute = U.uMute;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain; sh.uniforms.uMute = U.uMute; sh.uniforms.uClouds = U.uClouds;
     sh.uniforms.uDevil = U.uDevil; sh.uniforms.uWind = U.uWind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -309,15 +309,15 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
         vec4 wp = modelMatrix * mvPosition;
         ${sway ? `
         // gust fronts travel downwind across the meadow
-        float along = dot(wp.xz, uWind);
-        float ph1 = 6.28318 * fract((uTime - along / 7.0) / 6.5);
-        float ph2 = 6.28318 * fract((uTime * 1.3 - along / 5.0 + wp.x * 0.02 - wp.z * 0.035) / 9.0 + 0.37);
-        float bend = gustBend(ph1) + 0.6 * gustBend(ph2);
-        float flutter = sin(uTime * 3.1 + wp.x * 0.9 + wp.z * 0.6) * 0.03;
-        float amp = (0.07 + 0.12 * uRain);
-        wp.xz += uWind * aSway * (bend * (0.22 + 0.1 * uRain) - 0.05 + flutter) + vec2(-uWind.y, uWind.x) * aSway * flutter * 0.6;
-        wp.xz += uWind * aSway * amp * sin(uTime * 1.7 + along * 0.4) * 0.35;
-        vSheen = clamp(bend - 0.3, 0.0, 1.0) * clamp(aSway, 0.0, 1.0);
+        // wind time advances in steps, like hand-animated pixel art: fewer pixel flips, no crawl
+        float along = dot(wp.xz, uWind), wt = floor(uTime * 6.0) / 6.0;
+        float ph1 = 6.28318 * fract((wt - along / 7.0) / 6.5);
+        float ph2 = 6.28318 * fract((wt * 1.3 - along / 5.0 + wp.x * 0.02 - wp.z * 0.035) / 9.0 + 0.37);
+        float bend = gustBend(ph1) + 0.35 * gustBend(ph2);
+        // Kept slow and small on purpose: at this resolution every blade that moves flips pixels, and a whole
+        // meadow of fast flutter reads as shimmer. Only the travelling gusts move the grass, by a pixel or two.
+        wp.xz += uWind * aSway * (bend * (0.08 + 0.08 * uRain) - 0.03);
+        vSheen = clamp(bend - 0.45, 0.0, 1.0) * clamp(aSway, 0.0, 1.0);
         // grass bends away from the hero
         vec2 dp = wp.xz - uPlayer.xz; float dl = length(dp);
         float push = (1.0 - smoothstep(0.25, 1.15, dl)) * aSway;
@@ -339,7 +339,7 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
     if (mute) extra += `{ float lm = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       vec3 calm = mix(vec3(lm), diffuseColor.rgb, ${LOOK.mute.toFixed(2)}) * vec3(0.94, 0.99, 0.99) * 0.95;
       diffuseColor.rgb = mix(diffuseColor.rgb, calm, uMute); }\n`;
-    if (sway) extra += `diffuseColor.rgb *= 1.0 + vSheen * 0.35 * (1.0 - 0.6 * uMute);
+    if (sway) extra += `diffuseColor.rgb *= 1.0 + vSheen * 0.12 * (1.0 - 0.6 * uMute);
 // canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself
 if (vWorld.y > 1.3) {
   vec2 dd = (vWorld.xz - uPlayer.xz - vec2(0.0, 1.4)) * vec2(1.0, 0.8);
@@ -514,7 +514,7 @@ export function buildGround(scene) {
 // ---------- grass ----------
 // A tuft is a low, wide clump of short blades that face the camera, so at low resolution it
 // reads like the reference: a dithered blob of 1-pixel strokes, dark at the root, olive to pale at the tips.
-function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5) {
+export function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [];
   for (let i = 0; i < blades; i++) {
     const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * spread;
@@ -686,7 +686,7 @@ export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06, ramp = 
     const core = new THREE.IcosahedronGeometry(r * 0.78, 1), cp = core.attributes.position, cn = core.attributes.normal;
     for (let i = 0; i < cp.count; i++) {
       pos.push(cp.getX(i) + cx, cp.getY(i) + cy, cp.getZ(i) + cz); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i));
-      col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(swayAmt * 0.3 * cy);
+      col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(swayAmt * 0.1 * cy);
     }
     const n = Math.round(density * r * r);
     for (let i = 0; i < n; i++) {
@@ -699,7 +699,7 @@ export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06, ramp = 
       const c = pal[Math.max(0, Math.min(4, Math.floor(L * 5)))];
       const sz = size * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
       const P = [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
-      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); col.push(c.r, c.g, c.b); sw.push(swayAmt * y); nor.push(0, 1, 0); }
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); col.push(c.r, c.g, c.b); sw.push(swayAmt * 0.3 * y); nor.push(0, 1, 0); }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -718,8 +718,9 @@ export function leafMaterial() {
 
 // A lumpy boulder: displaced icosahedron, flattened underneath, each facet coloured by its facing,
 // with moss on the upward faces.
-function rockGeometry(seed) {
-  const R = rng(seed), g = new THREE.IcosahedronGeometry(0.7, 1), p = g.attributes.position;
+// stoneHex / mossRamp / mossAmt let the reference scenes colour rocks their own way
+export function rockGeometry(seed, stoneHex = LOOK.stone[0], mossRamp = LOOK.moss, mossAmt = 0.55, detail = 1) {
+  const R = rng(seed), g = new THREE.IcosahedronGeometry(0.7, detail), p = g.attributes.position;
   const ox = R() * 50, oz = R() * 50;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -728,13 +729,13 @@ function rockGeometry(seed) {
   }
   g.computeVertexNormals();
   const col = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
-  const sb = new THREE.Color(LOOK.stone[0]), stone = [0.5, 0.72, 0.92, 1.15].map((k) => sb.clone().multiplyScalar(k)), moss = LOOK.moss.map((c) => C(...c));
+  const sb = new THREE.Color(stoneHex), stone = [0.5, 0.72, 0.92, 1.15].map((k) => sb.clone().multiplyScalar(k)), moss = mossRamp.map((c) => C(...c));
   for (let i = 0; i < p.count; i += 3) {
     a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
     nrm.subVectors(c, b).cross(a.clone().sub(b)).normalize();
     const L = 0.45 + nrm.dot(SUN) * 0.35 + nrm.y * 0.15 + (R() - 0.5) * 0.3;
     let cc = stone[Math.max(0, Math.min(3, Math.floor(L * 4)))];
-    if (nrm.y > 0.5 && R() < 0.55) cc = moss[R() < 0.6 ? 0 : 1];
+    if (nrm.y > 0.5 && R() < mossAmt) cc = moss[R() < 0.6 ? 0 : 1];
     for (let k = 0; k < 3; k++) col.push(cc.r, cc.g, cc.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -789,7 +790,7 @@ export function stoneMaterial(color, repeat = 1) {
 
 // ---------- trees, rocks, cliffs, water ----------
 // A tapered trunk with a root flare that forks into three branches up into the crown, shaded per facet.
-function trunkGeometry() {
+export function trunkGeometry() {
   const parts = [];
   const seg = (x0, y0, z0, x1, y1, z1, r0, r1) => {
     const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), d = b.clone().sub(a), L = d.length();
@@ -811,23 +812,23 @@ function trunkGeometry() {
 }
 // A tiered pine: stacked cones of leaf flecks over dark cores; the sunlit upper faces take the light end of the
 // ramp, which is snow in the winter look.
-export function pineGeometry(seed, ramp) {
+// fleck / tiers / step / taper let the reference scenes make taller, finer pines; the defaults are the game's
+export function pineGeometry(seed, ramp, fleck = 0.12, tiers = 5, step = 0.78, rad0 = 1.55, taper = 0.27, y00 = 0.9) {
   const R = rng(seed), pos = [], col = [], sw = [], nor = [], pal = ramp.map((c) => C(...c));
-  const tiers = 5;
   for (let k = 0; k < tiers; k++) {
-    const y0 = 0.9 + k * 0.78, rad = 1.55 - k * 0.27, h = 1.05;
+    const y0 = y00 + k * step, rad = rad0 - k * taper, h = step * 1.35;
     const core = new THREE.ConeGeometry(rad * 0.85, h, 7, 1, true).toNonIndexed(); core.translate(0, y0 + h / 2, 0);
     const cp = core.attributes.position, cn = core.attributes.normal;
-    for (let i = 0; i < cp.count; i++) { pos.push(cp.getX(i), cp.getY(i), cp.getZ(i)); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i)); col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(0.02 * cp.getY(i)); }
-    const n = Math.round(150 * rad * rad);
+    for (let i = 0; i < cp.count; i++) { pos.push(cp.getX(i), cp.getY(i), cp.getZ(i)); nor.push(cn.getX(i), cn.getY(i), cn.getZ(i)); col.push(pal[0].r, pal[0].g, pal[0].b); sw.push(0.006 * cp.getY(i)); }
+    const n = Math.round(150 * rad * rad * (0.12 / fleck) ** 2 * (step / 0.78));
     for (let i = 0; i < n; i++) {
       const a = R() * Math.PI * 2, t = Math.pow(R(), 0.7), r = rad * (1 - t) * (0.92 + R() * 0.16), x = Math.cos(a) * r, z = Math.sin(a) * r, y = y0 + t * h;
       const nx = Math.cos(a), nz = Math.sin(a), up = 0.8;
       let L = 0.45 + (nx * SUN.x + up * SUN.y + nz * SUN.z) * 0.32 + (1 - t) * -0.12 + (R() - 0.5) * 0.4 + (t > 0.05 && R() < 0.35 ? 0.3 : 0);
       const c = pal[Math.max(1, Math.min(4, Math.floor(L * 5)))];
-      const sz = 0.12 * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
+      const sz = fleck * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
       const P = [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
-      for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...P[q]); col.push(c.r, c.g, c.b); sw.push(0.03 * y); nor.push(0, 1, 0); }
+      for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...P[q]); col.push(c.r, c.g, c.b); sw.push(0.01 * y); nor.push(0, 1, 0); }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -1004,7 +1005,7 @@ export function buildProps(scene, cols) {
 
   // pond
   const water = new THREE.Mesh(new THREE.CircleGeometry(POND.r + 0.2, 48), new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uRain: U.uRain, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
+    uniforms: { uTime: U.uTime, uRain: U.uRain, uClouds: U.uClouds, uC: { value: new THREE.Vector3(POND.x, POND.r, POND.z) } },
     vertexShader: `varying vec3 vWorld; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vWorld=w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
@@ -1014,16 +1015,16 @@ export function buildProps(scene, cols) {
         float d = length(p - uC.xz) / uC.y + (vn(p * 0.7) - 0.5) * 0.1;
         if (d > 1.0) discard;
         // stepped depth bands, gently wobbling
-        float band = d + (vn(p * 0.9 + vec2(uTime * 0.12, uTime * 0.05)) - 0.5) * 0.12;
+        float band = d + (vn(p * 0.9 + vec2(uTime * 0.04, uTime * 0.017)) - 0.5) * 0.12;
         vec3 col = band < 0.5 ? lin(vec3(${LOOK.water[0].join(', ')})) : band < 0.74 ? lin(vec3(${LOOK.water[1].join(', ')})) : band < 0.9 ? lin(vec3(${LOOK.water[2].join(', ')})) : lin(vec3(${LOOK.water[3].join(', ')}));
         // a dithered seam between bands
         float hv = h21(floor(vWorld.xz * ${PPU}.0));
         if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(${LOOK.water[0].join(', ')}));
         // drifting ripple dashes, a few texels long, on alternate rows
         float row = floor(vWorld.z * ${PPU}.0), sp = 1.2 + h21(vec2(row, 3.0)) * 1.6;
-        float xx = vWorld.x * ${PPU}.0 + uTime * sp * (mod(row, 2.0) < 1.0 ? 1.0 : -1.0);
+        float xx = vWorld.x * ${PPU}.0 + uTime * sp * 0.35 * (mod(row, 2.0) < 1.0 ? 1.0 : -1.0);
         float seg = floor(xx / 7.0), on = step(0.86, h21(vec2(seg, row))) * step(fract(xx / 7.0), 0.45);
-        on *= step(0.3, sin(uTime * 1.7 + seg * 2.3 + row));
+        on *= step(0.3, sin(uTime * 0.45 + seg * 2.3 + row));
         col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), on * (band < 0.9 ? 0.75 : 0.0));
         // rain rings: each cell gets its own drop on its own clock (after glsl-studies' rain rings on a pond)
         vec2 rc = floor(p * 0.55), rf = fract(p * 0.55) - 0.5;
@@ -1033,7 +1034,7 @@ export function buildProps(scene, cols) {
         float ring = step(abs(rr - rph * 0.45), 0.045) * step(h21(rc + 11.0 + floor(uTime * 0.8 + rh * 7.0)), uRain * 0.7);
         col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), ring * (1.0 - rph) * 0.9);
         // foam pixels lapping at the edge
-        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 2.0 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));
+        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 0.6 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));
         col *= mix(0.62, 1.0, cloudShade(p)) * ${LOOK.waterGlow.toFixed(2)};
         gl_FragColor = vec4(col, 1.0);
       }`,
