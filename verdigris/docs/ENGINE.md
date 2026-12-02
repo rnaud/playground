@@ -299,9 +299,11 @@ document.title) · `?probe=1` (`window.__verdigris` = {game, scene, loadRoom, up
 ### Front-fog guard and pixel crispness (R1 animation review)
 - Entities with a physics `body` (Wren, enemies) are drawn with `renderer.entityMask = true` (set by `Scene.draw`;
   opt out with `e.noEntityMask`), which tags their G-buffer pixels (albedo alpha 0.75, quad flag 16). After the front
-  layers, pass 6b (`entfog`) restores 75% of the pre-front colour on those pixels and draws a 1 px #060609 outline
-  around them where the fogged backdrop luminance is > 0.45. Tune per room: `env.frontGuard = {keep: 0.75, outline:
-  0.85}` (keep 0 = old behaviour). Cost: one copy + one fullscreen pass at 482x272, only when front layers/items exist.
+  layers, pass 6b (`entfog`) restores 90% of the pre-front colour on those pixels (front fog <= 10%) and draws a 1 px
+  #060609 outline around them where the fogged backdrop luminance is > 0.45. The post pass also cuts bloom and god-ray
+  wash on entity pixels to `haze` (15%). That wash, not front fog, was most of what still greyed Wren in R2.
+  Tune per room: `env.frontGuard = {keep: 0.9, outline: 0.85, haze: 0.15}` (keep 0 / haze 1 = old behaviour).
+  Cost: one copy + one fullscreen pass at 482x272, only when front layers/items exist.
 - Crispness audit: every quad lands on integer buffer pixels (`toBuf` rounds against floor(cam)); all G-buffer/scene
   targets and atlases are NEAREST; the upscale uses `texelFetch` with an integer scale and shifts the whole buffer by
   the camera fraction (no filtering anywhere). The canvas is sized to device pixels and has `image-rendering:
@@ -376,3 +378,28 @@ All volumetric layers are posterised pixel art (refs: ref1 steam, ref3 smog, ref
   render+readPixels sync loop with vs without atmosphere layers (alternating blocks): A1 0.27-0.45 ms, A2 0.37,
   A_showcase <= 0.63, C1 0.24, C2 0.37, C_showcase 0.24, D2 0.33, D_showcase 0.29, E1 0.25 (noise ~ +-0.3 ms).
   Fog skips the noise where it cannot change the band (thin tails discard, saturated cores flat).
+
+### R2 style pass (systems)
+- **Bloom**: bright pass threshold floor `bloom.minThreshold` (0.72) -> one half-res blur (halo <= ~6 native px) ->
+  `bloom.steps` (default 3) posterised steps. The old wide 1/4 + 1/8 pyramid is opt-in via `bloom.wide` (0..1). Big
+  emitters (furnaces, fog holes) should light the scene through lights, not bloom.
+- **Steam particles** (`dither: true`, size > 2) draw as round puffs: circle mask radius <= 4, flat core + 0.82 value
+  step, 50% (2x2 Bayer) rim. Fading shrinks the puff. Steam emits without their own `color` take the district pair
+  `STEAM_TINT[district]` (engine/particles.js), set on scene load (`def.steamDistrict` overrides).
+- **Deep-mass fill** (scene.js `deepFill`): solid tiles get a faint emissive floor (own albedo 45% + district deep colour,
+  scaled so the deep colour emits at luminance `lum`). Exposed tiles get 1/3 of it and tiles 1+ deep the full floor, in flat
+  bands. Per district `DEEP_DEFAULT`; override with `tileStyle.deep: false | '#hex' | {color, k, tex, lum}`.
+- **Hurt / death overlay**: red flashes (`game.flash` with a red colour) render as a banded edge vignette (3 steps, outer
+  ~20% of the frame) plus desaturation via `renderer.flashVig`. Dying holds a pulsing vignette. Fades are a flat 6-step
+  blend (no full-screen Bayer checker). Other flashes are unchanged.
+- **Palette snap** (optional): `renderer.setPalette(colors, strength)` adds a final post step. It snaps each pixel to
+  the nearest of <= 64 colours, with a 2x2 ordered dither only near the boundary between the two nearest. Levels
+  quantisation is skipped at strength 1. Per-district lists and default strengths are in game/systems/palettes.js;
+  `?pal=0|1|0.x` / `game.setPalette(k)` override. Default strength is 0 everywhere; see the CHANGELOG verdict.
+- **Backdrop luminance**: `scene.backdropLum(x, y)` -> 0..1. The renderer keeps a 1/8-res luma copy of the final frame,
+  refreshed every 4th frame, and reads it back through a PBO + fenceSync (consumed when signalled, so no readPixels
+  stall). The value is the mean of 4 samples 14 px around the point, so the character there doesn't count. It returns
+  0 until the first readback lands.
+- `?boss=1` (with a boss `?room=`): Wren starts on the boss trigger and the arena seals and wakes the boss.
+- Title: the menu has a banded backing panel and 1 px #00080a glyph outlines (`drawText(..., {outline})`,
+  `drawMenu(..., {panel})`). The title camera pans inside the room with 200 px margins, at most world x 200..900.

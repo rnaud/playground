@@ -8,6 +8,7 @@
 //   ?bench=N  ?autoplay=1  ?abilities=all|dash,hook  ?title=1 (force title)  ?map=1 / ?pause=1 (open at start)
 //   ?fresh=1 (ignore + clear localStorage save)  ?hp=N  ?embers=N
 //   ?boss=1 (with ?room=<boss room>: Wren starts on the boss trigger and the boss wakes)
+//   ?pal=0|1|0.x (final palette-snap pass strength; default per district, see systems/palettes.js)
 
 import { Renderer } from '../engine/renderer.js';
 import { Loop } from '../engine/loop.js';
@@ -27,6 +28,7 @@ import { HUD } from './systems/hud.js';
 import { MapScreen, buildWorldMap, DISTRICT_NAME } from './systems/map.js';
 import { TitleScreen, PauseMenu } from './systems/screens.js';
 import { drawText } from './systems/font.js';
+import { paletteFor } from './systems/palettes.js';
 import { FallbackPlayer, DummyEnemy } from './systems/fallback.js';
 import { scanMarkers, sanitizeLegend, buildDoorGraph, wayflameOf, ROOM_ABILITY, BOSS_ROOM, BOSS_KINDS, GATE_FLAG, FAST_TRAVEL_ROOM, CELL_W, CELL_H } from './systems/world.js';
 
@@ -98,6 +100,8 @@ const game = {
     game.save();
   },
   // Keeper phase 3: kill env + room lights (Wren's lantern stays); scene.load restores everything on room change.
+  // optional final palette pass for the current district: k = strength 0..1, or null = district default
+  setPalette(k = null) { palOverride = k; applyPalette(scene.def && scene.def.district); },
   setDarkness(on) {
     if (on && !game.darkness) {
       game.darkness = { env: scene.env, lights: scene.lights.map((l) => l.base) };
@@ -242,6 +246,7 @@ function loadRoom(id, entry = {}) {
   // district change: free atlas pages 1+ (page 0 keeps boot-time sprites) so VRAM stays ~2 pages
   if (def.district !== lastDistrict) { if (lastDistrict !== undefined) trimAtlas(); lastDistrict = def.district; }
   scene.load(def);
+  applyPalette(def.district);
   const rid = game.roomId = def.id || id;
   const st = game.state;
   game.enemies = []; game.boss = null; game.prompt = null; game.arena = null; combat.reset();
@@ -629,6 +634,14 @@ function toTitle() {
   const id = ROOMS[startRoomId()] ? startRoomId() : 'testroom';
   loadRoom(id, { noPlayer: true });
   title.open(hasSave());
+}
+
+// palette pass (style review #5): ?pal=0|1|0.x overrides the per-district default strength (game/systems/palettes.js)
+let palOverride = Q.has('pal') ? +Q.get('pal') : null;
+function applyPalette(district) {
+  const P = paletteFor(district);
+  const k = palOverride != null ? palOverride : (P ? P.strength : 0);
+  renderer.setPalette(P && k > 0 ? P.colors : null, k);
 }
 
 // ?boss=1 (dev / critics' boss shots): put Wren on the room's boss trigger and wake the boss right away.

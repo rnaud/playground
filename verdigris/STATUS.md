@@ -572,3 +572,47 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   Sheets: docs/shots/district-D-rooms-vs-ref.png, district-C-rooms-vs-ref.png, rooms-CD.png. Remaining gaps: D interior
   median L is ~0.09 vs 0.196 (dark share is in range). C ref3 has ~0% dark vs our 4-17%. ART.md's ~24-colour cap is not
   enforced (no palette quantise; systems). Steam squares (#4) and the death checker (#24) belong to systems.
+
+- 2026-12-02 systems — R2 front fog over characters + R2-style systems items + backdropLum + ?boss=1.
+  **Front fog / wash over characters (R2-animation #1)**: measured in A2. Forcing front-fog keep to 100% barely
+  changed Wren; the remaining grey checker was the **bloom + god-ray wash** added in post. Fixes:
+  - Entity pixels (G-buffer tag) now get 15% of the bloom/god-ray wash (`env.frontGuard.haze`).
+  - The front-fog guard keeps 90% (fog <= 10%).
+  - Wren and enemies read as dark figures on A2 steam, C1 smog and the A6 Warden fight.
+  Shots in reviews/shots-sys-r3/: fog-A2-before/after (4x crop), fog-C1-before/after, boss1-*.png.
+  **?boss=1**: put Wren on the room's boss trigger, seal the arena and wake the boss. Verified A6/B5/D6/F4 (all wake,
+  camera frames both).
+  **Style #4 steam**: round dithered puffs (radius <= 4, 2 value steps + 50% rim, shrink on fade) tinted per district
+  (D plum #745364/#7c586c, A #89a692/#c3fddc, etc.). No more mint squares (steam-D1/D2-after).
+  **#6 bloom**: half-res single blur (<= ~6 px halo), 3 steps, threshold floor 0.72. The wide pyramid is opt-in
+  (`bloom.wide`). bloom-C3/C6/D5/B4-before/after; the "before" shots come from the pre-R3 tree dfb4a0c, so dressing differs too.
+  **#3 deep masses**: banded emissive floor on solid tiles from the district deep colour (`tileStyle.deep`).
+  Near-black share (L<0.04, same frame with deep:false vs on):
+  | room | deep:false | deep on |
+  |---|---|---|
+  | C6 | 78% | 12% |
+  | B3 | 23% | 9% |
+  | B1 | 22% | 10% |
+  | E2 | 22% | 16% |
+  | E1 | 22% | 16% |
+  | A2 | 32% | 22% |
+  | A5 | 38% | 28% |
+  | E5 | 29% | 27% |
+  The rest (A2/A5 wall layers, E5 pillars/pipes, water) is prop/layer art: district dressers. deep-*-before/after.
+  **#24 hurt/death**: red flashes are a 3-band edge vignette + desaturation. Dying pulses it. Fades are flat 6-step
+  blends, with no full-screen checker.
+  **#25 title**: banded #0a1414 panel behind the menu, 1 px #00080a outlined glyphs, brass underline, #c3fddc
+  subtitle. Camera pans inside the room (title-before/after).
+  **#5 palette**: optional final palette-snap pass (ART.md district hexes + Wren + glow, 2x2 ordered dither at
+  boundaries), `?pal=0|1|0.x`. Compared on/off in A1/B1/C2/D2 (palette-*-on/off):
+  - A1: fog cores pick up cream glow speckles.
+  - D2: duller.
+  - C2: about even.
+  - B1: slightly closer to ref2 but not clearly.
+  Verdict: **default strength 0 in every district** (kept per-district in game/systems/palettes.js).
+  **backdropLum**: `scene.backdropLum(x,y)`, a 1/8-res luma of the final frame refreshed every 4th frame. Async PBO +
+  fence readback, no stalls. Wren's outline switch works: A2 in front of steam 0.39 (bright), elsewhere 0.15-0.32.
+  Regression: t7 all 45 rooms load, no errors, gl.getError 0. C3 bench 0.88 ms/frame CPU.
+  Notes for others:
+  - [district-A/E] remaining near-black is in wall layers/props, not tiles.
+  - [districts] big emitters should add lights rather than rely on bloom.

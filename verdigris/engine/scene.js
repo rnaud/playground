@@ -38,7 +38,8 @@ function toLight(l) {
 
 const CHUNK_O = { z: 0, occluder: true };
 // Deep-mass fill (style review #3): solid tiles >= 1 tile inside a mass get a faint emissive floor (their own albedo
-// texture + the district 'deep' colour) so unlit interiors read as dressed wall instead of flat #000.
+// texture + the district 'deep' colour) so unlit interiors read as dressed wall instead of flat #000. Exposed
+// tiles get 1/3 of it, tiles 1+ deep the full floor (banded, no gradient).
 // tileStyle.deep: false | '#hex' | { color, k (strength multiplier, default 1), tex (albedo share, default 0.45),
 //   lum (target emissive luminance of the deep colour in bytes, default 45) }.
 export const DEEP_DEFAULT = { A: '#272b21', B: '#10412b', C: '#125545', D: '#2e3844', E: '#1e4a4a', F: '#2f6a5a' };
@@ -110,6 +111,9 @@ export class Scene {
     return out;
   }
   addEntity(e) { this.entities.push(e); return e; }
+  // Approx. backdrop luminance 0..1 behind a world point (renderer's async 1/8-res probe of the last frames;
+  // 0 until the first readback lands). Wren uses > 0.35 to switch to her full outline.
+  backdropLum(x, y) { const v = this.r && this.r.backdropLum ? this.r.backdropLum(x, y) : -1; return v < 0 ? 0 : v; }
   update(dt) {
     this.t += dt;
     const bodies = this._bodies || (this._bodies = []); bodies.length = 0;
@@ -152,7 +156,7 @@ export class Scene {
 }
 
 // tile depth = Chebyshev distance (in tiles, capped at 3) to the nearest non-solid tile; per pixel it is
-// bilinearly interpolated between tile centres and quantised to 4 flat bands (0, 1/3, 2/3, 1 of the deep floor).
+// bilinearly interpolated between tile centres and quantised to flat bands (1/3, 2/3, 1 of the deep floor).
 function deepFill(pc, m, ox, oy, deep) {
   const S = m.size, R = 3, solid = (x, y) => (x < 0 || y < 0 || x >= m.w || y >= m.h) ? true : m.get(x, y) === T.SOLID;
   const tx0 = Math.floor(ox / S) - 1, ty0 = Math.floor(oy / S) - 1, tw = Math.ceil(pc.w / S) + 3, th = Math.ceil(pc.h / S) + 3;
@@ -173,7 +177,7 @@ function deepFill(pc, m, ox, oy, deep) {
       if (m.get(Math.floor((ox + x) / S), Math.floor((oy + y) / S)) !== T.SOLID) continue;
       const fx = (ox + x + 0.5) / S - 0.5 - tx0, i0 = Math.floor(fx), wx = fx - i0;
       const d = (D[j0 * tw + i0] * (1 - wx) + D[j0 * tw + i0 + 1] * wx) * (1 - wy) + (D[(j0 + 1) * tw + i0] * (1 - wx) + D[(j0 + 1) * tw + i0 + 1] * wx) * wy;
-      const q = Math.floor(Math.min(1, d / 2) * 3 + 0.001) / 3 * k; // 4 flat bands, full strength from 2 tiles deep
+      const q = Math.floor(Math.min(1, (d + 0.5) / 1.5) * 3 + 0.001) / 3 * k; // flat bands: exposed tiles 1/3, full from 1 tile deep
       if (q <= 0) continue;
       const i3 = (y * pc.w + x) * 3;
       for (let ch = 0; ch < 3; ch++) {
