@@ -529,3 +529,22 @@ files touched, what changed, what's known-broken). Keep entries short. Do not re
   docs/shots/rooms-AE.png. A comparison: docs/shots/district-A-vs-ref.png. Not done (other owners): the A3 "grate" is
   the systems fog-veil gate render (#29). Warden limbs (#30) are enemies. Steam squares (#4) are systems particles.
   A5 is still 33% dark (floor mass + fg band). E5 is 28%.
+- 2026-12-02 district-B/F (R3 art, reviews/R2-style.md): **B #2/#3**: BPAL stone/wall/iron re-based on ref2 mid-greens
+  (#184631/#1c5842/#3b8972). District ambient 0.95 sky (deep 0.82, choir 0.9) with lifted green fog. The per-room ambient
+  overrides and front fog strips are gone (rooms use ENVS.gate|deep|choir). B_vaultstone fades to black only under open
+  space; solid masses keep >= 0.62 texture, and floors get a 4-row lit lip (#3b8972 > #1c5842 > #10412b > #0a2a18).
+  New full-height `B_pillar` (faceted #184631/#1c5842 faces, #3b8972 edges, staggered courses, engraved panels, iron
+  bands, 3-step corbel capital) via `colonnade()` from floor to ceiling. B1 gate is `B_archgate` h 142 (> half screen),
+  gate-bound. One-way: plank on grating with a lit lip. Dark% (L<0.04) per B frame is now 8-29% at median L 0.06-0.11
+  (was 55-81%; ref2 is 22.8% / 0.132). **F #7**: genSkyline is gothic gables, needle cones with red beacons, belfries,
+  keeps and chimneys (no glass towers). genFarSpire is tiered. **F #8**: sky clouds are banded 3-step lens strips with
+  constant seeds (no seams). The cloud sea has bigger puffs and a 1 px warm under-rim (#ffb08a). **F #13**: one-way decks
+  are 6 rows with an emissive #8fd6b8 lip and brackets every 32 px. The per-pixel rust speckle became soft streaks.
+  **F1** rebuilt: banded sky panel, stacked pointed-arch arcade wall, buttress layers, stair flights, winch + chains + cage
+  lift machinery, ribs, slit windows, lanterns (new F/extra.js: F_skypanel, F_stair, F_winch, F_arcadewall, ...).
+  **F4**: one rib layer dropped, the rest warm-tinted with rim. Sunset-banded sky, lighter fog (#693b49/#c8636c), and a
+  warm backlight behind a lit F_heartlamp_live (flag-aware, `?lit=1`), so the Keeper reads against a light backdrop.
+  F dark%: F1 17-22%, F2 6-10%, F4 12-28% (was 48-60%). Sheets: docs/shots/rooms-BF.png and
+  docs/shots/rooms-BF-vs-ref.png (ref2 | B1 | B4 / locked F | F2 | F1). Remaining: B pillars are square piers, not round
+  banded columns, and there are no explicit floor light pools under lamps yet. F4 ribs are plain tubes. Other owners:
+  bloom octagons and steam squares (#4/#6) belong to systems; the Keeper rim (#14) belongs to enemies.
