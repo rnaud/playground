@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261202h';
+} from './world.js?v=20261203a';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261202h';
+} from './actors.js?v=20261203a';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261202h';
+} from './vfx.js?v=20261203a';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT } from './pixel.js?v=20261202h';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from './pixel.js?v=20261203a';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -31,7 +31,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(LOOK.bg);
 const camera = makeCamera();
-const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+// ?res=hi: the target is the screen's own size, multisampled and read back smoothly (see pixel.js)
+const rt = new THREE.WebGLRenderTarget(4, 4, HIRES ? { type: THREE.HalfFloatType, samples: 4, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
+  : { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: { tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uOff: { value: new THREE.Vector2() }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
     uRain: U.uRain, uSat: { value: LOOK.grade.sat }, uVib: { value: LOOK.grade.vib }, uGain: { value: new THREE.Vector3(...LOOK.grade.gain) }, uLift: { value: new THREE.Vector3(...LOOK.grade.lift) },
@@ -83,7 +85,13 @@ function resize() {
   const scale = Math.max(2, Math.round(innerHeight / 240));
   W = Math.ceil(innerWidth / scale); H = Math.ceil(innerHeight / scale);
   // the scene is drawn at W x H (plus a margin) and blown up by the post pass at full size, see pixel.js
-  renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN);
+  if (HIRES) {
+    // W x H stay the low-res layout size (HUD, toScreen, the camera's frame); only the drawing gets k times finer.
+    // Capped at 4K worth of pixels so a big retina screen doesn't fall over.
+    let k = scale * Math.min(2, devicePixelRatio || 1);
+    k = Math.min(k, Math.sqrt(3840 * 2160 / ((W + 2 * MARGIN) * (H + 2 * MARGIN))));
+    renderer.setSize(Math.round(W * k), Math.round(H * k), false); rt.setSize(Math.round((W + 2 * MARGIN) * k), Math.round((H + 2 * MARGIN) * k));
+  } else { renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN); }
   post.material.uniforms.uRes.value.set(W, H);
   
   hudC.width = W; hudC.height = H;
@@ -94,7 +102,7 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, LOOK.hemi); scene.add(hemi);
 const sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunI);
 const SUN_DIR = new THREE.Vector3(1, 1.25, -0.35).normalize();
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(HIRES ? 4096 : 2048, HIRES ? 4096 : 2048);
 Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -1853,6 +1861,11 @@ if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = c
 if (Q.has('start')) start();
 if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, WX, devil, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
 
+// \ flips between the chunky pixel look and ?res=hi (reloads: the renderer is set up at load)
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Backslash') return;
+  const q = new URLSearchParams(location.search); if (HIRES) q.delete('res'); else q.set('res', 'hi'); location.search = q.toString();
+});
 // [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
 addEventListener('keydown', (e) => {
   if (e.code !== 'BracketRight' && e.code !== 'BracketLeft') return;

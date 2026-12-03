@@ -1,6 +1,7 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HIRES } from './pixel.js?v=20261203a';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
@@ -362,7 +363,10 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
 // canopies between the camera and the hero dissolve to a pixel checkerboard so you never lose sight of yourself
 if (vWorld.y > 1.3) {
   vec2 dd = (vWorld.xz - uPlayer.xz - vec2(0.0, 1.4)) * vec2(1.0, 0.8);
-  if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
+  ${HIRES ? `{ const float PB2[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+    vec2 fq2 = mod(floor(gl_FragCoord.xy), 4.0);   // ?res=hi: a soft fade, screen-door at the screen's own pixels
+    if ((PB2[int(fq2.y) * 4 + int(fq2.x)] + 0.5) / 16.0 < 0.62 * smoothstep(3.4, 2.4, length(dd))) discard; }`
+  : `if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;`}
 }\n`;
     if (extra) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + extra);
   };
@@ -787,9 +791,12 @@ const float PB[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9
   vec3 Lv = normalize((viewMatrix * vec4(uPaintL, 0.0)).xyz), Uv = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float l = pow(dot(normal, Lv) * 0.5 + 0.5, 1.7) + vS + uLift;
   float sp = fract(sin(dot(floor(vObj * uSpeckF), vec3(12.9898, 78.233, 37.719))) * 43758.5453); l += (sp - 0.5) * uSpeck;
-  vec2 fq = mod(floor(gl_FragCoord.xy) + uPix, 4.0); float b = (PB[int(fq.y) * 4 + int(fq.x)] + 0.5) / 16.0 - 0.5;
+${HIRES ? `  // ?res=hi: no pixel dither; neighbouring bands meet in a one-pixel blend so their edges don't stair-step
+  float b = 0.0, fb = l * float(uN) - 0.5, i0 = floor(fb), w = max(fwidth(fb), 1e-4);
+  vec3 pc = mix(uRamp[int(clamp(i0, 0.0, float(uN - 1)))], uRamp[int(clamp(i0 + 1.0, 0.0, float(uN - 1)))], clamp((fb - i0 - 0.5) / w + 0.5, 0.0, 1.0));`
+  : `  vec2 fq = mod(floor(gl_FragCoord.xy) + uPix, 4.0); float b = (PB[int(fq.y) * 4 + int(fq.x)] + 0.5) / 16.0 - 0.5;
   int pi = int(clamp(floor(l * float(uN) + b * 0.9), 0.0, float(uN - 1)));
-  vec3 pc = uRamp[pi];
+  vec3 pc = uRamp[pi];`}
   if (uSnowAmt > 0.0 && dot(normal, Uv) * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 > 1.0 - uSnowAmt) pc = uSnow * (l + b * 0.3 > 0.42 ? 1.0 : 0.8);
   diffuseColor.rgb *= pc;
   normal = Uv;

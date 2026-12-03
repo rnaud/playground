@@ -8,6 +8,9 @@
 // The sun's shadow camera gets the same treatment against the shadow-map grid.
 import * as THREE from 'three';
 
+// ?res=hi: draw at the screen's own resolution with 4x MSAA instead, no snapping and no pixel dither, to compare
+// the chunky look against a clean low-poly one (see game.js resize()).
+export const HIRES = new URLSearchParams(location.search).get('res') === 'hi';
 export const MARGIN = 1;   // extra low-res pixels drawn on each side, to cover the sub-pixel shift
 
 const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();
@@ -15,6 +18,7 @@ const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3
 // Moves the camera onto the pixel grid and returns the sub-pixel remainder [x, y] in low-res pixels.
 export function snapCamera(camera, rows, out = [0, 0, 0, 0]) {
   camera.updateMatrixWorld();
+  if (HIRES) { out[0] = out[1] = out[2] = out[3] = 0; return out; }   // nothing to snap to: glide freely
   const e = camera.matrixWorld.elements;
   _r.set(e[0], e[1], e[2]); _u.set(e[4], e[5], e[6]); _f.set(-e[8], -e[9], -e[10]);
   // size of one pixel at the ground point under the centre of the view
@@ -43,7 +47,9 @@ export function snapShadow(sun, x, z, dir, dist = 60) {
 
 // GLSL for the post pass: where to read the (margin-padded) low-res target for this screen pixel.
 // uRes = low-res size without the margin, uOff = sub-pixel remainder from snapCamera.
-export const SAMPLE_GLSL = /* glsl */`
+export const SAMPLE_GLSL = HIRES ? /* glsl */`
+uniform vec2 uOff;
+vec2 srcUv(vec2 uv, vec2 res) { return (uv * res + ${MARGIN.toFixed(1)}) / (res + ${(2 * MARGIN).toFixed(1)}); }` : /* glsl */`
 uniform vec2 uOff;
 vec2 srcUv(vec2 uv, vec2 res) { return (floor(uv * res + uOff) + 0.5 + ${MARGIN.toFixed(1)}) / (res + ${(2 * MARGIN).toFixed(1)}); }`;
 
