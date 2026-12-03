@@ -4,7 +4,7 @@
 // Phase 3 applies GBC/Mina graphic rules on top: the walkable ground is the lightest, quietest value; obstacles
 // are mid-dark, saturated and outlined; the hero is the one saturated red and has the most contrast on screen.
 export const P = {
-  floor: ['#2a1e18', '#463428', '#5e4a38', '#7a644c', '#96806a'],          // dungeon flagstones (warm grey-brown, after references/gen2/dun-a)
+  floor: ['#181010', '#784028', '#b87048', '#e0a070', '#f8d0a0'],          // dungeon floor (LA DX Tail Cave: warm peach studs)
   egg: '#f9e6c0', sod: '#4e5e1c', lawn: '#687a26', ink: '#1a1014', ink2: '#2a2418',   // lawn: clover patches; sod: meadow shade
   stone: ['#2a2c2c', '#4a4e4c', '#6e7470', '#9aa098', '#c8ccc0'],          // cool mossy grey (rocks, ruins, cliffs)
   grass: ['#222a0c', '#3a4614', '#566820', '#76882c', '#94a03a', '#b8b85a'], // olive fen ground (references/gen2/fen-a)
@@ -14,7 +14,7 @@ export const P = {
   dirt: ['#4a3018', '#7a5630', '#a8804c', '#c8a266', '#e0c088'],              // worn path
   water: ['#0a1c22', '#123438', '#1c4c50', '#2c6a6a', '#5a9a90', '#a8d8c8'],  // dark teal fen water
   bark: ['#1e140e', '#3a281a', '#5a4028', '#7a5a38', '#a07c50'],              // twisted dark trunks
-  brick: ['#120c0a', '#2a1c14', '#3e2a1c', '#5a3e28', '#76563a', '#967250'],  // earthen dungeon walls
+  brick: ['#181010', '#481808', '#782010', '#a83818', '#d86028', '#f89848'],  // red-brick dungeon walls (LA DX)
   russet: ['#4a0a12', '#8e1a1c', '#d2402a', '#f47a48'],                      // Tansy's spines
   cream: ['#d8a070', '#fce4b8'],
   teal: ['#0c3a40', '#14807a', '#2ec4a8', '#a0f0d8'],

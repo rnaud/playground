@@ -1,8 +1,9 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=9';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=9';
+import { P } from './palette.js?v=10';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=10';
+import * as GB from './art/gbc.js?v=10';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -288,13 +289,13 @@ function vnoise(x, y) {
   return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
 }
 function floor(tx, ty) {
-  // checkerboard flagstones (dun-a): two warm grey-browns alternating, each stone bevelled, a few cracked
-  const b = new Bmp(16, 16), D = P.floor, odd = (tx + ty) & 1, base = odd ? D[2] : D[3], hi = odd ? D[3] : D[4], lo = D[1];
-  b.rect(0, 0, 16, 16, base);
-  for (let i = 0; i < 16; i++) { b.set(i, 0, hi); b.set(0, i, hi); b.set(i, 15, lo); b.set(15, i, lo); }
-  const h = i => hash(tx, ty, 700 + i);
-  if (h(0) < 0.3) { let x = 3 + Math.floor(h(1) * 8), y = 3 + Math.floor(h(2) * 4); for (let i = 0; i < 7; i++) { b.set(x, y, D[0]); x += h(3 + i) < 0.5 ? 1 : 0; y++; if (i === 3) b.set(x + 1, y, D[0]); } }
-  if (h(20) < 0.25) { const x = 3 + Math.floor(h(21) * 9), y = 3 + Math.floor(h(22) * 9); b.set(x, y, D[4]); b.set(x + 1, y, odd ? D[3] : D[2]); b.set(x, y + 1, D[1]); }   // a pebble
+  // LA DX floor: one regular tile everywhere, a lit frame and a raised square stud in the middle; no noise
+  const b = new Bmp(16, 16), D = P.floor;
+  b.rect(0, 0, 16, 16, D[3]);
+  for (let i = 0; i < 16; i++) { b.set(i, 0, D[4]); b.set(0, i, D[4]); b.set(i, 15, D[2]); b.set(15, i, D[2]); }
+  b.rect(4, 4, 8, 8, D[2]); b.rect(5, 5, 6, 6, D[3]);
+  for (let i = 5; i < 11; i++) { b.set(i, 5, D[4]); b.set(5, i, D[4]); }
+  b.set(1, 1, D[4]); b.set(14, 14, D[1]);
   return b;
 }
 // north wall face: warm stone bricks, lit top edges, mortar, moss tufts, contact shadow with the floor
@@ -361,4 +362,21 @@ export function sampleTiles() {
   for (const [t, m, e] of [[T.GRASS, 0], [T.GRASS, 0], [T.HIGH, 0], [T.PATH, 15], [T.PATH, 5], [T.WATER, 15], [T.WATER, 14], [T.WATER, 4], [T.CLIFF, 10, 1], [T.CLIFF, 10, 0], [T.CLIFF, 2, 1], [T.RIM, 7], [T.STAIRS, 0, 1], [T.BRIDGE, 0], [T.FLOOR, 0], [T.WALL, 0], [T.WALLTOP, 15], [T.WALLTOP, 13], [T.PIT, 14]])
     out.push(tileBmp(t, m, out.length * 3, out.length * 5, 0, e));
   return out;
+}
+
+// ---- GBC overworld (js/art/gbc.js): cached by what actually changes the pixels ----
+const gcache = new Map();
+const toC = b => typeof document !== 'undefined' ? b.toCanvas() : b;
+const NB8 = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'];
+// kind: 's' sand, 'g' grass, 'f' flowers, 'w' water, 'c' cliff; nb: 8 neighbour flags (same class)
+export function gbcTile(kind, tx, ty, nb, f = 0, top = 0) {
+  const m = nb ? NB8.reduce((a, k, i) => a | (nb[k] ? 1 << i : 0), 0) : 0;
+  const key = kind === 's' ? `s:${hash(tx, ty, 1) < 0.35 ? ((tx + ty) & 1) * 2 + (tx & 1) + 1 : 0}`
+    : kind === 'g' ? `g:${m}:${(tx + ty) & 1}` : kind === 'f' ? `f:${m}:${(tx + ty) & 1}:${f}` : kind === 'w' ? `w:${m & 15}:${f}` : `c:${tx % 7}:${top}`;
+  let c = gcache.get(key);
+  if (!c) {
+    const b = kind === 's' ? GB.sand(tx, ty) : kind === 'g' ? GB.grass(tx, ty, nb) : kind === 'f' ? GB.flowers(tx, ty, nb, f) : kind === 'w' ? GB.water(tx, ty, f, nb) : GB.cliff(tx, top);
+    c = toC(b); gcache.set(key, c);
+  }
+  return c;
 }

@@ -2,14 +2,15 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=9';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=9';
-import { T, tileBmp } from './tiles.js?v=9';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=9';
-import { HERO } from './art/hero.js?v=9';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=9';
-import * as PR from './art/props.js?v=9';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=9';
+import { P } from './palette.js?v=10';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=10';
+import { T, tileBmp, gbcTile } from './tiles.js?v=10';
+import * as GB from './art/gbc.js?v=10';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=10';
+import { HERO } from './art/hero.js?v=10';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=10';
+import * as PR from './art/props.js?v=10';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=10';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -668,6 +669,7 @@ function drawGround(a, ox, oy) {
       : t === T.CLIFF || t === T.STAIRS ? a.mask(tx, ty, u => u === T.CLIFF || u === T.STAIRS)
       : t === T.RIM ? a.mask(tx, ty, u => u === T.HIGH || u === T.RIM || u === T.CLIFF || u === T.STAIRS) : a.mask(tx, ty);
     const above = a.get(tx, ty - 1), extra = (t === T.CLIFF || t === T.STAIRS) ? (above === T.HIGH || above === T.RIM ? 1 : 0) : 0;
+    if (a.kind === 'over' && t !== T.STAIRS) { drawGbcTile(a, t, tx, ty, ox, oy); continue; }
     if (t === T.BRIDGE) ctx.drawImage(tileBmp(T.WATER, 15, tx, ty, f), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
     let nb = null;
     if (a.kind === 'over' && (t === T.GRASS || t === T.PATH || t === T.DIRT)) {
@@ -683,32 +685,53 @@ function drawGround(a, ox, oy) {
     if (t === T.BRIDGE) { ctx.fillStyle = P.bark[0]; const wl = a.get(tx, ty - 1) === T.WATER; if (wl) ctx.fillRect(tx * TILE + ox - cam.x, ty * TILE + oy - cam.y, 16, 1); }
   }
 }
+// GBC overworld ground (Link's Awakening DX construction): sand, scalloped grass patches, flowers, wave water,
+// banded cliffs. Grass treats water and cliffs as its own kind so no sand seam shows along banks.
+function drawGbcTile(a, t, tx, ty, ox, oy) {
+  const X = tx * TILE + ox - cam.x, Y = ty * TILE + oy - cam.y, wf = (G.t >> 4) % 8;
+  const cls = (x, y) => { const u = a.get(x, y); if (u === T.WATER || u === T.BRIDGE) return 'w'; if (u === T.CLIFF || u === T.STAIRS) return 'c'; const g = a.ground ? a.ground[y * a.w + x] : 0; return x < 0 || y < 0 || x >= a.w || y >= a.h ? 'g' : g === 2 ? 'f' : g === 1 ? 'g' : 's'; };
+  const D8 = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0], ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1] };
+  const flags = test => Object.fromEntries(Object.entries(D8).map(([k, [dx, dy]]) => [k, test(cls(tx + dx, ty + dy), tx + dx, ty + dy)]));
+  if (t === T.WATER || t === T.BRIDGE) {
+    ctx.drawImage(gbcTile('w', tx, ty, flags(c => c === 'w'), wf & 3), X, Y);
+    if (t === T.BRIDGE) ctx.drawImage(tileBmp(T.BRIDGE, 0, tx, ty, 0), X, Y);
+    return;
+  }
+  if (t === T.CLIFF) { const up = a.get(tx, ty - 1); ctx.drawImage(gbcTile('c', tx, ty, null, 0, up === T.HIGH || up === T.RIM ? 1 : 0), X, Y); return; }
+  const k = cls(tx, ty);
+  if (k === 's') { ctx.drawImage(gbcTile('s', tx, ty), X, Y); return; }
+  const nb = flags(c => c !== 's');
+  if (t === T.RIM) { const drop = (dx, dy) => { const u = a.get(tx + dx, ty + dy); return u !== T.HIGH && u !== T.RIM && u !== T.CLIFF && u !== T.STAIRS; }; if (drop(0, -1)) nb.n = false; if (drop(1, 0)) nb.e = false; if (drop(-1, 0)) nb.w = false; }
+  ctx.drawImage(gbcTile(k, tx, ty, nb, (G.t >> 5) & 1), X, Y);
+}
+const GBX = { tree: GB.tree(), fall: GB.tree(GB.C.fall), bush: GB.bush(), fallBush: GB.bush(GB.C.fall), rock: GB.rock(), stump: GB.stump(), sign: GB.sign(), fence: GB.fence(), burrow: GB.burrow(), lily: GB.lily(),
+  cattails: [0, 1, 0, -1].map(d => { const b = GB.cattails(); if (!d) return b; const o = new Bmp(16, 16); o.blit(b, d, 0); return o; }) };   // sway: a 1 px lean
 function propSprite(p) {
   const f = Math.floor(G.t / 20);
   switch (p.type) {
-    case 'tree': return [PR.TREES[p.variant][p.v], 16, 47];   // 32x48: the crown overhangs the row above
-    case 'bush': return [PR.BUSH, 8, 14];
+    case 'tree': return [p.variant === 'autumn' ? GBX.fall : GBX.tree, 16, 31];
+    case 'bush': return [G.area && G.area.kind === 'room' ? PR.BUSH : GBX.bush, 8, 15];
     case 'bushstub': return [PR.BUSH_STUB, 8, 14];
     case 'shrub': return [PR.SHRUB, 8, 14];
-    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return p.v ? [PR.BRACKEN[i], 8, 15] : [PR.REEDS[i], 8, 23]; }
+    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [p.v ? GBX.bush : GBX.cattails[i], 8, 15]; }
     case 'reedstub': return [PR.REED_STUB, 8, 15];
-    case 'rock': return [PR.ROCK, 8, 14];
-    case 'stump': return [PR.STUMP, 8, 14];
+    case 'rock': return [GBX.rock, 8, 15];
+    case 'stump': return [GBX.stump, 8, 15];
     case 'cracked': return [PR.BOULDER_CRACKED, 8, 14];
     case 'pot': return [PR.POT, 8, 14];
     case 'chest': return [p.open ? PR.CHEST_OPEN : PR.CHEST, 8, 14];
-    case 'sign': return [PR.SIGN, 8, 14];
+    case 'sign': return [GBX.sign, 8, 15];
     case 'candle': return [p.lit ? PR.CANDLE.lit[(f + p.tx) % 2] : PR.CANDLE.unlit, 8, 15];
     case 'spikes': return [PR.SPIKES, 8, 15];
     case 'mushrooms': return [PR.MUSHROOMS, 8, 15];
     case 'flowers': return [PR.FLOWERS, 8, 15];
     case 'pebbles': return [PR.PEBBLES, 8, 15];
-    case 'lily': return [p.v ? PR.LILY_F : PR.LILY, 8, 12];
+    case 'lily': return [GBX.lily, 8, 12];
     case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 24, 30];
     case 'cave': return [PR.CAVE, 24, 31];
-    case 'burrow': return [PR.BURROW, 24, 39];
+    case 'burrow': return [GBX.burrow, 24, 31];
     case 'patch': return [PR.PATCHES[p.v], 24, 14];
-    case 'fence': return [PR.FENCE, 8, 14];
+    case 'fence': return [GBX.fence, 8, 15];
     case 'statue': return [PR.STATUE, 8, 31];
     case 'log': return [PR.LOG, 16, 14];
     case 'post': return [PR.POST, 4, 9];
@@ -730,15 +753,6 @@ function drawArea(a, ox, oy, live) {
   }
   // flat things under everyone
   for (const s of live ? G.slime : []) { const k = s.life > 60 || (s.life >> 2) % 2; if (k) { px(s.x - 2, s.y, P.leaf[3]); px(s.x - 1, s.y, P.leaf[2]); px(s.x, s.y, P.leaf[2]); px(s.x + 1, s.y + 1, P.leaf[1]); } }
-  // canopy seams: between touching trees, fill with the canopy's darkest colour so the forest is one mass
-  for (const p of a.props) {
-    if (p.type !== 'tree' || !p.nb || p.x + ox < cam.x - 40 || p.x + ox > cam.x + W + 40 || p.y + oy < cam.y - 10 || p.y + oy > cam.y + H + 50) continue;
-    const nb = p.nb, X = p.tx * TILE + ox - cam.x, Y = (p.ty - 1) * TILE + oy - cam.y;
-    if (!nb.n && !nb.s && !nb.e && !nb.w) continue;
-    ctx.fillStyle = PR.CANOPY[p.variant];
-    const x0 = nb.w ? 0 : 8, x1 = nb.e ? 32 : 24, y0 = nb.n ? 0 : 10, y1 = nb.s ? 32 : 20;
-    ctx.fillRect(Math.round(X + x0), Math.round(Y + y0), x1 - x0, y1 - y0);
-  }
   const list = [];
   for (const p of a.props) {
     if (p.x + ox < cam.x - 40 || p.x + ox > cam.x + W + 40 || p.y + oy < cam.y - 10 || p.y + oy > cam.y + H + 50) continue;
@@ -904,8 +918,6 @@ function drawDarkness() {
   dctx.putImageData(dimg, 0, 0); ctx.drawImage(dark, 0, 0);
 }
 
-// HUD after Zelda GBC / Mina: framed item slots on the left (B: needle, A: roll), counters with dim leading
-// zeros, hearts on the right. Black bar, eggshell frames, one accent colour per element.
 let hudIcons;
 function hudIcon() {
   if (hudIcons) return hudIcons;
@@ -917,33 +929,24 @@ function hudIcon() {
   hudIcons = { needle: C(needle.outline()), ball: C(ball.outline()) };
   return hudIcons;
 }
-function slot(x, label, icon) {
-  text(label, x, 6, P.egg, 1, true);
-  const bx = x + 5;
-  ctx.fillStyle = P.egg; ctx.fillRect(bx, 1, 14, 14);
-  ctx.fillStyle = P.ink; ctx.fillRect(bx + 1, 2, 12, 12);
-  ctx.fillStyle = P.stone[1]; ctx.fillRect(bx + 1, 13, 12, 1); ctx.fillRect(bx + 12, 2, 1, 12);
-  ctx.drawImage(icon, bx + 1, 2);
-}
-function counter(n, digits, x, y, hex) {     // leading zeros dimmed, Mina style
-  const s = String(n).padStart(digits, '0'), lead = s.length - String(n).length;
-  if (lead) text(s.slice(0, lead), x, y, P.stone[1]);
-  text(s.slice(lead), x + lead * 6, y, hex);
-}
+// HUD after Link's Awakening DX: a cream bar, B[ ] and A[ ] item brackets in ink, a seed counter, hearts right.
+function bracket(x, open) { ctx.fillStyle = GB.C.k; ctx.fillRect(x + (open ? 0 : 1), 2, 1, 12); ctx.fillRect(x, 2, 2, 1); ctx.fillRect(x, 13, 2, 1); }
+function slot(x, label, icon) { text(label, x, 5, GB.C.k); bracket(x + 6, true); ctx.drawImage(icon, x + 9, 3); bracket(x + 20, false); }
+function counter(n, digits, x, y, hex) { text(String(n).padStart(digits, '0'), x, y, hex); }
 function drawHUD() {
-  ctx.fillStyle = P.ink; ctx.fillRect(0, 0, W, HUD);
-  ctx.fillStyle = P.ink2; ctx.fillRect(0, HUD - 1, W, 1);
+  ctx.fillStyle = GB.C.hud[0]; ctx.fillRect(0, 0, W, HUD);
+  ctx.fillStyle = GB.C.k; ctx.fillRect(0, HUD - 1, W, 1);
   const s = G.save, ic = hudIcon();
-  slot(3, 'B', ic.needle); slot(25, 'A', ic.ball);
-  ctx.drawImage(C(PR.SEED[0]), 50, 5); counter(s.seeds, 3, 58, 5, P.gold[2]);
-  let x = 82;
-  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), x, 6); counter(s.keys, 1, x + 10, 5, P.egg); x += 20; if (s.bossKey) { ctx.drawImage(C(PR.BOSS_KEY), x, 6); x += 12; } }
+  slot(3, 'B', ic.needle); slot(30, 'A', ic.ball);
+  ctx.drawImage(C(PR.SEED[0]), 60, 4); counter(s.seeds, 3, 70, 5, GB.C.k);
+  let x = 94;
+  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), x, 4); counter(s.keys, 1, x + 10, 5, GB.C.k); x += 20; if (s.bossKey) { ctx.drawImage(C(PR.BOSS_KEY), x, 4); x += 12; } }
   if (s.wickstone) ctx.drawImage(C(PR.WICKSTONE), x, 2);
   const n = s.max / 2, hx = W - 3 - n * 9;
   for (let i = 0; i < n; i++) {
     const v = s.hp - i * 2, b = v >= 2 ? PR.HEART.full : v === 1 ? PR.HEART.half : PR.HEART.empty;
     const beat = v > 0 && s.hp <= 2 && (G.t >> 4) % 2 && i === Math.ceil(s.hp / 2) - 1 ? -1 : 0;   // low-health heartbeat
-    ctx.drawImage(C(b), hx + i * 9, 5 + beat);
+    ctx.drawImage(C(b), hx + i * 9, 4 + beat);
   }
 }
 function drawBanner() {

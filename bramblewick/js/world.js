@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=9';
-import { T, SOLID } from './tiles.js?v=9';
+import { rng, hash } from './pix.js?v=10';
+import { T, SOLID } from './tiles.js?v=10';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -337,7 +337,28 @@ export function buildOverworld(seed = 7) {
     const kind = byWater ? 'slug' : forest(x / 6, y / 6) > 0.5 ? 'moth' : 'toadstool';
     A.spawns.push({ kind, x: x * TILE + 8, y: y * TILE + 8 }); i++;
   }
-  linkTrees(A);
+  // GBC ground classes (Link's Awakening DX construction): 0 sand, 1 grass patch, 2 grass with flowers.
+  // Paths and dirt are sand corridors; the meadow noise lays bright grass patches over the sand; flower beds
+  // stay flowers; plateau tops are grass. Patches under 4 tiles are dropped so edges read as soft blobs.
+  A.ground = new Uint8Array(W * H);
+  const mead = noise(seed + 11);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = A.get(x, y), i = y * W + x;
+    A.ground[i] = t === T.HIGH || t === T.RIM ? 1 : t !== T.GRASS ? 0 : A.zone[i] === 2 ? 2 : mead(x / 4, y / 3) > 0.42 ? 1 : 0;
+  }
+  for (const [want, min] of [[1, 4], [0, 3]]) {
+    const seen = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const g = A.ground[y * W + x] ? 1 : 0;
+      if (seen[y * W + x] || g !== want || A.get(x, y) !== T.GRASS) continue;
+      const cells = [[x, y]]; seen[y * W + x] = 1;
+      for (let i = 0; i < cells.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cells[i][0] + dx, ny = cells[i][1] + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[ny * W + nx] && (A.ground[ny * W + nx] ? 1 : 0) === want && A.get(nx, ny) === T.GRASS) { seen[ny * W + nx] = 1; cells.push([nx, ny]); }
+      }
+      if (cells.length < min) for (const [cx, cy] of cells) A.ground[cy * W + cx] = want ? 0 : 1;
+    }
+  }
   return A;
 }
 

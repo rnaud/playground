@@ -2,7 +2,7 @@
 // shots, two Mina shots). Every tile is a 16x16 metatile with at most 4 colours plus the black outline:
 // light sand ground, bright grass patches with scalloped dark edges, chunky round trees on wide tan roots,
 // regular wave patterns on water, banded cliffs. Shapes are designed, then drawn with code.
-import { Bmp, hash, ellipse } from '../pix.js?v=9';
+import { Bmp, hash, ellipse } from '../pix.js?v=10';
 
 export const C = {
   k: '#181010',

@@ -3,8 +3,8 @@
 // 3 views (down, right, up); left is right mirrored. Walk = 4 frames: alternating legs, a 1 px dip on the passing beat.
 // Squash / stretch frames are made by removing / doubling whole pixel rows and columns (volume kept), never
 // by scaling, so every frame stays on the pixel grid. The scarf tail is drawn live in game.js (follow-through).
-import { P } from '../palette.js?v=9';
-import { Bmp, grid, ellipse } from '../pix.js?v=9';
+import { P } from '../palette.js?v=10';
+import { Bmp, grid, ellipse } from '../pix.js?v=10';
 
 // Four colours plus black, as Link and Mina use: spine shade, spine light, face cream, scarf teal. The grids keep
 // their finer letters (they document intent), but they all collapse onto these four.

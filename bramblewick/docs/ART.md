@@ -161,3 +161,21 @@ Defined in `js/palette.js`; this table is the reference. Phase 3 follows the GBC
 | gold (seeds, keys, reeds) | `#5e3c12` `#a36c34` `#e5ba5d` `#fbe9a0` |
 | violet (magic, boss key) | `#2a1438` `#583072` `#9060b0` `#c8a0e0` |
 | flame (candles, embers) | `#9a3412` `#d18533` `#ebcc81` `#fff2c4` |
+
+## GBC rollout (Link's Awakening DX construction)
+
+This supersedes the soul pass for the overworld, the HUD and the dungeon. The approved reference is references/mock/gbc-a.png, and the tile set is js/art/gbc.js.
+
+- Ground classes (`A.ground` in world.js):
+  - 0 is sand: paths, dirt, and the quiet meadow.
+  - 1 is a grass patch, laid where the meadow noise is above 0.42. Plateau tops are grass too.
+  - 2 is grass with flowers, used for the flower beds.
+  - Patches smaller than 4 tiles are dropped, and sand holes smaller than 3 tiles are filled.
+- Grass patch edges use an 8 px scallop drawn inside the tile, and inner corners are rounded. Grass treats water and cliffs as its own kind, so no sand seam shows along a bank.
+- Water uses regular wave strokes on 4 frames, with a dark bank line on its land sides. Cliffs are drawn as bands separated by black lines.
+- Objects come from gbc.js and each sits on whole tiles:
+  - 2x2 trees with a root skirt; an autumn screen uses the same tree in fall colours.
+  - round bushes, rocks, stumps, signs, fences, cattails and lily pads
+  - the 3x2 thatch burrow
+- The HUD is a cream bar with B[ ] and A[ ] brackets in ink, a seed counter and hearts.
+- The dungeon floor is one regular peach stud tile with no noise, and the walls are red brick (P.floor and P.brick).
