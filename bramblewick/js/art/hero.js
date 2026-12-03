@@ -1,80 +1,78 @@
-// Tansy, the hedgehog tinker. 16x16 frames, authored pixel by pixel after references/gen/hero-sheet.png.
+// Tansy, the hedgehog tinker. 16x20 frames (roll: 16x16), authored pixel by pixel after references/gen/hero-sheet.png.
 // Light from the top-left. Spines: russet ramp with eggshell tips; face mask: cream; scarf: teal.
-// 3 views (down, right, up); left is right mirrored. Walk = 4 frames: bodies bob 1 px over alternating feet.
+// 3 views (down, right, up); left is right mirrored. Walk = 4 frames: alternating legs, a 1 px dip on the passing beat.
 // Squash / stretch frames are made by removing / doubling whole pixel rows and columns (volume kept), never
 // by scaling, so every frame stays on the pixel grid. The scarf tail is drawn live in game.js (follow-through).
-import { P } from '../palette.js?v=2';
-import { Bmp, grid, ellipse } from '../pix.js?v=2';
+import { P } from '../palette.js?v=3';
+import { Bmp, grid, ellipse } from '../pix.js?v=3';
 
 const K = {
-  k: P.ink, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3], e: P.egg,
+  b: P.bark[1], k: P.ink, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3], e: P.egg,
   f: P.cream[1], F: P.cream[0], p: P.red[3], t: P.teal[1], T: P.teal[0], l: P.teal[2], B: P.bark[2],
 };
 
-// Chibi proportions, as in Zelda and Mina: the head is 12 of 16 rows (75%), eyes big and set low in the face,
-// the body a small nub under it and tiny feet. Body rows 0..13; feet rows 14..15 come from FEET.
-const TOP = [
-  '....k.k..k.k....',
-  '..k.kek..kek.k..',
-  '.kek33e33e33kek.',
-  'ke3343e44e3433ek',
-];
-const DOWN = [...TOP,
-  'k3e3Ff3333fF3e3k',
-  'k32FffF22FffF23k',
-  'k2ffffffffffff2k',
+// Chibi proportions, as in Zelda GBC and Mina: a 16x20 frame with an 11-row head (55%), big low-set eyes,
+// and a real 9-row body under it, not a nub: scarf, round cream belly, arms with hands, satchel on a strap,
+// and stubby two-tone legs with feet. Body rows 0..16; legs rows 17..19 come from LEGS (they animate).
+const mirror = half => half.map(r => r + [...r].reverse().join(''));
+const HEAD_DOWN = [
+  ...mirror(['.....k.k', '..k.kek3', '.kek3e33', 'ke343e34', 'k34kk343', 'k3kFFk2f']),
+  'k21kffffffffk12k',
   'k1ffekffffekff1k',
   'k1ffkkffffkkff1k',
-  'k1pfkkffffkkfp1k',
-  'k11FfffkkfffF11k',
-  '.k11FFFFFFFF11k.',
-  '..kkTtllttTTkk..',
-  '..k2kfBffFTk2k..',
+  'k1pfkkfkkfkkfp1k',
+  '.k11FffffffF11k.',
 ];
-const DOWN_BLINK = DOWN.map((r, y) => y === 7 || y === 8 ? 'k1ffffffffffff1k' : r);
-const UP = [...TOP,
-  'k3e3343ee3433e3k',
-  'k32e23433432e23k',
-  'k2e2323ee3232e2k',
-  'k12e23233232e21k',
-  'k1232e2332e2321k',
-  'k12123222232121k',
-  'k11212122121211k',
-  '.k111111111111k.',
-  '..kkTtlTTltTkk..',
-  '..k2k1BTT1Tk2k..',
-];
+const BODY_DOWN = mirror(['.kkTtlll', 'k2kTTttt', 'k2kfffff', 'kfkFffff', '.kk2Ffff', '..k21FFF']);
+// satchel strap from the left shoulder to the bag on the right hip
+const strap = (rows, px, bag) => {
+  const r = rows.map(x => [...x]);
+  for (const [x, y] of px) r[y][x] = 'B';
+  for (const [x, y, c] of bag) r[y][x] = c;
+  return r.map(x => x.join(''));
+};
+const BAG_R = [[10, 14, 'k'], [11, 14, 'B'], [12, 14, 'B'], [13, 14, 'k'], [10, 15, 'k'], [11, 15, 'b'], [12, 15, 'B'], [13, 15, 'k'], [10, 16, 'k'], [11, 16, 'k'], [12, 16, 'k'], [13, 16, 'k']];
+const DOWN = strap([...HEAD_DOWN, ...BODY_DOWN], [[5, 13], [6, 13], [7, 14], [8, 14], [9, 15]], BAG_R);
+const DOWN_BLINK = DOWN.map((r, y) => y === 7 ? 'k1ffffffffffff1k' : y === 9 ? 'k1pffffkkffffp1k' : r);
+const UP = strap([
+  ...mirror(['.....k.k', '..k.kek3', '.kek3e33', 'ke343e34', 'k34kk343', 'k3k12k3e', 'k2e2k232', 'k12e2323', 'k1232e32', 'k12123e2', '.k112121']),
+  ...mirror(['.kkTtTTt', 'k2kTTTTT', 'k2k2e232', 'kfk12e21', '.kk2121e', '..k11111']),
+], [[10, 13], [9, 13], [8, 14], [7, 14], [6, 15]], BAG_R.map(([x, y, c]) => [15 - x, y, c]));
 const SIDE = [
   '...k.k.k........',
   '..kek3kek.k.....',
-  '.ke33e3e33kFk...',
-  'ke3343e433kfFk..',
-  'k343e3443Fffffk.',
-  'k3e2322Fffekffk.',
-  'k2e2321fffkkfffk',
-  'k22321pffkkfffkk',
-  'k12121Fffffffkk.',
-  'k1212FFffffFk...',
-  '.k1121FFFFFk....',
-  '..kk1111kkk.....',
-  '...kTtllTk......',
-  '..kBBkFFk.......',
+  '.ke33e3e33kek...',
+  'ke3343e4334kkk..',
+  'k343e344e3kFFk..',
+  'k3e3343e3kFfffk.',
+  'k2e2343Fffffffk.',
+  'k2e232Ffffekfffk',
+  'k1232Fffffkkffkk',
+  'k1212Fffffkkpffk',
+  '.k1212FFfffffFk.',
+  '..kk1TtllttTk...',
+  '..k21kTTTTkffk..',
+  '.k212kBBkfffk...',
+  '.k121kBbkFffk...',
+  '..k11kkkFFFk....',
+  '...k111FFFk.....',
 ];
-const SIDE_BLINK = SIDE.map((r, y) => y === 5 ? 'k3e2322Fffffffk.' : y === 6 ? 'k2e2321ffffffffk' : r);
+const SIDE_BLINK = SIDE.map((r, y) => y === 7 ? 'k2e232Fffffffffk' : r);
 
-const FEET = {
-  down: [['....k11kk11k....', '.....kk..kk.....'],   // stand / passing
-         ['....k11k.kk.....', '.....kk.........'],   // left foot down
-         ['.....kk.k11k....', '..........kk....']],  // right foot down
-  side: [['....k1kk1k......', '.....k..k.......'],
-         ['...k1k..k1k.....', '....k....k......'],
-         ['.....k1k1k......', '......kk........']],
+const LEGS = {
+  down: [['...kBBk..kBBk...', '..kBBbk..kbBBk..', '..kkkkk..kkkkk..'],   // stand / passing
+         ['...kBBk..kBBk...', '..kBBbk..kkkk...', '..kkkkk.........'],   // left foot down, right lifted
+         ['...kBBk..kBBk...', '...kkkk..kbBBk..', '.........kkkkk..']],  // right foot down
+  side: [['....kBBkBBk.....', '...kBBkkBBbk....', '...kkkk.kkkk....'],
+         ['...kBBk.kBBk....', '..kBBk...kBBk...', '..kkk.....kkk...'],   // stride
+         ['.....kBBBk......', '.....kBBbk......', '.....kkkkk......']],  // legs passing
 };
 
-function frame(body, feet, bob) {
-  const b = new Bmp(16, 16);
-  b.blit(grid(feet, K), 0, 14);
-  b.blit(grid(body, K), 0, bob);
+function frame(body, legs, bob) {
+  const b = new Bmp(16, 20), g = grid(body, K);
+  b.blit(grid(legs, K), 0, 17);
+  b.blit(g, 0, bob);
+  if (bob < 0) for (let x = 0; x < 16; x++) { const h = g.hex(x, g.h - 1); if (h) b.set(x, 16, h); }   // no gap above the legs
   return b;
 }
 
@@ -99,18 +97,18 @@ export function squash(b, n, at = 6) {
 // frames[dir][i]: dir in down/up/right/left; i = 0 stand, 1..4 walk
 function build() {
   const out = {};
-  for (const [dir, body, feet] of [['down', DOWN, FEET.down], ['up', UP, FEET.down], ['right', SIDE, FEET.side]]) {
+  for (const [dir, body, feet] of [['down', DOWN, LEGS.down], ['up', UP, LEGS.down], ['right', SIDE, LEGS.side]]) {
     // walk: contact L (body up), passing (squashed 1 px: weight down), contact R, passing
-    const pass = squash(frame(body, feet[0], 0), 1, 11);
+    const pass = squash(frame(body, feet[0], 0), 1, 13);
     out[dir] = [frame(body, feet[0], 0), frame(body, feet[1], -1), pass, frame(body, feet[2], -1), pass];
   }
   out.left = out.right.map(f => f.flipX());
-  out.blink = { down: frame(DOWN_BLINK, FEET.down[0], 0), up: out.up[0], right: frame(SIDE_BLINK, FEET.side[0], 0) };
+  out.blink = { down: frame(DOWN_BLINK, LEGS.down[0], 0), up: out.up[0], right: frame(SIDE_BLINK, LEGS.side[0], 0) };
   out.blink.left = out.blink.right.flipX();
   // attack: anticipation pose (lean back, 1 px squash) then strike pose (lean in, stance wide)
-  out.windup = { down: squash(frame(DOWN, FEET.down[0], 0), 1), up: squash(frame(UP, FEET.down[0], 0), 1), right: squash(frame(SIDE, FEET.side[0], 0), 1) };
+  out.windup = { down: squash(frame(DOWN, LEGS.down[0], 0), 1), up: squash(frame(UP, LEGS.down[0], 0), 1), right: squash(frame(SIDE, LEGS.side[0], 0), 1) };
   out.windup.left = out.windup.right.flipX();
-  out.strike = { down: frame(DOWN, FEET.down[0], 1), up: frame(UP, FEET.down[0], -1), right: frame(SIDE, FEET.side[1], 0) };
+  out.strike = { down: frame(DOWN, LEGS.down[0], 1), up: frame(UP, LEGS.down[0], -1), right: frame(SIDE, LEGS.side[1], 0) };
   out.strike.left = out.strike.right.flipX();
   // idle breath: 1 px squash on the exhale
   out.breath = { down: squash(out.down[0], 1), up: squash(out.up[0], 1), right: squash(out.right[0], 1) };

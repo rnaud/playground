@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=2';
-import { T, SOLID } from './tiles.js?v=2';
+import { rng, hash } from './pix.js?v=3';
+import { T, SOLID } from './tiles.js?v=3';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 

@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=2';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=2';
-import { T, tileBmp } from './tiles.js?v=2';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=2';
-import { HERO } from './art/hero.js?v=2';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=2';
-import * as PR from './art/props.js?v=2';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=2';
+import { P } from './palette.js?v=3';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=3';
+import { T, tileBmp } from './tiles.js?v=3';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=3';
+import { HERO } from './art/hero.js?v=3';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=3';
+import * as PR from './art/props.js?v=3';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=3';
 
 const W = 256, H = 144, HUD = 14;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -787,10 +787,10 @@ function drawHero() {
   const scarfBehind = dir !== 'up';
   if (showNeedle && needleBehind) drawNeedle(h);
   if (scarfBehind && h.state !== 'roll' && h.state !== 'curl') drawScarf(h, z);
-  spr(b, h.x - 8, h.y - 13 - z, { flash: h.state === 'hurt' && (h.st >> 1) % 2 === 0 });
+  spr(b, h.x - 8, h.y - b.h + 3 - z, { flash: h.state === 'hurt' && (h.st >> 1) % 2 === 0 });
   if (!scarfBehind && h.state !== 'roll' && h.state !== 'curl') drawScarf(h, z);
   if (showNeedle && !needleBehind) drawNeedle(h);
-  if (h.state === 'item' && h.carry) { const ib = h.carry === 'key' ? PR.KEY : h.carry === 'bossKey' ? PR.BOSS_KEY : h.carry === 'wickstone' ? PR.WICKSTONE : h.carry === 'heartContainer' ? PR.HEART_CONTAINER : PR.SEED[0]; spr(ib, h.x - (ib.w >> 1), h.y - 15 - ib.h - Math.min(4, h.st >> 2)); }
+  if (h.state === 'item' && h.carry) { const ib = h.carry === 'key' ? PR.KEY : h.carry === 'bossKey' ? PR.BOSS_KEY : h.carry === 'wickstone' ? PR.WICKSTONE : h.carry === 'heartContainer' ? PR.HEART_CONTAINER : PR.SEED[0]; spr(ib, h.x - (ib.w >> 1), h.y - 19 - ib.h - Math.min(4, h.st >> 2)); }
 }
 function drawScarf(h, z) {
   const s = h.scarf;
@@ -802,7 +802,7 @@ function drawScarf(h, z) {
 // two frames into recovery (follow-through), then breaks into a checker dither and is gone.
 const FACE_A = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 function drawNeedle(h) {
-  const a0 = FACE_A[h.face], cx = h.x + (h.face === 'up' ? 3 : h.face === 'down' ? -3 : 0), cy = h.y - 6;
+  const a0 = FACE_A[h.face], cx = h.x + (h.face === 'up' ? 3 : h.face === 'down' ? -3 : 0), cy = h.y - 4;
   const sweep = Math.PI * 0.75, start = a0 - sweep / 2, dirS = h.face === 'left' || h.face === 'up' ? -1 : 1;
   let a;
   if (h.state === 'windup') a = a0 - dirS * (sweep / 2 + 0.35);               // drawn back
@@ -915,7 +915,7 @@ function render() {
   // staging: when a tree crown hides Tansy, show her silhouette through it
   const h = G.hero;
   if (G.area.kind === 'over' && G.area.props.some(p => p.type === 'tree' && h.y < p.y && h.y > p.y - 38 && Math.abs(h.x - p.x) < 16)) {
-    const hb = h.state === 'roll' ? HERO.roll[0] : HERO[h.face][0]; spr(silOf(hb), h.x - 8, h.y - 13 - Math.round(h.z));
+    const hb = h.state === 'roll' ? HERO.roll[0] : HERO[h.face][0]; spr(silOf(hb), h.x - 8, h.y - hb.h + 3 - Math.round(h.z));
   }
   for (const s of G.shots) { const b = s.kind === 'ember' ? EMBER[(G.t >> 2) % 2] : SPORE[(G.t >> 3) % 2]; spr(b, s.x - (b.w >> 1), s.y - (b.h >> 1)); }
   drawFx();
@@ -941,7 +941,7 @@ function drawTitle() {
   text('A TALE OF THE FEN', (W - textWidth('A TALE OF THE FEN')) >> 1, 53, P.teal[2]);
   // Tansy idling with a blink
   const b = (G.t % 160) > 152 ? HERO.blink.down : (G.t % 70) > 54 ? HERO.breath.down : HERO.down[0];
-  ctx.drawImage(C(SH.s), 124, 95); ctx.drawImage(C(b), 120, 82);
+  ctx.drawImage(C(SH.s), 124, 95); ctx.drawImage(C(b), 120, 98 - b.h);
   if ((G.t >> 5) % 2) text('PRESS ENTER', (W - textWidth('PRESS ENTER')) >> 1, 108, P.egg);
   ctx.fillStyle = P.ink; ctx.fillRect(0, 120, W, 24);
   for (const [i, l] of ['MOVE: ARROWS / WASD    STRIKE: J Z SPACE', 'ROLL: K X SHIFT    MUTE: M'].entries()) text(l, (W - textWidth(l, true)) >> 1, 125 + i * 8, P.stone[3], 1, true);
@@ -959,7 +959,7 @@ function drawWin() {
   text(`TIME   ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 80, 60, P.egg);
   text(`SEEDS ${s.seeds}`, 80, 70, P.gold[2]);
   text(`HEARTS ${s.max / 2}`, 80, 80, P.red[3]);
-  ctx.drawImage(C(HERO.down[(G.winT >> 3) % 2 ? 0 : 0]), 160, 62); ctx.drawImage(C(PR.SHRINE.lit[(G.t >> 4) % 2]), 172, 50);
+  ctx.drawImage(C(HERO.down[0]), 160, 58); ctx.drawImage(C(PR.SHRINE.lit[(G.t >> 4) % 2]), 172, 50);
   if (G.winT > 90 && (G.t >> 5) % 2) text('PRESS ENTER', (W - textWidth('PRESS ENTER')) >> 1, 100, P.teal[2]);
 }
 

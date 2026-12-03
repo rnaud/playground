@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=2';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=2';
+import { P } from './palette.js?v=3';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=3';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
