@@ -1,7 +1,7 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=7';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=7';
+import { P } from '../palette.js?v=8';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=8';
 
 const k = P.ink;
 
@@ -22,23 +22,26 @@ function grounded(b, shade, rows = 3) {
 function tree(seed, ramp, opts = {}) {
   // exactly 2x2 tiles (32x32), as in Zelda GBC: a round crown filling the top 3/4, a short trunk with roots
   const W = 32, H = 32, b = new Bmp(W, H), r = (i) => hash(seed, i, 77);
+  // full: a tree inside the forest (another tree stands south of it) shows no trunk; lower clumps fill the
+  // block so its crown meets the crown below edge to edge
   const lobes = [[16, 12, 14.5, 10.5], [7, 15, 6.5, 6], [25, 15, 6.5, 6], [16, 6, 9, 5.5]];
-  for (let y = 18; y < H - 1; y++) {
+  if (opts.full) lobes.push([8, 25, 7.5, 7], [24, 25, 7.5, 7], [16, 27, 8.5, 5.5]);
+  const CY = opts.full ? H : 25;
+  if (!opts.full) for (let y = 18; y < H - 1; y++) {
     const flare = y > H - 5 ? (y - (H - 5)) : 0, x0 = 12 - flare, x1 = 19 + flare;
     for (let x = x0; x <= x1; x++) b.set(x, y, x === x0 ? P.bark[3] : x >= x1 - 1 ? P.bark[1] : P.bark[2]);
   }
-  for (let x = 11; x < 21; x++) b.set(x, 24, P.bark[0]);          // crown shadow across the trunk
-  b.set(15, 27, P.bark[0]); b.set(15, 28, P.bark[0]);              // a knot
-  for (let y = 0; y < 25; y++) for (let x = 0; x < W; x++) {
+  if (!opts.full) { for (let x = 11; x < 21; x++) b.set(x, 24, P.bark[0]); b.set(15, 27, P.bark[0]); b.set(15, 28, P.bark[0]); }   // crown shadow, knot
+  for (let y = 0; y < CY; y++) for (let x = 0; x < W; x++) {
     if (!lobes.some(([cx, cy, rx, ry]) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; return nx * nx + ny * ny <= 1; })) continue;
-    if (x < 1 || x > W - 2 || y < 1) continue;                     // keep a pixel for the outline
+    if (x < 1 || x > W - 2 || y < 1 || y > H - 2) continue;        // keep a pixel for the outline
     // flat GBC shading: 3 colours (light / base / shade) in big clean shapes, light from the top-left
-    const lx = (x - 10) / 18, ly = (y - 4) / 20, d = Math.hypot(lx, ly);
+    const lx = (x - 10) / 18, ly = (y - 4) / (opts.full ? 26 : 20), d = Math.hypot(lx, ly);
     let c = d < 0.42 ? ramp[3] : d < 0.85 ? ramp[2] : ramp[1];
     if (opts.strands && y > 12 && x % 4 === (seed & 3) && c !== ramp[3]) c = ramp[1];
     b.set(x, y, c);
   }
-  if (opts.strands) {   // hanging willow strands below the crown edge, kept inside the 2x2 block
+  if (opts.strands && !opts.full) {   // hanging willow strands below the crown edge, kept inside the 2x2 block
     for (let x = 2; x < W - 2; x++) {
       let y = 24; while (y > 0 && !b.on(x, y)) y--;
       if (y < 10 || x % 2 !== (seed & 1) || (x >= 11 && x <= 20)) continue;
@@ -49,7 +52,7 @@ function tree(seed, ramp, opts = {}) {
   // black linework between the clumps (Zelda draws a tree as outlined clumps, not a gradient):
   // a pixel is ink where the lobe that owns it changes below or to the right
   const owner = (x, y) => { let o = -1; lobes.forEach(([cx, cy, rx, ry], i) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; if (nx * nx + ny * ny <= 1) o = i; }); return o; };
-  for (let y = 0; y < 25; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < CY; y++) for (let x = 0; x < W; x++) {
     const o = owner(x, y); if (!b.on(x, y)) continue; if (o < 0) continue;
     const ob = owner(x, y + 1), or = owner(x + 1, y);
     if ((ob >= 0 && ob !== o && o > ob) || (or >= 0 && or !== o && o > or) || (owner(x - 1, y) >= 0 && owner(x - 1, y) !== o && o > owner(x - 1, y))) b.set(x, y, P.ink);
@@ -67,6 +70,11 @@ export const TREES = {
   willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[4] })),
   autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.orange[4] })),
 };
+export const TREES_FULL = {
+  willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[4], full: true })),
+  autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.orange[4], full: true })),
+};
+export const CANOPY = { willow: P.olive[0], autumn: P.orange[0] };   // the dark between touching crowns
 
 // ---------- small flora ----------
 const BUSH_K = { k, 1: P.leaf[0], 2: P.leaf[1], 3: P.leaf[2], 4: P.leaf[3] };
@@ -258,6 +266,27 @@ function cave() {
   return b.outline();
 }
 export const CAVE = cave();
+
+// Tansy's burrow (3x2 tiles): a turf mound in flat GBC bands with a round wooden door on the middle tile,
+// a stone step and a little round window. The start path begins at its door.
+function burrow() {
+  const b = new Bmp(48, 32), G = [P.moss[0], P.moss[1], P.moss[2], P.moss[3]];
+  ellipse(b, 24, 30, 23, 28, (x, y, nx, ny) => {
+    if (y < 2 || x < 1 || x > 46 || y > 30) return null;
+    const l = nx * 0.6 + ny * 0.8;
+    return l < -0.55 ? G[3] : l < 0.2 ? G[2] : G[1];
+  });
+  for (let x = 2; x < 46; x++) for (const y of [28, 29, 30]) if (b.on(x, y)) b.set(x, y, G[0]);   // dark bottom band (3/4 depth)
+  for (const [x, y] of [[13, 8], [14, 8], [30, 6], [31, 6], [36, 12], [37, 12], [9, 15], [10, 15]]) if (b.on(x, y)) b.set(x, y, P.olive[4]);   // tuft highlights
+  // door: a round-topped plank door with an ink frame, the middle tile exactly
+  ellipse(b, 24, 22, 7, 8, (x, y, nx, ny) => y > 29 ? null : Math.hypot(nx, ny) > 0.82 ? P.ink : x % 3 === 0 ? P.bark[1] : nx < -0.3 ? P.bark[3] : P.bark[2]);
+  for (let y = 22; y < 30; y++) { b.set(17, y, P.ink); b.set(31, y, P.ink); for (let x = 18; x < 31; x++) if (!b.on(x, y) || b.hex(x, y) === G[0] || b.hex(x, y) === G[1] || b.hex(x, y) === G[2]) b.set(x, y, x % 3 === 0 ? P.bark[1] : x < 21 ? P.bark[3] : P.bark[2]); }
+  b.set(28, 24, P.gold[2]); b.set(28, 25, P.gold[1]);                                                   // knob
+  for (let x = 16; x < 33; x++) { b.set(x, 30, P.stone[2]); b.set(x, 31, P.ink); } b.set(16, 30, P.ink); b.set(32, 30, P.ink);   // step
+  ellipse(b, 38, 18, 3, 3, (x, y, nx, ny) => Math.hypot(nx, ny) > 0.7 ? P.ink : ny < 0 ? P.gold[3] : P.gold[2]);   // lit window
+  return b.outline();
+}
+export const BURROW = burrow();
 
 // ---------- particles ----------
 export const PUFF = [3, 5, 6, 6].map((r, i) => {    // death puff: grows, then thins out by dither

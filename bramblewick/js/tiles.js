@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=7';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=7';
+import { P } from './palette.js?v=8';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=8';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -104,20 +104,35 @@ function zoneGround(z, x0, y0, fl) { return z === 1 ? lawn() : z === 2 ? flowerb
 function blended(x, y, eb, vx, vy) {
   const b = plain(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt;
   const own = (lx, ly) => (eb >> ((Math.floor(ly / 16) + 1) * 3 + (Math.floor(lx / 16) + 1))) & 1;
-  const ev = (lx, ly) => own(lx, ly) ? field(eb, lx, ly) - 0.22 + (wnoise(wx0 + lx, wy0 + ly) - 0.5) * 0.4 : -1;
+  // distance (px) from a pixel to the nearest grass tile of the 3x3 neighbourhood, with convex corners rounded:
+  // a continuous world-space field, so the edge never notches at a tile seam
+  const g = (i, j) => !((eb >> ((j + 1) * 3 + (i + 1))) & 1);
+  const dist = (lx, ly) => {
+    const px = lx + 0.5, py = ly + 0.5, ti = Math.floor(lx / 16), tj = Math.floor(ly / 16);
+    const rd = (i, j) => { const dx = Math.max(i * 16 - px, 0, px - (i * 16 + 16)), dy = Math.max(j * 16 - py, 0, py - (j * 16 + 16)); return Math.hypot(dx, dy); };
+    let d = 99;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (g(i, j)) d = Math.min(d, rd(i, j));
+    const R = 7;
+    for (const [a, b] of [[[0, -1], [1, 0]], [[1, 0], [0, 1]], [[0, 1], [-1, 0]], [[-1, 0], [0, -1]]]) {
+      if (!g(...a) || !g(...b) || ti !== 0 || tj !== 0) continue;
+      const da = rd(...a), db = rd(...b);
+      if (da < R && db < R) d = Math.min(d, R - Math.hypot(R - da, R - db));
+    }
+    return d;
+  };
+  const ev = (lx, ly) => own(lx, ly) ? dist(lx, ly) - (1.5 + wnoise(wx0 + lx, wy0 + ly) * 3.5) : -1;
   const M = new Uint8Array(18 * 18);   // earth mask with a 1 px margin, cleaned of lone pixels
-  for (let ly = -1; ly < 17; ly++) for (let lx = -1; lx < 17; lx++) M[(ly + 1) * 18 + lx + 1] = ev(lx, ly) > EDGE ? 1 : 0;
+  for (let ly = -1; ly < 17; ly++) for (let lx = -1; lx < 17; lx++) M[(ly + 1) * 18 + lx + 1] = ev(lx, ly) > 0 ? 1 : 0;
   const m = (lx, ly) => M[(ly + 1) * 18 + lx + 1];
   const C = M.slice();
   for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
     const n = m(lx - 1, ly) + m(lx + 1, ly) + m(lx, ly - 1) + m(lx, ly + 1);
     C[(ly + 1) * 18 + lx + 1] = m(lx, ly) ? (n >= 2 ? 1 : 0) : (n >= 3 ? 1 : 0);
   }
-  const e = (lx, ly) => lx < -1 || ly < -1 || lx > 16 || ly > 16 ? 0 : C[(ly + 1) * 18 + lx + 1];
+  const e = (lx, ly) => lx < -1 || ly < -1 || lx > 16 || ly > 16 ? (ev(lx, ly) > 0 ? 1 : 0) : C[(ly + 1) * 18 + lx + 1];   // beyond the margin: the raw field (no seam)
   for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
     if (!e(lx, ly)) continue;
-    const sp = hash((wx0 + lx) >> 1, wy0 + ly, 311);
-    b.set(lx, ly, !e(lx, ly - 1) ? P.grass[2] : !e(lx, ly - 2) ? D[3] : sp < 0.03 ? D[3] : D[4]);   // grass lip, one shade row, flat fill
+    b.set(lx, ly, !e(lx, ly - 1) ? P.grass[2] : !e(lx, ly - 2) ? D[3] : D[4]);   // grass lip, one shade row, flat fill (no specks)
   }
   return b;
 }
@@ -146,11 +161,22 @@ function water(m, x0, y0, f) {
     }
   }
   if (hash(x0, y0, f + 20) < 0.08) { const gx = 4 + ((x0 * 5 + f * 3) % 8), gy = 4 + ((y0 * 3 + f) % 8); b.set(gx, gy, W[5]); b.set(gx + 1, gy, W[4]); }
-  const foam = (x, y) => b.set(x, y, W[5]);
-  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[2]); b.set(x, 1, P.dirt[2]); b.set(x, 2, P.dirt[1]); b.set(x, 3, P.dirt[0]); if ((x + f) % 4) foam(x, 4); }
-  if (!(m & 4)) for (let x = 0; x < 16; x++) { b.set(x, 15, P.grass[2]); if ((x + f) % 3) foam(x, 14); }
-  if (!(m & 8)) for (let y = m & 1 ? 0 : 4; y < 16; y++) { b.set(0, y, P.grass[2]); b.set(1, y, P.dirt[0]); if ((y + f) % 3) foam(2, y); }
-  if (!(m & 2)) for (let y = m & 1 ? 0 : 4; y < 16; y++) { b.set(15, y, P.grass[2]); b.set(14, y, P.dirt[0]); if ((y + f) % 3) foam(13, y); }
+  // shores (Zelda): a north bank shows its earth face and casts a dark shadow line on the water; the other
+  // shores are a solid light shallow band, never a dashed foam line; outer corners are rounded off.
+  const land = P.grass[3];
+  const N = !(m & 1), E = !(m & 2), S = !(m & 4), Wd = !(m & 8);
+  if (E) for (let y = 0; y < 16; y++) { b.set(15, y, W[4]); b.set(14, y, W[3]); }
+  if (Wd) for (let y = 0; y < 16; y++) { b.set(0, y, W[4]); b.set(1, y, W[3]); }
+  if (S) for (let x = 0; x < 16; x++) { b.set(x, 15, W[4]); b.set(x, 14, W[3]); }
+  if (N) for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[2]); b.set(x, 1, P.dirt[2]); b.set(x, 2, P.dirt[1]); b.set(x, 3, P.ink); b.set(x, 4, W[0]); if (b.hex(x, 5) === W[4]) b.set(x, 5, W[3]); }
+  const corner = (cx, cy, sx, sy) => {   // round a land/land corner with a 3 px radius
+    for (const [dx, dy] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [0, 2]]) b.set(cx + dx * sx, cy + dy * sy, land);
+    for (const [dx, dy] of [[3, 0], [2, 1], [1, 2], [0, 3]]) b.set(cx + dx * sx, cy + dy * sy, P.ink);
+  };
+  if (S && Wd) corner(0, 15, 1, -1);
+  if (S && E) corner(15, 15, -1, -1);
+  if (N && Wd) for (let y = 0; y < 5; y++) { b.set(0, y, y < 1 ? P.grass[2] : P.dirt[1]); b.set(1, y, y < 1 ? P.grass[2] : P.dirt[1]); }
+  if (N && E) for (let y = 0; y < 5; y++) { b.set(15, y, y < 1 ? P.grass[2] : P.dirt[1]); b.set(14, y, y < 1 ? P.grass[2] : P.dirt[1]); }
   return b;
 }
 
@@ -164,28 +190,39 @@ function bridge() {
 }
 
 // --- elevation ---
-// Cliff face (the front of a plateau, seen in 3/4 view): vertical rock slabs of varying width with a lit
-// left edge and dark cracks, continuing across tiles (slab edges are laid out along a 128 px world strip),
-// one horizontal break per tile, moss, a grass overhang on the top row and a contact shadow at the foot.
-const SLABS = (() => { const e = []; for (let x = 0, i = 0; x < 128; i++) { e.push(x); x += 4 + Math.floor(hash(i, 3, 41) * 4); } e.push(128); return e; })();
+// Cliff face (the front of a plateau, seen in 3/4 view), two tiles tall. Zelda draws it as stacked rock
+// slabs: horizontal strata of offset blocks, each block lit on its top row and shaded on its bottom row, with
+// ink cracks between blocks. The upper tile is lighter than the lower one (light falls from above), the top
+// has a grass overhang, the foot a contact shadow, and open ends get a rounded, outlined cap.
 function cliff(m, cx, top) {
-  const b = grass(cx * 13, 5), S = P.stone;
-  const L = m & 8 ? 0 : 2, R = m & 2 ? 16 : 14, brk = 5 + Math.floor(hash(cx, top, 9) * 6);
-  for (let x = L; x < R; x++) {
-    const wx = cx * 16 + x, si = SLABS.findIndex((e, i) => wx >= e && wx < SLABS[i + 1]), s0 = SLABS[si], s1 = SLABS[si + 1], u = wx - s0;
-    const shift = hash(si, top, 17) < 0.5 ? 0 : 3;
-    for (let y = 0; y < 16; y++) {
-      const crack = u === s1 - s0 - 1, edge = u === 0, br = y === brk + (si % 2 ? shift : 0);
-      b.set(x, y, crack ? S[0] : br ? (u < 2 ? S[1] : S[0]) : edge ? S[3] : u === 1 && y % 7 !== 3 ? S[3] : u >= s1 - s0 - 2 ? S[1] : S[2]);
-      if (br && !crack) b.set(x, y + 1, S[3]);
-    }
-    if (hash(wx, top, 23) < 0.18) { const y = 3 + Math.floor(hash(wx, 7, top) * 9); b.set(x, y, P.moss[2]); b.set(x, y + 1, P.moss[1]); }
+  const b = new Bmp(16, 16), S = P.stone;
+  const openW = !(m & 8), openE = !(m & 2);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const gy = (top ? 0 : 16) + y, wx = cx * 16 + x;
+    if (gy < 3) continue;
+    const st = Math.floor((gy - 3) / 5), v = (gy - 3) % 5, off = Math.floor(hash(st, 7, 41) * 16), q = (wx + off) % 16, u = q < 6 ? q : q - 6;   // blocks of 6 and 10 px: irregular, yet they tile with the 128 px cache period
+    const hiC = gy < 16 ? S[3] : S[2], midC = gy < 16 ? S[2] : S[1], loC = gy < 16 ? S[1] : S[0];   // obstacles stay mid-dark
+    let c = v === 0 ? hiC : v === 4 ? S[0] : v === 3 ? loC : midC;
+    if (u === 0 && v < 4) c = P.ink;                       // the crack between two blocks
+    if (u === 1 && v > 0 && v < 3) c = hiC;               // lit left edge of a block
+    const bw = q < 6 ? 6 : 10, edge = u === 1 || u === bw - 1;
+    if (edge && v === 0) c = P.ink;                       // rounded shoulders: each block reads as a boulder,
+    if (edge && v === 3) c = S[0];                        // not a brick
+    b.set(x, y, c);
   }
-  if (top) for (let x = L; x < R; x++) { b.set(x, 0, P.grass[3]); b.set(x, 1, P.grass[2]); b.set(x, 2, P.ink); if ((x + cx * 3) % 5 === 0) { b.set(x, 2, P.grass[2]); b.set(x, 3, P.grass[1]); b.set(x, 4, P.ink); } }
-  else for (let x = L; x < R; x++) { b.set(x, 13, S[1]); b.set(x, 14, S[0]); b.set(x, 15, P.ink); }
-  if (!(m & 8)) for (let y = 0; y < 16; y++) { b.set(L, y, P.ink); b.set(L + 1, y, S[3]); }
-  if (!(m & 2)) for (let y = 0; y < 16; y++) b.set(R - 1, y, P.ink);
-  return b;
+  if (top) for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[3]); b.set(x, 1, P.grass[2]); b.set(x, 2, P.ink); if ((x + cx * 3) % 6 === 0) { b.set(x, 3, P.grass[2]); b.set(x, 4, P.ink); } }
+  else for (let x = 0; x < 16; x++) { b.set(x, 14, S[0]); b.set(x, 15, P.ink); }
+  const cap = (x0, dir) => {   // rounded end cap: ink outline, a lit edge, clipped corners
+    for (let y = 0; y < 16; y++) { b.set(x0, y, P.ink); if (b.hex(x0 + dir, y) !== P.ink) b.set(x0 + dir, y, dir > 0 ? S[3] : S[0]); }
+    if (top) { b.clear(x0, 0); b.clear(x0, 1); b.clear(x0 + dir, 0); b.clear(x0, 2); b.set(x0 + dir, 1, P.ink); b.set(x0 + 2 * dir, 0, P.ink); }
+    else { b.clear(x0, 15); b.set(x0 + dir, 15, P.ink); }
+  };
+  if (openW) cap(0, 1);
+  if (openE) cap(15, -1);
+  // whatever is left transparent shows the ground under it
+  const g = grass(cx * 13, 5), out = new Bmp(16, 16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) out.set(x, y, b.on(x, y) ? b.hex(x, y) : g.hex(x, y));
+  return out;
 }
 // Plateau top edge on the W / E / N sides: a lit grass lip and a narrow rock side face.
 function rim(m, x0, y0) {
@@ -213,25 +250,13 @@ function vnoise(x, y) {
   return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
 }
 function floor(tx, ty) {
-  // world-space layout over an 8x8-tile tile-able block: worn 32x32 flagstones in running bond, sunk into
-  // mottled packed earth. Some stones are worn away entirely; seams are dark with a lit top-left lip.
-  const b = new Bmp(16, 16), D = P.floor, r = i => hash(tx, ty, 120 + i);
-  const stone = (X, Y) => { const row = Math.floor(Y / 32), col = Math.floor((X + (row % 2) * 16) / 32); return [col, row, (X + (row % 2) * 16) % 32, Y % 32]; };   // 2x2-tile slabs, seams on tile edges
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const X = (tx * 16 + x) & 127, Y = (ty * 16 + y) & 127;
-    const [c, rw, u, v] = stone(X, Y), keep = hash(c & 3, rw & 7, 77) < 0.7, lit = hash(c & 3, rw & 7, 78);
-    const m = vnoise(X / 9, Y / 7);
-    let col = m < 0.22 ? D[1] : D[2];   // flat fill, one large worn patch shade
-    if (keep) {
-      if (u === 31 || v === 31) col = P.ink;   // bold black seams (Mina)
-      else if ((u === 0 || v === 0) && lit > 0.3) col = D[3];
-      if (u === 31 && v === 31) col = D[0];
-    }
-    b.set(x, y, col);
-  }
-  for (let i = 0; i < 2; i++) { const x = 2 + Math.floor(r(i) * 11), y = 2 + Math.floor(r(i + 3) * 11); if (r(i + 40) < 0.5) { b.set(x, y, P.stone[2]); b.set(x + 1, y, P.stone[3]); b.set(x, y + 1, D[0]); b.set(x + 1, y + 1, D[1]); } }
-  if (r(7) < 0.25) { const x = 3 + Math.floor(r(8) * 9), y = 3 + Math.floor(r(9) * 9); b.set(x, y, D[0]); b.set(x + 1, y + 1, D[0]); b.set(x + 1, y + 2, D[0]); b.set(x + 2, y + 2, D[0]); }
-  if (r(10) < 0.3) { const x = 3 + Math.floor(r(11) * 9), y = 4 + Math.floor(r(12) * 8); tuft(b, x, y, P.moss[0], P.moss[1], P.moss[2]); }
+  // Zelda dungeon floor: one quiet tile repeated, a flat fill with a lit top-left bevel and a shaded
+  // bottom-right one, so the room reads as a grid and every sprite on it stands out. No mottle, no specks.
+  const b = new Bmp(16, 16), D = P.floor;
+  b.rect(0, 0, 16, 16, D[2]);
+  for (let i = 0; i < 16; i++) { b.set(i, 0, D[3]); b.set(0, i, D[3]); b.set(i, 15, D[1]); b.set(15, i, D[1]); }
+  b.set(15, 0, D[2]); b.set(0, 15, D[2]);
+  for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) b.set(x, y, D[1]);   // a small centre stud, the tile's one motif
   return b;
 }
 // north wall face: warm stone bricks, lit top edges, mortar, moss tufts, contact shadow with the floor
@@ -246,25 +271,23 @@ function wall(x0, y0) {
     if (r(row + 20) < 0.25) { const x = (off + 1 + Math.floor(r(row + 30) * 5)) % 16; b.set(x, y + 2, B[2]); b.set(x + 1, y + 2, B[2]); }
   }
   for (let x = 0; x < 16; x++) { b.set(x, 15, B[0]); b.set(x, 14, B[1]); }
-  if (r(22) < 0.35) tuft(b, 2 + Math.floor(r(23) * 9), 11, P.moss[0], P.moss[1], P.moss[2]);
   return b;
 }
-// side/back walls and the outside of the room: black void with rounded dark rocks (the concept's border);
-// rocks grow bigger and catch a rim of light toward the room.
+// Side and bottom walls in 3/4 view (Zelda): a flat wall top (mid brick with seams) and, facing the room, the
+// wall's inner face: a lit face on the west wall, a shaded one on the east wall, bricks with black mortar and
+// an ink lip where top meets face. The south wall shows only its top with a lit lip (its face looks away).
 function walltop(m, x0, y0) {
-  const b = new Bmp(16, 16), B = P.brick, r = i => hash(x0, y0, 160 + i);
-  b.rect(0, 0, 16, 16, B[0]);
-  const inner = !(m & 1) || !(m & 2) || !(m & 4) || !(m & 8);
-  const n = inner ? 3 : 2;
-  for (let i = 0; i < n; i++) {
-    let cx = 3 + r(i) * 10, cy = 3 + r(i + 5) * 10;
-    if (!(m & 2)) cx = 11 + r(i) * 3; if (!(m & 8)) cx = 2 + r(i) * 3; if (!(m & 4)) cy = 11 + r(i + 5) * 3; if (!(m & 1)) cy = 2 + r(i + 5) * 3;
-    const rr = inner ? 3.5 + r(i + 9) * 2 : 2.5 + r(i + 9) * 1.5;
-    ellipse(b, cx, cy, rr, rr * 0.8, (x, y, nx, ny) => {
-      const l = nx * 0.7 + ny * 0.7;
-      return l < -0.5 ? (inner ? B[3] : B[2]) : l < 0.3 ? B[2] : B[1];
-    });
-  }
+  const b = new Bmp(16, 16), B = P.brick;
+  b.rect(0, 0, 16, 16, B[3]);
+  for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x++) b.set(x, y, B[2]);          // seams on the wall top
+  for (let y = 0; y < 16; y++) b.set((y < 8 ? 4 : 12), y, B[2]);
+  const face = (xa, xb, lit) => {
+    for (let y = 0; y < 16; y++) for (let x = xa; x <= xb; x++) b.set(x, y, y % 4 === 3 ? P.ink : lit ? B[5] : (x === xb ? B[3] : B[4]));
+    for (let y = 0; y < 16; y += 4) b.set(((y >> 2) % 2 ? xa + 3 : xa + 1), y + 1, P.ink);
+  };
+  if (!(m & 2)) { face(8, 15, true); for (let y = 0; y < 16; y++) b.set(7, y, P.ink); }      // west wall, facing east
+  if (!(m & 8)) { face(0, 7, false); for (let y = 0; y < 16; y++) b.set(8, y, P.ink); }      // east wall, facing west
+  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.ink); b.set(x, 1, B[5]); b.set(x, 2, B[5]); b.set(x, 3, B[4]); }   // south wall's lip
   return b;
 }
 function pit(m) {

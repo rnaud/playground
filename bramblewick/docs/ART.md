@@ -94,6 +94,26 @@ General pixel-art craft:
     piece (a row of stumps, rocks around a flower bed, bushes flanking a bed, or a pair of trees). Bushes line
     paths in runs, reeds line water, and reed or bracken beds come in patches of one kind.
 14. **3/4 depth.** Bushes, rocks, pots and stumps have a dark bottom band so they sit on the ground.
+15. **Forests are one canopy.** Trees sit on one 2-tile grid; a tree with another directly south hides its trunk
+    under a full crown, and the seams between touching crowns are filled with the canopy's darkest colour,
+    so only the bottom row of a forest shows trunks.
+16. **One tree type per screen.** About a third of the screens are autumn; seasons never mix inside a screen.
+17. **Paths lead somewhere.** Every path starts or ends at a door (Tansy's burrow, the shrine forecourt, the
+    cave) or crosses a screen exit; A* pays for turns, so paths run straight with square corners.
+18. **Screens are rooms.** A row of 2x2 trees straddles every seam between screens, so each screen is framed
+    on all sides. Exits are where a path crosses, plus 2-tile gaps placed so every screen is reachable (a
+    random spanning tree over the screens, plus a few loops). A check opens walls if a chest is walled in.
+19. **Cliffs are stacked rock.** Strata of offset blocks with rounded shoulders, lighter on the upper tile,
+    a grass overhang on top, a contact shadow at the foot, outlined caps on open ends; mid-dark, never white.
+20. **Water has shores.** A north bank shows its earth face and a dark shadow line; the other shores are a solid
+    light shallow band; outer corners are rounded. Ponds under 8 tiles are filled in.
+21. **Quiet dungeon floor, thick walls.** One repeated floor tile (flat fill, bevel, a centre stud). Side walls
+    show a flat top and an inner brick face (lit on the west wall, shaded on the east); the south wall shows
+    its top with a lit lip. No moss, specks or roots over the walls.
+22. **The camera never sways.** It is locked to the screen; transitions scroll at a constant 4 px per frame
+    (64 frames across, 32 down) with no easing, while the hero walks one tile in at an even pace. Screen
+    quakes are a fixed vertical 1-2 px wobble, used only for heavy impacts (the boss landing or dying, a
+    smashed boulder); ordinary hits use hit-stop alone. The title shows a still screen.
 
 ## Palette (84 colours, ramps dark to light)
 

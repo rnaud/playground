@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=7';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=7';
-import { T, tileBmp } from './tiles.js?v=7';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=7';
-import { HERO } from './art/hero.js?v=7';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=7';
-import * as PR from './art/props.js?v=7';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=7';
+import { P } from './palette.js?v=8';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=8';
+import { T, tileBmp } from './tiles.js?v=8';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=8';
+import { HERO } from './art/hero.js?v=8';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=8';
+import * as PR from './art/props.js?v=8';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=8';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -146,7 +146,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // screen when Tansy crosses an edge, and the world holds still while it does
 const SCR_H = 128;
 const screenOf = h => [clamp(Math.floor(h.x / W), 0, G.area.w * TILE / W - 1), clamp(Math.floor((h.y - 2) / SCR_H), 0, Math.ceil(G.area.h * TILE / SCR_H) - 1)];
-const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // slow in, slow out
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // slow in, slow out (sprites only; the camera is linear)
+const SCROLL_SPEED = 4;   // px per frame for every screen/room transition, as in Zelda
 
 // ---------- collision ----------
 function doorAt(a, tx, ty) {
@@ -251,7 +252,7 @@ function updateFoe(f) {
       else if (f.mode === 'charge') {
         const [dx, dy] = DV[f.face], r = move(f, dx * 2.4, dy * 2.4, f.hw, f.hh);
         if (f.st % 4 === 0) dust(f.x, f.y + 2, 1);
-        if (r.hitX || r.hitY || f.st > 90) { setMode(f, 'stun'); G.shake = Math.max(G.shake, 3); sfx.bump(); spark(f.x + dx * 8, f.y + dy * 6 - 6); }
+        if (r.hitX || r.hitY || f.st > 90) { setMode(f, 'stun'); sfx.bump(); spark(f.x + dx * 8, f.y + dy * 6 - 6); }
       } else if (f.mode === 'stun') { if (f.st >= 60) setMode(f, 'idle'); }
       break;
     }
@@ -267,7 +268,7 @@ function updateFoe(f) {
         const D = 46, t = f.st / D; f.z = 4 * 46 * t * (1 - t);
         f.x = f.ax + (f.bx - f.ax) * ease(t); f.y = f.ay + (f.by - f.ay) * ease(t);
         if (f.st >= D) {
-          f.z = 0; setMode(f, 'land'); G.shake = 6; G.hitstop = 3; sfx.land(); f.cycle++;
+          f.z = 0; setMode(f, 'land'); G.shake = 14; G.hitstop = 3; sfx.land(); f.cycle++;
           G.fx.push({ kind: 'ring', x: f.x, y: f.y, r: 4, life: 26, max: 26 });
           dust(f.x - 12, f.y, 4); dust(f.x + 12, f.y, 4);
           if (fast || f.cycle % 2 === 0) for (const a of [-0.6, 0.6, Math.PI - 0.6, Math.PI + 0.6]) G.shots.push({ kind: 'spore', x: f.x, y: f.y - 14, vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.6 + 0.3, life: 160, hw: 2, hh: 2 });
@@ -275,10 +276,10 @@ function updateFoe(f) {
       } else if (f.mode === 'land') { if (f.st >= 70) setMode(f, 'idle'); }
       else if (f.mode === 'dying') {
         f.hurt = f.st % 8 < 4 ? 2 : 0;
-        if (f.st % 7 === 0) { G.fx.push({ kind: 'puff', x: f.x + (Math.random() - 0.5) * 34, y: f.y - Math.random() * 30, life: 20, max: 20 }); sfx.hit(); G.shake = 2; }
+        if (f.st % 7 === 0) { G.fx.push({ kind: 'puff', x: f.x + (Math.random() - 0.5) * 34, y: f.y - Math.random() * 30, life: 20, max: 20 }); sfx.hit(); }
         if (f.st >= 100) {
           f.dead = true; for (let i = 0; i < 10; i++) G.fx.push({ kind: 'puff', x: f.x + (Math.random() - 0.5) * 40, y: f.y - Math.random() * 30, life: 24, max: 24 });
-          drop('wickstone', f.x, f.y - 6); roomCleared(); G.hitstop = 8; G.shake = 6;
+          drop('wickstone', f.x, f.y - 6); roomCleared(); G.hitstop = 8; G.shake = 20;
         }
       }
       break;
@@ -297,7 +298,7 @@ function hitFoe(f, dmg, fromX, fromY, roll) {
     const [dx, dy] = DV[f.face], fx = fromX - f.x, fy = fromY - f.y;
     if (dx * fx + dy * fy > 0) { sfx.clank(); spark(f.x + dx * 7, f.y + dy * 5 - 5); f.inv = 10; G.hitstop = 2; const h = G.hero, [kx, ky] = norm(h.x - f.x, h.y - f.y); h.kx = kx * 2.4; h.ky = ky * 2.4; return false; }
   }
-  f.hp -= dmg; f.hurt = 10; f.inv = 14; G.fx.push({ kind: 'impact', x: (f.x + fromX) / 2 + (f.x - fromX) * 0.3, y: f.y - 6 - f.z, life: 9, max: 9 }); if (f.kind === 'matriarch') G.flash = 3; G.hitstop = Math.max(G.hitstop, f.hp <= 0 ? 6 : 3); G.shake = Math.max(G.shake, f.hp <= 0 ? 3 : 2);
+  f.hp -= dmg; f.hurt = 10; f.inv = 14; G.fx.push({ kind: 'impact', x: (f.x + fromX) / 2 + (f.x - fromX) * 0.3, y: f.y - 6 - f.z, life: 9, max: 9 }); if (f.kind === 'matriarch') G.flash = 3; G.hitstop = Math.max(G.hitstop, f.hp <= 0 ? 6 : 3);
   const [kx, ky] = norm(f.x - fromX, f.y - fromY), kb = f.kind === 'matriarch' ? 0 : roll ? 3.4 : 2.6;
   f.kx = kx * kb; f.ky = ky * kb; sfx.hit();
   if (f.kind === 'beetle') setMode(f, 'stun');
@@ -380,7 +381,7 @@ function updateHero() {
     const bx = h.x + h.rdx * 10, by = h.y + h.rdy * 8;
     const cracked = G.area.props.find(p => p.type === 'cracked' && Math.abs(p.x - bx) < 14 && Math.abs(p.y - 6 - by) < 12);
     if (cracked) smash(cracked);
-    else { sfx.bump(); G.shake = 2; spark(bx, by - 4); }
+    else { sfx.bump(); spark(bx, by - 4); }
     if (r.hitX) h.rdx = -h.rdx * 0.5; if (r.hitY) h.rdy = -h.rdy * 0.5;
     setState(h, 'uncurl'); h.vx = h.rdx * 1.4; h.vy = h.rdy * 1.4; h.z = 0.1; h.vz = 1.6;
   }
@@ -421,7 +422,7 @@ function cutProp(p) {
   if (r < 0.12 && s.hp < s.max) drop('heart', p.x, p.y - 6); else if (r < (p.type === 'pot' ? 0.6 : 0.3)) drop('seed', p.x, p.y - 6);
 }
 function smash(p) {
-  G.area.remove(p); sfx.smash(); G.shake = 5; G.hitstop = 5;
+  G.area.remove(p); sfx.smash(); G.shake = 8; G.hitstop = 5;
   for (let i = 0; i < 14; i++) bit(p.x, p.y - 7, P.stone[i % 4], -2.2);
   G.fx.push({ kind: 'puff', x: p.x, y: p.y - 8, life: 18, max: 18 });
 }
@@ -429,7 +430,7 @@ function smash(p) {
 function hurtHero(n, fx, fy) {
   const h = G.hero; if (h.inv > 0 || h.state === 'roll' || h.state === 'dead' || G.trans) return;
   if (Q.has('god')) n = 0;
-  G.save.hp -= n; h.inv = 70; setState(h, 'hurt'); sfx.hurt(); G.shake = 3; G.hitstop = 5;
+  G.save.hp -= n; h.inv = 70; setState(h, 'hurt'); sfx.hurt(); G.hitstop = 5;
   const [kx, ky] = norm(h.x - fx, h.y - fy); h.vx = kx * 2.8; h.vy = ky * 2.8; h.z = 0.1; h.vz = 2;   // knocked back on an arc
   if (G.save.hp <= 0) { G.save.hp = 0; setState(h, 'dead'); sfx.die(); playMusic(null); }
 }
@@ -478,7 +479,7 @@ function tryUnlock(h) {
     if (d.lock === 'key' && G.save.keys > 0) G.save.keys--;
     else if (d.lock === 'boss' && G.save.bossKey) G.save.bossKey = false;
     else { if (!G.lockMsg || G.t - G.lockMsg > 200) { G.lockMsg = G.t; say([d.lock === 'boss' ? 'A VIOLET LOCK. IT NEEDS A SPECIAL KEY.' : 'LOCKED. YOU NEED A SMALL KEY.']); } continue; }
-    d.open = true; sfx.unlock(); G.shake = 2;
+    d.open = true; sfx.unlock();
     const nb = G.dun.rooms[d.to]; if (nb && nb.doors[OPP[d.dir]]) nb.doors[OPP[d.dir]].open = true;
     for (let i = 0; i < 8; i++) bit(cx, cy - 8, P.gold[2]);
   }
@@ -489,7 +490,7 @@ function roomCleared() {
   a.cleared = true;
   let opened = false;
   for (const d of Object.values(a.doors)) if (d.lock === 'shutter' && !d.open) { d.open = true; opened = true; }
-  if (opened) { sfx.door(); G.shake = 2; }
+  if (opened) sfx.door();
   if (a.def.reward && a.def.kind === 'fight') spawnChest(a, a.def.reward);
   if (a.def.kind === 'boss') playMusic('warren');
 }
@@ -570,14 +571,14 @@ function checkExits() {
   if (d.to === 'over') { const cd = G.over.caveDoor; fadeTo(() => enterArea(G.over, cd.tx * 16 + 8, (cd.ty + 1) * 16 + 6, 'down')); return; }
   const to = G.dun.rooms[d.to];
   const entry = dir === 'N' ? [h.x, ROOM_H * 16 - 22] : dir === 'S' ? [h.x, 38] : dir === 'W' ? [ROOM_W * 16 - 24, h.y] : [24, h.y];
-  G.trans = { type: 'slide', dir, from: a, to, t: 0, dur: 40, hx0: h.x, hy0: h.y, hx1: entry[0], hy1: entry[1] };
+  G.trans = { type: 'slide', dir, from: a, to, t: 0, dur: (dir === 'N' || dir === 'S' ? H : W) / SCROLL_SPEED, hx0: h.x, hy0: h.y, hx1: entry[0], hy1: entry[1] };
 }
 function fadeTo(mid) { G.trans = { type: 'fade', t: 0, dur: 44, mid, done: false }; }
 function updateTrans() {
   const tr = G.trans; tr.t++;
   if (tr.type === 'fade' && tr.t === tr.dur >> 1 && !tr.done) { tr.done = true; tr.mid(); }
   if (tr.type === 'slide') {
-    const h = G.hero, e = ease(tr.t / tr.dur), [dx, dy] = DV[{ N: 'up', S: 'down', W: 'left', E: 'right' }[tr.dir]];
+    const h = G.hero, e = tr.t / tr.dur, [dx, dy] = DV[{ N: 'up', S: 'down', W: 'left', E: 'right' }[tr.dir]];
     // hero glides from the exit to the entry in screen space while the rooms slide
     h.x = tr.hx0 + (tr.hx1 + dx * W - tr.hx0) * e - dx * W * e; h.y = tr.hy0 + (tr.hy1 + dy * H - tr.hy0) * e - dy * H * e;
     if (G.t % 8 === 0) h.walk += 1;
@@ -614,9 +615,9 @@ function update() {
   if (G.dialog) updateDialog();
   if (G.trans) { updateTrans(); if (G.trans && G.trans.type === 'slide') return; }
   if (G.scroll) {
-    const sc = G.scroll, e = ease(++sc.t / sc.dur), h = G.hero;
+    const sc = G.scroll, e = ++sc.t / sc.dur, h = G.hero;   // linear: the camera never eases or sways
     cam.x = Math.round(sc.x0 + (sc.x1 - sc.x0) * e); cam.y = Math.round(sc.y0 + (sc.y1 - sc.y0) * e);
-    h.x += sc.dx * 14 / sc.dur; h.y += sc.dy * 14 / sc.dur; h.walk++;   // a short push into the new screen
+    h.x += sc.dx * 16 / sc.dur; h.y += sc.dy * 16 / sc.dur; if (sc.t % 8 === 0) h.walk++;   // the hero walks one tile in at an even pace
     if (sc.t >= sc.dur) G.scroll = null;
     return;
   }
@@ -632,9 +633,9 @@ function update() {
   for (const p of G.area.props) if (p.appear) p.appear--;
   if (G.area.kind === 'over' && !G.trans && !G.scroll) {
     const [sx, sy] = screenOf(G.hero), x1 = sx * W, y1 = sy * SCR_H - HUD;
-    if (x1 !== cam.x || y1 !== cam.y) G.scroll = { x0: cam.x, y0: cam.y, x1, y1, t: 0, dur: 44, dx: Math.sign(x1 - cam.x), dy: Math.sign(y1 - cam.y) };
+    if (x1 !== cam.x || y1 !== cam.y) G.scroll = { x0: cam.x, y0: cam.y, x1, y1, t: 0, dur: Math.round(Math.max(Math.abs(x1 - cam.x), Math.abs(y1 - cam.y)) / SCROLL_SPEED), dx: Math.sign(x1 - cam.x), dy: Math.sign(y1 - cam.y) };
   }
-  if (G.shake > 0) G.shake *= 0.82; if (G.shake < 0.5) G.shake = 0;
+  if (G.shake > 0) G.shake--;   // frames of quake left
 }
 function updateDialog() {
   const d = G.dialog, total = d.lines.join('').length;
@@ -647,12 +648,12 @@ function startGame() {
   G.mode = 'play'; G.save.time = 0;
   const room = Q.get('room');
   if (room && G.dun.rooms[room]) { G.save.keys = 2; G.save.bossKey = Q.has('bosskey'); enterArea(G.dun.rooms[room], 128, 100, 'up'); }
-  else enterArea(G.over, G.over.start.x, G.over.start.y, 'up');
+  else enterArea(G.over, G.over.start.x, G.over.start.y, 'down');
 }
 function respawn() {
   G.save.hp = G.save.max; G.mode = 'play'; const h = G.hero; setState(h, 'idle'); h.inv = 60;
   if (G.area.kind === 'room') { for (const r of Object.values(G.dun.rooms)) if (r.def.kind === 'boss' || r.def.kind === 'fight') for (const d of Object.values(r.doors)) if (d.lock === 'shutter') d.open = true; enterArea(G.dun.rooms['1,3'], 128, 100, 'up'); }
-  else enterArea(G.over, G.over.start.x, G.over.start.y, 'up');
+  else enterArea(G.over, G.over.start.x, G.over.start.y, 'down');
 }
 
 // ---------- drawing ----------
@@ -685,7 +686,7 @@ function drawGround(a, ox, oy) {
 function propSprite(p) {
   const f = Math.floor(G.t / 20);
   switch (p.type) {
-    case 'tree': return [PR.TREES[p.variant][p.v], 16, 31];
+    case 'tree': return [(p.nb && p.nb.s ? PR.TREES_FULL : PR.TREES)[p.variant][p.v], 16, 31];
     case 'bush': return [PR.BUSH, 8, 14];
     case 'bushstub': return [PR.BUSH_STUB, 8, 14];
     case 'shrub': return [PR.SHRUB, 8, 14];
@@ -705,6 +706,7 @@ function propSprite(p) {
     case 'lily': return [PR.LILY, 8, 12];
     case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 24, 30];
     case 'cave': return [PR.CAVE, 24, 31];
+    case 'burrow': return [PR.BURROW, 24, 31];
     case 'patch': return [PR.PATCHES[p.v], 24, 14];
     case 'fence': return [PR.FENCE, 8, 14];
     case 'statue': return [PR.STATUE, 8, 31];
@@ -720,6 +722,15 @@ function drawArea(a, ox, oy, live) {
   drawGround(a, ox, oy);
   // flat things under everyone
   for (const s of live ? G.slime : []) { const k = s.life > 60 || (s.life >> 2) % 2; if (k) { px(s.x - 2, s.y, P.leaf[3]); px(s.x - 1, s.y, P.leaf[2]); px(s.x, s.y, P.leaf[2]); px(s.x + 1, s.y + 1, P.leaf[1]); } }
+  // canopy seams: between touching trees, fill with the canopy's darkest colour so the forest is one mass
+  for (const p of a.props) {
+    if (p.type !== 'tree' || !p.nb || p.x + ox < cam.x - 40 || p.x + ox > cam.x + W + 40 || p.y + oy < cam.y - 10 || p.y + oy > cam.y + H + 50) continue;
+    const nb = p.nb, X = p.tx * TILE + ox - cam.x, Y = (p.ty - 1) * TILE + oy - cam.y;
+    if (!nb.n && !nb.s && !nb.e && !nb.w) continue;
+    ctx.fillStyle = PR.CANOPY[p.variant];
+    const x0 = nb.w ? 0 : 8, x1 = nb.e ? 32 : 24, y0 = nb.n ? 0 : 10, y1 = nb.s ? 32 : 20;
+    ctx.fillRect(Math.round(X + x0), Math.round(Y + y0), x1 - x0, y1 - y0);
+  }
   const list = [];
   for (const p of a.props) {
     if (p.x + ox < cam.x - 40 || p.x + ox > cam.x + W + 40 || p.y + oy < cam.y - 10 || p.y + oy > cam.y + H + 50) continue;
@@ -947,12 +958,13 @@ function drawDialog() {
 function render() {
   ctx.fillStyle = P.ink; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'title') return drawTitle();
-  const shx = G.shake ? Math.round((Math.random() - 0.5) * G.shake) : 0, shy = G.shake ? Math.round((Math.random() - 0.5) * G.shake) : 0;
+  // Zelda's quake: a fixed vertical 2-frame wobble that steps down, never random jitter, never horizontal
+  const shx = 0, shy = G.shake ? ((G.shake >> 1) & 1 ? 1 : -1) * (G.shake > 8 ? 2 : 1) : 0;
   const bx = cam.x, by = cam.y; cam.x -= shx; cam.y -= shy;
   const tr = G.trans;
   let list;
   if (tr && tr.type === 'slide') {
-    const e = ease(tr.t / tr.dur), [dx, dy] = DV[{ N: 'up', S: 'down', W: 'left', E: 'right' }[tr.dir]];
+    const e = tr.t / tr.dur, [dx, dy] = DV[{ N: 'up', S: 'down', W: 'left', E: 'right' }[tr.dir]];
     const ox = -dx * W * e, oy = -dy * H * e;
     list = [...drawArea(tr.from, ox, oy, false), ...drawArea(tr.to, ox + dx * W, oy + dy * H, false)];
   } else list = drawArea(G.area, 0, 0, true);
@@ -972,7 +984,7 @@ function render() {
 function drawTitle() {
   // the fen drifts by behind the title
   const a = G.over;
-  cam.x = Math.round(clamp(a.shrine.x - W / 2 + Math.sin(G.t * 0.002) * 120, 0, a.w * TILE - W)); cam.y = Math.round(clamp(a.shrine.y - 90, 0, a.h * TILE - H));
+  cam.x = Math.floor(a.shrine.x / W) * W; cam.y = Math.floor(a.shrine.y / SCR_H) * SCR_H - HUD;   // a still screen, as the camera never drifts
   const list = drawArea(a, 0, 0, false); list.sort((p, q) => p.y - q.y).forEach(o => o.draw());
   ctx.drawImage(fadeCanvas(8), 0, 0);
   ctx.fillStyle = P.ink; ctx.fillRect(0, 22, W, 44);

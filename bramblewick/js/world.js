@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=7';
-import { T, SOLID } from './tiles.js?v=7';
+import { rng, hash } from './pix.js?v=8';
+import { T, SOLID } from './tiles.js?v=8';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -47,7 +47,7 @@ export function buildOverworld(seed = 7) {
   A.name = 'THE FEN';
   const water = noise(seed + 1), forest = noise(seed + 2);
   // landmarks sit in the middle of their own screens (screen columns are 16 tiles, rows 8)
-  const start = { x: 24, y: 36 }, shrine = { x: 24, y: 28 }, cave = { x: 54 + R.int(0, 2), y: 8 }, secret = { x: 7, y: 19 };
+  const start = { x: 28, y: 36 }, shrine = { x: 24, y: 28 }, cave = { x: 54 + R.int(0, 2), y: 8 }, secret = { x: 7, y: 19 };
   const near = (p, x, y, r) => Math.hypot(p.x - x, p.y - y) < r;
   const elev = new Set();   // plateau tiles (raised ground)
 
@@ -96,29 +96,56 @@ export function buildOverworld(seed = 7) {
     if (A.get(x, y) === T.GRASS && n >= 3 && A.get(x, y - 1) !== T.CLIFF) A.set(x, y, T.WATER);
   }
 
+  // ponds smaller than 8 tiles read as accidents: fill them back in
+  { const seen = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (seen[y * W + x] || A.get(x, y) !== T.WATER) continue;
+      const cells = [[x, y]]; seen[y * W + x] = 1;
+      for (let i = 0; i < cells.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cells[i][0] + dx, ny = cells[i][1] + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[ny * W + nx] && A.get(nx, ny) === T.WATER) { seen[ny * W + nx] = 1; cells.push([nx, ny]); }
+      }
+      if (cells.length < 8) for (const [cx, cy] of cells) A.set(cx, cy, T.GRASS);
+    } }
+  // Tansy's burrow: the path starts at its door (Zelda paths always lead somewhere)
+  const burrow = { x: start.x, y: start.y - 1 };
+  const burrowCells = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0]].map(([dx, dy]) => [burrow.x + dx, burrow.y + dy]);
+  for (const [x, y] of burrowCells) A.set(x, y, T.GRASS);
+  const blockedCell = new Set(burrowCells.map(([x, y]) => y * W + x));
+
   // stone path by A* (water is crossable but expensive: it becomes a bridge)
   const carve = (a, b) => {
     const cost = (x, y) => (A.get(x, y) === T.WATER ? 9 : 1) + forest(x / 5, y / 5) * 2 + (x < 3 || y < 3 || x > W - 4 || y > H - 4 ? 50 : 0);
-    const key = (x, y) => y * W + x, open = [[0, a.x, a.y]], g = new Map([[key(a.x, a.y), 0]]), from = new Map();
+    // state = tile and heading, so a turn can cost extra
+    const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], key = (x, y, d) => (y * W + x) * 5 + d;
+    const open = [[0, a.x, a.y, 4]], g = new Map([[key(a.x, a.y, 4), 0]]), from = new Map();
+    let end = null;
     while (open.length) {
       open.sort((p, q) => p[0] - q[0]);
-      const [, x, y] = open.shift();
-      if (x === b.x && y === b.y) break;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy; if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) continue;
-        if (blockedElev(A.get(nx, ny)) || blockedElev(A.get(nx + 1, ny))) continue;
-        const ng = g.get(key(x, y)) + cost(nx, ny);
-        if (ng < (g.get(key(nx, ny)) ?? Infinity)) { g.set(key(nx, ny), ng); from.set(key(nx, ny), key(x, y)); open.push([ng + Math.abs(b.x - nx) + Math.abs(b.y - ny), nx, ny]); }
-      }
+      const [, x, y, d] = open.shift();
+      if (x === b.x && y === b.y) { end = key(x, y, d); break; }
+      DIR4.forEach(([dx, dy], nd) => {
+        const nx = x + dx, ny = y + dy; if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) return;
+        if (blockedElev(A.get(nx, ny)) || blockedElev(A.get(nx + 1, ny)) || blockedCell.has(ny * W + nx) || blockedCell.has(ny * W + nx + 1)) return;
+        const ng = g.get(key(x, y, d)) + cost(nx, ny) + (d !== 4 && d !== nd ? 6 : 0), k2 = key(nx, ny, nd);
+        if (ng < (g.get(k2) ?? Infinity)) { g.set(k2, ng); from.set(k2, key(x, y, d)); open.push([ng + Math.abs(b.x - nx) + Math.abs(b.y - ny), nx, ny, nd]); }
+      });
     }
-    let k = key(b.x, b.y);
-    while (k !== undefined) {
-      const x = k % W, y = (k / W) | 0;
+    let k = end;
+    while (k !== undefined && k !== null) {
+      const x = Math.floor(k / 5) % W, y = Math.floor(k / 5 / W);
       for (const [dx, dy] of [[0, 0], [1, 0]]) { const t = A.get(x + dx, y + dy); if (blockedElev(t) || t === T.DIRT) continue; A.set(x + dx, y + dy, t === T.WATER || t === T.BRIDGE ? T.BRIDGE : T.PATH); }
       k = from.get(k);
     }
   };
-  carve(start, shrine); carve(shrine, { x: cave.x, y: cave.y + 1 }); carve({ x: shrine.x - 4, y: shrine.y + 3 }, { x: secret.x + 2, y: secret.y + 4 });
+  // the shrine forecourt: a 3-tile plaza centred on its steps, so the path arrives at the door
+  const plaza = { x: shrine.x - 1, y: shrine.y + 1 };
+  carve(start, plaza); carve(plaza, { x: cave.x, y: cave.y + 1 });
+  for (let x = shrine.x - 1; x <= shrine.x + 1; x++) for (const y of [shrine.y, shrine.y + 1]) A.set(x, y, T.PATH);
+  // the grove branch leaves from the nearest point of the main path, so it never starts in the grass
+  { let best = null, bd = Infinity;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (A.get(x, y) === T.PATH && A.get(x + 1, y) === T.PATH) { const d = Math.hypot(x - secret.x, y - secret.y - 4); if (d < bd) { bd = d; best = { x, y }; } }
+    carve(best, { x: secret.x + 2, y: secret.y + 4 }); }
   // bridges need water on both sides; a lone bridge tile on land becomes path
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (A.get(x, y) === T.BRIDGE && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => A.get(x + dx, y + dy) === T.WATER)) A.set(x, y, T.PATH);
   // clearings
@@ -128,9 +155,22 @@ export function buildOverworld(seed = 7) {
   const meadow = noise(seed + 5);
   A.zone = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) A.zone[y * W + x] = meadow(x / 5, y / 4) > 0.55 ? 1 : 0;
+  // a lawn is an area, not a sprinkle: drop patches under 6 tiles, fill holes under 4
+  for (const [want, min] of [[1, 6], [0, 4]]) {
+    const seen = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (seen[y * W + x] || A.zone[y * W + x] !== want) continue;
+      const cells = [[x, y]]; seen[y * W + x] = 1;
+      for (let i = 0; i < cells.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cells[i][0] + dx, ny = cells[i][1] + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[ny * W + nx] && A.zone[ny * W + nx] === want) { seen[ny * W + nx] = 1; cells.push([nx, ny]); }
+      }
+      if (cells.length < min) for (const [cx, cy] of cells) A.zone[cy * W + cx] = 1 - want;
+    }
+  }
   const bed = (x, y) => { if (A.get(x, y) === T.GRASS) A.zone[y * W + x] = 2; };
   for (let dx = -3; dx <= 3; dx++) if (Math.abs(dx) >= 2) { bed(shrine.x + dx, shrine.y); bed(shrine.x + dx, shrine.y + 1); }   // beds flanking the shrine steps
-  for (const dx of [-2, -1, 1, 2]) bed(start.x + dx, start.y - 2);
+  for (const [dx, dy] of [[-2, 0], [-2, 1], [2, 0], [2, 1]]) bed(start.x + dx, start.y + dy);   // beds flanking the burrow door
 
   const isOpen = (x, y) => (A.get(x, y) === T.GRASS || A.get(x, y) === T.HIGH) && !A.solidProp[y * W + x] && !A.props.some(p => Math.abs(p.tx - x) < 1 && Math.abs(p.ty - y) < 1);
   const reserved = (x, y) => near(start, x, y, 4) || near(shrine, x, y, 3) || near({ x: cave.x, y: cave.y + 1 }, x, y, 3.5);
@@ -138,9 +178,10 @@ export function buildOverworld(seed = 7) {
   // set pieces
   A.add({ type: 'shrine', x: shrine.x * TILE + 8, y: (shrine.y - 1) * TILE + 14, tx: shrine.x, ty: shrine.y - 1, solid: [[shrine.x - 1, shrine.y - 1], [shrine.x, shrine.y - 1], [shrine.x + 1, shrine.y - 1], [shrine.x - 1, shrine.y - 2], [shrine.x, shrine.y - 2], [shrine.x + 1, shrine.y - 2]] });
   A.shrine = { x: shrine.x * TILE + 8, y: shrine.y * TILE };
+  A.add({ type: 'burrow', x: burrow.x * TILE + 8, y: burrow.y * TILE + 15, tx: burrow.x, ty: burrow.y, solid: burrowCells });
   A.add({ type: 'cave', x: cave.x * TILE + 8, y: cave.y * TILE + 15, tx: cave.x, ty: cave.y, solid: [] });
   // concept set pieces: a fence by the start clearing, a mossy statue beside the shrine, mesa chests
-  for (let x = start.x - 7; x <= start.x - 4; x++) A.add({ type: 'fence', x: x * TILE + 8, y: (start.y + 2) * TILE + 14, tx: x, ty: start.y + 2, solid: [[x, start.y + 2]] });
+  for (let x = start.x - 9; x <= start.x - 6; x++) A.add({ type: 'fence', x: x * TILE + 8, y: (start.y + 2) * TILE + 14, tx: x, ty: start.y + 2, solid: [[x, start.y + 2]] });
   A.add({ type: 'statue', x: (shrine.x + 3) * TILE + 8, y: (shrine.y - 1) * TILE + 15, tx: shrine.x + 3, ty: shrine.y - 1, solid: [[shrine.x + 3, shrine.y - 1], [shrine.x + 3, shrine.y - 2]] });
   mesas.forEach((m, i) => {
     const x = m.x0 + (m.w >> 1), y = m.y0 + m.h - 2 >= m.y0 ? m.y0 + m.h - 2 : m.y0;
@@ -148,7 +189,7 @@ export function buildOverworld(seed = 7) {
     else A.add({ type: 'bush', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: true });
   });
   A.caveDoor = { tx: cave.x, ty: cave.y };
-  A.add({ type: 'sign', x: (start.x + 3) * TILE + 8, y: (start.y - 1) * TILE + 14, tx: start.x + 3, ty: start.y - 1, solid: [[start.x + 3, start.y - 1]],
+  A.add({ type: 'sign', x: (start.x - 2) * TILE + 8, y: (start.y - 1) * TILE + 14, tx: start.x - 2, ty: start.y - 1, solid: [[start.x - 2, start.y - 1]],
     text: ['THE WICK SHRINE HAS GONE DARK.', 'THE TOADSTOOL MATRIARCH TOOK THE', 'WICKSTONE INTO THE ROOTWARREN, NORTH.'] });
   A.add({ type: 'sign', x: (shrine.x - 3) * TILE + 8, y: (shrine.y + 1) * TILE + 14, tx: shrine.x - 3, ty: shrine.y + 1, solid: [[shrine.x - 3, shrine.y + 1]],
     text: ['CURL UP AND ROLL (K) TO SMASH', 'CRACKED STONE. A SECRET LIES WEST.'] });
@@ -186,9 +227,38 @@ export function buildOverworld(seed = 7) {
   const landmarks = [start, shrine, cave, secret, ...mesas.map(m => ({ x: m.x0 + m.w / 2, y: m.y0 + m.h / 2 }))];
   const solidAt = (type) => (x, y) => A.add({ type, x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: type === 'bush' });
   const all = (cells) => cells.every(([x, y]) => freeTile(x, y));
+  // Screen walls (Zelda): a row of 2x2 trees straddles every seam between screens, so each screen is a room
+  // framed on all four sides by half-trees. Gaps are the exits: wherever a path crosses, plus a 2-tile gap in
+  // the middle of seams chosen so every screen is reachable (a random spanning tree over the screen grid,
+  // plus a few extra openings for loops). Seams over water or cliffs are already closed.
+  const NSX = W / SW, NSY = H / SHT, seamTrees = [], exitCells = new Set();
+  const crossesPath = (cells) => cells.some(([x, y]) => pathy(x, y));
+  const vSeam = (k, sy) => ({ v: true, k, sy, cells: Array.from({ length: SHT }, (_, i) => [k * SW - 1, sy * SHT + i]).concat(Array.from({ length: SHT }, (_, i) => [k * SW, sy * SHT + i])) });
+  const hSeam = (sx, k) => ({ v: false, sx, k, cells: Array.from({ length: SW }, (_, i) => [sx * SW + i, k * SHT - 1]).concat(Array.from({ length: SW }, (_, i) => [sx * SW + i, k * SHT])) });
+  const seams = [];
+  for (let sy = 0; sy < NSY; sy++) for (let k = 1; k < NSX; k++) seams.push({ ...vSeam(k, sy), a: sy * NSX + k - 1, b: sy * NSX + k });
+  for (let sx = 0; sx < NSX; sx++) for (let k = 1; k < NSY; k++) seams.push({ ...hSeam(sx, k), a: (k - 1) * NSX + sx, b: k * NSX + sx });
+  const par = Array.from({ length: NSX * NSY }, (_, i) => i), find = i => par[i] === i ? i : (par[i] = find(par[i]));
+  for (const sm of seams) if (crossesPath(sm.cells)) { sm.open = 'path'; par[find(sm.a)] = find(sm.b); }
+  const order = seams.filter(sm => !sm.open).sort((p, q) => hash(p.a, p.b, 405) - hash(q.a, q.b, 405));
+  for (const sm of order) if (find(sm.a) !== find(sm.b)) { sm.open = 'gap'; par[find(sm.a)] = find(sm.b); }
+  for (const sm of order) if (!sm.open && hash(sm.a, sm.b, 406) < 0.3) sm.open = 'gap';
+  for (const sm of seams) {
+    // tree slots along the seam: vertical seams hold trees at tx = 16k-1 and ty = y0, y0+2, ... (each covering
+    // ty-1..ty); horizontal seams at ty = 8k and tx = x0-1, x0+1, ...; the middle slot is the gap.
+    const slots = sm.v ? [0, 2, 4, 6].map(j => [sm.k * SW - 1, sm.sy * SHT + j]) : [0, 2, 4, 6, 8, 10, 12, 14].map(j => [sm.sx * SW - 1 + j, sm.k * SHT]);
+    slots.forEach(([tx, ty], i) => {
+      const mid = sm.v ? i === 2 : i === 4;
+      if (sm.open === 'gap' && mid) { for (const [dx, dy] of [[0, 0], [1, 0], [0, -1], [1, -1]]) exitCells.add((ty + dy) * W + tx + dx); return; }
+      const cells = [[0, 0], [1, 0], [0, -1], [1, -1]].map(([dx, dy]) => [tx + dx, ty + dy]);
+      if (!cells.every(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && isOpen(x, y) && (A.get(x, y) === T.GRASS || A.get(x, y) === T.HIGH) && !reserved(x, y) && A.zone[y * W + x] !== 2)) return;
+      if (cells.some(([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => pathy(x + dx, y + dy) || A.get(x + dx, y + dy) === T.STAIRS))) return;   // never block a path or the foot of stairs
+      if (near(secret, tx, ty, 4.5)) return;
+      seamTrees.push(addTree(A, tx, ty, R));
+    });
+  }
   for (let sy = 0; sy < H / SHT; sy++) for (let sx = 0; sx < W / SW; sx++) {
     const x0 = sx * SW, y0 = sy * SHT;
-    for (const [tx, ty] of [[x0, y0 + 1], [x0 + 14, y0 + 1], [x0, y0 + 7], [x0 + 14, y0 + 7]]) if (canTree(tx, ty)) addTree(A, tx, ty, R);
     if (landmarks.some(p => p.x >= x0 - 1 && p.x < x0 + SW + 1 && p.y >= y0 - 1 && p.y < y0 + SHT + 1)) continue;
     const cx = x0 + 7, cy = y0 + 3, kind = Math.floor(hash(sx, sy, 404) * 4);
     const bedRect = (xa, xb, ya, yb) => { for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) if (freeTile(x, y)) A.zone[y * W + x] = 2; };
@@ -199,13 +269,36 @@ export function buildOverworld(seed = 7) {
   }
 
   // border forest, then scattered forest
-  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
-    const edge = x < 3 || y < 3 || x > W - 4 || y > H - 4;
-    const jx = x, jy = y + 1;   // trees sit on the 2-tile grid, as in Zelda's tidy forest walls
-    const dens = forest(jx / 6, jy / 6);
-    const onRidge = jy < ridge[jx];
-    if ((edge || dens > 0.62 || onRidge) && (A.get(jx, jy) !== T.HIGH || onRidge) && [[0, 0], [1, 0], [0, -1], [1, -1]].every(([dx, dy]) => isOpen(jx + dx, jy + dy) && A.zone[(jy + dy) * W + jx + dx] !== 2) && !reserved(jx, jy) && !reserved(jx, jy - 1) && A.get(jx, jy + 1) !== T.PATH && A.get(jx + 1, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
+  // (trees at the map edge hang half off it, like the seam walls)
+  const oob = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
+  const cellOK = (x, y) => oob(x, y) || (isOpen(x, y) && A.zone[y * W + x] !== 2 && !exitCells.has(y * W + x));
+  for (let jy = 0; jy <= H; jy += 2) for (let jx = -1; jx < W; jx += 2) {
+    const edge = jx < 2 || jy < 3 || jx > W - 4 || jy > H - 3;
+    const cx = Math.min(W - 1, Math.max(0, jx)), dens = forest(cx / 6, jy / 6);
+    const onRidge = jy < ridge[cx];
+    const tile = A.get(cx, Math.min(H - 1, jy));
+    if ((edge || dens > 0.62 || onRidge) && (tile !== T.HIGH || onRidge) && [[0, 0], [1, 0], [0, -1], [1, -1]].every(([dx, dy]) => cellOK(jx + dx, jy + dy)) && !reserved(jx, jy) && !reserved(jx, jy - 1) && A.get(jx, jy + 1) !== T.PATH && A.get(jx, jy + 1) !== T.STAIRS && A.get(jx + 1, jy + 1) !== T.STAIRS && A.get(jx + 1, jy + 1) !== T.PATH && A.get(jx + 2, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
       addTree(A, jx, jy, R);
+  }
+  // keep every chest and door reachable: if one is walled in, open all seams of its screen
+  const passable = (x, y) => !A.solid(x, y) || A.props.some(p => p.tx === x && p.ty === y && (p.cut || p.type === 'cracked'));
+  const reach = () => {
+    const seen = new Uint8Array(W * H), q = [[start.x, start.y]]; seen[start.y * W + start.x] = 1;
+    for (let i = 0; i < q.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = q[i][0] + dx, ny = q[i][1] + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[ny * W + nx] && (passable(nx, ny) || A.get(nx, ny) === T.STAIRS)) { seen[ny * W + nx] = 1; q.push([nx, ny]); }
+    }
+    return seen;
+  };
+  for (let pass = 0; pass < 6; pass++) {
+    const seen = reach();
+    const lost = A.props.filter(p => (p.type === 'chest' && p.id !== 'fen-heart') || p.type === 'cave').filter(p => ![[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => seen[(p.ty + dy) * W + p.tx + dx]));
+    A.lostTargets = lost.length;
+    if (!lost.length) break;
+    for (const p of lost) {
+      const sx = Math.floor(p.tx / SW), sy = Math.floor(p.ty / SHT);
+      for (const t of seamTrees.filter(t => t && Math.abs(Math.floor((t.tx + 1) / SW) - sx) <= 1 && Math.abs(Math.floor(t.ty / SHT) - sy) <= 1 && A.props.includes(t))) A.remove(t);
+    }
   }
   // flora by rules
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -244,12 +337,25 @@ export function buildOverworld(seed = 7) {
     const kind = byWater ? 'slug' : forest(x / 6, y / 6) > 0.5 ? 'moth' : 'toadstool';
     A.spawns.push({ kind, x: x * TILE + 8, y: y * TILE + 8 }); i++;
   }
+  linkTrees(A);
   return A;
 }
 
 function addTree(A, tx, ty, R) {
-  const autumn = hash(tx, ty, 9) < 0.25;
-  A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 2 : 3)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid: [[tx, ty], [tx + 1, ty], [tx, ty - 1], [tx + 1, ty - 1]] });   // a 2x2 block
+  // one tree type per screen (Zelda never mixes seasons in a screen): about a third of the screens are autumn
+  const sx = Math.floor(Math.max(0, tx) / 16), sy = Math.floor(Math.max(0, ty - 1) / 8), autumn = hash(sx, sy, 9) < 0.3;
+  const solid = [[tx, ty], [tx + 1, ty], [tx, ty - 1], [tx + 1, ty - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < A.w && y < A.h);
+  return A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 2 : 3)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid });   // a 2x2 block
+}
+// Forest canopy (Zelda): trees that touch share one canopy. Each tree learns which neighbours it has on the
+// 2-tile grid; a tree with another directly south hides its trunk under a full crown, and the game fills the
+// seams between neighbours with the canopy's darkest colour so no ground shows through.
+export function linkTrees(A) {
+  const at = new Map(A.props.filter(p => p.type === 'tree').map(p => [p.tx + ',' + p.ty, p]));
+  for (const p of at.values()) {
+    const n = (dx, dy) => { const q = at.get((p.tx + dx) + ',' + (p.ty + dy)); return !!q && q.variant === p.variant; };
+    p.nb = { n: n(0, -2), s: n(0, 2), e: n(2, 0), w: n(-2, 0), se: n(2, 2) };
+  }
 }
 
 // ---------- the Rootwarren ----------
@@ -307,8 +413,7 @@ function furnish(A, def, R) {
   const at = (tx, ty, o) => put({ x: tx * TILE + 8, y: ty * TILE + 14, tx, ty, ...o });
   // corner candles in every room; lit unless the room is dark and is the candle puzzle
   for (const [tx, ty] of [[2, 2], [13, 2]]) at(tx, ty, { type: 'candle', lit: def.kind !== 'candles', solid: [[tx, ty]], wall: true });
-  if (R() < 0.8) A.props.push({ type: 'roots', v: 'tl', x: 16, y: 16, tx: -1, ty: -1, deco: true, flat: true });
-  if (R() < 0.8) A.props.push({ type: 'roots', v: 'tr', x: 240, y: 16, tx: -1, ty: -1, deco: true, flat: true });
+  R(); R();   // (roots over the walls retired: the walls stay clean; calls kept so the RNG sequence is stable)
   if (def.kind === 'candles') {
     for (const [tx, ty] of [[4, 6], [11, 6], [7, 4]]) at(tx, ty, { type: 'candle', lit: false, puzzle: true, solid: [[tx, ty]] });
   }
