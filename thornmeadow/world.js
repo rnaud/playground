@@ -1,7 +1,7 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES } from './pixel.js?v=20261203b';
+import { HIRES } from './pixel.js?v=20261203c';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
@@ -580,11 +580,13 @@ export function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5)
     const lean = 0.03 + R() * 0.07, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
     const r = R(), tip = tips[r < 0.34 ? 0 : r < 0.74 ? 1 : 2].clone().multiplyScalar(0.92 + R() * 0.16);
     // a square-ended strip: dark root, then the tip colour over the top two thirds
-    const rows = [[0, 0, base], [0.42, 0.7, tip], [1, 1.8, tip]];
+    // ?res=hi: the blade narrows to a point and bows outwards a little, instead of a square-ended strip
+    const rows = HIRES ? [[0, 0, base, 1], [0.42, 0.7, tip, 0.8], [1, 1.8, tip, 0.04]] : [[0, 0, base, 1], [0.42, 0.7, tip, 1], [1, 1.8, tip, 1]];
+    const bow = HIRES ? [0, 0.55, 1.6] : [0, 0.42, 1];
     for (let k = 0; k < 2; k++) {
-      const [f0, s0, c0] = rows[k], [f1, s1, c1] = rows[k + 1];
-      const y0 = h * f0, y1 = h * f1, x0 = bx + lx * f0, z0 = bz + lz * f0, x1 = bx + lx * f1, z1 = bz + lz * f1;
-      const P = [[x0 - px, y0, z0 - pz, c0, s0 * h], [x0 + px, y0, z0 + pz, c0, s0 * h], [x1 + px, y1, z1 + pz, c1, s1 * h], [x1 - px, y1, z1 - pz, c1, s1 * h]];
+      const [f0, s0, c0, w0] = rows[k], [f1, s1, c1, w1] = rows[k + 1];
+      const y0 = h * f0, y1 = h * f1, x0 = bx + lx * bow[k], z0 = bz + lz * bow[k], x1 = bx + lx * bow[k + 1], z1 = bz + lz * bow[k + 1];
+      const P = [[x0 - px * w0, y0, z0 - pz * w0, c0, s0 * h], [x0 + px * w0, y0, z0 + pz * w0, c0, s0 * h], [x1 + px * w1, y1, z1 + pz * w1, c1, s1 * h], [x1 - px * w1, y1, z1 - pz * w1, c1, s1 * h]];
       for (const j of [0, 1, 2, 0, 2, 3]) { const q = P[j]; pos.push(q[0], q[1], q[2]); col.push(q[3].r, q[3].g, q[3].b); sw.push(q[4]); nor.push(0, 1, 0); }
     }
   }
@@ -611,8 +613,14 @@ function flowerGeometry(seed, palette) {
   for (let i = 0; i < n; i++) {
     const h = 0.14 + R() * 0.12, c = palette[Math.floor(R() * palette.length)].clone().multiplyScalar(1.1 + R() * 0.15);
     const arm = 0.115, bar = 0.042;
+    if (HIRES) {   // ?res=hi: five petals round a pale eye
+      const r0 = R() * 6.28, put = (P, cc) => { for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...P[j]); col.push(cc.r, cc.g, cc.b); sw.push(h * 1.5); nor.push(0, 1, 0); } };
+      for (let k = 0; k < 5; k++) { const a = r0 + k * 1.2566, u = Math.cos(a) * 0.055, v = Math.sin(a) * 0.055; put(leafShape(x + u, h + v * 0.6, z - v * 0.8, 0.05, a), c); }
+      put(leafShape(x, h + 0.001, z - 0.004, 0.022, r0), c.clone().lerp(new THREE.Color(1, 0.95, 0.7), 0.7));
+    } else {
     quad(x, h, z, arm, bar, c, h * 1.5);
     quad(x, h, z, bar, arm, c, h * 1.5);
+    }
     const t = dir + (R() - 0.5) * 2.2, step = 0.26 + R() * 0.14;
     x += Math.cos(t) * step; z += Math.sin(t) * step * 0.8;
   }
@@ -729,6 +737,13 @@ export function buildFlowers(scene) {
 
 
 // ---------- foliage and stone in the reference's language ----------
+// ?res=hi: a pointed leaf (a long diamond at angle a) in the camera-facing plane, in place of a square fleck.
+// Same four corners in the same order as the square, so the callers' triangle lists still work.
+function leafShape(x, y, z, sz, a) {
+  const L = sz * 1.25, Wd = sz * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+  const at = (u, v) => [x + u, y + v * 0.6, z - v * 0.8];   // u along x, v up the screen
+  return [at(-ca * L, -sa * L), at(sa * Wd, -ca * Wd), at(ca * L, sa * L), at(-sa * Wd, ca * Wd)];
+}
 const SUN = new THREE.Vector3(1, 1.25, -0.35).normalize();
 // A canopy made of small camera-facing leaf flecks, shaded dark to light towards the sun and top,
 // darker inside, over a dark core so gaps read as shade: the same speckle as the grass tufts.
@@ -753,7 +768,7 @@ export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06, ramp = 
       L *= 0.7 + 0.3 * (depth - 0.8) / 0.26;
       const c = pal[Math.max(0, Math.min(4, Math.floor(L * 5)))];
       const sz = size * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
-      const P = [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
+      const P = HIRES ? leafShape(x, y, z, sz, R() * Math.PI) : [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
       for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); col.push(c.r, c.g, c.b); sw.push(swayAmt * 0.3 * y); nor.push(0, 1, 0); }
     }
   }
@@ -800,14 +815,22 @@ const float PB[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9
 {
   vec3 Lv = normalize((viewMatrix * vec4(uPaintL, 0.0)).xyz), Uv = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float l = pow(dot(normal, Lv) * 0.5 + 0.5, 1.7) + vS + uLift;
-  float sp = fract(sin(dot(floor(vObj * uSpeckF), vec3(12.9898, 78.233, 37.719))) * 43758.5453); l += (sp - 0.5) * uSpeck;
+${HIRES ? `  // ?res=hi: the same speckle, but smooth (trilinear between the cells) instead of hard cubes
+  vec3 sq = vObj * uSpeckF, si = floor(sq), sf = sq - si; sf = sf * sf * (3.0 - 2.0 * sf);
+  #define SPH(o) fract(sin(dot(si + o, vec3(12.9898, 78.233, 37.719))) * 43758.5453)
+  float sp = mix(mix(mix(SPH(vec3(0,0,0)), SPH(vec3(1,0,0)), sf.x), mix(SPH(vec3(0,1,0)), SPH(vec3(1,1,0)), sf.x), sf.y),
+                 mix(mix(SPH(vec3(0,0,1)), SPH(vec3(1,0,1)), sf.x), mix(SPH(vec3(0,1,1)), SPH(vec3(1,1,1)), sf.x), sf.y), sf.z);
+  sp = clamp((sp - 0.5) * 1.7 + 0.5, 0.0, 1.0); l += (sp - 0.5) * uSpeck;`
+  : `  float sp = fract(sin(dot(floor(vObj * uSpeckF), vec3(12.9898, 78.233, 37.719))) * 43758.5453); l += (sp - 0.5) * uSpeck;`}
 ${HIRES ? `  // ?res=hi: no pixel dither; neighbouring bands meet in a one-pixel blend so their edges don't stair-step
   float b = 0.0, fb = l * float(uN) - 0.5, i0 = floor(fb), w = max(fwidth(fb), 1e-4);
   vec3 pc = mix(uRamp[int(clamp(i0, 0.0, float(uN - 1)))], uRamp[int(clamp(i0 + 1.0, 0.0, float(uN - 1)))], clamp((fb - i0 - 0.5) / w + 0.5, 0.0, 1.0));`
   : `  vec2 fq = mod(floor(gl_FragCoord.xy) + uPix, 4.0); float b = (PB[int(fq.y) * 4 + int(fq.x)] + 0.5) / 16.0 - 0.5;
   int pi = int(clamp(floor(l * float(uN) + b * 0.9), 0.0, float(uN - 1)));
   vec3 pc = uRamp[pi];`}
-  if (uSnowAmt > 0.0 && dot(normal, Uv) * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 > 1.0 - uSnowAmt) pc = uSnow * (l + b * 0.3 > 0.42 ? 1.0 : 0.8);
+${HIRES ? `  if (uSnowAmt > 0.0) { float sv = dot(normal, Uv) * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 - (1.0 - uSnowAmt), sw2 = max(fwidth(sv), 1e-4);
+    pc = mix(pc, uSnow * mix(0.8, 1.0, smoothstep(0.38, 0.46, l)), smoothstep(-sw2, sw2, sv)); }`
+  : `  if (uSnowAmt > 0.0 && dot(normal, Uv) * 0.5 + vU * 0.7 + (sp - 0.5) * 0.3 > 1.0 - uSnowAmt) pc = uSnow * (l + b * 0.3 > 0.42 ? 1.0 : 0.8);`}
   diffuseColor.rgb *= pc;
   normal = Uv;
 }`);
