@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261203f';
+} from './world.js?v=20261203h';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261203f';
+} from './actors.js?v=20261203h';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261203f';
+} from './vfx.js?v=20261203h';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from './pixel.js?v=20261203f';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from './pixel.js?v=20261203h';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;

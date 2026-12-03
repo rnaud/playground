@@ -1,8 +1,8 @@
 // Thornmeadow — characters and set pieces, built from boxes (rounded in hi-res).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203f';
-import { HIRES } from './pixel.js?v=20261203f';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203h';
+import { HIRES } from './pixel.js?v=20261203h';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -16,6 +16,11 @@ function roundedBox(w, h, d) {
   const k = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)}`;
   if (!roundCache.has(k)) roundCache.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.32));
   return roundCache.get(k);
+}
+// hi-res: swap every scaled unit box under root for a rounded box of that size (stones, runes, pickups)
+function roundify(root) {
+  if (HIRES) root.traverse((m) => { if (m.isMesh && m.geometry === boxG) { m.geometry = roundedBox(m.scale.x, m.scale.y, m.scale.z); m.scale.set(1, 1, 1); } });
+  return root;
 }
 export function box(parent, w, h, d, color, x = 0, y = 0, z = 0, mats) {
   const m = new THREE.Mesh(HIRES ? roundedBox(w, h, d) : boxG, mats ? lambert(color) : shared(color));
@@ -263,6 +268,7 @@ export function makeRunestone() {
   for (const [w, h, x, y] of [[0.08, 0.8, 0, 0], [0.4, 0.08, 0, 0.2], [0.08, 0.3, -0.16, -0.12], [0.08, 0.3, 0.16, -0.25]]) {
     const r = new THREE.Mesh(boxG, runeMat); r.scale.set(w, h, 0.03); r.position.set(x, y, 0); rune.add(r);
   }
+  roundify(root);
   return { root, runeMat };
 }
 
@@ -270,6 +276,7 @@ export function makeStandingStone(h) {
   const root = new THREE.Group();
   const s = new THREE.Mesh(boxG, stoneMaterial(0x8a8579)); s.scale.set(0.7, h, 0.5); s.position.y = h / 2; s.rotation.z = (Math.random() - 0.5) * 0.15;
   s.castShadow = s.receiveShadow = true; root.add(s);
+  roundify(root);
   return { root };
 }
 
@@ -298,9 +305,40 @@ export function makeGate() {
   return { root, bars, keyhole };
 }
 
+// hi-res: a bevelled heart and a proper key in place of the pixel sprites built from little cubes
+let heartGeo = null;
+function heartGeometry() {
+  if (heartGeo) return heartGeo;
+  const h = new THREE.Shape();   // drawn point-down, about 0.34 wide
+  h.moveTo(0, -0.17); h.bezierCurveTo(-0.06, -0.1, -0.17, -0.03, -0.17, 0.06); h.bezierCurveTo(-0.17, 0.13, -0.12, 0.17, -0.08, 0.17);
+  h.bezierCurveTo(-0.04, 0.17, -0.01, 0.15, 0, 0.11); h.bezierCurveTo(0.01, 0.15, 0.04, 0.17, 0.08, 0.17);
+  h.bezierCurveTo(0.12, 0.17, 0.17, 0.13, 0.17, 0.06); h.bezierCurveTo(0.17, -0.03, 0.06, -0.1, 0, -0.17);
+  heartGeo = new THREE.ExtrudeGeometry(h, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 4, curveSegments: 20 });
+  heartGeo.translate(0, 0, -0.02);
+  return heartGeo;
+}
+const glowLambert = (c, k = 0.55) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(k) });
+function makePickupHi(kind, root) {
+  if (kind === 'heart' || kind === 'container') {
+    const c = kind === 'container' ? 0xff6080 : 0xe8443a, s = kind === 'container' ? 1.6 : 1;
+    const m = new THREE.Mesh(heartGeometry(), glowLambert(c)); m.scale.setScalar(s); root.add(m);
+    if (kind === 'container') { const g = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe08a })); g.position.set(-0.13, 0.16, 0.07); root.add(g); }
+    return true;
+  }
+  if (kind === 'key') {
+    const m = glowLambert(0xffd34a, 0.45);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.032, 10, 24), m); ring.position.y = 0.18; root.add(ring);
+    const shaft = new THREE.Mesh(roundedBox(0.065, 0.36, 0.065), m); shaft.position.y = -0.06; root.add(shaft);
+    for (const [y, w] of [[-0.18, 0.13], [-0.09, 0.1]]) { const t = new THREE.Mesh(roundedBox(w, 0.055, 0.06), m); t.position.set(w / 2, y, 0); root.add(t); }
+    return true;
+  }
+  return false;
+}
 export function makePickup(kind) {
   const root = new THREE.Group();
-  if (kind === 'heart' || kind === 'container') {
+  if (HIRES && makePickupHi(kind, root)) {
+    // (built above)
+  } else if (kind === 'heart' || kind === 'container') {
     const c = kind === 'container' ? 0xff6080 : 0xe8443a, s = kind === 'container' ? 1.6 : 1;
     const m = new THREE.MeshBasicMaterial({ color: c });
     for (const [x, y, w, h] of [[-0.09, 0.08, 0.16, 0.14], [0.09, 0.08, 0.16, 0.14], [0, -0.02, 0.3, 0.12], [0, -0.1, 0.18, 0.08], [0, -0.16, 0.08, 0.06]]) {
@@ -323,9 +361,12 @@ export function makePickup(kind) {
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color }));
     m.scale.set(0.75 * k, 1.3 * k, 0.75 * k); root.add(m);
     if (LOOK.gemOutline) { const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: 0x140c24, side: THREE.BackSide })); m.add(o); }
-    const hi = new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({ color: 0xffffff })); hi.scale.set(0.05, 0.08, 0.05); hi.position.set(-0.05, 0.08, 0.1); root.add(hi);
+    const hi = HIRES ? new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })) : new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    if (HIRES) hi.scale.set(1, 1.4, 1); else hi.scale.set(0.05, 0.08, 0.05);
+    hi.position.set(-0.05, 0.08, 0.1); root.add(hi);
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  roundify(root);
   return root;
 }
 
