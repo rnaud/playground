@@ -2,7 +2,7 @@
 // shots, two Mina shots). Every tile is a 16x16 metatile with at most 4 colours plus the black outline:
 // light sand ground, bright grass patches with scalloped dark edges, chunky round trees on wide tan roots,
 // regular wave patterns on water, banded cliffs. Shapes are designed, then drawn with code.
-import { Bmp, hash, ellipse } from '../pix.js?v=10';
+import { Bmp, hash, ellipse } from '../pix.js?v=11';
 
 export const C = {
   k: '#181010',
@@ -86,14 +86,16 @@ export function water(tx, ty, f = 0, nb) {
   return b;
 }
 
-// cliff face: horizontal bands (light top lip, mid, dark) separated by black lines, as in LA's ledges
+// cliff face (LA ledges): a lit lip on the top tile, then rounded vertical rock ribs, 4 px wide with a light
+// left edge, a mid body and a dark right edge, offset by 2 px every 8 rows so the face reads as stacked rock
 export function cliff(tx, top) {
   const b = new Bmp(16, 16), Q = C.cliff;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const band = top ? (y < 3 ? 2 : y === 3 || y === 9 ? -1 : y < 9 ? 1 : 0) : (y === 4 || y === 15 ? -1 : y < 4 ? 0 : 1);
-    b.set(x, y, band < 0 ? K : Q[band]);
+    if (top && y < 4) { b.set(x, y, y === 3 ? K : y === 0 ? Q[1] : Q[2]); continue; }
+    const band = Math.floor((y + (top ? 4 : 0)) / 8), rx = (x + band * 2) & 3;
+    const ry = (y + (top ? 4 : 0)) & 7;
+    b.set(x, y, ry === 7 ? K : rx === 3 ? K : rx === 0 ? Q[2] : ry === 6 || rx === 2 ? Q[0] : Q[1]);
   }
-  for (let x = (tx * 5) % 7; x < 16; x += 7) b.set(x, top ? 6 : 9, K);   // short cracks in the bands
   return b;
 }
 

@@ -2,9 +2,9 @@
 // Compose one hand-designed 256x144 screen from js/art/gbc.js and write it as an upscaled PNG.
 //   node tools/mock-gbc.mjs out.png [scale=4]
 import fs from 'node:fs'; import zlib from 'node:zlib';
-import { Bmp, textBmp } from '../js/pix.js?v=10';
-import { HERO } from '../js/art/hero.js?v=10';
-import * as G from '../js/art/gbc.js?v=10';
+import { Bmp, textBmp } from '../js/pix.js?v=11';
+import { HERO } from '../js/art/hero.js?v=11';
+import * as G from '../js/art/gbc.js?v=11';
 
 const out = process.argv[2] || 'mock.png', S = +(process.argv[3] || 4);
 const scr = new Bmp(256, 144);

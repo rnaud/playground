@@ -2,15 +2,15 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=10';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=10';
-import { T, tileBmp, gbcTile } from './tiles.js?v=10';
-import * as GB from './art/gbc.js?v=10';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=10';
-import { HERO } from './art/hero.js?v=10';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=10';
-import * as PR from './art/props.js?v=10';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=10';
+import { P } from './palette.js?v=11';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=11';
+import { T, tileBmp, gbcTile } from './tiles.js?v=11';
+import * as GB from './art/gbc.js?v=11';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=11';
+import { HERO } from './art/hero.js?v=11';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=11';
+import * as PR from './art/props.js?v=11';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=11';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');

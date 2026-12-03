@@ -179,3 +179,9 @@ This supersedes the soul pass for the overworld, the HUD and the dungeon. The ap
   - the 3x2 thatch burrow
 - The HUD is a cream bar with B[ ] and A[ ] brackets in ink, a seed counter and hearts.
 - The dungeon floor is one regular peach stud tile with no noise, and the walls are red brick (P.floor and P.brick).
+- Four screens are built by hand, as LA's are: Tansy's burrow (1,4), the Wick Shrine (1,3), the secret grove (0,2) and the Rootwarren mouth (3,0).
+  - Each one is a pair of 16x8 layers (terrain and props) in `HAND` in world.js, applied after generation. They apply to the default world (seed 7) only.
+  - Edge rows and columns stay `?`, so seam walls and exits are untouched.
+  - Story props stay where the generator puts them, and each screen is composed around them.
+  - Check reachability after editing a screen: every chest and door must be reachable, and the grove chest only through the cracked stone.
+- Cliffs are ribbed rock: a lit lip on the top tile, then 4 px vertical ribs offset every 8 rows.

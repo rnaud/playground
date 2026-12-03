@@ -1,7 +1,7 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=10';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=10';
+import { P } from '../palette.js?v=11';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=11';
 
 const k = P.ink;
 

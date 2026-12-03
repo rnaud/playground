@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=10';
-import { T, SOLID } from './tiles.js?v=10';
+import { rng, hash } from './pix.js?v=11';
+import { T, SOLID } from './tiles.js?v=11';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -359,7 +359,113 @@ export function buildOverworld(seed = 7) {
       if (cells.length < min) for (const [cx, cy] of cells) A.ground[cy * W + cx] = want ? 0 : 1;
     }
   }
+  if (seed === 7) for (const [id, m] of Object.entries(HAND)) applyHand(A, id, m);
   return A;
+}
+
+// ---- hand-built screens (Link's Awakening DX: key screens are composed by hand, not generated) ----
+// Each screen is two 16x8 layers. Terrain: '?' keep, '.' sand, ',' grass, '*' flowers, '=' path, '~' water,
+// '^' high ground, 'C' cliff. Props: '?' or 'K' keep (K marks a story prop: burrow, shrine, statue, sign, chest,
+// cracked stone), ' ' clear, 'T' a 2x2 tree (all four cells), 'b' bush, 'o' rock, 'u' stump, 'F' fence,
+// 'v' cattails, 'l' lily pad. Edge rows and columns stay '?' so the seam walls and exits are untouched.
+// They are drawn for the default world (seed 7); other seeds keep the generated screens.
+const HAND = {
+  // Tansy's burrow: the path comes down from the shrine and turns to her door; a fenced pond corner opposite
+  '1,4': { ground: [
+    '????????????????',
+    '?r,,,..==..,,,,?',
+    '?C,,,..==.,,,,,?',
+    '?C.....==..,,,,?',
+    '?......======**?',
+    '?~~~..,,,,,,,,,?',
+    '?~~~.,,,,,,,,,,?',
+    '????????????????'], props: [
+    '????????????????',
+    '??TTTT   b     ?',
+    '??TTTT   b KKK ?',
+    '??v       KKKK ?',
+    '?              ?',
+    '? l v     u  TT?',
+    '?   v FFFFu  TT?',
+    '????????????????'] },
+  // the Wick Shrine: centred on a plaza, the north road skirts it on the west, a hedge and two trees frame it
+  '1,3': { ground: [
+    '????????????????',
+    '?,,.=====.,,,,,?',
+    '?,,.==....,,,,,?',
+    '?,,.==....,,,,,?',
+    '?,,.=======.,,,?',
+    '?,,.,**========?',
+    '?...,**==**,...?',
+    '????????????????'], props: [
+    '????????????????',
+    '?TT        bbbb?',
+    '?TT    KKK K TT?',
+    '? v    KKK K TT?',
+    '? o          o ?',
+    '?    K         ?',
+    '? uu        bb ?',
+    '????????????????'] },
+  // the secret grove: a ring of trees around a flower bed and the chest; the path ends at the cracked stone
+  '0,2': { ground: [
+    '????????????????',
+    '?,,,,,,,,,,,,,,?',
+    '?,,,,,,,,,,,,,,?',
+    '?,,,,****,,,,,,?',
+    '?,,,,****,,,..,?',
+    '?,,,,,,..,,,..,?',
+    '?,,,,,,.===?????',
+    '????????????????'], props: [
+    '????????????????',
+    '?TTTTTTTTTT    ?',
+    '?TTTTTTTTTT    ?',
+    '?TTTT  K TT v  ?',
+    '?TTTT    TT  u ?',
+    '?TTTTTT o   bb ?',
+    '?TTTTTTK   ?????',
+    '????????????????'] },
+  // the Rootwarren's mouth: a symmetric forecourt under the ridge, rocks, bushes and stumps either side
+  '3,0': { ground: [
+    '????????????????',
+    '????????????????',
+    '????????????????',
+    '????????????????',
+    '???,,.==.,,,????',
+    '???,*.==.*,,????',
+    '?..,,.==.,,?????',
+    '????????????????'], props: [
+    '????????????????',
+    '????????????????',
+    '????????????????',
+    '????????????????',
+    '??? o    o  ????',
+    '???b      b ????',
+    '?  u      u?????',
+    '????????????????'] },
+};
+const STORY = new Set(['burrow', 'shrine', 'statue', 'sign', 'chest', 'cracked', 'cave']);
+function applyHand(A, id, m) {
+  const [sx, sy] = id.split(',').map(Number), x0 = sx * 16, y0 = sy * 8;
+  if (m.ground.length !== 8 || m.props.length !== 8 || [...m.ground, ...m.props].some(r => r.length !== 16)) throw new Error('hand screen ' + id + ': rows must be 16x8');
+  const TER = { '.': [T.GRASS, 0], ',': [T.GRASS, 1], '*': [T.GRASS, 2], '=': [T.PATH, 0], '~': [T.WATER, 0], '^': [T.HIGH, 1], C: [T.CLIFF, 0], r: [T.RIM, 1] };
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 16; i++) {
+    const c = m.ground[j][i], x = x0 + i, y = y0 + j; if (c === '?') continue;
+    const [t, g] = TER[c]; A.set(x, y, t); A.ground[y * A.w + x] = g; A.zone[y * A.w + x] = g === 2 ? 2 : 0;
+  }
+  const authored = (x, y) => x >= x0 && y >= y0 && x < x0 + 16 && y < y0 + 8 && !'?K'.includes(m.props[y - y0][x - x0]);
+  for (const p of [...A.props]) if (!STORY.has(p.type) && ((p.solid || []).some(([x, y]) => authored(x, y)) || authored(p.tx, p.ty))) A.remove(p);
+  const used = new Set();
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 16; i++) {
+    const c = m.props[j][i], x = x0 + i, y = y0 + j; if (!authored(x, y) || c === ' ' || used.has(x + ',' + y)) continue;
+    const base = { x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y };
+    if (c === 'T') { for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) used.add((x + dx) + ',' + (y + dy)); addTree(A, x, y + 1); }
+    else if (c === 'b') A.add({ ...base, type: 'bush', solid: [[x, y]], cut: true });
+    else if (c === 'o' || c === 'u' || c === 'F') A.add({ ...base, type: { o: 'rock', u: 'stump', F: 'fence' }[c], solid: [[x, y]] });
+    else if (c === 'v') A.add({ ...base, type: 'reeds', v: 0, y: y * TILE + 15, cut: true });
+    else if (c === 'l') A.add({ ...base, type: 'lily', v: 0, y: y * TILE + 12, deco: true, flat: true });
+    else throw new Error('hand screen ' + id + ': unknown prop ' + c);
+  }
+  A.spawns = A.spawns.filter(s => { const tx = Math.floor(s.x / TILE), ty = Math.floor(s.y / TILE); return !(tx >= x0 && ty >= y0 && tx < x0 + 16 && ty < y0 + 8 && A.solid(tx, ty)); });
 }
 
 function addTree(A, tx, ty, R) {
