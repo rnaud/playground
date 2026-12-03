@@ -1,51 +1,54 @@
-// Ground tiles, 16x16, drawn procedurally but by pixel-art rules: flat base, a few deliberate stamped clusters
-// (tufts, pebbles, cracks, flagstones), hard edges, no per-pixel noise. Earthy desaturated ramps only, so the
-// saturated sprites on top pop. Autotiled edges use a 4-bit neighbour mask (N=1, E=2, S=4, W=8).
-import { P } from './palette.js';
-import { Bmp, hash, ellipse } from './pix.js';
+// Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
+// regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
+// Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
+import { P } from './palette.js?v=2';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=2';
 
 export const T = {
-  GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5,
+  GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
   FLOOR: 10, WALL: 11, WALLTOP: 12, PIT: 13, VOID: 14, DOORWAY: 15,
 };
-export const SOLID = new Set([T.WATER, T.WALL, T.WALLTOP, T.PIT, T.VOID]);
+export const SOLID = new Set([T.WATER, T.WALL, T.WALLTOP, T.PIT, T.VOID, T.CLIFF, T.RIM]);
 
-const TUFT = [[0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 1], [3, 2], [4, 2]];   // a 5x3 grass tuft
-const TUFT_SMALL = [[0, 1], [1, 0], [1, 1], [2, 1]];
+const TUFT = [[0, 2], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2], [3, 1], [3, 2], [4, 2]];   // 5x3 blades
+function tuft(b, x, y, base, blade, tip) {
+  for (const [dx, dy] of TUFT) b.set(x + dx, y + dy, dy === 2 ? base : blade);
+  b.set(x + 2, y, tip); b.set(x, y + 2, base);
+}
 
-function grass(v, x0, y0) {
-  const b = new Bmp(16, 16), r = i => hash(x0, y0, i);
-  // two-tone ground: big soft patches decided per 2x2-tile block, so they read as clusters, not noise
-  const patch = false;
-  b.rect(0, 0, 16, 16, P.grass[3]);
-  const n = 1 + Math.floor(r(1) * 3);
-  for (let i = 0; i < n; i++) {
-    const tx = Math.floor(r(10 + i) * 11), ty = 2 + Math.floor(r(20 + i) * 11), small = r(30 + i) < 0.5;
-    for (const [dx, dy] of small ? TUFT_SMALL : TUFT) b.set(tx + dx, ty + dy, dy === (small ? 1 : 2) ? P.grass[2] : patch ? P.grass[5] : P.grass[4]);
-  }
-  if (r(40) < 0.18) {   // fallen leaf: a 2px russet cluster with a shade pixel
-    const lx = 2 + Math.floor(r(41) * 12), ly = 2 + Math.floor(r(42) * 12);
-    b.set(lx, ly, P.russet[2]); b.set(lx + 1, ly, P.russet[2]); b.set(lx + 1, ly + 1, P.russet[1]);
-  }
+// GBC-style grass: every tile carries two tufts on a fixed lattice (alternating by tile parity) so the field
+// has rhythm; a few tiles add a flower cluster or a fallen orange leaf.
+function grass(x0, y0, high) {
+  const b = new Bmp(16, 16), G = P.grass, r = i => hash(x0, y0, i);
+  b.rect(0, 0, 16, 16, high ? G[4] : G[3]);
+  const odd = (x0 + y0) & 1, j = i => Math.floor(r(i) * 3) - 1;
+  const spots = odd ? [[1, 1], [9, 6], [3, 11]] : [[9, 1], [1, 6], [10, 11]];
+  for (const [i, [sx, sy]] of spots.entries()) if (i < 2 || r(30) < 0.6) tuft(b, sx + j(i * 2), sy + j(i * 2 + 1), high ? G[2] : G[1], high ? G[3] : G[2], high ? G[5] : G[4]);
+  const k = r(9);
+  if (k < 0.10) { const fx = 6 + j(11), fy = 6 + j(12); b.set(fx, fy - 1, P.egg); b.set(fx - 1, fy, P.egg); b.set(fx + 1, fy, P.egg); b.set(fx, fy + 1, P.egg); b.set(fx, fy, P.gold[2]); b.set(fx + 1, fy + 1, G[1]); }
+  else if (k < 0.2) { const lx = 6 + j(13), ly = 6 + j(14); b.set(lx, ly, P.orange[3]); b.set(lx + 1, ly, P.orange[2]); b.set(lx + 1, ly + 1, P.orange[1]); }
+  else if (k < 0.26) { const lx = 6 + j(13), ly = 7 + j(14); b.set(lx, ly, G[5]); b.set(lx + 1, ly, G[4]); b.set(lx + 3, ly + 1, G[5]); }
   return b;
 }
 
+// Cobble path after the concept: separate rounded stone slabs on a dirt bed; the bed frays into grass at edges.
 function path(m, x0, y0) {
-  // stone flagstones on a dirt bed; the bed blends into the grass at open edges
-  const b = grass(0, x0, y0);
-  const inset = (bit, side) => (m & bit) ? 0 : side;
-  const L = inset(8, 2), R = 16 - inset(2, 2), U = inset(1, 2), D = 16 - inset(4, 2);
+  const b = grass(x0, y0);
+  const L = m & 8 ? 0 : 2, R = m & 2 ? 16 : 14, U = m & 1 ? 0 : 2, D = m & 4 ? 16 : 14;
   for (let y = U; y < D; y++) for (let x = L; x < R; x++) b.set(x, y, P.dirt[2]);
-  // 2-3 flagstones, staggered by the tile hash
-  const r = i => hash(x0, y0, 60 + i), off = Math.floor(r(0) * 4);
-  const stones = [[1 + off % 3, 1, 7, 6], [9, 1 + off % 2, 6, 6], [2, 8 + off % 2, 6, 6], [9 - off % 2, 9, 6, 5]];
-  for (const [sx, sy, w, h] of stones) {
-    if (r(sx * 3 + sy) < 0.12) continue;
-    for (let y = sy; y < sy + h; y++) for (let x = sx; x < sx + w; x++) {
-      const corner = (x === sx || x === sx + w - 1) && (y === sy || y === sy + h - 1);
-      if (corner || x < L || x >= R || y < U || y >= D) continue;
-      b.set(x, y, y === sy + h - 1 || x === sx + w - 1 ? P.stone[1] : (x === sx || y === sy) ? P.stone[3] : P.stone[2]);
-    }
+  // fray: notch the bed corners so edges are not ruler-straight
+  for (const [x, y] of [[L, U], [R - 1, U], [L, D - 1], [R - 1, D - 1]]) if (!(m & 15) || true) { if ((x === L && !(m & 8)) || (x === R - 1 && !(m & 2))) b.set(x, y, P.grass[3]); }
+  const r = i => hash(x0, y0, 60 + i);
+  for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 2; cx++) {
+    const i = cy * 2 + cx, rx = 2.6 + r(i) * 1.2, ry = 2.0 + r(i + 4) * 0.9;
+    const sx = cx * 8 + 4 + (r(i + 8) - 0.5) * 2, sy = cy * 8 + 4 + (r(i + 12) - 0.5) * 2;
+    ellipse(b, sx, sy, rx, ry, (x, y, nx, ny) => {
+      if (x < L || x >= R || y < U || y >= D) return null;
+      const l = nx * 0.7 + ny * 0.7;
+      return l < -0.45 ? P.stone[4] : l < 0.35 ? P.stone[3] : P.stone[2];
+    });
+    // contact shadow under each stone
+    for (let x = Math.ceil(sx - rx + 1); x < sx + rx - 1; x++) { const y = Math.round(sy + ry); if (x >= L && x < R && y < D && b.hex(x, y) === P.dirt[2]) b.set(x, y, P.dirt[1]); }
   }
   return b;
 }
@@ -57,100 +60,164 @@ function dirt(x0, y0) {
   return b;
 }
 
-// Water: deep in the middle, a dark earth bank with a foam line where the north neighbour is land (we see
-// the bank face in 3/4 view), a 1 px foam edge on the other land sides. Shimmer dashes drift with the frame.
+// Water: dark teal body, slow ripples on a world lattice that drift with the frame, glints; banks where land
+// meets water (an earth face on the north side, which 3/4 view shows; a lip and a foam line elsewhere).
 function water(m, x0, y0, f) {
-  const b = new Bmp(16, 16), deep = m === 15;
-  b.rect(0, 0, 16, 16, P.water[1]);
-  if (deep) for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (hash((x0 * 16 + x) >> 3, (y0 * 16 + y) >> 3, 7) < 0.4) b.set(x, y, P.water[0]);
-  const r = i => hash(x0, y0, 90 + i);
-  for (let i = 0; i < 2; i++) {
-    const y = 3 + Math.floor(r(i) * 10), x = ((Math.floor(r(i + 4) * 16) + f * (i ? 1 : -1)) % 16 + 16) % 16, len = 3 + (i * 2);
-    for (let j = 0; j < len; j++) b.set((x + j) % 16, y, j === 0 || j === len - 1 ? P.water[2] : P.water[3]);
-  }
-  if (!(m & 1)) { // bank on top
-    for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[2]); b.set(x, 1, P.dirt[1]); b.set(x, 2, P.dirt[0]); b.set(x, 3, (x + f) % 4 === 0 ? P.water[3] : P.water[4]); }
-  }
-  const foam = (x, y) => b.set(x, y, P.water[4]);
-  if (!(m & 4)) for (let x = 0; x < 16; x++) if ((x + f) % 3) foam(x, 15);
-  if (!(m & 8)) for (let y = m & 1 ? 0 : 4; y < 16; y++) if ((y + f) % 3) foam(0, y);
-  if (!(m & 2)) for (let y = m & 1 ? 0 : 4; y < 16; y++) if ((y + f) % 3) foam(15, y);
-  return b;
-}
-
-function bridge(x0, y0) {
-  const b = new Bmp(16, 16);
+  const b = new Bmp(16, 16), W = P.water;
+  b.rect(0, 0, 16, 16, W[2]);
+  const wx = x0 * 16, wy = y0 * 16;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const plank = x % 4 === 3 ? P.bark[0] : y % 8 === 0 && (x >> 2) % 2 === (y >> 3) % 2 ? P.bark[1] : x % 4 === 0 ? P.bark[3] : P.bark[2];
-    b.set(x, y, plank);
+    if (m === 15 && hash((wx + x) >> 4, (wy + y) >> 3, 7) < 0.3) b.set(x, y, W[1]);
   }
+  for (let y = 0; y < 16; y++) {
+    const row = (wy + y);
+    if (row % 6 !== 0) continue;
+    for (let x = 0; x < 16; x++) {
+      const cell = Math.floor((wx + x + f * ((row / 6) % 2 ? 1 : -1) + 64) / 10), ph = (wx + x + f * ((row / 6) % 2 ? 1 : -1) + 64) % 10;
+      if (hash(cell, row, 3) < 0.55 && ph < 4) b.set(x, y, ph === 0 || ph === 3 ? W[3] : W[4]);
+    }
+  }
+  if (hash(x0, y0, f + 20) < 0.08) b.set(4 + ((x0 * 5 + f * 3) % 8), 4 + ((y0 * 3 + f) % 8), W[5]);
+  const foam = (x, y) => b.set(x, y, W[5]);
+  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[2]); b.set(x, 1, P.dirt[2]); b.set(x, 2, P.dirt[1]); b.set(x, 3, P.dirt[0]); if ((x + f) % 4) foam(x, 4); }
+  if (!(m & 4)) for (let x = 0; x < 16; x++) { b.set(x, 15, P.grass[2]); if ((x + f) % 3) foam(x, 14); }
+  if (!(m & 8)) for (let y = m & 1 ? 0 : 4; y < 16; y++) { b.set(0, y, P.grass[2]); b.set(1, y, P.dirt[0]); if ((y + f) % 3) foam(2, y); }
+  if (!(m & 2)) for (let y = m & 1 ? 0 : 4; y < 16; y++) { b.set(15, y, P.grass[2]); b.set(14, y, P.dirt[0]); if ((y + f) % 3) foam(13, y); }
   return b;
 }
 
-// --- dungeon ---
-function floor(x0, y0) {
-  const b = new Bmp(16, 16), r = i => hash(x0, y0, 120 + i);
-  b.rect(0, 0, 16, 16, P.dirt[1]);
-  for (let i = 0; i < 16; i++) { b.set(i, 15, P.dirt[0]); b.set(15, i, P.dirt[0]); b.set(i, 0, r(9) < 0.5 ? P.dirt[2] : P.dirt[1]); }
-  if (r(0) < 0.35) { const x = 2 + Math.floor(r(1) * 10), y = 2 + Math.floor(r(2) * 10); b.set(x, y, P.dirt[0]); b.set(x + 1, y + 1, P.dirt[0]); b.set(x + 2, y + 1, P.dirt[0]); b.set(x + 2, y + 2, P.dirt[0]); }
-  if (r(3) < 0.25) { const x = 2 + Math.floor(r(4) * 10), y = 3 + Math.floor(r(5) * 10); for (const [dx, dy] of TUFT_SMALL) b.set(x + dx, y + dy, dy ? P.grass[1] : P.grass[2]); }
-  if (r(6) < 0.3) { const x = 2 + Math.floor(r(7) * 11), y = 2 + Math.floor(r(8) * 11); b.set(x, y, P.stone[1]); b.set(x + 1, y, P.stone[2]); b.set(x + 1, y + 1, P.stone[0]); }
+function bridge() {
+  const b = new Bmp(16, 16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
+    b.set(x, y, y % 4 === 3 ? P.bark[0] : y % 4 === 0 ? P.bark[4] : (x + y * 5) % 11 === 0 ? P.bark[1] : P.bark[3]);
+  for (let y = 0; y < 16; y++) { b.set(0, y, P.bark[1]); b.set(15, y, P.bark[1]); }
+  for (const y of [1, 9]) { b.set(3, y, P.bark[0]); b.set(12, y, P.bark[0]); }
   return b;
 }
-// brick face (the north wall we see head-on): courses of bricks, lit top edge, mortar, roots
+
+// --- elevation ---
+// Cliff face (the front of a plateau, seen in 3/4 view): vertical rock slabs of varying width with a lit
+// left edge and dark cracks, continuing across tiles (slab edges are laid out along a 128 px world strip),
+// one horizontal break per tile, moss, a grass overhang on the top row and a contact shadow at the foot.
+const SLABS = (() => { const e = []; for (let x = 0, i = 0; x < 128; i++) { e.push(x); x += 4 + Math.floor(hash(i, 3, 41) * 4); } e.push(128); return e; })();
+function cliff(m, cx, top) {
+  const b = grass(cx * 13, 5), S = P.stone;
+  const L = m & 8 ? 0 : 2, R = m & 2 ? 16 : 14, brk = 5 + Math.floor(hash(cx, top, 9) * 6);
+  for (let x = L; x < R; x++) {
+    const wx = cx * 16 + x, si = SLABS.findIndex((e, i) => wx >= e && wx < SLABS[i + 1]), s0 = SLABS[si], s1 = SLABS[si + 1], u = wx - s0;
+    const shift = hash(si, top, 17) < 0.5 ? 0 : 3;
+    for (let y = 0; y < 16; y++) {
+      const crack = u === s1 - s0 - 1, edge = u === 0, br = y === brk + (si % 2 ? shift : 0);
+      b.set(x, y, crack ? S[0] : br ? (u < 2 ? S[1] : S[0]) : edge ? S[3] : u === 1 && y % 7 !== 3 ? S[3] : u >= s1 - s0 - 2 ? S[1] : S[2]);
+      if (br && !crack) b.set(x, y + 1, S[3]);
+    }
+    if (hash(wx, top, 23) < 0.18) { const y = 3 + Math.floor(hash(wx, 7, top) * 9); b.set(x, y, P.moss[2]); b.set(x, y + 1, P.moss[1]); }
+  }
+  if (top) for (let x = L; x < R; x++) { b.set(x, 0, P.grass[3]); b.set(x, 1, P.grass[2]); b.set(x, 2, P.ink); if ((x + cx * 3) % 5 === 0) { b.set(x, 2, P.grass[2]); b.set(x, 3, P.grass[1]); b.set(x, 4, P.ink); } }
+  else for (let x = L; x < R; x++) { b.set(x, 13, S[1]); b.set(x, 14, S[0]); b.set(x, 15, P.ink); }
+  if (!(m & 8)) for (let y = 0; y < 16; y++) { b.set(L, y, P.ink); b.set(L + 1, y, S[3]); }
+  if (!(m & 2)) for (let y = 0; y < 16; y++) b.set(R - 1, y, P.ink);
+  return b;
+}
+// Plateau top edge on the W / E / N sides: a lit grass lip and a narrow rock side face.
+function rim(m, x0, y0) {
+  const b = grass(x0, y0, true), S = P.stone;
+  if (!(m & 8)) for (let y = 0; y < 16; y++) { b.set(0, y, P.ink); b.set(1, y, S[1]); b.set(2, y, S[2]); b.set(3, y, P.grass[5]); }
+  if (!(m & 2)) for (let y = 0; y < 16; y++) { b.set(15, y, P.ink); b.set(14, y, S[0]); b.set(13, y, S[1]); b.set(12, y, P.grass[2]); }
+  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.ink); b.set(x, 1, P.grass[5]); }
+  return b;
+}
+function stairs(top) {
+  const b = new Bmp(16, 16), S = P.stone;
+  b.rect(0, 0, 16, 16, S[1]);
+  for (let s = 0; s < 4; s++) { const y = s * 4; for (let x = 2; x < 14; x++) { b.set(x, y, S[4]); b.set(x, y + 1, S[3]); b.set(x, y + 2, S[3]); b.set(x, y + 3, S[1]); } }
+  for (let y = 0; y < 16; y++) { b.set(0, y, P.ink); b.set(1, y, S[0]); b.set(14, y, S[0]); b.set(15, y, P.ink); }
+  if (top) for (let x = 2; x < 14; x++) b.set(x, 0, P.grass[3]);
+  return b;
+}
+
+// --- dungeon, after references/gen/dungeon.png ---
+// floor: one big brown flagstone per tile with grout, mottled clusters, the odd sprig or pebble
+// smooth value noise that tiles every 128 px (for organic floor mottle)
+function vnoise(x, y) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const n = (i, j) => hash(((i % 14) + 14) % 14, ((j % 18) + 18) % 18, 91);
+  return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
+}
+function floor(tx, ty) {
+  // world-space layout over an 8x8-tile tile-able block: worn 32x24 flagstones in running bond, sunk into
+  // mottled packed earth. Some stones are worn away entirely; seams are dark with a lit top-left lip.
+  const b = new Bmp(16, 16), D = P.dirt, r = i => hash(tx, ty, 120 + i);
+  const stone = (X, Y) => { const row = Math.floor(Y / 24), col = Math.floor((X + (row % 2) * 16) / 32); return [col, row, (X + (row % 2) * 16) % 32, Y % 24]; };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const X = (tx * 16 + x) & 127, Y = (ty * 16 + y) & 127;
+    const [c, rw, u, v] = stone(X, Y), keep = hash(c & 3, rw & 7, 77) < 0.7, lit = hash(c & 3, rw & 7, 78);
+    const m = vnoise(X / 9, Y / 7);
+    let col = m < 0.3 ? D[1] : m > 0.72 ? D[3] : D[2];
+    if (keep) {
+      if (u === 31 || v === 23) col = D[1];
+      else if ((u === 0 || v === 0) && lit > 0.3) col = D[3];
+      if (u === 31 && v === 23) col = D[0];
+    }
+    b.set(x, y, col);
+  }
+  for (let i = 0; i < 2; i++) { const x = 2 + Math.floor(r(i) * 11), y = 2 + Math.floor(r(i + 3) * 11); if (r(i + 40) < 0.5) { b.set(x, y, P.stone[2]); b.set(x + 1, y, P.stone[3]); b.set(x, y + 1, D[0]); b.set(x + 1, y + 1, D[1]); } }
+  if (r(7) < 0.25) { const x = 3 + Math.floor(r(8) * 9), y = 3 + Math.floor(r(9) * 9); b.set(x, y, D[0]); b.set(x + 1, y + 1, D[0]); b.set(x + 1, y + 2, D[0]); b.set(x + 2, y + 2, D[0]); }
+  if (r(10) < 0.3) { const x = 3 + Math.floor(r(11) * 9), y = 4 + Math.floor(r(12) * 8); tuft(b, x, y, P.moss[0], P.moss[1], P.moss[2]); }
+  return b;
+}
+// north wall face: warm stone bricks, lit top edges, mortar, moss tufts, contact shadow with the floor
 function wall(x0, y0) {
-  const b = new Bmp(16, 16), r = i => hash(x0, y0, 140 + i);
-  b.rect(0, 0, 16, 16, P.brick[2]);
+  const b = new Bmp(16, 16), B = P.brick, r = i => hash(x0, y0, 140 + i);
+  b.rect(0, 0, 16, 16, B[3]);
   for (let row = 0; row < 4; row++) {
     const y = row * 4, off = row % 2 ? 4 : 0;
-    for (let x = 0; x < 16; x++) b.set(x, y + 3, P.brick[1]);
-    for (let x = off; x < 16; x += 8) for (let j = 0; j < 3; j++) b.set(x, y + j, P.brick[1]);
-    for (let x = 0; x < 16; x++) if (b.hex(x, y) !== P.brick[1]) b.set(x, y, P.brick[3]);
-    if (r(row) < 0.3) { const x = (off + 1 + Math.floor(r(row + 9) * 5)) % 16; b.set(x, y + 1, P.brick[4]); b.set(x + 1, y + 1, P.brick[3]); }
+    for (let x = 0; x < 16; x++) { b.set(x, y + 3, B[1]); if (b.hex(x, y) !== B[1]) b.set(x, y, B[4]); }
+    for (let x = off; x < 16; x += 8) for (let j = 0; j < 4; j++) b.set(x, y + j, B[1]);
+    if (r(row) < 0.35) { const x = (off + 2 + Math.floor(r(row + 9) * 4)) % 16; b.set(x, y + 1, B[5]); b.set(x + 1, y + 1, B[4]); }
+    if (r(row + 20) < 0.25) { const x = (off + 1 + Math.floor(r(row + 30) * 5)) % 16; b.set(x, y + 2, B[2]); b.set(x + 1, y + 2, B[2]); }
   }
-  for (let x = 0; x < 16; x++) b.set(x, 15, P.brick[0]);     // contact shadow with the floor
-  if (r(20) < 0.4) {   // a root crawling down the bricks
-    let x = 3 + Math.floor(r(21) * 10);
-    for (let y = 0; y < 13; y++) { b.set(x, y, P.bark[2]); b.set(x + 1, y, P.bark[1]); if (r(30 + y) < 0.3) x += r(50 + y) < 0.5 ? -1 : 1; }
-  }
-  if (r(22) < 0.3) for (const [dx, dy] of TUFT) b.set(2 + dx + Math.floor(r(23) * 8), 12 + dy - 2, dy === 2 ? P.grass[1] : P.grass[2]);
+  for (let x = 0; x < 16; x++) { b.set(x, 15, B[0]); b.set(x, 14, B[1]); }
+  if (r(22) < 0.35) tuft(b, 2 + Math.floor(r(23) * 9), 11, P.moss[0], P.moss[1], P.moss[2]);
   return b;
 }
-// wall top (side and back walls seen from above): dark slab with a lit inner lip
+// side/back walls and the outside of the room: black void with rounded dark rocks (the concept's border);
+// rocks grow bigger and catch a rim of light toward the room.
 function walltop(m, x0, y0) {
-  const b = new Bmp(16, 16), r = i => hash(x0, y0, 160 + i);
-  b.rect(0, 0, 16, 16, P.brick[1]);
-  for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x++) b.set(x, y, P.brick[0]);
-  for (let y = 0; y < 16; y++) b.set(((y >> 3) % 2) * 8, y, P.brick[0]);
-  if (r(0) < 0.5) { const x = 2 + Math.floor(r(1) * 10), y = 2 + Math.floor(r(2) * 4); b.set(x, y, P.brick[2]); b.set(x + 1, y, P.brick[2]); }
-  // lip toward walkable neighbours (mask bit = neighbour is ALSO wall)
-  if (!(m & 2)) for (let y = 0; y < 16; y++) { b.set(15, y, P.brick[3]); b.set(14, y, P.brick[2]); }
-  if (!(m & 8)) for (let y = 0; y < 16; y++) { b.set(0, y, P.brick[3]); b.set(1, y, P.brick[2]); }
-  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.brick[3]); b.set(x, 1, P.brick[2]); }
-  if (!(m & 4)) for (let x = 0; x < 16; x++) { b.set(x, 15, P.brick[4]); b.set(x, 14, P.brick[3]); }
+  const b = new Bmp(16, 16), B = P.brick, r = i => hash(x0, y0, 160 + i);
+  b.rect(0, 0, 16, 16, B[0]);
+  const inner = !(m & 1) || !(m & 2) || !(m & 4) || !(m & 8);
+  const n = inner ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    let cx = 3 + r(i) * 10, cy = 3 + r(i + 5) * 10;
+    if (!(m & 2)) cx = 11 + r(i) * 3; if (!(m & 8)) cx = 2 + r(i) * 3; if (!(m & 4)) cy = 11 + r(i + 5) * 3; if (!(m & 1)) cy = 2 + r(i + 5) * 3;
+    const rr = inner ? 3.5 + r(i + 9) * 2 : 2.5 + r(i + 9) * 1.5;
+    ellipse(b, cx, cy, rr, rr * 0.8, (x, y, nx, ny) => {
+      const l = nx * 0.7 + ny * 0.7;
+      return l < -0.5 ? (inner ? B[3] : B[2]) : l < 0.3 ? B[2] : B[1];
+    });
+  }
   return b;
 }
 function pit(m) {
   const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink);
-  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.dirt[0]); b.set(x, 1, P.brick[1]); b.set(x, 2, x % 2 ? P.brick[1] : P.ink); }
+  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.dirt[0]); b.set(x, 1, P.brick[2]); b.set(x, 2, P.brick[1]); b.set(x, 3, x % 2 ? P.brick[1] : P.ink); }
   return b;
 }
-function doorway() {
-  const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink);
-  return b;
-}
+function doorway() { const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink); return b; }
 
 const cache = new Map();
 // Returns a canvas (browser) or Bmp (node) for tile `t` at map cell (x, y); m = neighbour mask; f = anim frame.
-export function tileBmp(t, m, x, y, f = 0) {
+export function tileBmp(t, m, x, y, f = 0, extra = 0) {
   const v = Math.floor(hash(x, y, 1) * 8);
-  const key = t === T.WATER ? `${t}:${m}:${x & 3}:${y & 3}:${f}` : `${t}:${m}:${v}`;
+  const key = t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
   let c = cache.get(key);
   if (!c) {
-    const vx = t === T.WATER ? x & 3 : v * 13 + 1, vy = t === T.WATER ? y & 3 : v * 7 + 3;
-    const b = t === T.GRASS ? grass(v, vx, vy) : t === T.PATH ? path(m, vx, vy) : t === T.WATER ? water(m, vx, vy, f)
-      : t === T.DIRT ? dirt(vx, vy) : t === T.BRIDGE ? bridge(vx, vy) : t === T.FLOOR ? floor(vx, vy)
-      : t === T.WALL ? wall(vx, vy) : t === T.WALLTOP ? walltop(m, vx, vy) : t === T.PIT ? pit(m) : doorway();
+    const vx = v * 13 + ((x + y) & 1), vy = v * 7 + 3;
+    const b = t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
+      : t === T.WATER ? water(m, x & 7, y & 7, f) : t === T.DIRT ? dirt(vx, vy) : t === T.BRIDGE ? bridge()
+      : t === T.CLIFF ? cliff(m, x & 7, extra) : t === T.RIM ? rim(m, vx, vy) : t === T.STAIRS ? stairs(extra)
+      : t === T.FLOOR ? floor(x & 7, y & 7) : t === T.WALL ? wall(vx, vy) : t === T.WALLTOP ? walltop(m, vx, vy) : t === T.PIT ? pit(m) : doorway();
     c = typeof document !== 'undefined' ? b.toCanvas() : b;
     cache.set(key, c);
   }
@@ -160,7 +227,7 @@ export function tileBmp(t, m, x, y, f = 0) {
 // for tools/sheet.mjs
 export function sampleTiles() {
   const out = [];
-  for (const [t, m] of [[T.GRASS, 0], [T.GRASS, 0], [T.PATH, 15], [T.PATH, 5], [T.WATER, 15], [T.WATER, 14], [T.WATER, 4], [T.DIRT, 0], [T.BRIDGE, 0], [T.FLOOR, 0], [T.WALL, 0], [T.WALLTOP, 15], [T.WALLTOP, 13], [T.PIT, 14]])
-    out.push(tileBmp(t, m, out.length * 3, out.length * 5));
+  for (const [t, m, e] of [[T.GRASS, 0], [T.GRASS, 0], [T.HIGH, 0], [T.PATH, 15], [T.PATH, 5], [T.WATER, 15], [T.WATER, 14], [T.WATER, 4], [T.CLIFF, 10, 1], [T.CLIFF, 10, 0], [T.CLIFF, 2, 1], [T.RIM, 7], [T.STAIRS, 0, 1], [T.BRIDGE, 0], [T.FLOOR, 0], [T.WALL, 0], [T.WALLTOP, 15], [T.WALLTOP, 13], [T.PIT, 14]])
+    out.push(tileBmp(t, m, out.length * 3, out.length * 5, 0, e));
   return out;
 }

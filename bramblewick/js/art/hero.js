@@ -3,12 +3,12 @@
 // 3 views (down, right, up); left is right mirrored. Walk = 4 frames: bodies bob 1 px over alternating feet.
 // Squash / stretch frames are made by removing / doubling whole pixel rows and columns (volume kept), never
 // by scaling, so every frame stays on the pixel grid. The scarf tail is drawn live in game.js (follow-through).
-import { P } from '../palette.js';
-import { Bmp, grid, ellipse } from '../pix.js';
+import { P } from '../palette.js?v=2';
+import { Bmp, grid, ellipse } from '../pix.js?v=2';
 
 const K = {
   k: P.ink, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3], e: P.egg,
-  f: P.cream[1], F: P.cream[0], p: P.red[3], t: P.teal[1], T: P.teal[0], l: P.teal[2], B: P.bark[1],
+  f: P.cream[1], F: P.cream[0], p: P.red[3], t: P.teal[1], T: P.teal[0], l: P.teal[2], B: P.bark[2],
 };
 
 // Chibi proportions, as in Zelda and Mina: the head is 12 of 16 rows (75%), eyes big and set low in the face,
@@ -28,8 +28,8 @@ const DOWN = [...TOP,
   'k1pfkkffffkkfp1k',
   'k11FfffkkfffF11k',
   '.k11FFFFFFFF11k.',
-  '...kTtllttTTk...',
-  '....kFffFTlk....',
+  '..kkTtllttTTkk..',
+  '..k2kfBffFTk2k..',
 ];
 const DOWN_BLINK = DOWN.map((r, y) => y === 7 || y === 8 ? 'k1ffffffffffff1k' : r);
 const UP = [...TOP,
@@ -41,8 +41,8 @@ const UP = [...TOP,
   'k12123222232121k',
   'k11212122121211k',
   '.k111111111111k.',
-  '...kTtlTTltTk...',
-  '....k1TT11Tk....',
+  '..kkTtlTTltTkk..',
+  '..k2k1BTT1Tk2k..',
 ];
 const SIDE = [
   '...k.k.k........',
@@ -58,12 +58,12 @@ const SIDE = [
   '.k1121FFFFFk....',
   '..kk1111kkk.....',
   '...kTtllTk......',
-  '....k1FFk.......',
+  '..kBBkFFk.......',
 ];
 const SIDE_BLINK = SIDE.map((r, y) => y === 5 ? 'k3e2322Fffffffk.' : y === 6 ? 'k2e2321ffffffffk' : r);
 
 const FEET = {
-  down: [['....k11kk11k....', '.....kk..kk.....'],   // stand
+  down: [['....k11kk11k....', '.....kk..kk.....'],   // stand / passing
          ['....k11k.kk.....', '.....kk.........'],   // left foot down
          ['.....kk.k11k....', '..........kk....']],  // right foot down
   side: [['....k1kk1k......', '.....k..k.......'],
@@ -100,7 +100,9 @@ export function squash(b, n, at = 6) {
 function build() {
   const out = {};
   for (const [dir, body, feet] of [['down', DOWN, FEET.down], ['up', UP, FEET.down], ['right', SIDE, FEET.side]]) {
-    out[dir] = [frame(body, feet[0], 0), frame(body, feet[1], -1), frame(body, feet[0], 0), frame(body, feet[2], -1), frame(body, feet[0], 0)];
+    // walk: contact L (body up), passing (squashed 1 px: weight down), contact R, passing
+    const pass = squash(frame(body, feet[0], 0), 1, 11);
+    out[dir] = [frame(body, feet[0], 0), frame(body, feet[1], -1), pass, frame(body, feet[2], -1), pass];
   }
   out.left = out.right.map(f => f.flipX());
   out.blink = { down: frame(DOWN_BLINK, FEET.down[0], 0), up: out.up[0], right: frame(SIDE_BLINK, FEET.side[0], 0) };

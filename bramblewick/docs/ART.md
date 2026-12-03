@@ -56,34 +56,36 @@ General pixel-art craft:
 | HUD | black bar, 12 px, top of screen |
 | hero | 16x16 frame, ~14 px tall body, 4 directions (left = mirrored right) |
 | colours per sprite region | ramp of 3 + outline `k`; extra colours only for grid-split parts (scarf, needle) |
-| outline | `#120d1a` on characters and props; none on ground tiles |
-| highlight | eggshell `#f2e6c4`, never `#ffffff` |
-| shadows | 1-colour drop shadow ellipse `#120d1a` at 50% dither (checkerboard), never alpha |
+| outline | `#1a1014` on characters and props; none on ground tiles |
+| highlight | eggshell `#f9e6c0`, never `#ffffff` |
+| shadows | 1-colour drop shadow ellipse `#1a1014` at 50% dither (checkerboard), never alpha |
 | dither | 2x2 checker / Bayer only (darkness falloff in dungeons, shadow ellipses) |
 | motion | positions are floats, drawing is always on whole pixels; camera on whole pixels |
 | tiles | desaturated ramps: `grass`, `dirt`, `stone`, `water`, `brick` |
 | sprites | saturated ramps: `russet`, `teal`, `red`, `gold`, `violet`, `flame` |
 
-## Palette (60 colours, ramps dark to light)
+## Palette (77 colours, ramps dark to light)
 
-Defined in `js/palette.js`; this table is the reference.
+Defined in `js/palette.js`; this table is the reference. Phase 2 resampled every ramp from the Higgsfield
+concepts (k-means over references/gen/*): a warm, muted autumn fen with value steps pushed apart for GB contrast.
 
 | ramp | colours |
 |---|---|
-| ink (outline, HUD) | `#120d1a` `#2a2238` |
-| stone | `#3c364c` `#5e5870` `#8a8498` `#b8b2c0` |
-| eggshell | `#f2e6c4` |
-| grass (tiles) | `#1d2b26` `#2d4532` `#466236` `#6a8040` `#93a052` `#bcc070` |
-| moss (deep) | `#152428` `#223c3a` |
-| dirt (tiles) | `#3a2826` `#5a4030` `#82623c` `#ac8c58` `#d2b882` |
-| water | `#121c38` `#1c3858` `#2a5e7c` `#46909c` `#86c8bc` |
-| bark | `#2a1a20` `#48302a` `#6e4a34` `#94704a` |
-| brick (dungeon) | `#17131f` `#262236` `#3a3650` `#56526c` `#7a7690` |
-| russet (Tansy) | `#5e2420` `#9c4a2a` `#d0844a` `#f0b878` |
-| cream | `#c89870` `#f0d4a4` |
-| teal (scarf, UI) | `#0e4248` `#1a7c74` `#3ec0a0` `#9ef0c8` |
-| red (hearts, caps) | `#40102a` `#901c38` `#d8404a` `#ff8c78` |
-| gold (seeds, keys) | `#5e3c12` `#b8841e` `#f0cc48` `#fff0a0` |
-| violet (magic, wisps) | `#24123c` `#542a78` `#9058c0` `#cca0f0` |
-| flame (candles) | `#a83c18` `#ec7c20` `#ffc450` `#fff2b0` |
-| leaf (saturated foliage accents) | `#1e4c2c` `#2f7a34` `#5aa838` `#a0d050` |
+| ink (outline, HUD) | `#1a1014` `#33242a` |
+| eggshell | `#f9e6c0` |
+| stone (cobbles, cliffs, ruins) | `#3a3230` `#5e5448` `#877a64` `#b0a184` `#d6c8a6` |
+| grass (ochre-olive ground) | `#33281a` `#574524` `#76622e` `#8f7a3c` `#ae954e` `#d0b86a` |
+| olive (willows, beetle) | `#2e2a14` `#4e4a20` `#706c2a` `#949034` `#bab448` `#ddd672` |
+| moss (bushes, tufts) | `#26361c` `#3f5428` `#627834` `#8ca048` |
+| orange (autumn shrubs, bracken) | `#4e2412` `#84401e` `#b8622a` `#de8c3c` `#f4b85c` |
+| dirt (path bed, dungeon floor) | `#2a1c14` `#47331f` `#645039` `#7f6644` `#a08a62` |
+| water | `#0e1a22` `#163040` `#1e3a45` `#2f5a62` `#5d8f8a` `#a7cdbf` |
+| bark | `#24160e` `#3f2a18` `#5e4026` `#7f5a36` `#a07a4c` |
+| brick (dungeon walls, void) | `#0a0809` `#1e1a18` `#2e2924` `#3e372f` `#56493a` `#76644c` |
+| russet (Tansy's spines) | `#3e1414` `#772822` `#a74931` `#cc6e44` |
+| cream | `#c9a27a` `#f4d7b1` |
+| teal (scarf, slash, UI) | `#1f3c3e` `#407371` `#5f9a92` `#9fcfbf` |
+| red (hearts, caps) | `#4a1420` `#9a2c2a` `#d44630` `#f08a62` |
+| gold (seeds, keys, reeds) | `#5e3c12` `#a36c34` `#e5ba5d` `#fbe9a0` |
+| violet (magic, boss key) | `#2a1438` `#583072` `#9060b0` `#c8a0e0` |
+| flame (candles, embers) | `#9a3412` `#d18533` `#ebcc81` `#fff2c4` |

@@ -2,16 +2,16 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js';
-import { T, tileBmp } from './tiles.js';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js';
-import { HERO } from './art/hero.js';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js';
-import * as PR from './art/props.js';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js';
+import { P } from './palette.js?v=2';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=2';
+import { T, tileBmp } from './tiles.js?v=2';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=2';
+import { HERO } from './art/hero.js?v=2';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=2';
+import * as PR from './art/props.js?v=2';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=2';
 
-const W = 256, H = 144, HUD = 12;
+const W = 256, H = 144, HUD = 14;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
 cvs.width = W; cvs.height = H; ctx.imageSmoothingEnabled = false;
 const Q = new URLSearchParams(location.search);
@@ -38,8 +38,8 @@ function spr(b, x, y, o = {}) {
 }
 const fc = new WeakMap(); const flipOf = b => { let c = fc.get(b); if (!c) { c = b.flipX(); fc.set(b, c); } return c; };
 const px = (x, y, hex) => { if (!hex) return; ctx.fillStyle = hex; ctx.fillRect(Math.round(x - cam.x), Math.round(y - cam.y), 1, 1); };
-const text = (s, x, y, hex = P.egg, scale = 1) => ctx.drawImage(C(textCached(s, hex, scale)), Math.round(x), Math.round(y));
-const tcache = new Map(); function textCached(s, hex, scale) { const k = s + hex + scale; let b = tcache.get(k); if (!b) { b = textBmp(s, hex, scale); tcache.set(k, b); } return b; }
+const text = (s, x, y, hex = P.egg, scale = 1, tiny = false) => ctx.drawImage(C(textCached(s, hex, scale, tiny)), Math.round(x), Math.round(y));
+const tcache = new Map(); function textCached(s, hex, scale, tiny) { const k = s + hex + scale + tiny; let b = tcache.get(k); if (!b) { b = textBmp(s, hex, scale, tiny); tcache.set(k, b); } return b; }
 const textOutlined = (s, x, y, hex, scale = 1) => { const k = 'o' + s + hex + scale; let b = tcache.get(k); if (!b) { b = textBmp(s, hex, scale); const o = new Bmp(b.w + 2, b.h + 2); o.blit(b, 1, 1); b = o.outline(P.ink); tcache.set(k, b); } ctx.drawImage(C(b), Math.round(x - 1), Math.round(y - 1)); };
 
 // shadows: 50% checker ellipses (never alpha)
@@ -207,7 +207,7 @@ function updateFoe(f) {
         const t = f.st / 28; f.z = 14 * 4 * t * (1 - t);                  // parabolic arc
         move(f, f.jx, f.jy, f.hw, f.hh);
         if (f.st >= 28) { f.z = 0; setMode(f, 'land'); dust(f.x, f.y, 3); }
-      } else if (f.mode === 'land') { if (f.st >= 8) setMode(f, 'idle'); }
+      } else if (f.mode === 'land') { if (f.st >= 10) setMode(f, 'idle'); }
       break;
     }
     case 'slug': {
@@ -294,13 +294,13 @@ function hitFoe(f, dmg, fromX, fromY, roll) {
     const [dx, dy] = DV[f.face], fx = fromX - f.x, fy = fromY - f.y;
     if (dx * fx + dy * fy > 0) { sfx.clank(); spark(f.x + dx * 7, f.y + dy * 5 - 5); f.inv = 10; G.hitstop = 2; const h = G.hero, [kx, ky] = norm(h.x - f.x, h.y - f.y); h.kx = kx * 2.4; h.ky = ky * 2.4; return false; }
   }
-  f.hp -= dmg; f.hurt = 10; f.inv = 14; G.hitstop = Math.max(G.hitstop, f.hp <= 0 ? 6 : 3); G.shake = Math.max(G.shake, f.hp <= 0 ? 3 : 2);
+  f.hp -= dmg; f.hurt = 10; f.inv = 14; G.fx.push({ kind: 'impact', x: (f.x + fromX) / 2 + (f.x - fromX) * 0.3, y: f.y - 6 - f.z, life: 9, max: 9 }); if (f.kind === 'matriarch') G.flash = 3; G.hitstop = Math.max(G.hitstop, f.hp <= 0 ? 6 : 3); G.shake = Math.max(G.shake, f.hp <= 0 ? 3 : 2);
   const [kx, ky] = norm(f.x - fromX, f.y - fromY), kb = f.kind === 'matriarch' ? 0 : roll ? 3.4 : 2.6;
   f.kx = kx * kb; f.ky = ky * kb; sfx.hit();
   if (f.kind === 'beetle') setMode(f, 'stun');
   if (f.hp <= 0) {
     if (f.kind === 'matriarch') { setMode(f, 'dying'); sfx.bossDie(); f.z = 0; return true; }
-    f.dead = true; G.fx.push({ kind: 'puff', x: f.x, y: f.y - 6 - f.z, life: 16, max: 16 });
+    f.dead = true; G.fx.push({ kind: 'puff', x: f.x, y: f.y - 6 - f.z, life: 16, max: 16 }, { kind: 'puff', x: f.x - 7, y: f.y - 2 - f.z, life: 20, max: 20 }, { kind: 'puff', x: f.x + 7, y: f.y - 3 - f.z, life: 18, max: 18 }, { kind: 'pop', x: f.x, y: f.y - 4, life: 12, max: 12 });
     for (let i = 0; i < 6; i++) bit(f.x, f.y - 6, foeColor(f.kind));
     const r = Math.random(), s = G.save;
     if (r < 0.3 && s.hp < s.max) drop('heart', f.x, f.y); else if (r < 0.75) drop('seed', f.x, f.y);
@@ -454,11 +454,12 @@ const ITEM_TEXT = {
   heartContainer: ['A HEART CONTAINER!', 'YOUR LIFE GROWS BY ONE HEART.'],
   wickstone: ['THE WICKSTONE! BRING IT HOME', 'TO THE WICK SHRINE IN THE FEN.'],
   seed: ['A HANDFUL OF GOLD SEEDS.'],
+  seedPile: ['A STASH OF TWENTY GOLD SEEDS!'],
 };
 function give(item, fanfare) {
   const s = G.save, h = G.hero;
   if (item === 'key') s.keys++; else if (item === 'bossKey') s.bossKey = true;
-  else if (item === 'heartContainer') { s.max += 2; s.hp = s.max; } else if (item === 'wickstone') s.wickstone = true; else if (item === 'seed') s.seeds += 5;
+  else if (item === 'heartContainer') { s.max += 2; s.hp = s.max; } else if (item === 'wickstone') s.wickstone = true; else if (item === 'seed') s.seeds += 5; else if (item === 'seedPile') s.seeds += 20;
   if (fanfare) { setState(h, 'item'); h.carry = item; h.face = 'down'; sfx.key(); say(ITEM_TEXT[item]); }
 }
 function say(lines) { G.dialog = { lines, n: 0, t: 0 }; }
@@ -655,9 +656,12 @@ function drawGround(a, ox, oy) {
     if (tx < 0 || ty < 0 || tx >= a.w || ty >= a.h) continue;
     const t = a.get(tx, ty);
     const m = t === T.WATER ? a.mask(tx, ty, u => u === T.WATER || u === T.BRIDGE) : t === T.PATH ? a.mask(tx, ty, u => u === T.PATH || u === T.BRIDGE)
-      : t === T.WALLTOP ? a.mask(tx, ty, u => u === T.WALLTOP || u === T.WALL || u === T.DOORWAY) : a.mask(tx, ty);
+      : t === T.WALLTOP ? a.mask(tx, ty, u => u === T.WALLTOP || u === T.WALL || u === T.DOORWAY)
+      : t === T.CLIFF || t === T.STAIRS ? a.mask(tx, ty, u => u === T.CLIFF || u === T.STAIRS)
+      : t === T.RIM ? a.mask(tx, ty, u => u === T.HIGH || u === T.RIM || u === T.CLIFF || u === T.STAIRS) : a.mask(tx, ty);
+    const above = a.get(tx, ty - 1), extra = (t === T.CLIFF || t === T.STAIRS) ? (above === T.HIGH || above === T.RIM ? 1 : 0) : 0;
     if (t === T.BRIDGE) ctx.drawImage(tileBmp(T.WATER, 15, tx, ty, f), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
-    ctx.drawImage(tileBmp(t, m, tx, ty, f), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
+    ctx.drawImage(tileBmp(t, m, tx, ty, f, extra), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
     if (t === T.BRIDGE) { ctx.fillStyle = P.bark[0]; const wl = a.get(tx, ty - 1) === T.WATER; if (wl) ctx.fillRect(tx * TILE + ox - cam.x, ty * TILE + oy - cam.y, 16, 1); }
   }
 }
@@ -668,7 +672,7 @@ function propSprite(p) {
     case 'bush': return [PR.BUSH, 8, 14];
     case 'bushstub': return [PR.BUSH_STUB, 8, 14];
     case 'shrub': return [PR.SHRUB, 8, 14];
-    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [PR.REEDS[i], 8, 15]; }
+    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [(p.v ? PR.BRACKEN : PR.REEDS)[i], 8, 21]; }
     case 'reedstub': return [PR.REED_STUB, 8, 15];
     case 'rock': return [PR.ROCK, 8, 14];
     case 'cracked': return [PR.BOULDER_CRACKED, 8, 14];
@@ -684,6 +688,13 @@ function propSprite(p) {
     case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 16, 30];
     case 'cave': return [PR.CAVE, 20, 27];
     case 'patch': return [PR.PATCHES[p.v], 24, 14];
+    case 'fence': return [PR.FENCE, 8, 15];
+    case 'statue': return [PR.STATUE, 8, 25];
+    case 'log': return [PR.LOG, 16, 15];
+    case 'post': return [PR.POST, 4, 9];
+    case 'pillar': return [PR.PILLAR, 8, 21];
+    case 'roots': return [PR.ROOTS[p.v], p.v === 'tl' ? 0 : 48, 0];
+    case 'mushroom1': return [PR.MUSHROOM1, 3, 6];
   }
   return [null, 0, 0];
 }
@@ -732,13 +743,14 @@ function drawFoe(f) {
   if (f.kind !== 'matriarch' || f.z < 60) spr(sh, f.x - sh.w / 2, f.y - sh.h / 2 + 1);
   let b, ax = 8, ay = 15, flip = false;
   switch (f.kind) {
-    case 'toadstool': b = f.mode === 'crouch' ? TOADSTOOL.crouch : f.mode === 'air' ? TOADSTOOL.air : f.mode === 'land' ? TOADSTOOL.land : (f.t >> 4) % 4 === 3 ? TOADSTOOL.land : TOADSTOOL.stand; ay = 14; break;
-    case 'slug': b = SLUGS[(f.t % 40) < 20 ? 0 : 1]; ay = 13; flip = G.hero.x > f.x; break;
-    case 'moth': b = MOTH[(f.t >> (f.mode === 'dive' ? 1 : 2)) % 2]; ay = 12; break;
-    case 'wisp': b = WISP[f.mode === 'flare' ? 2 : (f.t >> 3) % 2]; ay = 16; break;
-    case 'beetle': b = f.mode === 'tell' ? BEETLE[2] : BEETLE[(f.t >> (f.mode === 'charge' ? 2 : 3)) % 2]; ay = 14; flip = f.face === 'left'; break;
+    case 'toadstool': b = f.mode === 'crouch' ? TOADSTOOL.crouch : f.mode === 'air' ? (f.st < 14 ? TOADSTOOL.air : TOADSTOOL.fall) : f.mode === 'land' ? (f.st < 4 ? TOADSTOOL.impact : TOADSTOOL.land) : TOADSTOOL.idle[(f.t >> 3) % 4]; ay = 14; break;
+    case 'slug': b = SLUGS[(f.t >> 3) % 6]; ay = 13; flip = G.hero.x > f.x; break;
+    case 'moth': b = MOTH[(f.t >> (f.mode === 'dive' ? 1 : 2)) % 4]; ay = 12; break;
+    case 'wisp': b = WISP[f.mode === 'flare' ? 4 : (f.t >> 3) % 4]; ay = 16; break;
+    case 'beetle': b = f.mode === 'tell' ? BEETLE[4] : BEETLE[(f.t >> (f.mode === 'charge' ? 1 : 3)) % 4]; ay = 14; flip = f.face === 'left'; break;
     case 'matriarch': {
       const m = f.mode; b = m === 'crouch' ? MATRIARCH.crouch : m === 'air' ? MATRIARCH.air : m === 'land' ? (f.st < 10 ? MATRIARCH.land : MATRIARCH.stand) : MATRIARCH.stand;
+      if (f.hurt > 6) b = MATRIARCH.hurt;
       ax = 20; ay = 35; break;
     }
   }
@@ -799,18 +811,21 @@ function drawNeedle(h) {
   // smear arc
   if (h.state === 'strike' || (h.state === 'recover' && h.st < 4)) {
     const done = h.state === 'strike' ? Math.min(1, h.st / ATK.strike * 1.1) : 1, fade = h.state === 'recover' ? h.st : 0;
-    for (let r = 9; r <= 13; r++) for (let i = 0; i <= 28; i++) {
-      const t = i / 28; if (t > done) break;
+    // a fat crescent: thickest just behind the blade tip, tapering to a hairline at the tail
+    for (let r = 7; r <= 16; r++) for (let i = 0; i <= 40; i++) {
+      const t = i / 40; if (t > done) break;
+      const lag = done - t, th = Math.max(1, Math.round(9 * Math.sin(Math.PI * Math.min(1, t / Math.max(0.01, done)) * 0.95)));
+      if (16 - r >= th) continue;
       const aa = a0 - dirS * sweep / 2 + dirS * sweep * t, x = Math.round(cx + Math.cos(aa) * r), y = Math.round(cy + Math.sin(aa) * r * 0.85);
       if (fade >= 2 && (x + y) % 2) continue; if (fade >= 3 && (x + y) % 4) continue;
-      if (r === 9 && t < done - 0.3) continue;
-      px(x, y, r >= 12 ? P.egg : P.teal[3]);
+      px(x, y, r >= 15 ? P.egg : r >= 16 - th * 0.5 ? P.teal[3] : lag < 0.25 ? P.teal[2] : P.teal[3]);
     }
   }
   const ca = Math.cos(a), sa = Math.sin(a) * 0.85;
   for (let r = 3; r <= 14; r++) { const x = Math.round(cx + ca * r), y = Math.round(cy + sa * r); px(x, y, r < 5 ? P.gold[1] : r === 14 ? P.egg : P.stone[3]); if (r > 4 && r < 13) px(x + (Math.abs(sa) > 0.7 ? 1 : 0), y + (Math.abs(sa) > 0.7 ? 0 : 1), P.stone[1]); }
 }
 
+let flashC; function flashCanvas() { if (!flashC) { const b = new Bmp(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x + y) % 2) b.set(x, y, P.egg); flashC = C(b); } return flashC; }
 function drawFx() {
   for (const f of G.fx) {
     const t = 1 - f.life / f.max;
@@ -818,6 +833,13 @@ function drawFx() {
     else if (f.kind === 'dust') { const r = t < 0.4 ? 1 : t < 0.8 ? 2 : 0; if (r) { px(f.x, f.y, P.egg); if (r > 1) { px(f.x + 1, f.y, P.stone[3]); px(f.x, f.y - 1, P.stone[3]); } } }
     else if (f.kind === 'puff') spr(PR.PUFF[Math.min(3, Math.floor(t * 4))], f.x - 8, f.y - 8);
     else if (f.kind === 'spark') { const r = 1 + Math.floor(t * 4); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) px(f.x + dx * r, f.y + dy * r, t < 0.5 ? P.egg : P.gold[2]); px(f.x, f.y, P.egg); }
+    else if (f.kind === 'impact') {       // an 8-point star: big on the contact frames, then it shrinks away
+      const r = t < 0.25 ? 7 : t < 0.5 ? 5 : t < 0.75 ? 3 : 1, c = t < 0.35 ? P.egg : P.gold[2];
+      for (let k = -r; k <= r; k++) { px(f.x + k, f.y, c); px(f.x, f.y + k, c); }
+      const d = Math.round(r * 0.6); for (let k = -d; k <= d; k++) { px(f.x + k, f.y + k, c); px(f.x + k, f.y - k, c); }
+      if (t < 0.5) { ctx.fillStyle = P.egg; ctx.fillRect(Math.round(f.x - cam.x) - 1, Math.round(f.y - cam.y) - 1, 3, 3); }
+    }
+    else if (f.kind === 'pop') { const r = 4 + t * 14, n = 16; for (let i = 0; i < n; i++) { if (t > 0.5 && i % 2) continue; const a = i / n * Math.PI * 2; px(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.7, t < 0.4 ? P.egg : P.cream[0]); } }
     else if (f.kind === 'sparkle') { const r = Math.floor(t * 6); for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) px(f.x + dx * r, f.y + dy * r, P.egg); }
     else if (f.kind === 'ring') {
       const n = Math.ceil(f.r * 6);
@@ -852,26 +874,27 @@ function drawHUD() {
   for (let i = 0; i < s.max / 2; i++) {
     const v = s.hp - i * 2, b = v >= 2 ? PR.HEART.full : v === 1 ? PR.HEART.half : PR.HEART.empty;
     const beat = v > 0 && s.hp <= 2 && (G.t >> 4) % 2 && i === Math.ceil(s.hp / 2) - 1 ? -1 : 0;   // low-health heartbeat
-    ctx.drawImage(C(b), 4 + i * 8, 3 + beat);
+    ctx.drawImage(C(b), 5 + i * 9, 4 + beat);
   }
-  ctx.drawImage(C(PR.SEED[0]), 214, 3); text(String(s.seeds).padStart(3, '0'), 221, 4, P.gold[2]);
-  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), 182, 3); text('x' + s.keys, 192, 4, P.egg); if (s.bossKey) ctx.drawImage(C(PR.BOSS_KEY), 166, 3); }
-  if (s.wickstone) ctx.drawImage(C(PR.WICKSTONE), 150, 0);
+  ctx.drawImage(C(PR.SEED[0]), 222, 4); text(String(s.seeds).padStart(3, '0'), 233, 4, P.gold[2]);
+  ctx.fillStyle = P.ink2; ctx.fillRect(0, HUD - 1, W, 1);
+  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), 186, 4); text('x' + s.keys, 196, 4, P.egg); if (s.bossKey) ctx.drawImage(C(PR.BOSS_KEY), 170, 4); }
+  if (s.wickstone) ctx.drawImage(C(PR.WICKSTONE), 152, 1);
 }
 function drawBanner() {
   const b = G.banner; if (!b) return;
   const t = b.t, y = t < 16 ? -14 + ease(t / 16) * 30 : t > 130 ? 16 - ease((t - 130) / 20) * 30 : 16;
   const w = textWidth(b.text) + 16;
-  ctx.fillStyle = P.ink; ctx.fillRect((W - w) >> 1, y, w, 13); ctx.fillStyle = P.teal[1]; ctx.fillRect(((W - w) >> 1) + 2, y + 11, w - 4, 1);
-  text(b.text, (W - textWidth(b.text)) >> 1, y + 4, P.egg);
+  ctx.fillStyle = P.ink; ctx.fillRect((W - w) >> 1, y, w, 15); ctx.fillStyle = P.teal[1]; ctx.fillRect(((W - w) >> 1) + 2, y + 13, w - 4, 1);
+  text(b.text, (W - textWidth(b.text)) >> 1, y + 3, P.egg);
 }
 function drawDialog() {
   const d = G.dialog; if (!d) return;
-  const h = 10 + d.lines.length * 8, y = H - h - 4;
+  const h = 11 + d.lines.length * 10, y = H - h - 4;
   ctx.fillStyle = P.ink; ctx.fillRect(6, y, W - 12, h);
   ctx.fillStyle = P.egg; ctx.fillRect(7, y + 1, W - 14, 1); ctx.fillRect(7, y + h - 2, W - 14, 1); ctx.fillRect(7, y + 1, 1, h - 2); ctx.fillRect(W - 8, y + 1, 1, h - 2);
   let left = d.n;
-  d.lines.forEach((l, i) => { const s = l.slice(0, Math.max(0, left)); left -= l.length; if (s) text(s, 13, y + 6 + i * 8, P.egg); });
+  d.lines.forEach((l, i) => { const s = l.slice(0, Math.max(0, left)); left -= l.length; if (s) text(s, 12, y + 6 + i * 10, P.egg); });
   if (d.n >= d.lines.join('').length && (G.t >> 4) % 2) { ctx.fillStyle = P.teal[2]; ctx.fillRect(W - 16, y + h - 7, 3, 1); ctx.fillRect(W - 15, y + h - 6, 1, 1); }
 }
 
@@ -898,6 +921,7 @@ function render() {
   drawFx();
   cam.x = bx; cam.y = by;
   if ((G.area.dark && !(tr && tr.type === 'slide')) && !G.won) drawDarkness();
+  if (G.flash > 0) { G.flash--; ctx.drawImage(flashCanvas(), 0, 0); }   // big-hit flash: a checker of light, no alpha
   drawHUD(); drawBanner(); drawDialog();
   if (tr && tr.type === 'fade') { const half = tr.dur >> 1, l = tr.t < half ? Math.round(tr.t / half * 16) : Math.round((1 - (tr.t - half) / half) * 16); ctx.drawImage(fadeCanvas(clamp(l, 0, 16)), 0, 0); }
   if (G.mode === 'gameover') drawGameOver();
@@ -920,8 +944,7 @@ function drawTitle() {
   ctx.drawImage(C(SH.s), 124, 95); ctx.drawImage(C(b), 120, 82);
   if ((G.t >> 5) % 2) text('PRESS ENTER', (W - textWidth('PRESS ENTER')) >> 1, 108, P.egg);
   ctx.fillStyle = P.ink; ctx.fillRect(0, 120, W, 24);
-  text('MOVE: ARROWS / WASD   STRIKE: J Z SPACE', 30, 124, P.stone[3]);
-  text('ROLL: K X SHIFT   MUTE: M', 76, 132, P.stone[3]);
+  for (const [i, l] of ['MOVE: ARROWS / WASD    STRIKE: J Z SPACE', 'ROLL: K X SHIFT    MUTE: M'].entries()) text(l, (W - textWidth(l, true)) >> 1, 125 + i * 8, P.stone[3], 1, true);
 }
 function drawGameOver() {
   ctx.drawImage(fadeCanvas(Math.min(12, G.goT >> 2)), 0, 0);
@@ -933,7 +956,7 @@ function drawWin() {
   ctx.fillStyle = P.ink; ctx.fillRect(40, 30, 176, 84);
   textOutlined('THE FEN IS BRIGHT AGAIN', (W - textWidth('THE FEN IS BRIGHT AGAIN')) >> 1, 40, P.flame[2]);
   const s = G.save, secs = Math.floor(s.time / 60);
-  text(`TIME  ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 80, 60, P.egg);
+  text(`TIME   ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, 80, 60, P.egg);
   text(`SEEDS ${s.seeds}`, 80, 70, P.gold[2]);
   text(`HEARTS ${s.max / 2}`, 80, 80, P.red[3]);
   ctx.drawImage(C(HERO.down[(G.winT >> 3) % 2 ? 0 : 0]), 160, 62); ctx.drawImage(C(PR.SHRINE.lit[(G.t >> 4) % 2]), 172, 50);

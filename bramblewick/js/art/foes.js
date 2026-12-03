@@ -1,8 +1,8 @@
 // Enemies, authored pixel by pixel after references/gen/enemies.png. 16x16 unless noted.
 // Each has an anticipation frame (the tell before it acts), so the player can read and react.
-import { P } from '../palette.js';
-import { Bmp, grid, ellipse } from '../pix.js';
-import { squash } from './hero.js';
+import { P } from '../palette.js?v=2';
+import { Bmp, grid, ellipse } from '../pix.js?v=2';
+import { squash } from './hero.js?v=2';
 
 const k = P.ink;
 
@@ -27,7 +27,9 @@ const TOAD = [
   '................',
 ];
 const toad = grid(TOAD, TOAD_K);
-export const TOADSTOOL = { stand: toad, crouch: squash(toad, 2, 9), air: squash(toad, -1, 9), land: squash(toad, 1, 9) };
+// idle: a 4-beat breath (stand, settle, stand, rise); jump: crouch tell, stretched rise, stretched fall, big impact squash, recover
+export const TOADSTOOL = { stand: toad, crouch: squash(toad, 2, 9), air: squash(toad, -2, 9), fall: squash(toad, -1, 9), impact: squash(toad, 3, 9), land: squash(toad, 1, 9),
+  idle: [toad, squash(toad, 1, 9), toad, squash(toad, -1, 9)] };
 
 // Candle wisp: floats, flares its flame (tell) and spits an ember.
 const WISP_K = { k, 1: P.flame[0], 2: P.flame[1], 3: P.flame[2], 4: P.flame[3], e: P.egg, f: P.cream[1], F: P.cream[0], r: P.red[2] };
@@ -49,10 +51,13 @@ const FLAMES = [
   ['........k.......', '.......k2k......', '......k32k......', '.....k3432k.....', '.....k3443k.....', '......k33k......'],
   ['......k..k......', '.....k2kk2k.....', '.....k3223k.....', '....k343432k....', '....k344443k....', '.....k3333k.....'],  // flare (tell)
 ];
-export const WISP = FLAMES.map(fl => { const b = new Bmp(16, 17); b.blit(grid(fl, WISP_K), 0, 0); b.blit(grid(WISP_BODY, WISP_K), 0, 6); return b; });
+const WISP3 = FLAMES.map(fl => { const b = new Bmp(16, 17); b.blit(grid(fl, WISP_K), 0, 0); b.blit(grid(WISP_BODY, WISP_K), 0, 6); return b; });
+// flicker loop [0..3] (the flame mirrored on alternate beats so it never repeats exactly), [4] the flare tell
+const wispMirror = (() => { const b = new Bmp(16, 17); b.blit(grid(FLAMES[0], WISP_K), 0, 0, true); b.blit(grid(WISP_BODY, WISP_K), 0, 6); return b; })();
+export const WISP = [WISP3[0], WISP3[1], wispMirror, WISP3[1], WISP3[2]];
 
 // Beetle knight: walks, lowers its horn (tell), then charges. Shield blocks hits from the front.
-const BEETLE_K = { k, 1: P.leaf[0], 2: P.leaf[1], 3: P.leaf[2], 4: P.leaf[3], e: P.egg, b: P.bark[2], B: P.bark[3], y: P.gold[2] };
+const BEETLE_K = { k, 1: P.olive[1], 2: P.olive[2], 3: P.olive[3], 4: P.olive[4], e: P.egg, b: P.bark[2], B: P.bark[3], y: P.gold[2] };
 const BEETLE_TOP = [      // big helmet head with huge eyes, small shell body (chibi)
   '.k..........k...',
   '.k3k......k3k...',
@@ -69,11 +74,21 @@ const BEETLE_TOP = [      // big helmet head with huge eyes, small shell body (c
   '...k21111k.kbk..',
 ];
 const BEETLE_LEGS = [['...k1k.k1k......', '..kk...kk.......', '................'], ['....k1kk1k......', '...kk..kk.......', '................']];
-export const BEETLE = BEETLE_LEGS.map(l => grid([...BEETLE_TOP, ...l], BEETLE_K));
-BEETLE.push(squash(BEETLE[0], 2, 7));   // [2] = horn lowered, the charge tell
+// with its spear held upright on the left (18 px wide): shaft of bark, a stone-and-eggshell head
+function withSpear(b, lower = 0) {
+  const o = new Bmp(19, 18);
+  for (let y = 2 + lower; y < 15; y++) { o.set(1, y, P.bark[3]); o.set(2, y, P.bark[1]); }
+  for (const [x, y, c] of [[1, 0, P.egg], [0, 1, P.stone[3]], [1, 1, P.egg], [2, 1, P.stone[2]], [1, 2, P.stone[2]]]) o.set(x, y + lower, c);
+  o.blit(b, 3, 2);
+  return o.outline();
+}
+const beetleBase = BEETLE_LEGS.map(l => grid([...BEETLE_TOP, ...l], BEETLE_K));
+// [0..3] walk (step, bob down, step, bob up), [4] horn lowered (the charge tell)
+const bt = [withSpear(beetleBase[0]), withSpear(squash(beetleBase[1], 1, 7), 1), withSpear(beetleBase[1], 1), withSpear(squash(beetleBase[0], -1, 7))], btTell = withSpear(squash(beetleBase[0], 2, 7), 3);
+export const BEETLE = [...bt, btTell];   // [2] = horn lowered, the charge tell
 
 // Bog slug: slow, leaves slime that slows you. Two frames of a crawl (stretch / gather).
-const SLUG_K = { k, 1: P.leaf[0], 2: P.leaf[1], 3: P.leaf[2], 4: P.leaf[3], e: P.egg, f: P.cream[1], F: P.cream[0] };
+const SLUG_K = { k, 1: P.olive[1], 2: P.olive[2], 3: P.olive[3], 4: P.olive[4], e: P.egg, f: P.cream[1], F: P.cream[0] };
 const SLUG = [
   '................',
   '................',
@@ -93,10 +108,11 @@ const SLUG = [
   '................',
 ];
 const slug = grid(SLUG, SLUG_K);
-export const SLUGS = [slug, squash(slug, 1, 9)];
+// inchworm crawl: stretch, gather, bunch, gather
+export const SLUGS = [squash(slug, -1, 9), slug, squash(slug, 1, 9), squash(slug, 2, 9), squash(slug, 1, 9), slug];
 
 // Dust moth: flutters in loops. Wings up / wings down.
-const MOTH_K = { k, s: P.stone[1], f: P.cream[1], F: P.cream[0], r: P.red[2], b: P.bark[2] };
+const MOTH_K = { k, s: P.bark[2], f: P.cream[1], F: P.dirt[3], r: P.red[2], b: P.bark[2] };
 const MOTH_UP = [        // fuzzy round head, huge red eyes
   '...k........k...',
   '....k......k....',
@@ -125,7 +141,9 @@ const MOTH_DOWN = [
   '......kFFk......',
   '.......kk.......',
 ];
-export const MOTH = [grid(MOTH_UP, MOTH_K), grid(MOTH_DOWN, MOTH_K)];
+const mUp = grid(MOTH_UP, MOTH_K), mDown = grid(MOTH_DOWN, MOTH_K);
+// wingbeat: up, mid (the down pose with its body lifted a pixel), down, mid
+export const MOTH = [mUp, squash(mDown, -1, 6), mDown, squash(mDown, -1, 6)];
 
 // The Toadstool Matriarch, dungeon boss: 40x36, drawn with pixel-centre ellipses in hard bands.
 // Frames: stand, crouch (tell), air (stretch), land (squash), hurt.
