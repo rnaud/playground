@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lantern Keeper — procedural character animation</title>
+<meta name="description" content="A character modelled with Forma and animated entirely procedurally, with a switch for each of Disney's twelve principles of animation.">
+<style>
+  :root { --paper:#efe6d4; --ink:#2b2622; --soft:#6d6257; --teal:#1f8587; --amber:#e9a224; --panel:rgba(250,245,234,.9); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--paper); color:var(--ink);
+    font:14px/1.4 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+  canvas#scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #vignette { position:fixed; inset:0; pointer-events:none; transition:opacity .6s;
+    background:radial-gradient(ellipse at var(--cx, 50%) 55%, transparent 38%, rgba(60,40,20,.34) 100%); }
+  #title { position:fixed; left:20px; top:16px; pointer-events:none; }
+  #title h1 { margin:0; font-size:20px; letter-spacing:.01em; }
+  #title p { margin:2px 0 0; color:var(--soft); font-size:13px; }
+  #keys { position:fixed; left:20px; bottom:16px; max-width:calc(50% - 170px); color:var(--soft); font-size:12.5px; pointer-events:none; }
+  kbd { font:inherit; font-size:11.5px; margin-right:2px; background:#fff8; border:1px solid #0002; border-bottom-width:2px; border-radius:5px; padding:0 5px; color:var(--ink); }
+  #readout { margin-top:6px; font-variant-numeric:tabular-nums; font-size:12px; }
+  #actions { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:flex; gap:8px; }
+  button { font:inherit; color:var(--ink); background:#fffaf0; border:1px solid #0002; border-bottom-width:3px; border-radius:10px;
+    padding:7px 14px; cursor:pointer; }
+  button:active { transform:translateY(1px); border-bottom-width:2px; }
+  button[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:#0004; }
+  #panel { position:fixed; right:14px; top:14px; bottom:14px; width:330px; background:var(--panel); border:1px solid #0001;
+    border-radius:16px; box-shadow:0 10px 40px #4a341c22; display:flex; flex-direction:column; backdrop-filter:blur(8px);
+    transition:transform .3s; }
+  #panel.closed { transform:translateX(calc(100% + 20px)); }
+  #panel header { padding:14px 16px 8px; display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  #panel h2 { margin:0; font-size:15px; }
+  #panel header span { display:flex; gap:6px; }
+  #panel header button { padding:3px 9px; font-size:12px; border-radius:8px; }
+  #list { list-style:none; margin:0; padding:0 8px; overflow:auto; flex:1; }
+  #list li label { display:grid; grid-template-columns:22px 1fr; gap:2px 8px; padding:7px 8px; border-radius:10px; cursor:pointer; }
+  #list li label:hover { background:#fff8; }
+  #list input { grid-row:span 2; margin:3px 0 0; width:16px; height:16px; accent-color:var(--teal); }
+  #list b { font-weight:650; }
+  #list b i { font-style:normal; color:var(--soft); font-weight:500; margin-right:5px; font-variant-numeric:tabular-nums; }
+  #list small { color:var(--soft); font-size:12px; line-height:1.3; }
+  #list li.off b { color:var(--soft); text-decoration:line-through; text-decoration-color:#0003; }
+  #sliders { padding:10px 16px 6px; border-top:1px solid #0001; display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; font-size:13px; }
+  #sliders input { width:100%; accent-color:var(--amber); }
+  #toggles { padding:4px 16px 10px; display:flex; flex-wrap:wrap; gap:6px; }
+  #toggles button { padding:4px 10px; font-size:12.5px; }
+  #panel footer { padding:8px 16px 12px; border-top:1px solid #0001; color:var(--soft); font-size:11.5px; }
+  #panel footer a { color:var(--teal); }
+  #open { position:fixed; right:14px; top:14px; display:none; }
+  #panel.closed + #open { display:block; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; background:var(--paper); color:var(--soft); transition:opacity .5s; }
+  @media (max-width: 760px) {
+    #panel { width:auto; left:10px; right:10px; top:auto; bottom:64px; height:52vh; }
+    #panel.closed { transform:translateY(calc(100% + 80px)); }
+    #keys { display:none; }
+    #title h1 { font-size:17px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="title">
+  <h1>The Lantern Keeper</h1>
+  <p>Modelled with Forma, animated with no keyframes</p>
+</div>
+<div id="keys">
+  <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click the ground to walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · <kbd>1</kbd> wave · <kbd>2</kbd> surprise · drag to orbit</div>
+  <div id="readout"></div>
+</div>
+<div id="actions">
+  <button id="bJump">Jump</button>
+  <button id="bWave">Wave</button>
+  <button id="bTake">Surprise</button>
+</div>
+<aside id="panel">
+  <header>
+    <h2>The twelve principles</h2>
+    <span><button id="allOn">All</button><button id="allOff">None</button><button id="close" aria-label="Hide panel">Hide</button></span>
+  </header>
+  <ul id="list"></ul>
+  <div id="sliders">
+    <label for="ex">Exaggeration</label><input id="ex" type="range" min="0" max="2" step="0.05" value="1">
+    <label for="weight">Weight</label><input id="weight" type="range" min="0" max="1" step="0.05" value="0.4">
+  </div>
+  <div id="toggles">
+    <button id="tAuto" aria-pressed="true">Autopilot</button>
+    <button id="tTrails" aria-pressed="false">Show arcs</button>
+    <button id="tSlow" aria-pressed="false">Slow motion</button>
+  </div>
+  <footer>
+    Parts built with <a href="https://github.com/wrong-nebula/forma">Forma</a> (source in <a href="model/character.forma">character.forma</a>).
+    Principles after <a href="https://github.com/dylantarre/animation-principles">animation-principles</a>.
+  </footer>
+</aside>
+<button id="open">Principles</button>
+<div id="loading">Assembling the Lantern Keeper…</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

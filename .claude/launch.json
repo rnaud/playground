@@ -30,6 +30,16 @@
         "8155"
       ],
       "port": 8155
+    },
+    {
+      "name": "lantern-keeper",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8171"
+      ],
+      "port": 8171
     }
   ]
 }
