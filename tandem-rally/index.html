@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4aa8ff">
+<title>Tandem Rally</title>
+<style>
+  :root { --ink:#2a1b30; --cream:#fff6ea; --pink:#ff5a7a; --sun:#ffd84a; --sky:#4ac8ff; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; overflow:hidden; background:#4aa8ff; color:var(--ink); font:600 15px/1.4 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hide { display:none !important; }
+  .chunky { color:var(--cream); font-weight:900; letter-spacing:.01em; -webkit-text-stroke:2px var(--ink); paint-order:stroke fill; text-shadow:0 4px 0 var(--ink); }
+  #hud { position:fixed; inset:0; pointer-events:none; }
+  #pos { position:absolute; left:22px; bottom:18px; font-size:96px; line-height:1; }
+  #pos sup { font-size:40px; vertical-align:top; margin-left:2px; }
+  #pos[data-place="1"] { color:var(--sun); } #pos[data-place="2"] { color:#e4ecff; } #pos[data-place="3"] { color:#ffb27a; }
+  #lapbox { position:absolute; left:22px; top:16px; }
+  #lap { font-size:34px; } #time { font-size:22px; }
+  #items { position:absolute; right:22px; top:16px; display:flex; gap:10px; align-items:flex-start; }
+  .slot { width:86px; height:86px; border-radius:22px; background:rgba(255,246,234,.9); border:4px solid var(--ink); box-shadow:0 5px 0 var(--ink); display:grid; place-items:center; font-size:48px; position:relative; }
+  .slot.small { width:62px; height:62px; font-size:32px; border-radius:16px; opacity:.85; }
+  .slot small { position:absolute; bottom:-24px; font-size:11px; color:var(--cream); -webkit-text-stroke:0; text-shadow:0 1px 0 var(--ink),0 0 4px var(--ink); white-space:nowrap; }
+  #spd { position:absolute; right:24px; bottom:16px; text-align:right; }
+  #speed { font-size:64px; line-height:1; } #spd span { font-size:20px; }
+  #mtWrap { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); width:240px; height:18px; border-radius:10px; border:3px solid var(--ink); background:rgba(255,246,234,.6); overflow:hidden; transition:opacity .15s; }
+  #mt { height:100%; width:0; background:linear-gradient(90deg,#ffe25a,#ffb21c); }
+  #mt.blue { background:linear-gradient(90deg,#4ac8ff,#bfefff); animation:pulse .2s infinite alternate; }
+  @keyframes pulse { to { filter:brightness(1.4); } }
+  #minimap { position:absolute; left:22px; top:110px; width:170px; height:200px; }
+  #flash { position:absolute; left:50%; top:30%; transform:translate(-50%,-50%) scale(0); font-size:96px; white-space:nowrap; opacity:0; }
+  #flash.pop { animation:pop 1.6s ease-out forwards; }
+  @keyframes pop { 0% { transform:translate(-50%,-50%) scale(.2); opacity:1; } 12% { transform:translate(-50%,-50%) scale(1.25); } 22% { transform:translate(-50%,-50%) scale(1); } 80% { opacity:1; } 100% { transform:translate(-50%,-60%) scale(1); opacity:0; } }
+  #keys { position:absolute; left:50%; top:10px; transform:translateX(-50%); font-size:12px; color:var(--cream); text-shadow:0 1px 0 var(--ink),0 0 4px var(--ink); white-space:nowrap; opacity:.9; }
+  kbd { background:var(--cream); color:var(--ink); border-radius:5px; padding:0 5px; border:2px solid var(--ink); text-shadow:none; font:inherit; }
+
+  .panel { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 40%, rgba(255,246,234,0) 30%, rgba(42,27,48,.45)); }
+  .card { background:var(--cream); border:5px solid var(--ink); border-radius:28px; box-shadow:0 10px 0 var(--ink); padding:26px 30px; max-width:min(920px, 94vw); }
+  #title .card { background:transparent; border:0; box-shadow:none; padding:0; text-align:center; }
+  #title h1 { margin:0; font-size:clamp(54px, 9vw, 110px); line-height:.95; color:var(--sun); transform:rotate(-3deg); }
+  #title h1 span { color:var(--pink); }
+  #title p.tag { margin:8px 0 22px; font-size:18px; }
+  #teams { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin:0 auto 18px; max-width:760px; }
+  .team { text-align:left; font:inherit; color:var(--ink); background:var(--cream); border:4px solid var(--ink); border-radius:18px; padding:10px 12px 12px; box-shadow:0 5px 0 var(--ink); cursor:pointer; transition:transform .1s; border-left:14px solid var(--c); }
+  .team:hover { transform:translateY(-2px); }
+  .team.sel { background:#fff; outline:4px solid var(--c); outline-offset:2px; transform:translateY(-3px) rotate(-1deg); }
+  .team b { display:block; font-size:17px; } .team small { display:block; color:#7a6a80; margin-bottom:6px; text-transform:capitalize; }
+  .stat { display:grid; grid-template-columns:58px 1fr; align-items:center; font-size:11px; gap:6px; }
+  .stat em { height:8px; border-radius:5px; background:#eadfd4; overflow:hidden; display:block; }
+  .stat i { display:block; height:100%; background:var(--c); }
+  .big { font:inherit; font-size:26px; font-weight:900; color:var(--ink); background:var(--sun); border:5px solid var(--ink); border-radius:20px; padding:10px 38px; box-shadow:0 6px 0 var(--ink); cursor:pointer; }
+  .big:hover { transform:translateY(-2px); } .big:active { transform:translateY(3px); box-shadow:0 3px 0 var(--ink); }
+  .big.alt { background:var(--sky); font-size:20px; }
+  #help { margin-top:16px; font-size:13px; color:var(--cream); text-shadow:0 1px 0 var(--ink),0 0 5px var(--ink); line-height:2; }
+  #results h2 { margin:0 0 14px; font-size:34px; }
+  #results table { width:100%; border-collapse:collapse; font-size:18px; margin-bottom:18px; }
+  #results td { padding:6px 10px; border-bottom:2px dashed #e0d2c4; }
+  #results tr.me td { background:#fff1b8; }
+  .dot { display:inline-block; width:14px; height:14px; border-radius:50%; border:2px solid var(--ink); margin-right:8px; vertical-align:-2px; }
+  #paused { pointer-events:none; }
+  @media (max-width:700px) { #teams { grid-template-columns:repeat(2, minmax(0,1fr)); } #pos { font-size:64px; } #minimap { display:none; } #keys { display:none; } }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud" class="hide">
+  <div id="lapbox"><div id="lap" class="chunky">Lap 1/3</div><div id="time" class="chunky">0:00.00</div></div>
+  <canvas id="minimap" width="340" height="400"></canvas>
+  <div id="items">
+    <div class="slot small chunky"><span id="itemFront"></span><small>front · Q swap</small></div>
+    <div class="slot chunky"><span id="itemBack"></span><small>back · E use</small></div>
+  </div>
+  <div id="pos" class="chunky">6<sup>th</sup></div>
+  <div id="spd" class="chunky"><div id="speed">0</div><span>km/h</span></div>
+  <div id="mtWrap" style="opacity:0"><div id="mt"></div></div>
+  <div id="flash" class="chunky"></div>
+  <div id="keys"><kbd>←→</kbd> steer · <kbd>↑</kbd> gas · <kbd>↓</kbd> brake · <kbd>Space</kbd> hop / drift · <kbd>E</kbd> item · <kbd>Q</kbd> swap · <kbd>R</kbd> rescue · <kbd>M</kbd> music · <kbd>P</kbd> pause</div>
+</div>
+
+<div id="title" class="panel">
+  <div class="card">
+    <h1 class="chunky">Tandem <span>Rally</span></h1>
+    <p class="tag chunky" style="-webkit-text-stroke:1px var(--ink);text-shadow:0 2px 0 var(--ink)">Two riders, one kart, three laps of Meadowloop</p>
+    <div id="teams"></div>
+    <button id="go" class="big">Race! ▸</button>
+    <div id="help">
+      <kbd>←→</kbd> steer &nbsp; <kbd>↑</kbd> gas &nbsp; <kbd>↓</kbd> brake &nbsp; <kbd>Space</kbd> hop, hold to drift — wiggle the stick against the turn until the sparks go blue, then let go<br>
+      <kbd>E</kbd> back rider uses the item &nbsp; <kbd>Q</kbd> riders swap seats (and items) &nbsp; hit the gas just after <b>1</b> for a rocket start &nbsp; gamepad works too
+    </div>
+  </div>
+</div>
+
+<div id="results" class="panel hide">
+  <div class="card">
+    <h2 id="resHead">Results</h2>
+    <table id="resTable"></table>
+    <button id="again" class="big">Race again</button>
+    <button id="menu" class="big alt">Change team</button>
+  </div>
+</div>
+
+<div id="paused" class="panel hide"><div class="chunky" style="font-size:80px">Paused</div></div>
+
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>
