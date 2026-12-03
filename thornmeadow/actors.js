@@ -1,6 +1,8 @@
 // Thornmeadow — blocky characters and set pieces, built from boxes.
 import * as THREE from 'three';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203d';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203e';
+import { HIRES } from './pixel.js?v=20261203e';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -17,7 +19,67 @@ export function box(parent, w, h, d, color, x = 0, y = 0, z = 0, mats) {
 }
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
+// hi-res: the hero is rebuilt from rounded shapes on the same pivots, so every animation and hit flash still works
+function part(parent, geo, color, x, y, z, mats, o = {}) {
+  const m = new THREE.Mesh(geo, lambert(color, o.flat ? { flatShading: true } : {})); mats.push(m.material);
+  m.position.set(x, y, z); if (o.rot) m.rotation.set(...o.rot); if (o.sc) m.scale.set(...o.sc);
+  m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+const capsule = (r, len) => new THREE.CapsuleGeometry(r, len, 4, 12);
+function makeHeroHi() {
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
+  const trousers = 0x4a6891, boot = 0x4a3c30, tunic = 0x6b5a46, collar = 0xe6d6b2, glove = 0x5a3c26, skin = 0xc89a74;
+  const steel = 0x838991, shine = 0xd6dade, steelD = 0x50565e, cape = 0xc99a2e, capeD = 0xa77a22;
+  const legL = pivot(body, 0.13, 0.58, 0), legR = pivot(body, -0.13, 0.58, 0);
+  for (const l of [legL, legR]) {
+    part(l, capsule(0.105, 0.16), trousers, 0, -0.17, 0, mats);
+    part(l, rbox(0.23, 0.22, 0.3, 0.08), boot, 0, -0.47, 0.03, mats);
+  }
+  const torso = pivot(body, 0, 0.58, 0);
+  part(torso, rbox(0.54, 0.58, 0.36, 0.14), tunic, 0, 0.28, 0, mats);
+  part(torso, rbox(0.57, 0.08, 0.38, 0.035), 0x3a2a1c, 0, 0.04, 0, mats);
+  part(torso, rbox(0.1, 0.08, 0.03, 0.015), 0xc8a040, 0, 0.04, 0.19, mats);   // buckle
+  part(torso, new THREE.TorusGeometry(0.15, 0.055, 8, 20), collar, 0, 0.57, 0.01, mats, { rot: [Math.PI / 2, 0, 0], sc: [1.25, 1, 1] });
+  // cape: a rounded mantle over the shoulders and a curved panel that flares down the back
+  part(torso, rbox(0.64, 0.16, 0.42, 0.08), cape, 0, 0.5, -0.03, mats);
+  const capeP = pivot(torso, 0, 0.56, -0.2);
+  const panel = new THREE.CylinderGeometry(0.3, 0.37, 0.66, 18, 1, true, Math.PI - 1.0, 2.0); panel.translate(0, -0.33, 0.2);
+  part(capeP, panel, cape, 0, 0, 0, mats).material.side = THREE.DoubleSide;
+  const hem = new THREE.CylinderGeometry(0.37, 0.4, 0.22, 18, 1, true, Math.PI - 1.0, 2.0); hem.translate(0, -0.77, 0.2);
+  part(capeP, hem, capeD, 0, 0, 0, mats).material.side = THREE.DoubleSide;
+  // head: a rounded face under a domed steel helmet with a rim, a bright crown, nasal and cheek guards
+  const head = pivot(torso, 0, 0.62, 0);
+  part(head, new THREE.SphereGeometry(0.165, 20, 14), skin, 0, 0.15, 0.01, mats, { sc: [1, 0.95, 0.95] });
+  for (const x of [0.06, -0.06]) part(head, new THREE.SphereGeometry(0.024, 8, 6), 0x241e1a, x, 0.17, 0.165, mats);
+  part(head, new THREE.SphereGeometry(0.235, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), steel, 0, 0.24, 0, mats, { sc: [1, 1.1, 1] });
+  part(head, new THREE.TorusGeometry(0.228, 0.032, 8, 28), steelD, 0, 0.245, 0, mats, { rot: [Math.PI / 2, 0, 0] });
+  part(head, new THREE.SphereGeometry(0.09, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), shine, -0.03, 0.43, -0.02, mats, { sc: [1, 0.45, 1] });
+  part(head, rbox(0.05, 0.17, 0.045, 0.02), steelD, 0, 0.17, 0.2, mats);
+  for (const x of [0.2, -0.2]) part(head, rbox(0.05, 0.19, 0.26, 0.025), steelD, x, 0.14, 0.04, mats);
+  const armL = pivot(torso, 0.36, 0.5, 0), armR = pivot(torso, -0.36, 0.5, 0);
+  armL.rotation.order = armR.rotation.order = 'YXZ';
+  for (const a of [armL, armR]) { part(a, capsule(0.085, 0.26), tunic, 0, -0.2, 0, mats); part(a, new THREE.SphereGeometry(0.095, 14, 10), glove, 0, -0.46, 0, mats); }
+  // the shield: a smooth disc, a round rim, two iron bands and a domed boss
+  const shieldG = pivot(torso, 0.1, 0.22, 0.3);
+  part(shieldG, new THREE.CylinderGeometry(0.46, 0.46, 0.07, 40), 0x521d14, 0, 0, 0, mats, { rot: [Math.PI / 2, 0, 0] });
+  part(shieldG, new THREE.TorusGeometry(0.46, 0.035, 8, 40), 0x2c1812, 0, 0, 0, mats);
+  for (const y of [0.16, -0.16]) part(shieldG, rbox(Math.sqrt(0.46 * 0.46 - y * y) * 2 - 0.04, 0.05, 0.02, 0.01), 0x3e1610, 0, y, 0.04, mats);
+  part(shieldG, new THREE.SphereGeometry(0.085, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xd2d2d0, 0, 0, 0.035, mats, { rot: [Math.PI / 2, 0, 0] });
+  // sword: wrapped grip, a rounded guard, a bevelled blade with a point
+  const sword = pivot(armR, 0, -0.48, 0.02);
+  part(sword, capsule(0.03, 0.1), 0x3a2618, 0, -0.02, 0, mats);
+  part(sword, new THREE.SphereGeometry(0.04, 10, 8), 0x8a8e94, 0, 0.07, 0, mats);
+  part(sword, rbox(0.28, 0.05, 0.07, 0.022), 0x8a8e94, 0, -0.11, 0, mats);
+  const blade = new THREE.CylinderGeometry(0.05, 0.055, 0.78, 4, 1); blade.rotateY(Math.PI / 4);
+  part(sword, blade, 0x8e949c, 0, -0.53, 0, mats, { flat: true, sc: [1, 1, 0.4] });
+  const tip = new THREE.ConeGeometry(0.05, 0.16, 4); tip.rotateY(Math.PI / 4); tip.rotateX(Math.PI);
+  part(sword, tip, 0x8e949c, 0, -1.0, 0, mats, { flat: true, sc: [1, 1, 0.4] });
+  return { root, body, torso, head, legL, legR, armL, armR, shieldG, sword, cape: capeP, mats };
+}
+
 export function makeHero() {
+  if (HIRES) return makeHeroHi();
   // Matches the reference: steel helmet with a bright crown, big dark-red round shield carried in front,
   // mustard cape streaming behind, blue trousers, sword resting upright on the shoulder.
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
