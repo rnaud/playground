@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=3';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=3';
-import { T, tileBmp } from './tiles.js?v=3';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=3';
-import { HERO } from './art/hero.js?v=3';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=3';
-import * as PR from './art/props.js?v=3';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=3';
+import { P } from './palette.js?v=4';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=4';
+import { T, tileBmp } from './tiles.js?v=4';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=4';
+import { HERO } from './art/hero.js?v=4';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=4';
+import * as PR from './art/props.js?v=4';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=4';
 
 const W = 256, H = 144, HUD = 14;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -661,7 +661,17 @@ function drawGround(a, ox, oy) {
       : t === T.RIM ? a.mask(tx, ty, u => u === T.HIGH || u === T.RIM || u === T.CLIFF || u === T.STAIRS) : a.mask(tx, ty);
     const above = a.get(tx, ty - 1), extra = (t === T.CLIFF || t === T.STAIRS) ? (above === T.HIGH || above === T.RIM ? 1 : 0) : 0;
     if (t === T.BRIDGE) ctx.drawImage(tileBmp(T.WATER, 15, tx, ty, f), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
-    ctx.drawImage(tileBmp(t, m, tx, ty, f, extra), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
+    let nb = null;
+    if (a.kind === 'over' && (t === T.GRASS || t === T.PATH || t === T.DIRT)) {
+      let e = 0, c = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const u = a.get(tx + dx, ty + dy), bit = 1 << ((dy + 1) * 3 + (dx + 1));
+        if (u === T.PATH || u === T.DIRT || u === T.BRIDGE) e |= bit;
+        if (u === T.PATH || u === T.BRIDGE) c |= bit;
+      }
+      nb = { e, c };
+    }
+    ctx.drawImage(tileBmp(t, m, tx, ty, f, extra, nb), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
     if (t === T.BRIDGE) { ctx.fillStyle = P.bark[0]; const wl = a.get(tx, ty - 1) === T.WATER; if (wl) ctx.fillRect(tx * TILE + ox - cam.x, ty * TILE + oy - cam.y, 16, 1); }
   }
 }
@@ -743,15 +753,15 @@ function drawFoe(f) {
   if (f.kind !== 'matriarch' || f.z < 60) spr(sh, f.x - sh.w / 2, f.y - sh.h / 2 + 1);
   let b, ax = 8, ay = 15, flip = false;
   switch (f.kind) {
-    case 'toadstool': b = f.mode === 'crouch' ? TOADSTOOL.crouch : f.mode === 'air' ? (f.st < 14 ? TOADSTOOL.air : TOADSTOOL.fall) : f.mode === 'land' ? (f.st < 4 ? TOADSTOOL.impact : TOADSTOOL.land) : TOADSTOOL.idle[(f.t >> 3) % 4]; ay = 14; break;
+    case 'toadstool': b = f.mode === 'crouch' ? TOADSTOOL.crouch : f.mode === 'air' ? (f.st < 14 ? TOADSTOOL.air : TOADSTOOL.fall) : f.mode === 'land' ? (f.st < 4 ? TOADSTOOL.impact : TOADSTOOL.land) : TOADSTOOL.idle[(f.t >> 3) % 4]; ay = 16; break;
     case 'slug': b = SLUGS[(f.t >> 3) % 6]; ay = 13; flip = G.hero.x > f.x; break;
-    case 'moth': b = MOTH[(f.t >> (f.mode === 'dive' ? 1 : 2)) % 4]; ay = 12; break;
+    case 'moth': b = MOTH[(f.t >> (f.mode === 'dive' ? 1 : 2)) % 4]; ay = 14; break;
     case 'wisp': b = WISP[f.mode === 'flare' ? 4 : (f.t >> 3) % 4]; ay = 16; break;
-    case 'beetle': b = f.mode === 'tell' ? BEETLE[4] : BEETLE[(f.t >> (f.mode === 'charge' ? 1 : 3)) % 4]; ay = 14; flip = f.face === 'left'; break;
+    case 'beetle': b = f.mode === 'tell' ? BEETLE[4] : BEETLE[(f.t >> (f.mode === 'charge' ? 1 : 3)) % 4]; ay = 17; flip = f.face === 'left'; break;
     case 'matriarch': {
       const m = f.mode; b = m === 'crouch' ? MATRIARCH.crouch : m === 'air' ? MATRIARCH.air : m === 'land' ? (f.st < 10 ? MATRIARCH.land : MATRIARCH.stand) : MATRIARCH.stand;
       if (f.hurt > 6) b = MATRIARCH.hurt;
-      ax = 20; ay = 35; break;
+      ax = 20; ay = 43; break;
     }
   }
   let jx = 0;

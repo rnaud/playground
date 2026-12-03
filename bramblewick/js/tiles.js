@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=3';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=3';
+import { P } from './palette.js?v=4';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=4';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -49,6 +49,79 @@ function path(m, x0, y0) {
     });
     // contact shadow under each stone
     for (let x = Math.ceil(sx - rx + 1); x < sx + rx - 1; x++) { const y = Math.round(sy + ry); if (x >= L && x < R && y < D && b.hex(x, y) === P.dirt[2]) b.set(x, y, P.dirt[1]); }
+  }
+  return b;
+}
+
+// ---- Blended ground -------------------------------------------------------------------------------------
+// Grass, cobble path and bare dirt are not separate tiles with fixed edge pieces; they are one continuous
+// world-space field. "Earth-ness" is interpolated between the centres of the 3x3 neighbourhood (so corners
+// round off and diagonals connect), then pushed around by two octaves of value noise so the edge wanders.
+// Inside: packed dirt with cobbles laid on a world lattice (stones cross tile seams). At the edge: a gravel
+// band of 2 px pebbles thinning out into the grass, and a 1 px grass lip shading the earth below it.
+function wnoise(x, y) {
+  const o = (s, c) => {
+    const gx = x / c, gy = y / c, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), n = (i, j) => hash(i, j, s);
+    return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
+  };
+  return o(301, 14) * 0.6 + o(302, 6) * 0.4;
+}
+// bilinear field over tile centres; bits = 3x3 neighbourhood, bit (dy+1)*3+(dx+1); lx, ly local, may be -7..22
+function field(bits, lx, ly) {
+  lx = Math.max(-7.5, Math.min(22.5, lx)); ly = Math.max(-7.5, Math.min(22.5, ly));
+  const u = (lx + 0.5 - 8) / 16, v = (ly + 0.5 - 8) / 16, i0 = Math.floor(u), j0 = Math.floor(v), fx = u - i0, fy = v - j0;
+  const g = (i, j) => (bits >> ((j + 1) * 3 + (i + 1))) & 1;
+  const f = (g(i0, j0) * (1 - fx) + g(i0 + 1, j0) * fx) * (1 - fy) + (g(i0, j0 + 1) * (1 - fx) + g(i0 + 1, j0 + 1) * fx) * fy;
+  return f;
+}
+const EDGE = 0.5;
+function blended(x, y, eb, cb, vx, vy) {
+  const b = grass(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt, S = P.stone;
+  const E = new Float32Array(256);
+  const ev = (lx, ly) => field(eb, lx, ly) + (wnoise(wx0 + lx, wy0 + ly) - 0.5) * 1.0;
+  for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) E[ly * 16 + lx] = ev(lx, ly);
+  const e = (lx, ly) => lx >= 0 && ly >= 0 && lx < 16 && ly < 16 ? E[ly * 16 + lx] : ev(lx, ly);
+  // earth bed: flat dirt with sparse 2x1 specks on a world lattice
+  for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
+    if (e(lx, ly) <= EDGE) continue;
+    const wx = wx0 + lx, wy = wy0 + ly, sp = hash(wx >> 1, wy, 311);
+    b.set(lx, ly, e(lx, ly - 1) <= EDGE ? P.grass[2] : e(lx, ly - 2) <= EDGE ? D[1] : sp < 0.05 ? D[3] : D[2]);
+  }
+  // cobbles: running-bond lattice of 8x7 cells in world space, shown where the path field is strong
+  const cxa = Math.floor((wx0 - 8) / 8), cxb = Math.floor((wx0 + 24) / 8), cya = Math.floor((wy0 - 8) / 7), cyb = Math.floor((wy0 + 24) / 7);
+  if (cb) for (let cy = cya; cy <= cyb; cy++) for (let cx = cxa; cx <= cxb; cx++) {
+    const sx = cx * 8 + (cy & 1 ? 4 : 0) + 4 + (hash(cx, cy, 321) - 0.5) * 2 - wx0, sy = cy * 7 + 3.5 + (hash(cx, cy, 322) - 0.5) * 1.5 - wy0;
+    const cf = field(cb, sx, sy) + (wnoise(wx0 + sx, wy0 + sy) - 0.5) * 0.75;
+    if (cf < 0.6 || (cf < 0.72 && hash(cx, cy, 325) < (0.72 - cf) * 6)) continue;   // stones thin out toward the edge
+    const sh = Math.min(1, (cf - 0.6) / 0.25), rx = 1.6 + sh * 1.1 + hash(cx, cy, 323) * 1.0, ry = 1.3 + sh * 0.7 + hash(cx, cy, 324) * 0.7;
+    ellipse(b, sx, sy, rx, ry, (px, py, nx, ny) => {
+      if (px < 0 || py < 0 || px > 15 || py > 15 || e(px, py) < 0.58) return null;
+      const l = nx * 0.7 + ny * 0.7;
+      return l < -0.45 ? S[4] : l < 0.35 ? S[3] : S[2];
+    });
+    for (let px = Math.ceil(sx - rx + 1); px < sx + rx - 1; px++) { const py = Math.round(sy + ry); if (px >= 0 && px < 16 && py >= 0 && py < 16 && b.hex(px, py) === D[2]) b.set(px, py, D[1]); }
+  }
+  // gravel band: 2 px pebbles on a jittered 4 px world lattice, densest at the edge, thinning into the grass
+  for (let gy = Math.floor(wy0 / 4) - 1; gy <= Math.floor((wy0 + 15) / 4); gy++) for (let gx = Math.floor(wx0 / 4) - 1; gx <= Math.floor((wx0 + 15) / 4); gx++) {
+    const lx = gx * 4 + Math.floor(hash(gx, gy, 331) * 3) - wx0, ly = gy * 4 + Math.floor(hash(gx, gy, 332) * 3) - wy0;
+    const v = e(lx, ly), d = 1 - Math.abs(v - EDGE + 0.04) / 0.2;
+    if (d <= 0 || hash(gx, gy, 333) > d) continue;
+    if (v < EDGE && hash(gx, gy, 335) < 0.4) {   // a fleck of bare earth in the grass
+      for (const [dx, dy, c] of [[0, 0, D[2]], [1, 0, D[2]], [2, 0, D[3]], [0, 1, D[1]], [1, 1, D[1]]]) { const px = lx + dx, py = ly + dy; if (px >= 0 && py >= 0 && px < 16 && py < 16) b.set(px, py, c); }
+      continue;
+    }
+    const big = hash(gx, gy, 334) < 0.35;
+    for (const [dx, dy, c] of big ? [[0, 0, S[3]], [1, 0, S[2]], [0, 1, S[2]], [1, 1, S[1]], [0, 2, D[1]], [1, 2, D[1]]] : [[0, 0, S[3]], [1, 0, S[2]], [0, 1, D[1]], [1, 1, D[1]]]) {
+      const px = lx + dx, py = ly + dy;
+      if (px >= 0 && py >= 0 && px < 16 && py < 16 && (c !== D[1] || e(px, py) > EDGE - 0.1)) b.set(px, py, c);
+    }
+  }
+  // grass tufts reaching into the earth just inside the edge (the grass doesn't stop on a line)
+  for (let gy = Math.floor(wy0 / 6) - 1; gy <= Math.floor((wy0 + 15) / 6); gy++) for (let gx = Math.floor(wx0 / 7) - 1; gx <= Math.floor((wx0 + 15) / 7); gx++) {
+    const lx = gx * 7 + Math.floor(hash(gx, gy, 341) * 4) - wx0, ly = gy * 6 + Math.floor(hash(gx, gy, 342) * 3) - wy0, v = e(lx + 2, ly + 2);
+    if (v > EDGE && v < EDGE + 0.14 && hash(gx, gy, 343) < 0.7)
+      for (const [dx, dy] of TUFT) { const px = lx + dx, py = ly + dy; if (px >= 0 && py >= 0 && px < 16 && py < 16) b.set(px, py, dy === 2 ? P.grass[1] : dx === 2 && dy === 0 ? P.grass[4] : P.grass[2]); }
   }
   return b;
 }
@@ -208,13 +281,14 @@ function doorway() { const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink); ret
 
 const cache = new Map();
 // Returns a canvas (browser) or Bmp (node) for tile `t` at map cell (x, y); m = neighbour mask; f = anim frame.
-export function tileBmp(t, m, x, y, f = 0, extra = 0) {
+export function tileBmp(t, m, x, y, f = 0, extra = 0, nb = null) {
   const v = Math.floor(hash(x, y, 1) * 8);
-  const key = t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
+  const blend = nb && nb.e && (t === T.GRASS || t === T.PATH || t === T.DIRT);
+  const key = blend ? `B:${x}:${y}:${nb.e}:${nb.c}` : t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
   let c = cache.get(key);
   if (!c) {
     const vx = v * 13 + ((x + y) & 1), vy = v * 7 + 3;
-    const b = t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
+    const b = blend ? blended(x, y, nb.e, nb.c, vx, vy) : t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
       : t === T.WATER ? water(m, x & 7, y & 7, f) : t === T.DIRT ? dirt(vx, vy) : t === T.BRIDGE ? bridge()
       : t === T.CLIFF ? cliff(m, x & 7, extra) : t === T.RIM ? rim(m, vx, vy) : t === T.STAIRS ? stairs(extra)
       : t === T.FLOOR ? floor(x & 7, y & 7) : t === T.WALL ? wall(vx, vy) : t === T.WALLTOP ? walltop(m, vx, vy) : t === T.PIT ? pit(m) : doorway();
