@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=8';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=8';
-import { T, tileBmp } from './tiles.js?v=8';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=8';
-import { HERO } from './art/hero.js?v=8';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=8';
-import * as PR from './art/props.js?v=8';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=8';
+import { P } from './palette.js?v=9';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=9';
+import { T, tileBmp } from './tiles.js?v=9';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=9';
+import { HERO } from './art/hero.js?v=9';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=9';
+import * as PR from './art/props.js?v=9';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=9';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -123,7 +123,7 @@ function newHero(x, y) {
 
 // ---------- areas ----------
 function enterArea(area, x, y, face) {
-  G.area = area; G.foes = []; G.items = []; G.shots = []; G.slime = []; G.fx = G.fx.filter(f => f.keep);
+  G.area = area; G.foes = []; G.items = []; G.shots = []; G.slime = []; G.amb = []; G.fx = G.fx.filter(f => f.keep);
   const h = G.hero || (G.hero = newHero(x, y));
   h.x = x; h.y = y; if (face) h.face = face; h.vx = h.vy = 0;
   for (const s of h.scarf) { s.x = x; s.y = y; }
@@ -628,7 +628,7 @@ function update() {
     if (G.area.kind === 'room' && !G.area.cleared && G.area.spawns.length && G.foes.length === 0 && G.area.def.kind !== 'boss') roomCleared();
     updateItems(); updateShots();
   }
-  updateFx(); checkExits();
+  updateFx(); updateAmbient(); checkExits();
   if (G.banner) { G.banner.t++; if (G.banner.t > 150) G.banner = null; }
   for (const p of G.area.props) if (p.appear) p.appear--;
   if (G.area.kind === 'over' && !G.trans && !G.scroll) {
@@ -686,11 +686,11 @@ function drawGround(a, ox, oy) {
 function propSprite(p) {
   const f = Math.floor(G.t / 20);
   switch (p.type) {
-    case 'tree': return [(p.nb && p.nb.s ? PR.TREES_FULL : PR.TREES)[p.variant][p.v], 16, 31];
+    case 'tree': return [PR.TREES[p.variant][p.v], 16, 47];   // 32x48: the crown overhangs the row above
     case 'bush': return [PR.BUSH, 8, 14];
     case 'bushstub': return [PR.BUSH_STUB, 8, 14];
     case 'shrub': return [PR.SHRUB, 8, 14];
-    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [(p.v ? PR.BRACKEN : PR.REEDS)[i], 8, 15]; }
+    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return p.v ? [PR.BRACKEN[i], 8, 15] : [PR.REEDS[i], 8, 23]; }
     case 'reedstub': return [PR.REED_STUB, 8, 15];
     case 'rock': return [PR.ROCK, 8, 14];
     case 'stump': return [PR.STUMP, 8, 14];
@@ -703,10 +703,10 @@ function propSprite(p) {
     case 'mushrooms': return [PR.MUSHROOMS, 8, 15];
     case 'flowers': return [PR.FLOWERS, 8, 15];
     case 'pebbles': return [PR.PEBBLES, 8, 15];
-    case 'lily': return [PR.LILY, 8, 12];
+    case 'lily': return [p.v ? PR.LILY_F : PR.LILY, 8, 12];
     case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 24, 30];
     case 'cave': return [PR.CAVE, 24, 31];
-    case 'burrow': return [PR.BURROW, 24, 31];
+    case 'burrow': return [PR.BURROW, 24, 39];
     case 'patch': return [PR.PATCHES[p.v], 24, 14];
     case 'fence': return [PR.FENCE, 8, 14];
     case 'statue': return [PR.STATUE, 8, 31];
@@ -720,6 +720,14 @@ function propSprite(p) {
 }
 function drawArea(a, ox, oy, live) {
   drawGround(a, ox, oy);
+  if (live) drawAmbient('ground');
+  if (a.kind === 'room') for (const p of a.props) if (p.type === 'candle' && p.lit) {   // warm light pools on the floor
+    for (const [rx, ry, al] of [[34, 18, 0.10], [22, 12, 0.10], [12, 7, 0.12]]) {
+      ctx.globalAlpha = al; ctx.fillStyle = P.flame[2];
+      for (let dy = -ry; dy <= ry; dy++) { const w = Math.round(rx * Math.sqrt(1 - (dy / ry) ** 2)); ctx.fillRect(Math.round(p.x + ox - cam.x - w), Math.round(p.y + oy - cam.y + dy), w * 2, 1); }
+    }
+    ctx.globalAlpha = 1;
+  }
   // flat things under everyone
   for (const s of live ? G.slime : []) { const k = s.life > 60 || (s.life >> 2) % 2; if (k) { px(s.x - 2, s.y, P.leaf[3]); px(s.x - 1, s.y, P.leaf[2]); px(s.x, s.y, P.leaf[2]); px(s.x + 1, s.y + 1, P.leaf[1]); } }
   // canopy seams: between touching trees, fill with the canopy's darkest colour so the forest is one mass
@@ -955,6 +963,71 @@ function drawDialog() {
   if (d.n >= d.lines.join('').length && (G.t >> 4) % 2) { ctx.fillStyle = P.teal[2]; ctx.fillRect(W - 16, y + h - 7, 3, 1); ctx.fillRect(W - 15, y + h - 6, 1, 1); }
 }
 
+// ---------- ambient life (references/gen2): the fen is never still ----------
+// Leaves fall from crowns and settle on the ground, dragonflies dart and hover over water, butterflies
+// flutter over flower beds, fireflies blink around the shrine, a frog sits on a lily pad and croaks, and
+// rings spread from the posts in the water. All of it lives on the current screen only.
+const inView = (x, y, m = 0) => x > cam.x - m && x < cam.x + W + m && y > cam.y - m && y < cam.y + H + m;
+function updateAmbient() {
+  const a = G.area; if (!G.amb) G.amb = [];
+  if (a.kind !== 'over' || G.scroll) return;
+  const A = G.amb, R = Math.random, count = k => A.filter(o => o.kind === k).length;
+  if (G.t % 13 === 0 && count('leaf') < 16) {
+    const trees = a.props.filter(p => p.type === 'tree' && inView(p.x, p.y - 30, 8));
+    if (trees.length) { const t = trees[Math.floor(R() * trees.length)]; A.push({ kind: 'leaf', x: t.x + (R() - 0.5) * 26, y: t.y - 40 + R() * 12, gy: t.y + 2 + R() * 26, ph: R() * 6, c: t.variant === 'autumn' || R() < 0.5 ? P.orange[2 + (R() < 0.5 ? 1 : 0)] : P.olive[4], life: 360 }); }
+  }
+  if (G.t % 30 === 0) {
+    const water = [], beds = [];
+    for (let ty = Math.floor(cam.y / 16); ty < (cam.y + H) / 16; ty++) for (let tx = Math.floor(cam.x / 16); tx < (cam.x + W) / 16; tx++) {
+      if (a.get(tx, ty) === T.WATER && a.mask(tx, ty) === 15) water.push([tx, ty]);
+      if (a.zone && a.zone[ty * a.w + tx] === 2) beds.push([tx, ty]);
+    }
+    if (water.length > 3 && count('fly') < 2) { const [tx, ty] = water[Math.floor(R() * water.length)]; A.push({ kind: 'fly', x: tx * 16 + 8, y: ty * 16 + 4, tx: tx * 16 + 8, ty: ty * 16 + 4, st: 0, water }); }
+    if (beds.length && count('bfly') < 2) { const [tx, ty] = beds[Math.floor(R() * beds.length)]; A.push({ kind: 'bfly', x: tx * 16 + 8, y: ty * 16, hx: tx * 16 + 8, hy: ty * 16, ph: R() * 6, c: R() < 0.5 ? P.egg : P.gold[3] }); }
+    const shrine = a.props.find(p => p.type === 'shrine');
+    if (shrine && inView(shrine.x, shrine.y, 0) && count('ffly') < 7) A.push({ kind: 'ffly', x: shrine.x + (R() - 0.5) * 90, y: shrine.y - 10 + (R() - 0.5) * 50, ph: R() * 6, life: 400 + R() * 300 });
+    for (const p of a.props) if (p.type === 'post' && inView(p.x, p.y) && R() < 0.25) A.push({ kind: 'ring', x: p.x, y: p.y + 2, t: 0 });
+    if (!A.some(o => o.kind === 'frog')) { const lily = a.props.find(p => p.type === 'lily' && inView(p.x, p.y, -8)); if (lily) A.push({ kind: 'frog', x: lily.x, y: lily.y - 3, t: 0 }); }
+  }
+  for (const o of A) {
+    if (o.kind === 'leaf') {
+      if (o.y < o.gy) { o.y += 0.28; o.x += Math.sin(G.t / 18 + o.ph) * 0.45; }   // swaying fall
+      else o.life--;
+    } else if (o.kind === 'fly') {   // dart, then hover with a tiny bob
+      o.st++;
+      if (o.st > 50 + (o.x % 30)) { const [tx, ty] = o.water[Math.floor(Math.random() * o.water.length)]; o.tx = tx * 16 + 8; o.ty = ty * 16 + 4; o.st = 0; }
+      o.x += (o.tx - o.x) * 0.16; o.y += (o.ty - o.y) * 0.16;
+    } else if (o.kind === 'bfly') { o.ph += 0.05; o.x = o.hx + Math.sin(o.ph) * 18; o.y = o.hy + Math.sin(o.ph * 2.3) * 8 - 6; }
+    else if (o.kind === 'ffly') { o.ph += 0.03; o.x += Math.sin(o.ph) * 0.2; o.y += Math.cos(o.ph * 0.7) * 0.15; o.life--; }
+    else if (o.kind === 'ring') o.t++;
+    else if (o.kind === 'frog') o.t++;
+  }
+  G.amb = A.filter(o => !((o.kind === 'leaf' && o.life <= 0) || (o.kind === 'ring' && o.t > 40) || (o.kind === 'ffly' && o.life <= 0) || (o.kind !== 'frog' && !inView(o.x, o.y, 40))));
+}
+function drawAmbient(layer) {
+  if (!G.amb || G.area.kind !== 'over') return;
+  for (const o of G.amb) {
+    const x = Math.round(o.x), y = Math.round(o.y);
+    if (layer === 'ground') {
+      if (o.kind === 'leaf' && o.y >= o.gy && (o.life > 60 || (o.life >> 2) % 2)) { px(x, y, o.c); px(x + 1, y, o.c); px(x + 1, y + 1, P.orange[1]); }
+      if (o.kind === 'ring') { const r = 2 + (o.t >> 3); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; px(x + Math.round(Math.cos(a) * r * 1.6), y + Math.round(Math.sin(a) * r * 0.6), o.t > 28 ? P.water[3] : P.water[4]); } }
+      if (o.kind === 'frog') {   // 8x6 frog with big eyes; its throat swells every couple of seconds
+        const croak = (o.t % 150) < 14 && (o.t >> 2) % 2;
+        const F = [P.ink, P.moss[1], P.moss[2], P.moss[3]];
+        for (const [dx, dy, c] of [[-3, -2, 0], [-2, -3, 0], [-1, -2, 0], [1, -2, 0], [2, -3, 0], [3, -2, 0], [-2, -2, 3], [2, -2, 3], [-4, 0, 0], [-3, -1, 2], [-2, -1, 2], [-1, -1, 3], [0, -1, 3], [1, -1, 3], [2, -1, 2], [3, -1, 2], [4, 0, 0],
+          [-3, 0, 2], [-2, 0, 1], [-1, 0, 2], [0, 0, 2], [1, 0, 2], [2, 0, 1], [3, 0, 2], [-3, 1, 0], [-2, 1, 1], [2, 1, 1], [3, 1, 0], [-1, 1, 0], [0, 1, 0], [1, 1, 0]]) px(x + dx, y + dy, F[c]);
+        px(x - 2, y - 3, P.ink); px(x + 2, y - 3, P.ink);
+        if (croak) { px(x - 1, y + 1, P.egg); px(x, y + 1, P.egg); px(x + 1, y + 1, P.egg); }
+      }
+    } else {
+      if (o.kind === 'leaf' && o.y < o.gy) { const f = (G.t >> 3) % 2; px(x, y, o.c); px(x + (f ? 1 : -1), y + f, o.c); }
+      if (o.kind === 'fly') { const f = (G.t >> 1) % 2; for (let i = 0; i < 4; i++) px(x + i, y, i === 0 ? P.teal[3] : P.teal[1]); px(x + 1, y - 1 - f, P.egg); px(x + 2, y - 1 - f, P.egg); px(x + 1, y + 1 + f, P.water[5]); px(x + 2, y + 1 + f, P.water[5]); }
+      if (o.kind === 'bfly') { const f = (G.t >> 3) % 2; px(x, y, P.ink); if (f) { px(x - 1, y - 1, o.c); px(x + 1, y - 1, o.c); px(x - 1, y, o.c); px(x + 1, y, o.c); } else { px(x - 1, y, o.c); px(x + 1, y, o.c); } }
+      if (o.kind === 'ffly') { const on = Math.sin(G.t / 14 + o.ph * 5) > 0.2; if (on) { px(x, y, P.flame[3]); px(x + 1, y, P.flame[2]); px(x, y + 1, P.flame[2]); } else px(x, y, P.gold[1]); }
+    }
+  }
+}
+
 function render() {
   ctx.fillStyle = P.ink; ctx.fillRect(0, 0, W, H);
   if (G.mode === 'title') return drawTitle();
@@ -971,7 +1044,7 @@ function render() {
   list.push({ y: G.hero.y, draw: drawHero });
   list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
   for (const s of G.shots) { const b = s.kind === 'ember' ? EMBER[(G.t >> 2) % 2] : SPORE[(G.t >> 3) % 2]; spr(b, s.x - (b.w >> 1), s.y - (b.h >> 1)); }
-  drawFx();
+  drawFx(); if (!(tr && tr.type === 'slide')) drawAmbient('air');
   cam.x = bx; cam.y = by;
   if ((G.area.dark && !(tr && tr.type === 'slide')) && !G.won) drawDarkness();
   if (G.flash > 0) { G.flash--; ctx.drawImage(flashCanvas(), 0, 0); }   // big-hit flash: a checker of light, no alpha

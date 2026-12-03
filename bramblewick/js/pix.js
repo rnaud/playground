@@ -1,6 +1,6 @@
 // Pixel bitmaps: the one place art is made. Pure data (works in Node for the sprite-sheet tool), plus a
 // toCanvas() for the browser. No anti-aliasing anywhere: every write is one whole pixel of a palette colour.
-import { rgb, P } from './palette.js?v=8';
+import { rgb, P } from './palette.js?v=9';
 
 export class Bmp {
   constructor(w, h) { this.w = w; this.h = h; this.d = new Uint8ClampedArray(w * h * 4); }

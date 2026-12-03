@@ -115,6 +115,28 @@ General pixel-art craft:
     quakes are a fixed vertical 1-2 px wobble, used only for heavy impacts (the boss landing or dying, a
     smashed boulder); ordinary hits use hit-stop alone. The title shows a still screen.
 
+## Soul pass (overrides rules 1, 5, 9, 10, 15 where they conflict)
+
+The rules above made the game clean but lifeless ("0 soul"). A second round of Higgsfield explorations
+(`references/gen2/`: fen-a, fen-b, fen-c, dun-a) set the mood back to the original concept, and these win:
+
+- **Textured olive ground.** Every world tile is unique: tufts in two greens with lit tips, dark clumps, clover,
+  wildflowers and fallen leaves, all as clusters stamped from world hashes. Ground is mid olive; the hero pops
+  by outline, cream face and teal scarf, not by sitting on the lightest value.
+- **Worn paths.** Tan earth with a dark grass lip, packed light patches, pebbles, fallen leaves, and grass blades
+  leaning in from the edge.
+- **Characterful trees.** Weeping willows: a twisted dark trunk with roots and moss under an olive-gold dome
+  that falls as a curtain of strands; autumn trees in rust and amber with a clumpy hem. 32x48: the crown
+  overhangs the row above, so a tree to the south hides its neighbour's trunk and Tansy walks behind crowns.
+  Six willow and four autumn variants (three shapes, mirrored).
+- **Fen flora.** Cattails with fat brown heads and arching blades, lacy rust bracken, lily pads in flower.
+- **Life.** Leaves fall from crowns and settle; dragonflies dart and hover over water; butterflies flutter over
+  flower beds; fireflies blink around the shrine; a frog croaks on a lily pad; rings spread from posts.
+- **Places with a story.** Tansy's burrow is a hollow stump with a round door, a lantern and mushrooms.
+- **Gothic dungeon.** Checkerboard flagstones with cracks and pebbles, earthen walls, pale roots growing through
+  the walls, warm light pools under lit candles.
+- Red stays mostly Tansy's, but rust bracken and fallen leaves are allowed: they are the fen's autumn.
+
 ## Palette (84 colours, ramps dark to light)
 
 Defined in `js/palette.js`; this table is the reference. Phase 3 follows the GBC / Mina graphic rules below.

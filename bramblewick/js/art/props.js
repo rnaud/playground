@@ -1,7 +1,7 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=8';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=8';
+import { P } from '../palette.js?v=9';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=9';
 
 const k = P.ink;
 
@@ -17,63 +17,68 @@ function grounded(b, shade, rows = 3) {
 }
 
 // ---------- trees ----------
-// Willow: round crown of lobes shaded in 4 hard bands from the top-left, willow strands hanging off the
-// bottom edge, vertical strand grooves in the lower crown, a flared trunk. 32 x 44, base at the bottom.
-function tree(seed, ramp, opts = {}) {
-  // exactly 2x2 tiles (32x32), as in Zelda GBC: a round crown filling the top 3/4, a short trunk with roots
-  const W = 32, H = 32, b = new Bmp(W, H), r = (i) => hash(seed, i, 77);
-  // full: a tree inside the forest (another tree stands south of it) shows no trunk; lower clumps fill the
-  // block so its crown meets the crown below edge to edge
-  const lobes = [[16, 12, 14.5, 10.5], [7, 15, 6.5, 6], [25, 15, 6.5, 6], [16, 6, 9, 5.5]];
-  if (opts.full) lobes.push([8, 25, 7.5, 7], [24, 25, 7.5, 7], [16, 27, 8.5, 5.5]);
-  const CY = opts.full ? H : 25;
-  if (!opts.full) for (let y = 18; y < H - 1; y++) {
-    const flare = y > H - 5 ? (y - (H - 5)) : 0, x0 = 12 - flare, x1 = 19 + flare;
-    for (let x = x0; x <= x1; x++) b.set(x, y, x === x0 ? P.bark[3] : x >= x1 - 1 ? P.bark[1] : P.bark[2]);
-  }
-  if (!opts.full) { for (let x = 11; x < 21; x++) b.set(x, 24, P.bark[0]); b.set(15, 27, P.bark[0]); b.set(15, 28, P.bark[0]); }   // crown shadow, knot
-  for (let y = 0; y < CY; y++) for (let x = 0; x < W; x++) {
-    if (!lobes.some(([cx, cy, rx, ry]) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; return nx * nx + ny * ny <= 1; })) continue;
-    if (x < 1 || x > W - 2 || y < 1 || y > H - 2) continue;        // keep a pixel for the outline
-    // flat GBC shading: 3 colours (light / base / shade) in big clean shapes, light from the top-left
-    const lx = (x - 10) / 18, ly = (y - 4) / (opts.full ? 26 : 20), d = Math.hypot(lx, ly);
-    let c = d < 0.42 ? ramp[3] : d < 0.85 ? ramp[2] : ramp[1];
-    if (opts.strands && y > 12 && x % 4 === (seed & 3) && c !== ramp[3]) c = ramp[1];
-    b.set(x, y, c);
-  }
-  if (opts.strands && !opts.full) {   // hanging willow strands below the crown edge, kept inside the 2x2 block
-    for (let x = 2; x < W - 2; x++) {
-      let y = 24; while (y > 0 && !b.on(x, y)) y--;
-      if (y < 10 || x % 2 !== (seed & 1) || (x >= 11 && x <= 20)) continue;
-      const side = Math.abs(x - W / 2) / (W / 2), len = Math.min(29 - y, 2 + Math.floor(hash(x, 5, seed) * 3 + side * 5));
-      for (let j = 1; j <= len; j++) b.set(x, y + j, j === len ? ramp[2] : ramp[1]);
+// Weeping willow after references/gen2/fen-a: a twisted dark trunk with a root flare and moss, under a dome
+// of olive-gold leaves that falls as a curtain of hanging strands. 32x48: the 2x2 solid base plus a crown that
+// overhangs the tile row above, so Tansy walks behind it and a tree to the south hides the trunk of the one
+// north of it (forests close up naturally).
+function willow(seed, R, opts = {}) {
+  const W = 32, H = 48, b = new Bmp(W, H), r = i => hash(seed, i, 77);
+  // trunk: sways left/right along its height, flares into three roots
+  const lean = (r(1) - 0.5) * 4;
+  for (let y = 20; y < H - 1; y++) {
+    const t = (y - 20) / (H - 21), cx = 16 + Math.sin(t * 5 + seed) * 2.4 + lean * (1 - t), w = 2.6 + Math.pow(t, 4) * 6;
+    for (let x = Math.floor(cx - w); x <= Math.ceil(cx + w); x++) {
+      const u = (x - (cx - w)) / (2 * w);
+      let c = u < 0.22 ? P.bark[3] : u < 0.55 ? P.bark[2] : P.bark[1];
+      if (Math.abs(((x + y * 0.5 + seed) % 5)) < 0.8 && u > 0.3 && u < 0.85) c = P.bark[0];   // winding crevices
+      b.set(x, y, c);
     }
   }
-  // black linework between the clumps (Zelda draws a tree as outlined clumps, not a gradient):
-  // a pixel is ink where the lobe that owns it changes below or to the right
-  const owner = (x, y) => { let o = -1; lobes.forEach(([cx, cy, rx, ry], i) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; if (nx * nx + ny * ny <= 1) o = i; }); return o; };
-  for (let y = 0; y < CY; y++) for (let x = 0; x < W; x++) {
-    const o = owner(x, y); if (!b.on(x, y)) continue; if (o < 0) continue;
-    const ob = owner(x, y + 1), or = owner(x + 1, y);
-    if ((ob >= 0 && ob !== o && o > ob) || (or >= 0 && or !== o && o > or) || (owner(x - 1, y) >= 0 && owner(x - 1, y) !== o && o > owner(x - 1, y))) b.set(x, y, P.ink);
+  for (const [dx, len] of [[-9, 5], [8, 6], [-2, 3]]) for (let i = 0; i < len; i++) { b.set(16 + dx * i / len + (dx < 0 ? -i * 0.6 : i * 0.6), H - 2, P.bark[1]); b.set(16 + dx * i / len + (dx < 0 ? -i * 0.6 : i * 0.6), H - 3, i < len - 1 ? P.bark[2] : P.bark[1]); }
+  for (let i = 0; i < 4; i++) { const y = 30 + Math.floor(r(2 + i) * 12), x = 13 + Math.floor(r(6 + i) * 3); b.set(x, y, P.moss[2]); b.set(x + 1, y, P.moss[3]); b.set(x, y + 1, P.moss[1]); }
+  // crown dome: clumps shaded flat from the top-left, ink between clumps
+  const sx = 0.86 + r(3) * 0.14, sh = (r(4) - 0.5) * 3, tall = r(5) * 3;
+  const lobes = [[16 + sh, 13, 15 * sx, 10], [8 + sh, 15, 7.5, 7], [24 + sh, 15 - r(7) * 3, 7.5, 7], [16 + sh * 0.5, 7 - tall, 10 * sx, 6 + tall], [11 + sh, 9 - tall, 6, 5], [21 + sh, 9, 6, 5]].map(([cx, cy, rx, ry]) => [Math.max(rx + 1, Math.min(31 - rx, cx)), Math.max(ry + 1, cy), rx, ry]);
+  const own = (x, y) => { let o = -1; lobes.forEach(([cx, cy, rx, ry], i) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; if (nx * nx + ny * ny <= 1) o = i; }); return o; };
+  for (let y = 1; y < 26; y++) for (let x = 1; x < W - 1; x++) {
+    if (own(x, y) < 0) continue;
+    const d = Math.hypot((x - 9) / 20, (y - 3) / 18);
+    b.set(x, y, d < 0.32 ? R[4] : d < 0.7 ? R[3] : R[2]);
   }
-  // leaf highlights: a few 2-pixel clusters in the lit band
-  for (let i = 0; i < 9; i++) {
-    const x = 6 + Math.floor(r(10 + i) * 12), y = 3 + Math.floor(r(30 + i) * 9);
-    if (b.hex(x, y) === ramp[3] || b.hex(x, y) === ramp[2]) { b.set(x, y, opts.hi || P.egg); if (opts.hi) b.set(x + 1, y, opts.hi); }
+  for (let y = 1; y < 26; y++) for (let x = 1; x < W - 1; x++) {
+    const o = own(x, y); if (o < 0) continue;
+    if ((own(x, y + 1) >= 0 && own(x, y + 1) < o) || (own(x + 1, y) >= 0 && own(x + 1, y) < o)) b.set(x, y, R[1]);
+  }
+  // leaf ticks: little downward strokes all over the dome (the concept's leaf texture)
+  for (let i = 0; i < 46; i++) {
+    const x = 2 + Math.floor(r(20 + i) * 28), y = 2 + Math.floor(r(80 + i) * 22);
+    if (own(x, y) < 0 || own(x, y + 1) < 0) continue;
+    const lit = b.hex(x, y) === R[4];
+    b.set(x, y, lit ? R[5] : b.hex(x, y) === R[3] ? R[4] : R[3]); b.set(x, y + 1, lit ? R[4] : R[2]);
+  }
+  // the curtain: strands hang from the dome's lower edge, longest at the sides, parted over the trunk
+  for (let x = 1; x < W - 1; x++) {
+    let y0 = 25; while (y0 > 0 && own(x, y0) < 0) y0--;
+    if (y0 < 8) continue;
+    const side = Math.abs(x + 0.5 - 16) / 16, part = side < 0.2 ? 0.25 : 1;
+    const len = opts.hem ? 1 + Math.floor(Math.abs(Math.sin(x * 0.8 + seed)) * 4) : Math.floor((6 + side * 14 + r(140 + x) * 6) * part);
+    if (x % 4 === (seed & 3)) { for (let j = 1; j <= len + 2 && y0 + j < H - 4; j++) b.set(x, y0 + j, R[1]); continue; }   // dark gaps between strands
+    for (let j = 1; j <= len && y0 + j < H - 4; j++) {
+      const y = y0 + j, shade = opts.hem ? R[1] : (x + seed) % 3 === 0 ? R[1] : (x + seed) % 3 === 1 ? R[2] : R[3];
+      b.set(x, y, j === len ? R[4] : shade);
+    }
   }
   return b.outline();
 }
-const WILLOW = [P.olive[0], P.olive[1], P.olive[2], P.olive[3]];
-const AUTUMN = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
+// autumn tree (fen-b): a clumpy round crown of rust and amber leaf clusters over the same twisted trunk
+function maple(seed) { return willow(seed, ['#2a0e06', P.orange[0], P.orange[1], P.orange[2], P.orange[3], P.orange[4]], { hem: true }); }
+const WILLOW = ['#1c220a', P.olive[0], P.olive[1], P.olive[2], P.olive[3], P.olive[4]];   // one step darker: crowns are mid-dark obstacles
+const both = b => [b, b.flipX()];
 export const TREES = {
-  willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[4] })),
-  autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.orange[4] })),
+  willow: [0, 1, 2].flatMap(s => both(willow(11 + s * 7, WILLOW))),
+  autumn: [0, 1].flatMap(s => both(maple(40 + s * 7))),
 };
-export const TREES_FULL = {
-  willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[4], full: true })),
-  autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.orange[4], full: true })),
-};
+export const TREES_FULL = TREES;   // the overhanging crown of the tree to the south now hides the trunk
 export const CANOPY = { willow: P.olive[0], autumn: P.orange[0] };   // the dark between touching crowns
 
 // ---------- small flora ----------
@@ -109,26 +114,40 @@ export const BUSH_STUB = grid([
 // autumn shrub (solid decoration, not cuttable)
 export const SHRUB = BUSH.recolor({ [P.leaf[0]]: P.orange[1], [P.leaf[1]]: P.orange[2], [P.leaf[2]]: P.orange[3], [P.leaf[3]]: P.orange[4] });
 
-// reeds / cattails: tall cuttable grass, 16x22, overlapping action (heads lag the stems). Two tints: gold
-// (cattails) and russet bracken, both straight from the overworld concept.
-function reeds(sway, ramp, heads) {
-  const b = new Bmp(16, 16);   // one tile, like Zelda's cuttable grass
-  const later = [];
-  const stems = [[1, 8, 0], [3, 11, 1], [5, 9, 0], [6, 13, 1], [8, 10, 0], [10, 12, 1], [11, 8, 0], [13, 11, 1], [14, 7, 0]];
-  for (const [x, h, head] of stems) {
-    const top = 16 - h;
-    for (let y = 15; y >= top; y--) {
-      const t = (y - top) / h, dx = t < 0.3 ? sway : 0;
-      b.set(x + dx, y, t > 0.75 ? ramp[0] : t > 0.4 ? ramp[1] : t > 0.15 ? ramp[2] : ramp[3]);
-    }
-    if (head && heads) later.push([x, top]); else b.set(x + sway, top - 1, ramp[3]);
+// Cattails (fen-a): 16x24, one tile plus an overhang. Three thin lit stalks with fat brown heads and a spike,
+// two long leaf blades arching out from the base. Only the heads are outlined; stalks stay 1 px so the clump
+// stays light. The heads lag the stems when they sway (overlapping action).
+function cattails(sway) {
+  const b = new Bmp(16, 24), G = P.grass, B = P.bark;
+  for (const [x0, dx, h] of [[7, -6, 11], [9, 6, 10], [8, -2, 14]]) for (let i = 0; i < h; i++) { const t = i / h, x = Math.round(x0 + dx * t * t + sway * t), y = 23 - i; b.set(x, y, t < 0.4 ? G[2] : t < 0.8 ? G[4] : G[5]); }
+  const heads = [];
+  for (const [x, h] of [[4, 16], [8, 21], [12, 18]]) {
+    const top = 23 - h;
+    for (let y = 23; y > top + 4; y--) { const t = (23 - y) / h; b.set(x + Math.round(sway * t * t), y, t > 0.5 ? G[5] : G[4]); }
+    heads.push([x + sway, top]);
   }
-  for (const [x, top] of later) { const hx = x + sway * 2 - (sway < 0 ? 1 : 0); b.rect(hx - 1, top, 3, 4, P.bark[1]); b.rect(hx, top, 2, 3, P.bark[2]); b.set(hx, top, P.bark[4]); b.set(hx, top + 1, P.bark[3]); b.set(hx, top - 1, ramp[3]); }
-  return b.outline();
+  const o = new Bmp(16, 24);
+  for (const [hx, hy] of heads) { for (let y = hy + 1; y < hy + 5; y++) { o.set(hx, y, y < hy + 2 ? B[4] : B[3]); o.set(hx + 1, y, y < hy + 3 ? B[3] : B[2]); } o.set(hx, hy, G[5]); }
+  const out = o.outline();
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++) if (!out.on(x, y) && b.on(x, y)) out.set(x, y, b.hex(x, y));
+  return out;
 }
-const GOLD_R = [P.olive[1], P.olive[2], P.olive[3], P.olive[4]], RUST_R = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
-export const REEDS = [reeds(0, GOLD_R, 1), reeds(1, GOLD_R, 1), reeds(0, GOLD_R, 1), reeds(-1, GOLD_R, 1)];
-export const BRACKEN = [reeds(0, RUST_R, 0), reeds(1, RUST_R, 0), reeds(0, RUST_R, 0), reeds(-1, RUST_R, 0)];
+// Bracken (fen-a, rust): a low fan of fronds, each a rib with paired leaflets, lit on top; 1 px fronds, outline
+// only at the base clump, so the fern reads as lace instead of a blob.
+function bracken(sway) {
+  const b = new Bmp(16, 16), O = P.orange;
+  for (const [ang, len] of [[-2.7, 10], [-2.2, 12], [-1.6, 13], [-1.0, 12], [-0.45, 10]]) {
+    for (let i = 0; i <= len; i++) {
+      const t = i / len, a = ang + sway * 0.1 * t, x = Math.round(8 + Math.cos(a) * i), y = Math.round(15 + Math.sin(a) * i + t * t * 2);
+      b.set(x, y, t < 0.3 ? O[1] : O[2]);
+      if (i % 2 === 1 && t > 0.15 && t < 0.95) { const l = t < 0.6 ? 2 : 1; for (let j = 1; j <= l; j++) { b.set(x - j, y - j + 1, O[3]); b.set(x + j, y - j + 1, j === 1 ? O[3] : O[2]); } b.set(x, y - 1, O[4]); }
+    }
+  }
+  for (const [x, y] of [[7, 15], [8, 15], [9, 15], [8, 14]]) b.set(x, y, O[0]);
+  return b;
+}
+export const REEDS = [cattails(0), cattails(1), cattails(0), cattails(-1)];
+export const BRACKEN = [bracken(0), bracken(1), bracken(0), bracken(-1)];
 export const REED_STUB = grid(['................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '..k..k.k..k..k..', '.k3kk3k3kk3kk3k.', '.k2kk2k2kk2kk2k.', '................'], { k, 2: P.grass[3], 3: P.grass[5] });
 
 export const MUSHROOMS = grid([
@@ -146,6 +165,8 @@ export const LILY = grid([
   '.....kkkkk......', '...kk33433kk....', '..k3443333332k..', '..k343333..32k..', '..k333332..22k..', '...k3222222 1k..'.replace(' ', '1'),
   '....kk11111kk...', '......kkkkk.....', '................', '................', '................', '................',
 ], { k, 1: P.leaf[0], 2: P.leaf[1], 3: P.leaf[2], 4: P.leaf[3] });
+
+export const LILY_F = (() => { const b = LILY.clone(); for (const [x, y, c] of [[6, 5, P.egg], [7, 4, P.egg], [8, 5, P.egg], [7, 5, P.gold[2]], [7, 6, P.cream[0]], [6, 4, P.ink], [8, 4, P.ink], [7, 3, P.ink]]) b.set(x, y, c); return b; })();   // a lily in flower
 
 // ---------- rocks ----------
 const ROCK_K = { k, 1: P.stone[0], 2: P.stone[1], 3: P.stone[2], 4: P.stone[3], m: P.moss[2], M: P.moss[3] };
@@ -267,23 +288,41 @@ function cave() {
 }
 export const CAVE = cave();
 
-// Tansy's burrow (3x2 tiles): a turf mound in flat GBC bands with a round wooden door on the middle tile,
-// a stone step and a little round window. The start path begins at its door.
+// Tansy's burrow (fen-b): an old hollow stump on spreading roots, a round plank door, a lantern on a bent
+// branch, mushrooms and moss at its foot. 48x40: three tiles wide, two tall plus an overhang of the jagged rim.
 function burrow() {
-  const b = new Bmp(48, 32), G = [P.moss[0], P.moss[1], P.moss[2], P.moss[3]];
-  ellipse(b, 24, 30, 23, 28, (x, y, nx, ny) => {
-    if (y < 2 || x < 1 || x > 46 || y > 30) return null;
-    const l = nx * 0.6 + ny * 0.8;
-    return l < -0.55 ? G[3] : l < 0.2 ? G[2] : G[1];
-  });
-  for (let x = 2; x < 46; x++) for (const y of [28, 29, 30]) if (b.on(x, y)) b.set(x, y, G[0]);   // dark bottom band (3/4 depth)
-  for (const [x, y] of [[13, 8], [14, 8], [30, 6], [31, 6], [36, 12], [37, 12], [9, 15], [10, 15]]) if (b.on(x, y)) b.set(x, y, P.olive[4]);   // tuft highlights
-  // door: a round-topped plank door with an ink frame, the middle tile exactly
-  ellipse(b, 24, 22, 7, 8, (x, y, nx, ny) => y > 29 ? null : Math.hypot(nx, ny) > 0.82 ? P.ink : x % 3 === 0 ? P.bark[1] : nx < -0.3 ? P.bark[3] : P.bark[2]);
-  for (let y = 22; y < 30; y++) { b.set(17, y, P.ink); b.set(31, y, P.ink); for (let x = 18; x < 31; x++) if (!b.on(x, y) || b.hex(x, y) === G[0] || b.hex(x, y) === G[1] || b.hex(x, y) === G[2]) b.set(x, y, x % 3 === 0 ? P.bark[1] : x < 21 ? P.bark[3] : P.bark[2]); }
-  b.set(28, 24, P.gold[2]); b.set(28, 25, P.gold[1]);                                                   // knob
-  for (let x = 16; x < 33; x++) { b.set(x, 30, P.stone[2]); b.set(x, 31, P.ink); } b.set(16, 30, P.ink); b.set(32, 30, P.ink);   // step
-  ellipse(b, 38, 18, 3, 3, (x, y, nx, ny) => Math.hypot(nx, ny) > 0.7 ? P.ink : ny < 0 ? P.gold[3] : P.gold[2]);   // lit window
+  const b = new Bmp(48, 40), B = P.bark;
+  // roots
+  for (const [x0, dir, len] of [[10, -1, 9], [14, -1, 6], [36, 1, 9], [33, 1, 6], [20, -1, 3], [28, 1, 3]])
+    for (let i = 0; i < len; i++) { const x = x0 + dir * i, y = 33 + Math.floor(i * 0.5); b.set(x, y, B[2]); b.set(x, y + 1, B[1]); b.set(x, y + 2, i < len - 2 ? B[1] : null); }
+  // trunk body with vertical grain, lit from the left
+  for (let y = 6; y < 37; y++) {
+    const w = 15 + (y > 28 ? (y - 28) * 0.8 : 0);
+    for (let x = Math.round(24 - w); x <= Math.round(24 + w); x++) {
+      const u = (x - (24 - w)) / (2 * w);
+      let c = u < 0.18 ? B[3] : u < 0.62 ? B[2] : B[1];
+      if ((x * 7 + Math.floor(y / 5) * 3) % 9 === 0) c = u < 0.18 ? B[2] : B[0];
+      b.set(x, y, c);
+    }
+  }
+  // jagged broken rim with the dark hollow inside
+  for (let x = 9; x <= 39; x++) {
+    const top = 2 + Math.round(Math.abs(Math.sin(x * 0.7)) * 4 + (x % 5 === 0 ? 2 : 0));
+    for (let y = top; y < 9; y++) b.set(x, y, y < top + 1 ? B[4] : y < 6 ? B[3] : B[2]);
+  }
+  for (let x = 13; x <= 35; x++) for (let y = 5; y < 9; y++) if (Math.hypot((x - 24) / 11, (y - 7) / 2.2) < 1) b.set(x, y, P.ink);
+  // moss on the shoulders
+  for (const [x, y] of [[10, 10], [11, 10], [12, 11], [10, 11], [35, 9], [36, 9], [37, 10], [36, 10], [12, 25], [13, 25]]) b.set(x, y, P.moss[y % 2 ? 2 : 3]);
+  // door: round-topped planks in an ink frame on the middle tile
+  ellipse(b, 24, 28, 7, 8, (x, y, nx, ny) => y > 36 ? null : Math.hypot(nx, ny) > 0.84 ? P.ink : x % 3 === 0 ? P.bark[1] : nx < -0.3 ? P.bark[4] : P.bark[3]);
+  for (let y = 28; y < 37; y++) { b.set(17, y, P.ink); b.set(31, y, P.ink); for (let x = 18; x < 31; x++) b.set(x, y, x % 3 === 0 ? P.bark[1] : x < 21 ? P.bark[4] : P.bark[3]); }
+  b.set(28, 31, P.gold[2]); b.set(28, 32, P.gold[1]);
+  for (let x = 16; x < 33; x++) { b.set(x, 37, P.stone[3]); b.set(x, 38, P.stone[1]); }   // a stone step
+  // lantern on a bent branch
+  for (const [x, y] of [[39, 16], [40, 15], [41, 15], [42, 15], [43, 16]]) { b.set(x, y, B[2]); b.set(x, y + 1, B[1]); }
+  b.set(43, 18, P.ink); b.rect(42, 19, 3, 4, P.gold[2]); b.set(43, 20, P.flame[3]); b.set(42, 22, P.gold[1]); b.set(44, 22, P.gold[1]);
+  // mushrooms at the foot (tan caps, cream stems)
+  for (const [x, y] of [[6, 33], [40, 34], [43, 32]]) { b.rect(x - 1, y - 2, 4, 2, P.orange[3]); b.set(x, y - 2, P.orange[4]); b.set(x, y, P.cream[1]); b.set(x + 1, y, P.cream[0]); b.set(x, y + 1, P.cream[1]); }
   return b.outline();
 }
 export const BURROW = burrow();
@@ -375,7 +414,7 @@ function roots(seed) {
     for (let i = 0; i < len; i++) {
       for (let k = -w; k <= w; k++) {
         const px = Math.round(x - Math.sin(a) * k), py = Math.round(y + Math.cos(a) * k);
-        b.set(px, py, k === -w ? P.bark[3] : k === w ? P.bark[0] : k < 0 ? P.bark[2] : P.bark[1]);
+        b.set(px, py, k === -w ? P.root[3] : k === w ? P.root[0] : k < 0 ? P.root[2] : P.root[1]);   // pale roots (dun-a)
       }
       x += Math.cos(a); y += Math.sin(a); a += (hash(i, depth, seed) - 0.5) * 0.6;
       if (i === Math.floor(len * 0.6) && w > 0) w--;                       // taper
@@ -385,7 +424,7 @@ function roots(seed) {
   grow(3, 0, 1.1, 2, 46, 0); grow(12, 0, 1.5, 1, 28, 1); grow(0, 8, 0.6, 1, 34, 1);
   return b.outline();
 }
-export const ROOTS = (() => { const r = roots(5); return { tl: r, tr: r.flipX() }; })();
+export const ROOTS = (() => { const r = roots(5), q = roots(9); return { tl: r, tr: r.flipX(), bl: q, br: q.flipX() }; })();
 
 // floor spikes, after the concept: four steel cones per tile on a dark plate
 export const SPIKES = (() => {

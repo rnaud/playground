@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=8';
-import { T, SOLID } from './tiles.js?v=8';
+import { rng, hash } from './pix.js?v=9';
+import { T, SOLID } from './tiles.js?v=9';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -319,8 +319,8 @@ export function buildOverworld(seed = 7) {
   }
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (A.get(x, y) === T.WATER && A.mask(x, y) !== 15 && hash(x, y, 61) < 0.12)
     A.add({ type: 'post', x: x * TILE + 8, y: y * TILE + 12, tx: x, ty: y });
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (A.get(x, y) === T.WATER && A.mask(x, y) === 15 && hash(x, y, 60) < 0.18)
-    A.add({ type: 'lily', x: x * TILE + 8, y: y * TILE + 12, tx: x, ty: y, deco: true, flat: true });
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (A.get(x, y) === T.WATER && A.mask(x, y) === 15 && hash(x, y, 60) < 0.3)
+    A.add({ type: 'lily', v: hash(x, y, 62) < 0.35 ? 1 : 0, x: x * TILE + 8, y: y * TILE + 12, tx: x, ty: y, deco: true, flat: true });
 
   // meadow patches (flat decals drawn first)
   for (let i = 0, tries = 0; i < 70 && tries < 900; tries++) {
@@ -345,7 +345,7 @@ function addTree(A, tx, ty, R) {
   // one tree type per screen (Zelda never mixes seasons in a screen): about a third of the screens are autumn
   const sx = Math.floor(Math.max(0, tx) / 16), sy = Math.floor(Math.max(0, ty - 1) / 8), autumn = hash(sx, sy, 9) < 0.3;
   const solid = [[tx, ty], [tx + 1, ty], [tx, ty - 1], [tx + 1, ty - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < A.w && y < A.h);
-  return A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 2 : 3)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid });   // a 2x2 block
+  return A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 4 : 6)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid });   // a 2x2 block
 }
 // Forest canopy (Zelda): trees that touch share one canopy. Each tree learns which neighbours it has on the
 // 2-tile grid; a tree with another directly south hides its trunk under a full crown, and the game fills the
@@ -413,7 +413,9 @@ function furnish(A, def, R) {
   const at = (tx, ty, o) => put({ x: tx * TILE + 8, y: ty * TILE + 14, tx, ty, ...o });
   // corner candles in every room; lit unless the room is dark and is the candle puzzle
   for (const [tx, ty] of [[2, 2], [13, 2]]) at(tx, ty, { type: 'candle', lit: def.kind !== 'candles', solid: [[tx, ty]], wall: true });
-  R(); R();   // (roots over the walls retired: the walls stay clean; calls kept so the RNG sequence is stable)
+  // pale roots grow through the walls (references/gen2/dun-a), from the top corners down the side walls
+  if (R() < 0.85) A.props.push({ type: 'roots', v: 'tl', x: 0, y: 8, tx: -1, ty: -1, deco: true, flat: true });
+  if (R() < 0.85) A.props.push({ type: 'roots', v: 'tr', x: 256, y: 8, tx: -1, ty: -1, deco: true, flat: true });
   if (def.kind === 'candles') {
     for (const [tx, ty] of [[4, 6], [11, 6], [7, 4]]) at(tx, ty, { type: 'candle', lit: false, puzzle: true, solid: [[tx, ty]] });
   }

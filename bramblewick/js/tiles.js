@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=8';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=8';
+import { P } from './palette.js?v=9';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=9';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -18,18 +18,7 @@ function tuft(b, x, y, base, blade, tip) {
 
 // GBC-style grass: every tile carries two tufts on a fixed lattice (alternating by tile parity) so the field
 // has rhythm; a few tiles add a flower cluster or a fallen orange leaf.
-function grass(x0, y0, high) {
-  const b = new Bmp(16, 16), G = P.grass, r = i => hash(x0, y0, i);
-  b.rect(0, 0, 16, 16, high ? G[4] : G[3]);
-  const odd = (x0 + y0) & 1, j = i => Math.floor(r(i) * 3) - 1;
-  const spots = odd ? [[1, 1], [9, 6], [3, 11]] : [[9, 1], [1, 6], [10, 11]];
-  for (const [i, [sx, sy]] of spots.entries()) if (i < 2) tuft(b, sx + j(i * 2), sy + j(i * 2 + 1), high ? G[2] : G[1], high ? G[3] : G[2], high ? G[5] : G[4]);
-  const k = r(9);
-  if (k < 0.10) { const fx = 6 + j(11), fy = 6 + j(12); b.set(fx, fy - 1, P.egg); b.set(fx - 1, fy, P.egg); b.set(fx + 1, fy, P.egg); b.set(fx, fy + 1, P.egg); b.set(fx, fy, P.gold[2]); b.set(fx + 1, fy + 1, G[1]); }
-  else if (k < 0.13) { const lx = 6 + j(13), ly = 6 + j(14); b.set(lx, ly, P.orange[3]); b.set(lx + 1, ly, P.orange[2]); b.set(lx + 1, ly + 1, P.orange[1]); }
-  else if (k < 0.0) { const lx = 6 + j(13), ly = 7 + j(14); b.set(lx, ly, G[5]); b.set(lx + 1, ly, G[4]); b.set(lx + 3, ly + 1, G[5]); }
-  return b;
-}
+function grass(x0, y0, high) { return meadow(x0, y0, high ? P.grass[4] : P.grass[3], false); }   // (meadow is hoisted)
 
 // Cobble path after the concept: separate rounded stone slabs on a dirt bed; the bed frays into grass at edges.
 function path(m, x0, y0) {
@@ -78,31 +67,64 @@ function field(bits, lx, ly) {
 const EDGE = 0.5;
 // Ground zones (Zelda): plain ground where you walk, a lawn of regular tufts, and flower beds; each is its own
 // look, so a screen reads as areas instead of one even sprinkle. Every detail is a cluster, never a lone pixel.
-function plain(x0, y0) {
-  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, G[3]);
-  if (hash(x0, y0, 5) < 0.22) { const x = 3 + Math.floor(hash(x0, y0, 6) * 9), y = 4 + Math.floor(hash(x0, y0, 7) * 8); b.set(x + 1, y, G[2]); b.set(x, y + 1, G[2]); b.set(x + 1, y + 1, G[1]); b.set(x + 2, y + 1, G[2]); }
+// The fen floor (references/gen2/fen-a): never flat. Every world tile is unique, stamped from world-space
+// hashes: tufts of blades in two greens with a lit tip, darker clumps, the odd clover, wildflower or fallen
+// leaf. Stamps are whole clusters (no lone pixels) and stay inside the tile.
+const BLADES = [
+  [[1, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2]],                      // small V tuft 3x3
+  [[1, 0], [3, 0], [0, 1], [1, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2]], // double tuft 5x3
+  [[2, 0], [1, 1], [2, 1], [3, 1], [0, 2], [1, 2], [2, 2], [3, 2], [4, 2]], // fan 5x3
+];
+function stampTuft(b, x, y, kind, dark, mid, tip) {
+  for (const [dx, dy] of BLADES[kind]) b.set(x + dx, y + dy, dy === 2 ? dark : mid);
+  const top = BLADES[kind].filter(([, dy]) => dy === 0); for (const [dx] of top) b.set(x + dx, y, tip);
+}
+function stampLeaf(b, x, y, r) {   // a fallen leaf: 3x2 or 2x3, two tones with a dark vein end
+  const O = P.orange, c1 = r < 0.4 ? O[3] : r < 0.75 ? O[2] : P.olive[4], c2 = r < 0.4 ? O[2] : r < 0.75 ? O[1] : P.olive[3];
+  if (r * 10 % 1 < 0.5) { b.set(x, y, c1); b.set(x + 1, y, c1); b.set(x + 1, y + 1, c2); b.set(x + 2, y + 1, c2); }
+  else { b.set(x, y, c1); b.set(x, y + 1, c1); b.set(x + 1, y + 1, c2); b.set(x + 1, y + 2, c2); }
+}
+function stampFlower(b, x, y, r) {
+  const c = r < 0.5 ? P.egg : P.gold[3];
+  b.set(x + 1, y, c); b.set(x, y + 1, c); b.set(x + 2, y + 1, c); b.set(x + 1, y + 2, c); b.set(x + 1, y + 1, r < 0.5 ? P.gold[2] : P.orange[2]);
+}
+function meadow(tx, ty, base, dense) {
+  const b = new Bmp(16, 16), G = P.grass, h = i => hash(tx, ty, 500 + i);
+  b.rect(0, 0, 16, 16, base);
+  // 4 cells of 8x8, one stamp each on a jittered lattice; a second sparse layer of dark clumps
+  for (let c = 0; c < 4; c++) {
+    const cx = (c & 1) * 8, cy = (c >> 1) * 8, x = cx + Math.floor(h(c) * 3), y = cy + 1 + Math.floor(h(c + 4) * 4), k = h(c + 8);
+    if (k < (dense ? 0.85 : 0.62)) stampTuft(b, x, y, Math.floor(h(c + 12) * 3), G[2], dense ? G[4] : G[4], G[5]);
+    else if (k < 0.9) stampTuft(b, x, y, 0, G[1], G[2], G[3]);
+  }
+  const r = h(20);
+  if (r < 0.16) stampLeaf(b, 3 + Math.floor(h(21) * 9), 3 + Math.floor(h(22) * 9), h(23));
+  else if (r < 0.22) stampFlower(b, 3 + Math.floor(h(21) * 9), 3 + Math.floor(h(22) * 9), h(23));
+  if (h(24) < 0.07) stampLeaf(b, 2 + Math.floor(h(25) * 11), 2 + Math.floor(h(26) * 11), h(27));
   return b;
 }
-function lawn() {
-  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, P.lawn);
-  for (const [x, y] of [[1, 2], [9, 2], [5, 10], [13, 10]]) for (const ox of [0, -16]) tuft(b, x + ox, y, G[1], G[2], G[4]);   // an 8 px lattice that tiles
+function plain(x0, y0, tx = x0, ty = y0) { return meadow(tx, ty, P.grass[3], false); }
+function lawn(tx, ty) {   // clover patch: darker, denser, with trefoils
+  const b = meadow(tx, ty, P.grass[3], true), h = i => hash(tx, ty, 540 + i);   // same base, so patches have no tile edges
+  for (let i = 0; i < 2; i++) { const x = 2 + Math.floor(h(i) * 11), y = 2 + Math.floor(h(i + 3) * 11); b.set(x, y, P.grass[4]); b.set(x + 1, y, P.grass[5]); b.set(x, y + 1, P.grass[4]); b.set(x + 1, y + 1, P.grass[2]); }
   return b;
 }
-function flowerbed(fl) {
-  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, G[3]);
-  for (const [x, y] of [[4, 4], [12, 12]]) {
+function flowerbed(fl, tx = 0, ty = 0) {
+  const b = meadow(tx, ty, P.grass[3], true), G = P.grass;
+  for (const [x, y] of [[4, 4], [12, 11]]) {
     b.set(x - 1, y + 2, G[2]); b.set(x, y + 2, G[1]); b.set(x + 1, y + 2, G[2]); b.set(x, y + 3, G[1]);        // leaves
     const petals = fl ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, 0], [1, 0], [0, -1], [0, 1]];             // 2-frame sway
-    for (const [dx, dy] of petals) b.set(x + dx, y + dy, P.egg);
-    b.set(x, y, P.gold[2]);
+    const pc = hash(tx, ty + x, 7) < 0.5 ? P.egg : P.gold[3];
+    for (const [dx, dy] of petals) b.set(x + dx, y + dy, pc);
+    b.set(x, y, P.orange[2]);
   }
   return b;
 }
-function zoneGround(z, x0, y0, fl) { return z === 1 ? lawn() : z === 2 ? flowerbed(fl) : plain(x0, y0); }
+function zoneGround(z, x0, y0, fl, tx, ty) { return z === 1 ? lawn(tx, ty) : z === 2 ? flowerbed(fl, tx, ty) : plain(x0, y0, tx, ty); }
 
 // A path tile: flat light earth (Zelda paths are plain), its edge fraying inside the tile toward grass neighbours.
 function blended(x, y, eb, vx, vy) {
-  const b = plain(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt;
+  const b = plain(vx, vy, x, y), wx0 = x * 16, wy0 = y * 16, D = P.dirt;
   const own = (lx, ly) => (eb >> ((Math.floor(ly / 16) + 1) * 3 + (Math.floor(lx / 16) + 1))) & 1;
   // distance (px) from a pixel to the nearest grass tile of the 3x3 neighbourhood, with convex corners rounded:
   // a continuous world-space field, so the edge never notches at a tile seam
@@ -132,7 +154,22 @@ function blended(x, y, eb, vx, vy) {
   const e = (lx, ly) => lx < -1 || ly < -1 || lx > 16 || ly > 16 ? (ev(lx, ly) > 0 ? 1 : 0) : C[(ly + 1) * 18 + lx + 1];   // beyond the margin: the raw field (no seam)
   for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
     if (!e(lx, ly)) continue;
-    b.set(lx, ly, !e(lx, ly - 1) ? P.grass[2] : !e(lx, ly - 2) ? D[3] : D[4]);   // grass lip, one shade row, flat fill (no specks)
+    b.set(lx, ly, !e(lx, ly - 1) ? P.grass[1] : !e(lx, ly - 2) ? D[2] : D[3]);   // grass lip, one shade row, worn fill
+  }
+  // worn earth: lighter packed patches, pebbles and fallen leaves on the path, grass blades poking in at the edge
+  const hh = i => hash(x, y, 600 + i);
+  for (let i = 0; i < 3; i++) {
+    const px = 2 + Math.floor(hh(i) * 11), py = 2 + Math.floor(hh(i + 3) * 11);
+    if (![[0, 0], [1, 0], [0, 1], [1, 1], [2, 0], [2, 1]].every(([dx, dy]) => e(px + dx, py + dy) && e(px + dx, py + dy - 2))) continue;
+    const r = hh(i + 6);
+    if (r < 0.35) { b.set(px, py, D[4]); b.set(px + 1, py, D[4]); b.set(px + 2, py, D[4]); b.set(px + 1, py + 1, D[4]); }
+    else if (r < 0.65) { b.set(px, py, P.stone[3]); b.set(px + 1, py, P.stone[2]); b.set(px, py + 1, D[1]); b.set(px + 1, py + 1, D[1]); }
+    else stampLeaf(b, px, py, hh(i + 9));
+  }
+  for (let lx = 1; lx < 15; lx++) for (let ly = 1; ly < 15; ly++) {
+    if (!e(lx, ly) || e(lx - 1, ly) && e(lx + 1, ly) && e(lx, ly - 1)) continue;   // only at the edge
+    if (hash(wx0 + lx, wy0 + ly, 620) > 0.12) continue;
+    b.set(lx, ly, P.grass[2]); b.set(lx, ly - 1, P.grass[4]);                      // a blade leaning in
   }
   return b;
 }
@@ -154,10 +191,11 @@ function water(m, x0, y0, f) {
   }
   for (let y = 0; y < 16; y++) {
     const row = (wy + y);
-    if (row % 6 !== 0) continue;
+    if (row % 5 !== 0) continue;
     for (let x = 0; x < 16; x++) {
       const cell = Math.floor((wx + x + f * ((row / 6) % 2 ? 1 : -1) + 64) / 10), ph = (wx + x + f * ((row / 6) % 2 ? 1 : -1) + 64) % 10;
       if (hash(cell, row, 3) < 0.55 && ph < 4) b.set(x, y, ph === 0 || ph === 3 ? W[3] : W[4]);
+      else if (hash(cell, row, 4) < 0.25 && ph < 6) b.set(x, y + 1, W[1]);   // darker troughs under the ripples
     }
   }
   if (hash(x0, y0, f + 20) < 0.08) { const gx = 4 + ((x0 * 5 + f * 3) % 8), gy = 4 + ((y0 * 3 + f) % 8); b.set(gx, gy, W[5]); b.set(gx + 1, gy, W[4]); }
@@ -250,13 +288,13 @@ function vnoise(x, y) {
   return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
 }
 function floor(tx, ty) {
-  // Zelda dungeon floor: one quiet tile repeated, a flat fill with a lit top-left bevel and a shaded
-  // bottom-right one, so the room reads as a grid and every sprite on it stands out. No mottle, no specks.
-  const b = new Bmp(16, 16), D = P.floor;
-  b.rect(0, 0, 16, 16, D[2]);
-  for (let i = 0; i < 16; i++) { b.set(i, 0, D[3]); b.set(0, i, D[3]); b.set(i, 15, D[1]); b.set(15, i, D[1]); }
-  b.set(15, 0, D[2]); b.set(0, 15, D[2]);
-  for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) b.set(x, y, D[1]);   // a small centre stud, the tile's one motif
+  // checkerboard flagstones (dun-a): two warm grey-browns alternating, each stone bevelled, a few cracked
+  const b = new Bmp(16, 16), D = P.floor, odd = (tx + ty) & 1, base = odd ? D[2] : D[3], hi = odd ? D[3] : D[4], lo = D[1];
+  b.rect(0, 0, 16, 16, base);
+  for (let i = 0; i < 16; i++) { b.set(i, 0, hi); b.set(0, i, hi); b.set(i, 15, lo); b.set(15, i, lo); }
+  const h = i => hash(tx, ty, 700 + i);
+  if (h(0) < 0.3) { let x = 3 + Math.floor(h(1) * 8), y = 3 + Math.floor(h(2) * 4); for (let i = 0; i < 7; i++) { b.set(x, y, D[0]); x += h(3 + i) < 0.5 ? 1 : 0; y++; if (i === 3) b.set(x + 1, y, D[0]); } }
+  if (h(20) < 0.25) { const x = 3 + Math.floor(h(21) * 9), y = 3 + Math.floor(h(22) * 9); b.set(x, y, D[4]); b.set(x + 1, y, odd ? D[3] : D[2]); b.set(x, y + 1, D[1]); }   // a pebble
   return b;
 }
 // north wall face: warm stone bricks, lit top edges, mortar, moss tufts, contact shadow with the floor
@@ -303,11 +341,11 @@ export function tileBmp(t, m, x, y, f = 0, extra = 0, nb = null) {
   const v = Math.floor(hash(x, y, 1) * 8);
   const blend = nb && (nb.e & 16) && (t === T.PATH || t === T.DIRT);
   const zoned = nb && !blend && t === T.GRASS;
-  const key = blend ? `B:${x}:${y}:${nb.e}` : zoned ? `Z:${nb.z}:${nb.z === 2 ? nb.fl : nb.z === 0 ? v : 0}` : t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
+  const key = blend ? `B:${x}:${y}:${nb.e}` : zoned ? `Z:${nb.z}:${x}:${y}:${nb.z === 2 ? nb.fl : 0}` : t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
   let c = cache.get(key);
   if (!c) {
     const vx = v * 13 + ((x + y) & 1), vy = v * 7 + 3;
-    const b = blend ? blended(x, y, nb.e, vx, vy) : zoned ? zoneGround(nb.z, vx, vy, nb.fl) : t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
+    const b = blend ? blended(x, y, nb.e, vx, vy) : zoned ? zoneGround(nb.z, vx, vy, nb.fl, x, y) : t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
       : t === T.WATER ? water(m, x & 7, y & 7, f) : t === T.DIRT ? dirt(vx, vy) : t === T.BRIDGE ? bridge()
       : t === T.CLIFF ? cliff(m, x & 7, extra) : t === T.RIM ? rim(m, vx, vy) : t === T.STAIRS ? stairs(extra)
       : t === T.FLOOR ? floor(x & 7, y & 7) : t === T.WALL ? wall(vx, vy) : t === T.WALLTOP ? walltop(m, vx, vy) : t === T.PIT ? pit(m) : doorway();
