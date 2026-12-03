@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261203c';
+} from './world.js?v=20261203d';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261203c';
+} from './actors.js?v=20261203d';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261203c';
+} from './vfx.js?v=20261203d';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from './pixel.js?v=20261203c';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from './pixel.js?v=20261203d';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -31,7 +31,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(LOOK.bg);
 const camera = makeCamera();
-// ?res=hi: the target is the screen's own size, multisampled and read back smoothly (see pixel.js)
+// hi-res: the target is the screen's own size, multisampled and read back smoothly (see pixel.js)
 const rt = new THREE.WebGLRenderTarget(4, 4, HIRES ? { type: THREE.HalfFloatType, samples: 4, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
   : { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -1861,10 +1861,10 @@ if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = c
 if (Q.has('start')) start();
 if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, WX, devil, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
 
-// \ flips between the chunky pixel look and ?res=hi (reloads: the renderer is set up at load)
+// \ flips between hi-res and the chunky pixel look, ?res=pixel (reloads: the renderer is set up at load)
 addEventListener('keydown', (e) => {
   if (e.code !== 'Backslash') return;
-  const q = new URLSearchParams(location.search); if (HIRES) q.delete('res'); else q.set('res', 'hi'); location.search = q.toString();
+  const q = new URLSearchParams(location.search); if (HIRES) q.set('res', 'pixel'); else q.delete('res'); location.search = q.toString();
 });
 // [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
 addEventListener('keydown', (e) => {

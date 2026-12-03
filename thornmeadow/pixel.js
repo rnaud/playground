@@ -8,9 +8,11 @@
 // The sun's shadow camera gets the same treatment against the shadow-map grid.
 import * as THREE from 'three';
 
-// ?res=hi: draw at the screen's own resolution with 4x MSAA instead, no snapping and no pixel dither, to compare
-// the chunky look against a clean low-poly one (see game.js resize()).
-export const HIRES = new URLSearchParams(location.search).get('res') === 'hi';
+// Hi-res is the default: draw at the screen's own resolution with 4x MSAA, no snapping and no pixel dither (see
+// game.js resize()). ?res=pixel brings back the chunky low-res look. The reference-scenes page always stays pixel:
+// it recreates pixel-art references 1:1.
+const RES = new URLSearchParams(location.search).get('res');
+export const HIRES = !location.pathname.includes('/scenes/') && RES !== 'pixel';
 export const MARGIN = 1;   // extra low-res pixels drawn on each side, to cover the sub-pixel shift
 
 const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();

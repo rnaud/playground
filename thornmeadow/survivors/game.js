@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261203c';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261203c';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261203c';
+} from '../world.js?v=20261203d';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261203d';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261203d';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT } from '../pixel.js?v=20261203c';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from '../pixel.js?v=20261203d';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -26,7 +26,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(LOOK.bg);
 const camera = makeCamera();
-const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+// hi-res (the default, see pixel.js): the screen's own size, multisampled; ?res=pixel: small, blown up to hard pixels
+const rt = new THREE.WebGLRenderTarget(4, 4, HIRES ? { type: THREE.HalfFloatType, samples: 4, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
+  : { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: {
     tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(4, 4) }, uOff: { value: new THREE.Vector2() }, uFade: { value: 1 }, uHurt: { value: 0 }, uFlash: { value: 0 },
@@ -76,7 +78,11 @@ function resize() {
   const scale = Math.max(2, Math.round(innerHeight / 240));
   W = Math.ceil(innerWidth / scale); H = Math.ceil(innerHeight / scale);
   // the scene is drawn at W x H (plus a margin) and blown up by the post pass at full size, see pixel.js
-  renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN);
+  if (HIRES) {   // W x H stay the layout size (HUD, toScreen, the camera's frame); the drawing is k times finer, capped at 4K
+    let k = scale * Math.min(2, devicePixelRatio || 1);
+    k = Math.min(k, Math.sqrt(3840 * 2160 / ((W + 2 * MARGIN) * (H + 2 * MARGIN))));
+    renderer.setSize(Math.round(W * k), Math.round(H * k), false); rt.setSize(Math.round((W + 2 * MARGIN) * k), Math.round((H + 2 * MARGIN) * k));
+  } else { renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN); }
   post.material.uniforms.uRes.value.set(W, H);
   
   hudC.width = W; hudC.height = H;
@@ -87,7 +93,7 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, LOOK.hemi); scene.add(hemi);
 const sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunI);
 const SUN_DIR = new THREE.Vector3(1, 1.25, -0.35).normalize();
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(HIRES ? 4096 : 2048, HIRES ? 4096 : 2048);
 Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -1197,6 +1203,11 @@ if (Q.has('start')) startRun(Q.get('start') || 'sword');
 if (Q.has('debug')) window.TS = { G, hero, enemies, gems, dropGem, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };
 
 // [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
+// \ flips between hi-res and the chunky pixel look (reloads)
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Backslash') return;
+  const q = new URLSearchParams(location.search); if (HIRES) q.set('res', 'pixel'); else q.delete('res'); location.search = q.toString();
+});
 addEventListener('keydown', (e) => {
   if (e.code !== 'BracketRight' && e.code !== 'BracketLeft') return;
   const q = new URLSearchParams(location.search), i = LOOK_NAMES.indexOf(q.get('look') || LOOK_NAMES.find((n) => LOOKS_DEFAULT === n));

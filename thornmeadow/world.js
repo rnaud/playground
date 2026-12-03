@@ -1,11 +1,11 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES } from './pixel.js?v=20261203c';
+import { HIRES } from './pixel.js?v=20261203d';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
-// ?res=hi bakes the ground finer (2.5x, 4400 x 4400) and filters it smoothly; the pixel look keeps PPU
+// hi-res bakes the ground finer (2.5x, 4400 x 4400) and filters it smoothly; the pixel look keeps PPU
 const TPU = HIRES ? 20 : PPU;
 export const START = { x: 0, z: 60 };
 export const CAMP = { x: -7, z: 64 };
@@ -366,7 +366,7 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
 if (vWorld.y > 1.3) {
   vec2 dd = (vWorld.xz - uPlayer.xz - vec2(0.0, 1.4)) * vec2(1.0, 0.8);
   ${HIRES ? `{ const float PB2[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
-    vec2 fq2 = mod(floor(gl_FragCoord.xy), 4.0);   // ?res=hi: a soft fade, screen-door at the screen's own pixels
+    vec2 fq2 = mod(floor(gl_FragCoord.xy), 4.0);   // hi-res: a soft fade, screen-door at the screen's own pixels
     if ((PB2[int(fq2.y) * 4 + int(fq2.x)] + 0.5) / 16.0 < 0.62 * smoothstep(3.4, 2.4, length(dd))) discard; }`
   : `if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;`}
 }\n`;
@@ -580,7 +580,7 @@ export function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5)
     const lean = 0.03 + R() * 0.07, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
     const r = R(), tip = tips[r < 0.34 ? 0 : r < 0.74 ? 1 : 2].clone().multiplyScalar(0.92 + R() * 0.16);
     // a square-ended strip: dark root, then the tip colour over the top two thirds
-    // ?res=hi: the blade narrows to a point and bows outwards a little, instead of a square-ended strip
+    // hi-res: the blade narrows to a point and bows outwards a little, instead of a square-ended strip
     const rows = HIRES ? [[0, 0, base, 1], [0.42, 0.7, tip, 0.8], [1, 1.8, tip, 0.04]] : [[0, 0, base, 1], [0.42, 0.7, tip, 1], [1, 1.8, tip, 1]];
     const bow = HIRES ? [0, 0.55, 1.6] : [0, 0.42, 1];
     for (let k = 0; k < 2; k++) {
@@ -613,7 +613,7 @@ function flowerGeometry(seed, palette) {
   for (let i = 0; i < n; i++) {
     const h = 0.14 + R() * 0.12, c = palette[Math.floor(R() * palette.length)].clone().multiplyScalar(1.1 + R() * 0.15);
     const arm = 0.115, bar = 0.042;
-    if (HIRES) {   // ?res=hi: five petals round a pale eye
+    if (HIRES) {   // hi-res: five petals round a pale eye
       const r0 = R() * 6.28, put = (P, cc) => { for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...P[j]); col.push(cc.r, cc.g, cc.b); sw.push(h * 1.5); nor.push(0, 1, 0); } };
       for (let k = 0; k < 5; k++) { const a = r0 + k * 1.2566, u = Math.cos(a) * 0.055, v = Math.sin(a) * 0.055; put(leafShape(x + u, h + v * 0.6, z - v * 0.8, 0.05, a), c); }
       put(leafShape(x, h + 0.001, z - 0.004, 0.022, r0), c.clone().lerp(new THREE.Color(1, 0.95, 0.7), 0.7));
@@ -737,7 +737,7 @@ export function buildFlowers(scene) {
 
 
 // ---------- foliage and stone in the reference's language ----------
-// ?res=hi: a pointed leaf (a long diamond at angle a) in the camera-facing plane, in place of a square fleck.
+// hi-res: a pointed leaf (a long diamond at angle a) in the camera-facing plane, in place of a square fleck.
 // Same four corners in the same order as the square, so the callers' triangle lists still work.
 function leafShape(x, y, z, sz, a) {
   const L = sz * 1.25, Wd = sz * 0.5, ca = Math.cos(a), sa = Math.sin(a);
@@ -815,14 +815,14 @@ const float PB[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9
 {
   vec3 Lv = normalize((viewMatrix * vec4(uPaintL, 0.0)).xyz), Uv = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float l = pow(dot(normal, Lv) * 0.5 + 0.5, 1.7) + vS + uLift;
-${HIRES ? `  // ?res=hi: the same speckle, but smooth (trilinear between the cells) instead of hard cubes
+${HIRES ? `  // hi-res: the same speckle, but smooth (trilinear between the cells) instead of hard cubes
   vec3 sq = vObj * uSpeckF, si = floor(sq), sf = sq - si; sf = sf * sf * (3.0 - 2.0 * sf);
   #define SPH(o) fract(sin(dot(si + o, vec3(12.9898, 78.233, 37.719))) * 43758.5453)
   float sp = mix(mix(mix(SPH(vec3(0,0,0)), SPH(vec3(1,0,0)), sf.x), mix(SPH(vec3(0,1,0)), SPH(vec3(1,1,0)), sf.x), sf.y),
                  mix(mix(SPH(vec3(0,0,1)), SPH(vec3(1,0,1)), sf.x), mix(SPH(vec3(0,1,1)), SPH(vec3(1,1,1)), sf.x), sf.y), sf.z);
   sp = clamp((sp - 0.5) * 1.7 + 0.5, 0.0, 1.0); l += (sp - 0.5) * uSpeck;`
   : `  float sp = fract(sin(dot(floor(vObj * uSpeckF), vec3(12.9898, 78.233, 37.719))) * 43758.5453); l += (sp - 0.5) * uSpeck;`}
-${HIRES ? `  // ?res=hi: no pixel dither; neighbouring bands meet in a one-pixel blend so their edges don't stair-step
+${HIRES ? `  // hi-res: no pixel dither; neighbouring bands meet in a one-pixel blend so their edges don't stair-step
   float b = 0.0, fb = l * float(uN) - 0.5, i0 = floor(fb), w = max(fwidth(fb), 1e-4);
   vec3 pc = mix(uRamp[int(clamp(i0, 0.0, float(uN - 1)))], uRamp[int(clamp(i0 + 1.0, 0.0, float(uN - 1)))], clamp((fb - i0 - 0.5) / w + 0.5, 0.0, 1.0));`
   : `  vec2 fq = mod(floor(gl_FragCoord.xy) + uPix, 4.0); float b = (PB[int(fq.y) * 4 + int(fq.x)] + 0.5) / 16.0 - 0.5;
@@ -1269,13 +1269,13 @@ export function buildProps(scene, cols, { dense = false } = {}) {   // dense: pa
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
       void main(){
-        // snap to the ground's texel grid so the water is pixel art like everything else (?res=hi: no snap)
+        // snap to the ground's texel grid so the water is pixel art like everything else (hi-res: no snap)
         vec2 p = ${HIRES ? 'vWorld.xz' : `(floor(vWorld.xz * ${PPU}.0) + 0.5) / ${PPU}.0`};
         float d = length(p - uC.xz) / uC.y + (vn(p * 0.7) - 0.5) * 0.1;
         if (d > 1.0) discard;
         // stepped depth bands, gently wobbling
         float band = d + (vn(p * 0.9 + vec2(uTime * 0.04, uTime * 0.017)) - 0.5) * 0.12;
-${HIRES ? `        // ?res=hi: the same bands, with their edges blended over one screen pixel
+${HIRES ? `        // hi-res: the same bands, with their edges blended over one screen pixel
         float bw = max(fwidth(band), 1e-4);
         vec3 col = lin(vec3(${LOOK.water[0].join(', ')}));
         col = mix(col, lin(vec3(${LOOK.water[1].join(', ')})), smoothstep(0.5 - bw, 0.5 + bw, band));
@@ -1301,7 +1301,7 @@ ${HIRES ? `        // ?res=hi: the same bands, with their edges blended over one
         float rr = length(rf - ro * 0.4);
         float ring = step(abs(rr - rph * 0.45), 0.045) * step(h21(rc + 11.0 + floor(uTime * 0.8 + rh * 7.0)), uRain * 0.7);
         col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), ring * (1.0 - rph) * 0.9);
-        // foam pixels lapping at the edge (?res=hi: a soft lapping band)
+        // foam pixels lapping at the edge (hi-res: a soft lapping band)
         ${HIRES ? `{ float fw = max(fwidth(d), 1e-4), fm = smoothstep(0.95 - fw, 0.95 + fw, d + 0.02 * sin(uTime * 0.6 + atan(p.y - uC.z, p.x - uC.x) * 9.0));
           col = mix(col, lin(vec3(${LOOK.water[5].join(', ')})), fm * (0.6 + 0.4 * vn(p * 3.0 + uTime * 0.1))); }`
         : `if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 0.6 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));`}
