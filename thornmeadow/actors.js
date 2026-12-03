@@ -1,18 +1,27 @@
-// Thornmeadow — blocky characters and set pieces, built from boxes.
+// Thornmeadow — characters and set pieces, built from boxes (rounded in hi-res).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203e';
-import { HIRES } from './pixel.js?v=20261203e';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203f';
+import { HIRES } from './pixel.js?v=20261203f';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
 function shared(hex) { if (!cache.has(hex)) cache.set(hex, lambert(hex)); return cache.get(hex); }
 
 // box(parent, w,h,d, color, x,y,z, mats?) — mats: array to collect unique materials (for hit flashes)
+// hi-res: every box is a rounded box of its own size (corners about a third of its thinnest side), so the dog,
+// the enemies, the villagers and the props lose their hard edges without thin parts getting squashed
+const roundCache = new Map();
+function roundedBox(w, h, d) {
+  const k = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)}`;
+  if (!roundCache.has(k)) roundCache.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.32));
+  return roundCache.get(k);
+}
 export function box(parent, w, h, d, color, x = 0, y = 0, z = 0, mats) {
-  const m = new THREE.Mesh(boxG, mats ? lambert(color) : shared(color));
+  const m = new THREE.Mesh(HIRES ? roundedBox(w, h, d) : boxG, mats ? lambert(color) : shared(color));
   if (mats) mats.push(m.material);
-  m.scale.set(w, h, d); m.position.set(x, y, z);
+  if (!HIRES) m.scale.set(w, h, d);
+  m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true;
   parent.add(m);
   return m;

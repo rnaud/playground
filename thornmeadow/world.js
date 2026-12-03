@@ -1,7 +1,7 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES } from './pixel.js?v=20261203e';
+import { HIRES } from './pixel.js?v=20261203f';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
