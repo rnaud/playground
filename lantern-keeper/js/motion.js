@@ -102,11 +102,11 @@ export class Character {
     this.arm = [0, 1].map(() => ({ sx: new Spring(0), sz: new Spring(0), ex: new Spring(-0.3), ez: new Spring(0) }));
     this.mv = 0; this.blink = 0; this.nextBlink = 2; this.nextTwitch = 3; this.eyeOpen = 1; this.eyeBig = new Spring(1);
     this.chains = {
-      earL: new SpringChain(rig.ears[0], { stiff: 1.5, drag: 5, gravity: 1.1, hit: [[rig.head, 0.17, 0.255]] }),
-      earR: new SpringChain(rig.ears[1], { stiff: 1.5, drag: 5, gravity: 1.1, hit: [[rig.head, 0.17, 0.255]] }),
+      earL: new SpringChain(rig.ears[0], { stiff: 1.5, drag: 5, gravity: 1.1, hit: [[rig.head, 0.19, 0.25]] }),
+      earR: new SpringChain(rig.ears[1], { stiff: 1.5, drag: 5, gravity: 1.1, hit: [[rig.head, 0.19, 0.25]] }),
       antenna: new SpringChain(rig.antenna, { stiff: 5, drag: 2.2, gravity: 0.1 }),
-      tail: new SpringChain(rig.tail, { stiff: 3, drag: 5, gravity: 0.4, hit: [[rig.hips, 0.12, 0.21]] }),
-      scarf: new SpringChain(rig.scarfEnd, { stiff: 0.5, drag: 4, gravity: 2.2, hit: [[rig.hips, 0.12, 0.205], [rig.hips, 0.26, 0.16]] }),
+      tail: new SpringChain(rig.tail, { stiff: 3, drag: 5, gravity: 0.4, hit: [[rig.hips, 0.05, 0.185]] }),
+      scarf: new SpringChain(rig.scarfEnd, { stiff: 0.5, drag: 4, gravity: 2.2, hit: [[rig.hips, 0.05, 0.19], [rig.hips, 0.2, 0.16]] }),
     };
     this.onDust = () => {};
     this.footDown = [true, true];
@@ -307,7 +307,7 @@ export class Character {
       if (take) { tsx = -0.5; tsz = 0.15; tex = -1.7; }
       if (takePop) { tsx = -0.2; tsz = 1.45 * (0.6 + 0.4 * E); tex = -0.15; }
       if (wave && i === 1) {
-        tsx = lerp(tsx, -0.85, wave); tsz = lerp(tsz, 1.35, wave); tex = lerp(tex, -0.3, wave);
+        tsx = lerp(tsx, -0.85, wave); tsz = lerp(tsz, 1.9, wave); tex = lerp(tex, -0.3, wave);
         tez = wave * (0.75 + Math.sin(et * 15) * 0.5 * (0.5 + 0.5 * E));
       }
       let x, z, e, ez;

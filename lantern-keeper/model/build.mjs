@@ -5,7 +5,8 @@
 // Each part is modelled around its own joint: the origin of a part is the pivot it rotates about,
 // and the rig in ../js/rig.js only has to say where each pivot sits on its parent.
 // Forma is Z-up; the character faces -Y (which becomes +Z in the exported glTF).
-// Output: model/character.forma (the generated Forma-Pipe source), assets/parts/*.glb, model/preview.png
+// Shapes and colours are fitted to model/concept.jpg, the turnaround sheet generated on Higgsfield.
+// Output: model/character.forma (the generated Forma-Pipe source), assets/parts/*.glb
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -40,51 +41,59 @@ function capsule(len, r0, r1 = r0, rings = 4, cap = 5) {
   return out;
 }
 // Paddle: a long ear / tail shape whose radius follows a list of [t, r] stops.
-function paddle(len, stops, n = 16) {
+// `from` starts part-way along (for a tip that sleeves the end), `grow` fattens it, `blunt` squares the ends off,
+// `round` domes the last fraction of the length.
+function paddle(len, stops, n = 16, { from = 0, grow = 0, blunt = 0, round = 0 } = {}) {
   const out = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n;
+    const t = from + (1 - from) * (i / n);
     let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
     const [t0, r0] = stops[k], [t1, r1] = stops[k + 1];
     const s = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
     const e = s * s * (3 - 2 * s);
-    out.push([i === 0 || i === n ? 0 : r0 + (r1 - r0) * e, t * len]);
+    const dome = round && t > 1 - round ? Math.sqrt(Math.max(0, 1 - ((t - 1 + round) / round) ** 2)) : 1;
+    out.push([i === 0 || i === n ? 0 : (r0 + (r1 - r0) * e + grow) * dome, t * len]);
   }
+  if (blunt) { out[1][1] = out[0][1] + blunt; out[n - 1][1] = out[n][1] - blunt; }
   return out;
 }
 
-const CREAM = 'color=(0.96, 0.90, 0.78), metallic=0.0, roughness=0.62';
-const TEAL = 'color=(0.13, 0.52, 0.53), metallic=0.0, roughness=0.5';
-const MUSTARD = 'color=(0.91, 0.67, 0.16), metallic=0.0, roughness=0.75';
-const INK = 'color=(0.05, 0.05, 0.07), metallic=0.1, roughness=0.12';
-const AMBER = 'color=(1.0, 0.66, 0.2), metallic=0.0, roughness=0.3';
+// Colours sampled from the concept sheet (model/concept.jpg), as linear RGB.
+const CREAM = 'color=(0.92, 0.79, 0.62), metallic=0.0, roughness=0.7';
+const TEAL = 'color=(0.075, 0.26, 0.22), metallic=0.0, roughness=0.62';
+const MUSTARD = 'color=(0.72, 0.35, 0.025), metallic=0.0, roughness=0.9';
+const INK = 'color=(0.012, 0.012, 0.016), metallic=0.1, roughness=0.1';
+const AMBER = 'color=(1.0, 0.42, 0.05), metallic=0.0, roughness=0.3';
 
 // Every part hangs "down" (-Z) or stands "up" (+Z) from its pivot at the origin.
+// Sizes are measured off the concept sheet at 1 px = 1.575 mm (head top at 1.03 m).
+const EAR = [[0, 0.04], [0.22, 0.058], [0.7, 0.07], [1, 0.074]];
 const parts = {
-  // pear body, pivot at the hips, 0.36 tall, widest low down
-  body: `revolve(${pts(egg(0.2, 0.4, 0.36, 18, 1.25))}, segs=40) | move(0, 0, -0.03) | scale(1, 0.92, 1) | mat("cream", ${CREAM})`,
-  // big egg head, pivot at the neck
-  head: `revolve(${pts(egg(0.245, 0.44, 0.44, 18, 1.35))}, segs=48) | move(0, 0, -0.03) | scale(1, 0.94, 1) | mat("cream", ${CREAM})`,
-  eye: `sphere(0.046) | scale(1, 0.55, 1.12) | mat("ink", ${INK})`,
-  // a little highlight dot that sits on the eye and sells the gloss
-  glint: `sphere(0.012) | scale(1, 0.5, 1) | mat("white", color=(1,1,1), metallic=0.0, roughness=0.2)`,
-  nose: `cone(0.034, 0.008, 0.07, segs=24) | add(sphere(0.012) | move(0, 0, 0.037)) | rot(90, 0, 0) | move(0, -0.03, 0) | mat("teal", ${TEAL})`,
-  // ears and tail are modelled straight; the rig bends them
-  ear: `revolve(${pts(paddle(0.24, [[0, 0.03], [0.5, 0.062], [1, 0.07]], 14))}, segs=28) | scale(1, 0.42, 1) | mat("cream", ${CREAM})`,
-  ear_tip: `revolve(${pts(paddle(0.14, [[0, 0.073], [0.45, 0.07], [1, 0.03]], 10))}, segs=28) | scale(1, 0.44, 1) | move(0, 0, 0.215) | mat("teal", ${TEAL})`,
-  antenna: `revolve(${pts(capsule(0.2, 0.013, 0.01, 10, 3))}, segs=12) | mat("cream", ${CREAM})`,
-  antenna_ball: `sphere(0.042) | mat("amber", ${AMBER})`,
-  upper_arm: `revolve(${pts(capsule(0.115, 0.04, 0.047, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
-  forearm: `revolve(${pts(capsule(0.085, 0.04, 0.043, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
-  mitten: `sphere(0.062) | scale(0.86, 1, 1.08) | add(sphere(0.026) | move(0, -0.052, 0.02)) | move(0, 0, -0.045) | mat("teal", ${TEAL})`,
-  thigh: `revolve(${pts(capsule(0.12, 0.056, 0.064, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
-  shin: `revolve(${pts(capsule(0.1, 0.052, 0.056, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
-  // boot: pivot at the ankle, sole 0.085 below it, toe towards -Y
-  boot: `revolve(${pts(egg(0.085, 0.2, 0.4, 14, 1.5))}, segs=32) | move(0, 0, -0.07) | intersect(box(1, 1, 0.5, z0=0)) | scale(1, 1.55, 1) | move(0, -0.045, -0.085) | mat("teal", ${TEAL})`,
-  tail: `revolve(${pts(paddle(0.26, [[0, 0.05], [0.6, 0.038], [1, 0.03]], 14))}, segs=20) | mat("cream", ${CREAM})`,
-  tail_ball: `sphere(0.06) | mat("teal", ${TEAL})`,
-  scarf: `torus(0.125, 0.05, segs=36) | scale(1, 0.95, 0.9) | mat("mustard", ${MUSTARD})`,
-  scarf_end: `revolve(${pts(paddle(0.24, [[0, 0.04], [0.7, 0.05], [1, 0.045]], 12))}, segs=16) | scale(1, 0.24, 1) | rot(180, 0, 0) | mat("mustard", ${MUSTARD})`,
+  // round pear body, pivot at the hips; the belly hangs below the hip joints and hides them
+  body: `revolve(${pts(egg(0.176, 0.45, 0.3, 20, 1.3))}, segs=40) | move(0, 0, -0.092) | mat("cream", ${CREAM})`,
+  // big, nearly spherical head, a touch deeper than it is wide; pivot at the neck
+  head: `revolve(${pts(egg(0.237, 0.435, 0.5, 20, 1.22))}, segs=48) | move(0, 0, -0.03) | scale(1, 1.03, 1) | mat("cream", ${CREAM})`,
+  eye: `sphere(0.034) | scale(1, 0.5, 1.42) | mat("ink", ${INK})`,
+  glint: `sphere(0.009) | scale(1, 0.5, 1.25) | mat("white", color=(1,1,1), metallic=0.0, roughness=0.2)`,
+  // a flat little bean of a nose
+  nose: `sphere(0.028) | scale(1, 0.95, 0.62) | mat("teal", ${TEAL})`,
+  // long lop ears: modelled straight, the rig drapes them over the head
+  ear: `revolve(${pts(paddle(0.6, EAR, 26, { round: 0.14 }))}, segs=32) | scale(1, 0.9, 1) | mat("cream", ${CREAM})`,
+  // the teal tip is a thin sleeve over the last third of the same profile
+  ear_tip: `revolve(${pts(paddle(0.603, EAR, 14, { from: 0.66, grow: 0.003, round: 0.14 }))}, segs=32) | scale(1, 0.9, 1) | mat("teal", ${TEAL})`,
+  antenna: `revolve(${pts(capsule(0.12, 0.018, 0.012, 8, 3))}, segs=12) | mat("cream", ${CREAM})`,
+  antenna_ball: `sphere(0.052) | mat("amber", ${AMBER})`,
+  upper_arm: `revolve(${pts(capsule(0.095, 0.036, 0.042, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
+  forearm: `revolve(${pts(capsule(0.07, 0.037, 0.04, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
+  mitten: `revolve(${pts(egg(0.054, 0.135, 0.42, 22, 1.5))}, segs=36) | scale(1, 0.9, 1) | move(0, 0, -0.105) | mat("teal", ${TEAL})`,
+  thigh: `revolve(${pts(capsule(0.12, 0.052, 0.058, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
+  shin: `revolve(${pts(capsule(0.1, 0.05, 0.054, 3))}, segs=24) | rot(180, 0, 0) | mat("cream", ${CREAM})`,
+  // rain boot: an upright cuff with a round toe pushed out in front (-Y); pivot at the ankle, sole 0.085 below
+  boot: `revolve([(0,0), (0.076,0), (0.084,0.012), (0.086,0.06), (0.084,0.128), (0.074,0.142), (0,0.142)], segs=32) | add(sphere(0.086) | scale(0.99, 1.2, 0.82) | move(0, -0.058, 0.022) | intersect(box(1, 1, 0.5, z0=0))) | move(0, 0, -0.085) | mat("teal", ${TEAL})`,
+  tail: `revolve(${pts(paddle(0.2, [[0, 0.03], [0.4, 0.02], [1, 0.017]], 14))}, segs=16) | mat("cream", ${CREAM})`,
+  tail_ball: `sphere(0.052) | mat("teal", ${TEAL})`,
+  scarf: `torus(0.132, 0.05, segs=36) | scale(1, 1, 0.95) | mat("mustard", ${MUSTARD})`,
+  scarf_end: `revolve(${pts(paddle(0.25, [[0, 0.066], [1, 0.069]], 12, { blunt: 0.006 }))}, segs=28) | scale(1, 0.4, 1) | rot(180, 0, 0) | mat("mustard", ${MUSTARD})`,
 };
 
 const source = Object.entries(parts).map(([name, expr]) => `${name} = ${expr}`).join('\n') + '\n';

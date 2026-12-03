@@ -9,9 +9,37 @@ import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeomet
 const NAMES = ['body', 'head', 'eye', 'glint', 'nose', 'ear', 'ear_tip', 'antenna', 'antenna_ball',
   'upper_arm', 'forearm', 'mitten', 'thigh', 'shin', 'boot', 'tail', 'tail_ball', 'scarf', 'scarf_end'];
 
+// Chunky knit for the scarf: a tile of V stitches used as both bump and a slight tint.
+function knitTexture() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 48;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8f8f8f'; g.fillRect(0, 0, 64, 48);
+  g.strokeStyle = '#fff'; g.lineWidth = 5.5; g.lineCap = 'round';
+  for (let col = 0; col < 4; col++) for (let row = -1; row < 4; row++) {
+    const x = col * 16, y = row * 12 + 2;
+    g.beginPath(); g.moveTo(x + 2.5, y); g.lineTo(x + 8, y + 11); g.lineTo(x + 13.5, y); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// UVs for a non-indexed geometry from a per-vertex function; triangles that straddle a wrap are unwrapped.
+function setUV(geo, fn) {
+  const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i += 3) {
+    const t = [0, 1, 2].map((k) => fn(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)));
+    for (const a of [0, 1]) {
+      const hi = Math.max(t[0][a], t[1][a], t[2][a]);
+      for (const p of t) if (hi - p[a] > 0.5) p[a] += 1;
+    }
+    t.forEach((p, k) => { uv[(i + k) * 2] = p[0]; uv[(i + k) * 2 + 1] = p[1]; });
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 export const DIM = {
-  hipH: 0.295, hipW: 0.085, thigh: 0.12, shin: 0.1, ankle: 0.085,
-  upperArm: 0.115, forearm: 0.085,
+  hipH: 0.295, hipW: 0.09, thigh: 0.12, shin: 0.1, ankle: 0.085,
+  upperArm: 0.095, forearm: 0.07,
 };
 
 async function loadParts(base) {
@@ -29,6 +57,15 @@ async function loadParts(base) {
     mat.side = THREE.FrontSide;
     out[name] = { geo, mat };
   }));
+  // knit the scarf: stitches run around the neck ring and down the hanging end
+  const knit = knitTexture(), TAU = Math.PI * 2;
+  setUV(out.scarf.geo, (x, y, z) => [Math.atan2(y, Math.hypot(x, z) - 0.132) / TAU + 0.5, Math.atan2(z, x) / TAU + 0.5]);
+  setUV(out.scarf_end.geo, (x, y, z) => [x / 0.14 + (z > 0 ? 0 : 0.5), y / 0.25]);
+  for (const [name, ru, rv] of [['scarf', 2, 9], ['scarf_end', 1.25, 3]]) {
+    const m = out[name].mat, tex = knit.clone();
+    tex.repeat.set(ru, rv); tex.needsUpdate = true;
+    m.map = tex; m.bumpMap = tex; m.bumpScale = 6; m.color.multiplyScalar(1.25);
+  }
   return out;
 }
 
@@ -100,32 +137,32 @@ export async function buildRig(base = 'assets/parts/') {
   const head = joint(neck);
   const headMesh = mesh('head'); head.add(headMesh);
   const eyes = [1, -1].map((side) => {
-    const e = joint(head, side * 0.088, 0.172, 0.207);
-    e.rotation.y = side * 0.38;
+    const e = joint(head, side * 0.118, 0.178, 0.208);
+    e.rotation.y = side * 0.5;
     const ball = mesh('eye'); e.add(ball);
-    const glint = mesh('glint'); glint.position.set(0.012, 0.02, 0.023); glint.castShadow = false; e.add(glint);
+    const glint = mesh('glint'); glint.position.set(0.009, 0.022, 0.016); glint.castShadow = false; e.add(glint);
     return { joint: e, ball, glint, home: e.position.clone(), side };
   });
-  const nose = mesh('nose'); nose.position.set(0, 0.112, 0.226); head.add(nose);
+  const nose = mesh('nose'); nose.position.set(0, 0.146, 0.236); head.add(nose);
   const ears = [1, -1].map((side) => chain(head, ['ear', 'ear_tip'],
-    { n: 4, len: 0.36, pos: [side * 0.185, 0.305, -0.02], rot: [-0.3, 0, -side * 2.15] }));
-  const antenna = chain(head, ['antenna'], { n: 3, len: 0.2, pos: [0, 0.4, 0], rot: [-0.12, 0, 0] });
+    { n: 4, len: 0.6, pos: [side * 0.14, 0.355, -0.02], rot: [-0.05, 0, -side * 2.5] }));
+  const antenna = chain(head, ['antenna'], { n: 3, len: 0.12, pos: [0, 0.395, 0], rot: [0, 0, 0] });
   const antennaBall = mesh('antenna_ball'); antenna.tip.add(antennaBall);
-  antennaBall.material.emissive = new THREE.Color(0.95, 0.42, 0.04);
-  antennaBall.material.emissiveIntensity = 0.6;
+  antennaBall.material.emissive = new THREE.Color(1.0, 0.33, 0.02);
+  antennaBall.material.emissiveIntensity = 0.5;
   const glow = new THREE.PointLight(0xffb040, 0.35, 1.6, 2); antenna.tip.add(glow);
 
   // scarf
-  const scarf = mesh('scarf'); scarf.position.set(0, 0.075, 0); s2.add(scarf);
-  const scarfEnd = chain(s2, ['scarf_end'], { n: 3, len: 0.24, dir: -1, pos: [0.07, 0.085, 0.142], rot: [-0.5, 0, 0.14] });
+  const scarf = mesh('scarf'); scarf.position.set(0, 0.035, 0); s2.add(scarf);
+  const scarfEnd = chain(s2, ['scarf_end'], { n: 3, len: 0.25, dir: -1, pos: [0.035, 0.045, 0.135], rot: [-0.3, 0, 0.03] });
 
   // tail
-  const tail = chain(s0, ['tail'], { n: 4, len: 0.26, pos: [0, 0.07, -0.16], rot: [-1.15, 0, 0] });
+  const tail = chain(s0, ['tail'], { n: 4, len: 0.2, pos: [0, -0.06, -0.155], rot: [-1.85, 0, 0] });
   const tailBall = mesh('tail_ball'); tail.tip.add(tailBall);
 
   // arms: shoulder -> elbow -> wrist
   const arms = [1, -1].map((side) => {
-    const shoulder = joint(s2, side * 0.15, 0.025, 0);
+    const shoulder = joint(s2, side * 0.15, -0.035, 0);
     shoulder.add(mesh('upper_arm'));
     const elbow = joint(shoulder, 0, -DIM.upperArm, 0);
     elbow.add(mesh('forearm'));
@@ -149,9 +186,9 @@ export async function buildRig(base = 'assets/parts/') {
   for (const [sm, skeleton] of binds) sm.bind(skeleton);
 
   // resting curl of the floppy parts (applied after binding so the mesh follows)
-  ears.forEach((ear, k) => ear.bones.forEach((b, i) => { if (i) b.rotation.set(-0.05, 0, (k ? 1 : -1) * 0.3); }));
-  tail.bones.forEach((b, i) => { if (i) b.rotation.x = 0.42; });
-  scarfEnd.bones.forEach((b, i) => { if (i) b.rotation.x = 0.2; });
+  ears.forEach((ear, k) => ear.bones.forEach((b, i) => { if (i) b.rotation.set(-0.05, 0, (k ? 1 : -1) * 0.2); }));
+  tail.bones.forEach((b, i) => { if (i) b.rotation.x = 0.55; });
+  scarfEnd.bones.forEach((b, i) => { if (i) b.rotation.x = 0.1; });
 
   return { root, hips, spine: [s0, s1, s2], neck, head, headMesh, eyes, nose, ears, antenna, antennaBall, glow,
     scarf, scarfEnd, tail, tailBall, arms, legs, parts };

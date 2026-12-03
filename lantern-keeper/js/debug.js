@@ -1,6 +1,7 @@
 // Contact sheets for tuning: open the page with ?debug, then in the console e.g.
 //   sheetRun({ mx: 1, warm: 120, every: 3 })                       a walk cycle from the side
 //   sheetRun({ warm: 60, every: 5, before: (k) => k.jump() })      a jump
+//   sheetRun({ warm: 200, cols: 3, rows: 1, view: (i) => [[0, 1], [-1, 0], [0, -1]][i] })   front / side / back, to hold against model/concept.jpg
 // The simulation is stepped at a fixed 1/60 s and every `every`-th frame is drawn into a grid.
 window.sheetRun = (opts = {}) => {
   const { camera, renderer, scene, ui } = window.keeperView, k = window.keeper;
@@ -9,7 +10,7 @@ window.sheetRun = (opts = {}) => {
   let sheet = document.getElementById('sheet');
   if (!sheet) {
     sheet = Object.assign(document.createElement('canvas'), { id: 'sheet', width: 1600, height: 1200 });
-    sheet.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;background:#efe6d4';
+    sheet.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;background:#efe6d4;object-fit:contain';
     document.body.append(sheet);
   }
   const g = sheet.getContext('2d');
@@ -25,7 +26,8 @@ window.sheetRun = (opts = {}) => {
     k.update(1 / 60, inp);
     if (f % (opts.every || 3)) continue;
     const d = opts.dist || 2.6;
-    camera.position.set(k.pos.x + (opts.cx || 0) * d, opts.cy || 0.55, k.pos.z + (opts.cz ?? 1) * d);
+    const [vx, vz] = opts.view ? opts.view(tile) : [opts.cx || 0, opts.cz ?? 1];
+    camera.position.set(k.pos.x + vx * d, opts.cy || 0.55, k.pos.z + vz * d);
     camera.lookAt(k.pos.x, opts.ty || 0.55, k.pos.z);
     renderer.render(scene, camera);
     const x = (tile % cols) * tw, y = Math.floor(tile / cols) * th;
