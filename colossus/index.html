@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Climb a hill-sized, moss-backed, six-legged grazer: procedural gait, analytic IK, a hand-driven skeleton, shell-and-fin fur and a climber who rides the bones. three.js, no assets.">
+<title>Colossus</title>
+<style>
+  :root { --night:#10160f; --moss:#2c3a22; --lamp:#ffc76a; --lamp2:#ff9d45; --bone:#f1e8d2; --mint:#8fe0c8; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--night); }
+  body { font:14px/1.45 "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; color:var(--bone); -webkit-user-select:none; user-select:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; }
+  .caps { font-variant:small-caps; letter-spacing:.2em; text-transform:lowercase; }
+  .glass { background:rgba(16,22,15,.46); border:1px solid rgba(241,232,210,.22); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border-radius:999px; }
+
+  #top { position:fixed; top:14px; left:14px; right:14px; display:flex; align-items:center; gap:10px; z-index:3; pointer-events:none; }
+  #top > * { pointer-events:auto; }
+  #back { color:var(--bone); text-decoration:none; padding:6px 14px; font-size:13px; }
+  #back:hover { border-color:var(--lamp); color:var(--lamp); }
+  #lanterns { margin:0 auto; display:flex; align-items:center; gap:9px; padding:7px 16px 7px 14px; font-size:13px; }
+  #lanterns i { width:11px; height:15px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; border:1.5px solid rgba(143,224,200,.75); display:block; transition:all .6s; }
+  #lanterns i.lit { background:var(--lamp); border-color:#fff3d0; box-shadow:0 0 10px 3px rgba(255,170,70,.75); }
+  #lanterns span { margin-left:6px; opacity:.85; }
+  #tools { display:flex; gap:8px; }
+  #tools button { font:inherit; font-size:13px; color:var(--bone); padding:6px 14px; cursor:pointer; }
+  #tools button:hover { border-color:var(--lamp); color:var(--lamp); }
+
+  #ring { position:fixed; left:50%; bottom:74px; width:58px; height:58px; margin-left:-29px; z-index:2; opacity:0; transition:opacity .35s; pointer-events:none; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
+  #ring.on { opacity:1; }
+  #ring circle { fill:none; stroke-width:5; }
+  #ring .bg { stroke:rgba(16,22,15,.55); }
+  #ring .fg { stroke:var(--lamp); stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50%; transition:stroke .2s; }
+  #ring.low .fg { stroke:#ff6a4a; }
+  #ring text { fill:var(--bone); font-size:9px; text-anchor:middle; letter-spacing:.12em; }
+
+  #banner { position:fixed; left:50%; top:19%; transform:translate(-50%,8px); text-align:center; opacity:0; transition:opacity .7s, transform .7s; pointer-events:none; z-index:3; text-shadow:0 2px 14px rgba(0,0,0,.65); width:92vw; }
+  #banner.on { opacity:1; transform:translate(-50%,0); }
+  #banner b { display:block; font-weight:400; font-size:clamp(22px,3.6vw,44px); letter-spacing:.14em; font-variant:small-caps; color:#fff4d8; }
+  #banner span { display:block; margin-top:4px; font-style:italic; font-size:clamp(13px,1.4vw,17px); opacity:.9; }
+
+  #hint { position:fixed; left:16px; bottom:12px; font-size:12px; letter-spacing:.03em; opacity:.82; pointer-events:none; z-index:2; text-shadow:0 1px 4px rgba(0,0,0,.7); max-width:70vw; }
+  #hint kbd { font:inherit; font-size:11px; padding:1px 6px; margin:0 1px; border:1px solid rgba(241,232,210,.5); border-radius:4px; background:rgba(16,22,15,.4); }
+  #stat { position:fixed; right:16px; bottom:12px; font-size:11px; letter-spacing:.08em; opacity:.7; z-index:2; pointer-events:none; text-align:right; text-shadow:0 1px 4px rgba(0,0,0,.7); font-variant-numeric:tabular-nums; }
+
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:9vh; text-align:center; cursor:pointer;
+           background:radial-gradient(ellipse at 50% 60%, rgba(44,58,34,.9) 0%, rgba(16,22,15,.97) 62%, #0a0e09 100%); transition:opacity 1.4s, background 1.2s; }
+  #title.ready { background:radial-gradient(ellipse at 50% 55%, rgba(16,22,15,.12) 0%, rgba(16,22,15,.62) 70%, rgba(10,14,9,.86) 100%); }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title .row { display:flex; gap:18px; margin-bottom:26px; }
+  #title .row i { width:9px; height:13px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; background:var(--lamp); box-shadow:0 0 14px 4px rgba(255,170,70,.7); animation:glow 2.6s ease-in-out infinite; }
+  #title .row i:nth-child(2) { animation-delay:.3s; } #title .row i:nth-child(3) { animation-delay:.6s; } #title .row i:nth-child(4) { animation-delay:.9s; } #title .row i:nth-child(5) { animation-delay:1.2s; }
+  @keyframes glow { 50% { opacity:.35; transform:scale(.8); } }
+  #title h1 { margin:0; font-weight:400; font-size:clamp(40px,9vw,118px); letter-spacing:.3em; padding-left:.3em; color:#fff1cf; text-shadow:0 0 40px rgba(255,170,70,.45), 0 3px 18px rgba(0,0,0,.6); }
+  #title p { margin:16px 0 0; max-width:540px; padding:0 22px; font-size:16px; font-style:italic; opacity:.92; text-shadow:0 1px 8px rgba(0,0,0,.8); }
+  #loading { margin-top:34px; padding:8px 20px; font-size:13px; }
+  #title:not(.ready) #loading { animation:glow 1.4s ease-in-out infinite; }
+  #title .keys { margin-top:18px; font-size:12px; opacity:.75; letter-spacing:.04em; text-shadow:0 1px 6px rgba(0,0,0,.8); }
+
+  .touch { display:none; }
+  body.is-touch .touch { display:block; }
+  body.is-touch #hint { display:none; }
+  #stick { position:fixed; left:22px; bottom:26px; width:120px; height:120px; border-radius:50%; z-index:4; background:rgba(16,22,15,.3); border:1px solid rgba(241,232,210,.3); touch-action:none; }
+  #stick i { position:absolute; left:50%; top:50%; width:48px; height:48px; margin:-24px; border-radius:50%; background:rgba(255,199,106,.55); }
+  .tbtn { position:fixed; right:22px; width:74px; height:74px; border-radius:50%; z-index:4; font:inherit; font-size:13px; color:var(--bone); background:rgba(16,22,15,.4); border:1px solid rgba(241,232,210,.4); touch-action:none; }
+  .tbtn.on { background:rgba(255,199,106,.5); }
+  #btnGrip { bottom:112px; } #btnJump { bottom:26px; right:104px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="scene" tabindex="0"></canvas>
+
+<div id="top">
+  <a id="back" class="glass caps" href="../">&larr; Playground</a>
+  <div id="lanterns" class="glass caps"><i></i><i></i><i></i><i></i><i></i><span id="lcount">0 / 5 lanterns</span></div>
+  <div id="tools">
+    <button id="furBtn" class="glass caps" title="Fur shell count">Fur · medium</button>
+    <button id="muteBtn" class="glass caps">Sound · on</button>
+  </div>
+</div>
+
+<svg id="ring" viewBox="0 0 58 58"><circle class="bg" cx="29" cy="29" r="23"/><circle class="fg" cx="29" cy="29" r="23" stroke-dasharray="144.5" stroke-dashoffset="0"/><text x="29" y="32">GRIP</text></svg>
+<div id="banner"><b></b><span></span></div>
+<div id="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Space</kbd> jump · hold <kbd>Shift</kbd> or <kbd>Click</kbd> to grip fur and climb · <kbd>M</kbd> mute · <kbd>Wheel</kbd> zoom</div>
+<div id="stat"><span id="alt"></span><br><span id="fps"></span></div>
+
+<div id="stick" class="touch"><i></i></div>
+<button id="btnGrip" class="tbtn touch caps">Grip</button>
+<button id="btnJump" class="tbtn touch caps">Jump</button>
+
+<div id="title">
+  <div class="row"><i></i><i></i><i></i><i></i><i></i></div>
+  <h1>COLOSSUS</h1>
+  <p>A Lanternback is crossing the valley, slow as weather. Five seed-lanterns sleep in its fur. Climb, and wake them.</p>
+  <div id="loading" class="glass caps">Raising the valley…</div>
+  <div class="keys">WASD move · mouse look · Space jump · hold Shift to grip</div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

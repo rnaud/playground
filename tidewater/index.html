@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Sail a small boat across an FFT ocean simulated in WebGPU compute, through fair weather and a full gale, ringing bell buoys.">
+<title>Tidewater</title>
+<style>
+  :root { --ink:#0d2233; --paper:#f1e7cf; --brass:#c9a24a; --red:#c8392b; --sea:#1d4a63; --line:rgba(241,231,207,.42); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#0d2233; }
+  body { font:14px/1.45 "Iowan Old Style", Baskerville, "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; color:var(--paper); -webkit-user-select:none; user-select:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #scene:active { cursor:grabbing; }
+  .caps { font-variant-caps:all-small-caps; letter-spacing:.16em; }
+  .hud { position:fixed; z-index:2; text-shadow:0 1px 2px rgba(6,18,28,.85), 0 0 12px rgba(6,18,28,.5); transition:opacity .8s; }
+  body.intro .hud { opacity:0; pointer-events:none; }
+
+  #brand { left:18px; top:14px; }
+  #brand b { display:block; font-weight:600; font-size:19px; letter-spacing:.3em; text-transform:uppercase; }
+  #brand a { color:var(--paper); opacity:.72; font-size:12px; text-decoration:none; border-bottom:1px solid var(--line); }
+  #brand a:hover { opacity:1; border-color:var(--brass); }
+
+  #nav { right:18px; top:14px; display:flex; gap:14px; align-items:center; text-align:right; }
+  #dial { width:92px; height:92px; flex:none; filter:drop-shadow(0 1px 3px rgba(6,18,28,.7)); }
+  #bells { font-size:26px; line-height:1; font-variant-numeric:lining-nums tabular-nums; }
+  #bells small { font-size:13px; opacity:.75; }
+  #pips { display:flex; gap:5px; justify-content:flex-end; margin:6px 0 5px; }
+  #pips i { width:8px; height:8px; border-radius:50%; border:1px solid var(--paper); opacity:.6; }
+  #pips i.on { background:var(--brass); border-color:var(--brass); opacity:1; box-shadow:0 0 8px var(--brass); }
+  #range, #log { font-size:13px; font-variant-numeric:lining-nums tabular-nums; opacity:.9; }
+
+  #hint { left:18px; bottom:14px; font-size:12.5px; opacity:.82; max-width:min(62vw, 720px); }
+  #hint kbd { font:inherit; font-size:11px; padding:0 5px; margin:0 1px; border:1px solid var(--line); border-radius:3px; background:rgba(13,34,51,.45); text-shadow:none; }
+
+  #panel { right:18px; bottom:14px; display:flex; flex-direction:column; align-items:flex-end; gap:7px; }
+  #wx { display:flex; align-items:center; gap:9px; }
+  #wxName { min-width:8.2em; text-align:right; font-size:15px; }
+  #storm { -webkit-appearance:none; appearance:none; width:150px; height:18px; background:transparent; cursor:pointer; margin:0; }
+  #storm::-webkit-slider-runnable-track { height:2px; background:linear-gradient(90deg, var(--paper), var(--brass) 55%, var(--red)); }
+  #storm::-moz-range-track { height:2px; background:linear-gradient(90deg, var(--paper), var(--brass) 55%, var(--red)); }
+  #storm::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; margin-top:-6px; border-radius:50%; background:var(--paper); border:2px solid var(--ink); box-shadow:0 0 0 1px var(--paper); }
+  #storm::-moz-range-thumb { width:11px; height:11px; border-radius:50%; background:var(--paper); border:2px solid var(--ink); box-shadow:0 0 0 1px var(--paper); }
+  #btns { display:flex; gap:6px; align-items:center; }
+  button, select { font:inherit; font-size:12px; color:var(--paper); background:rgba(13,34,51,.5); border:1px solid var(--line); border-radius:3px; padding:3px 9px 4px; cursor:pointer; text-shadow:none; }
+  button:hover, select:hover { border-color:var(--brass); }
+  button[aria-pressed="true"] { background:var(--paper); color:var(--ink); border-color:var(--paper); }
+  button:focus-visible, select:focus-visible, #storm:focus-visible { outline:2px solid var(--brass); outline-offset:2px; }
+  #fps { font-size:11px; opacity:.55; font-variant-numeric:tabular-nums; min-width:4.2em; text-align:right; }
+
+  #toast { left:50%; top:17%; transform:translate(-50%,-8px); text-align:center; opacity:0; transition:opacity .7s, transform .7s; pointer-events:none; z-index:3; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast b { display:block; font-weight:500; font-style:italic; font-size:clamp(22px,3.4vw,40px); }
+  #toast span { font-size:13px; }
+
+  #pad { left:14px; bottom:54px; display:none; grid-template-columns:repeat(3,54px); grid-template-rows:repeat(2,54px); gap:6px; }
+  #pad button { font-size:20px; padding:0; border-radius:50%; background:rgba(13,34,51,.42); touch-action:none; }
+  @media (pointer:coarse) { #pad { display:grid; } #hint { display:none; } }
+  @media (max-width:700px) { #hint { display:none; } #storm { width:110px; } #brand b { font-size:16px; } }
+
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;
+           background:radial-gradient(ellipse at 50% 42%, rgba(10,28,42,.2) 0%, rgba(10,28,42,.62) 60%, rgba(10,28,42,.85) 100%); transition:opacity 1.4s; text-shadow:0 1px 3px rgba(6,18,28,.8), 0 0 22px rgba(6,18,28,.6); }
+  #title::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 50% 38%, #24566f 0%, #123247 46%, #0a1c2a 100%); transition:opacity 2.2s; }
+  #title.ready::before { opacity:0; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title svg { width:118px; height:118px; margin-bottom:22px; }
+  #title h1 { margin:0; font-weight:500; font-size:clamp(34px,7vw,76px); letter-spacing:.34em; text-transform:uppercase; padding-left:.34em; }
+  #title .rule { width:min(340px,60vw); height:1px; margin:16px 0 14px; background:linear-gradient(90deg, transparent, var(--brass), transparent); }
+  #title p { margin:0; max-width:500px; font-size:16px; font-style:italic; opacity:.92; }
+  #title .tag { margin-top:12px; font-size:12px; opacity:.6; font-style:normal; }
+  #go { margin-top:28px; font-size:15px; padding:9px 26px 10px; letter-spacing:.2em; text-transform:uppercase; border-color:var(--brass); background:transparent; }
+  #go:hover:not(:disabled) { background:var(--brass); color:var(--ink); }
+  #go:disabled { border-color:var(--line); opacity:.7; cursor:default; animation:swell 1.6s ease-in-out infinite; }
+  @keyframes swell { 50% { opacity:.35; } }
+  #title.fail #go { display:none; }
+  #title .err { display:none; margin-top:24px; max-width:480px; padding:14px 18px; border:1px solid var(--red); border-radius:3px; background:rgba(200,57,43,.12); font-style:normal; font-size:14px; }
+  #title.fail .err { display:block; }
+  #title a { color:var(--paper); }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" aria-label="Tidewater: a sailing boat on an open sea"></canvas>
+
+<div id="brand" class="hud"><b>Tidewater</b><a href="../">&larr; Playground</a></div>
+
+<div id="nav" class="hud">
+  <div>
+    <div id="bells"><span id="rung">0</span><small> / 8 bells</small></div>
+    <div id="pips"></div>
+    <div id="range" class="caps">nearest bell &middot; <span id="dist">0</span> m</div>
+    <div id="log" class="caps"><span id="knots">0.0</span> kn &middot; <span id="pos">beam reach</span></div>
+  </div>
+  <svg id="dial" viewBox="-50 -50 100 100" aria-label="Compass: gold arrow to the nearest bell, pale arrow for the wind">
+    <circle r="46" fill="rgba(13,34,51,.42)" stroke="#f1e7cf" stroke-width="1"/>
+    <circle r="40" fill="none" stroke="#f1e7cf" stroke-width="5" stroke-dasharray="0.8 4.436" opacity=".55"/>
+    <g id="rose"><path d="M0-46V-36M46 0H36M0 46V36M-46 0H-36" stroke="#f1e7cf" stroke-width="1.6"/><text y="-25" text-anchor="middle" font-size="10" fill="#f1e7cf" font-family="inherit">N</text></g>
+    <g id="windArrow" opacity=".8"><path d="M0-33V-12M-4-17L0-10L4-17" fill="none" stroke="#bfe0ee" stroke-width="1.6" stroke-linecap="round"/></g>
+    <path d="M0-9C4-3 4 5 2.6 9H-2.6C-4 5-4-3 0-9Z" fill="#f1e7cf"/>
+    <g id="bellArrow"><path d="M0-44L6.5-30H-6.5Z" fill="#c9a24a" stroke="#0d2233" stroke-width="1"/></g>
+  </svg>
+</div>
+
+<div id="toast" class="hud"><b></b><span class="caps"></span></div>
+
+<div id="hint" class="hud"><kbd>A</kbd><kbd>D</kbd> steer &middot; <kbd>W</kbd><kbd>S</kbd> sheet in / ease &middot; drag to look &middot; scroll to zoom &middot; <kbd>C</kbd> calm / gale / auto &middot; <kbd>L</kbd> lightning &middot; <kbd>M</kbd> mute</div>
+
+<div id="pad" class="hud">
+  <span></span><button data-k="w" aria-label="Sheet in">&#9650;</button><span></span>
+  <button data-k="a" aria-label="Port">&#9664;</button><button data-k="s" aria-label="Ease">&#9660;</button><button data-k="d" aria-label="Starboard">&#9654;</button>
+</div>
+
+<div id="panel" class="hud">
+  <div id="wx"><span id="wxName" class="caps">fair</span><input id="storm" type="range" min="0" max="1" step="0.01" value="0" aria-label="Weather, calm to gale"></div>
+  <div id="btns">
+    <span id="fps"></span>
+    <button id="auto" aria-pressed="true" title="Let the weather run its own cycle (C)">Auto</button>
+    <select id="quality" aria-label="Quality"><option value="low">Low</option><option value="med" selected>Medium</option><option value="high">High</option></select>
+    <button id="mute" aria-pressed="false" title="Mute (M)">Sound on</button>
+  </div>
+</div>
+
+<div id="title">
+  <svg viewBox="-50 -50 100 100" aria-hidden="true">
+    <circle r="47" fill="none" stroke="#c9a24a" stroke-width="1"/><circle r="41" fill="none" stroke="#f1e7cf" stroke-width=".6" opacity=".6"/>
+    <path d="M0-44L7 0L0 44L-7 0Z" fill="#f1e7cf"/><path d="M-44 0L0-7L44 0L0 7Z" fill="#f1e7cf" opacity=".75"/>
+    <path d="M0-44L7 0H0Z M0 44L-7 0H0Z M44 0L0 7V0Z M-44 0L0-7V0Z" fill="#0d2233" opacity=".55"/>
+    <path d="M-22-22L3 0L22 22L-3 0Z M22-22L0 3L-22 22L0-3Z" fill="#c9a24a" opacity=".7"/><circle r="3" fill="#0d2233" stroke="#c9a24a"/>
+  </svg>
+  <h1>Tidewater</h1>
+  <div class="rule"></div>
+  <p>A small boat, an open sea, and weather that will not hold. Eight bell buoys are out there somewhere; sail to each and ring it.</p>
+  <p class="tag caps">an fft ocean in webgpu compute</p>
+  <button id="go" disabled>Raising the sea&hellip;</button>
+  <div class="err" id="err"></div>
+</div>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>
