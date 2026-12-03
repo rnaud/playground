@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=4';
-import { T, SOLID } from './tiles.js?v=4';
+import { rng, hash } from './pix.js?v=5';
+import { T, SOLID } from './tiles.js?v=5';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -202,6 +202,7 @@ export function buildOverworld(seed = 7) {
   for (let i = 0, tries = 0; i < 70 && tries < 900; tries++) {
     const x = R.int(2, W - 4), y = R.int(2, H - 3);
     if (A.get(x, y) !== T.GRASS || A.get(x + 1, y) !== T.GRASS || A.get(x - 1, y) !== T.GRASS) continue;
+    i++; continue;   // patches retired: Zelda/Mina ground is flat and quiet (loop kept so the RNG sequence is stable)
     A.props.unshift({ type: 'patch', v: i % 4, x: x * TILE + 8, y: y * TILE + 14, tx: -1, ty: -1, deco: true, flat: true, under: true }); i++;
   }
   // enemies

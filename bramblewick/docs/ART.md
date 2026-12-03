@@ -64,27 +64,41 @@ General pixel-art craft:
 | tiles | desaturated ramps: `grass`, `dirt`, `stone`, `water`, `brick` |
 | sprites | saturated ramps: `russet`, `teal`, `red`, `gold`, `violet`, `flame` |
 
-## Palette (77 colours, ramps dark to light)
+## Graphic rules (from Zelda GBC and Mina, phase 3)
 
-Defined in `js/palette.js`; this table is the reference. Phase 2 resampled every ramp from the Higgsfield
-concepts (k-means over references/gen/*): a warm, muted autumn fen with value steps pushed apart for GB contrast.
+1. **Value hierarchy.** Walkable ground is the lightest, quietest value on screen. Obstacles are mid-dark and
+   outlined. The hero has the most contrast on screen. Never let the three share a value band.
+2. **Saturated, contrasting hues.** Golden meadow against green foliage, blue water, and Tansy as the one
+   saturated red (Mina's trick: the player is the only red thing).
+3. **Flat shading: 3 colours plus black per object** (light, base, shade). No 5-step gradients.
+4. **Black linework inside forms.** Trees are outlined clumps, bricks have black mortar, flagstones have
+   black seams.
+5. **Quiet negative space.** Two tufts per grass tile on a lattice, no decals or flecks. Detail goes to
+   things you interact with.
+6. **Solid shadows.** A flat dark blob under characters, never a dither.
+7. **Framed HUD.** B/A item slots, counters with dim leading zeros, hearts on the right.
+
+## Palette (83 colours, ramps dark to light)
+
+Defined in `js/palette.js`; this table is the reference. Phase 3 follows the GBC / Mina graphic rules below.
 
 | ramp | colours |
 |---|---|
+| floor | `#2a1c14` `#47331f` `#645039` `#7f6644` `#a08a62` |
 | ink (outline, HUD) | `#1a1014` `#33242a` |
 | eggshell | `#f9e6c0` |
-| stone (cobbles, cliffs, ruins) | `#3a3230` `#5e5448` `#877a64` `#b0a184` `#d6c8a6` |
-| grass (ochre-olive ground) | `#33281a` `#574524` `#76622e` `#8f7a3c` `#ae954e` `#d0b86a` |
-| olive (willows, beetle) | `#2e2a14` `#4e4a20` `#706c2a` `#949034` `#bab448` `#ddd672` |
-| moss (bushes, tufts) | `#26361c` `#3f5428` `#627834` `#8ca048` |
-| orange (autumn shrubs, bracken) | `#4e2412` `#84401e` `#b8622a` `#de8c3c` `#f4b85c` |
-| dirt (path bed, dungeon floor) | `#2a1c14` `#47331f` `#645039` `#7f6644` `#a08a62` |
-| water | `#0e1a22` `#163040` `#1e3a45` `#2f5a62` `#5d8f8a` `#a7cdbf` |
-| bark | `#24160e` `#3f2a18` `#5e4026` `#7f5a36` `#a07a4c` |
+| stone (cobbles, cliffs, ruins) | `#2c2830` `#5c5864` `#8e8a96` `#c4c0c4` `#eeeae2` |
+| grass (ochre-olive ground) | `#3a3612` `#5e7020` `#8ea42c` `#d8c868` `#ecdc8c` `#f8f0bc` |
+| olive (willows, beetle) | `#16260c` `#245218` `#3e8020` `#68ac2c` `#9cd040` `#d8f080` |
+| moss (bushes, tufts) | `#14321a` `#225c24` `#3a8c2c` `#6cbc40` |
+| orange (autumn shrubs, bracken) | `#561806` `#9c3810` `#d86418` `#f89c30` `#ffd060` |
+| dirt (path bed, dungeon floor) | `#4a2c18` `#8a5c34` `#bc8c58` `#dcb07c` `#f0d4a4` |
+| water | `#081638` `#0e3470` `#1a5cae` `#3890d8` `#78c4f0` `#d0f0ff` |
+| bark | `#2a140a` `#5a2e14` `#8a4c22` `#b87438` `#e0a058` |
 | brick (dungeon walls, void) | `#0a0809` `#1e1a18` `#2e2924` `#3e372f` `#56493a` `#76644c` |
-| russet (Tansy's spines) | `#3e1414` `#772822` `#a74931` `#cc6e44` |
-| cream | `#c9a27a` `#f4d7b1` |
-| teal (scarf, slash, UI) | `#1f3c3e` `#407371` `#5f9a92` `#9fcfbf` |
+| russet (Tansy's spines) | `#4a0a12` `#8e1a1c` `#d2402a` `#f47a48` |
+| cream | `#d8a070` `#fce4b8` |
+| teal (scarf, slash, UI) | `#0c3a40` `#14807a` `#2ec4a8` `#a0f0d8` |
 | red (hearts, caps) | `#4a1420` `#9a2c2a` `#d44630` `#f08a62` |
 | gold (seeds, keys, reeds) | `#5e3c12` `#a36c34` `#e5ba5d` `#fbe9a0` |
 | violet (magic, boss key) | `#2a1438` `#583072` `#9060b0` `#c8a0e0` |

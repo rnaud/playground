@@ -1,7 +1,7 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=4';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=4';
+import { P } from '../palette.js?v=5';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=5';
 
 const k = P.ink;
 
@@ -22,9 +22,10 @@ function tree(seed, ramp, opts = {}) {
   for (let y = 0; y < 30; y++) for (let x = 0; x < W; x++) {
     if (!inCrown(x, y)) continue;
     // light: distance to the crown's top-left shoulder, with band edges staggered by a 2-step hash
-    const lx = (x - 10) / 18, ly = (y - 4) / 23, d = Math.hypot(lx, ly) + (hash(x >> 1, y >> 1, seed) - 0.5) * 0.12;
-    let c = d < 0.36 ? ramp[3] : d < 0.62 ? ramp[2] : d < 0.92 ? ramp[1] : ramp[0];
-    if (opts.strands && y > 6 && (x + (hash(x, 0, seed) * 2 | 0)) % 3 === 0 && c !== ramp[3]) c = ramp[Math.max(0, ramp.indexOf(c) - 1)];
+    // flat GBC shading: 3 colours (light / base / shade) in big clean shapes, light from the top-left
+    const lx = (x - 10) / 18, ly = (y - 4) / 23, d = Math.hypot(lx, ly);
+    let c = d < 0.42 ? ramp[3] : d < 0.85 ? ramp[2] : ramp[1];
+    if (opts.strands && y > 12 && x % 4 === (seed & 3) && c !== ramp[3]) c = ramp[1];
     b.set(x, y, c);
   }
   if (opts.strands) {   // hanging willow strands below the crown edge
@@ -35,6 +36,14 @@ function tree(seed, ramp, opts = {}) {
       for (let j = 1; j <= len; j++) { b.set(x, y + j, j === len ? ramp[2] : ramp[1]); if (j < len - 1 && side > 0.4) b.set(x + 1, y + j, ramp[0]); }
     }
   }
+  // black linework between the clumps (Zelda draws a tree as outlined clumps, not a gradient):
+  // a pixel is ink where the lobe that owns it changes below or to the right
+  const owner = (x, y) => { let o = -1; lobes.forEach(([cx, cy, rx, ry], i) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; if (nx * nx + ny * ny <= 1) o = i; }); return o; };
+  for (let y = 0; y < 30; y++) for (let x = 0; x < W; x++) {
+    const o = owner(x, y); if (o < 0) continue;
+    const ob = owner(x, y + 1), or = owner(x + 1, y);
+    if ((ob >= 0 && ob !== o && o > ob) || (or >= 0 && or !== o && o > or) || (owner(x - 1, y) >= 0 && owner(x - 1, y) !== o && o > owner(x - 1, y))) b.set(x, y, P.ink);
+  }
   // leaf highlights: a few 2-pixel clusters in the lit band
   for (let i = 0; i < 9; i++) {
     const x = 6 + Math.floor(r(10 + i) * 14), y = 4 + Math.floor(r(30 + i) * 10);
@@ -42,11 +51,11 @@ function tree(seed, ramp, opts = {}) {
   }
   return b.outline();
 }
-const WILLOW = [P.olive[1], P.olive[3], P.olive[4], P.olive[5]];
-const AUTUMN = [P.orange[1], P.orange[2], P.orange[3], P.orange[4]];
+const WILLOW = [P.olive[0], P.olive[1], P.olive[2], P.olive[3]];
+const AUTUMN = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
 export const TREES = {
-  willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[5] })),
-  autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.flame[3] })),
+  willow: [0, 1, 2].map(s => tree(11 + s, WILLOW, { strands: true, hi: P.olive[4] })),
+  autumn: [0, 1].map(s => tree(40 + s, AUTUMN, { hi: P.orange[4] })),
 };
 
 // ---------- small flora ----------
@@ -99,7 +108,7 @@ function reeds(sway, ramp, heads) {
   for (const [x, top] of later) { const hx = x + sway * 2 - (sway < 0 ? 1 : 0); b.rect(hx - 1, top, 3, 5, P.bark[1]); b.rect(hx, top, 2, 4, P.bark[2]); b.set(hx, top, P.bark[4]); b.set(hx, top + 1, P.bark[3]); b.set(hx, top - 1, ramp[3]); b.set(hx, top - 2, ramp[3]); }
   return b.outline();
 }
-const GOLD_R = [P.grass[2], P.grass[4], P.grass[5], P.gold[3]], RUST_R = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
+const GOLD_R = [P.olive[1], P.olive[2], P.olive[3], P.olive[4]], RUST_R = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
 export const REEDS = [reeds(0, GOLD_R, 1), reeds(1, GOLD_R, 1), reeds(0, GOLD_R, 1), reeds(-1, GOLD_R, 1)];
 export const BRACKEN = [reeds(0, RUST_R, 0), reeds(1, RUST_R, 0), reeds(0, RUST_R, 0), reeds(-1, RUST_R, 0)];
 export const REED_STUB = grid(['................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '................', '..k..k.k..k..k..', '.k3kk3k3kk3kk3k.', '.k2kk2k2kk2kk2k.', '................'], { k, 2: P.grass[3], 3: P.grass[5] });
@@ -273,7 +282,7 @@ function patch(seed) {
   return b;
 }
 export const PATCHES = [0, 1, 2, 3].map(s => patch(70 + s));
-export const TREE_SHADOW = (() => { const b = new Bmp(36, 12); ellipse(b, 18, 6, 17, 5.5, P.grass[2]); ellipse(b, 18, 6, 12, 3.5, P.grass[1]); return b; })();
+export const TREE_SHADOW = (() => { const b = new Bmp(36, 12); ellipse(b, 18, 6, 17, 5.5, P.sod); return b; })();   // one flat shade
 
 
 // ---------- set pieces after the overworld concept ----------

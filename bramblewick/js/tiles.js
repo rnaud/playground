@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=4';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=4';
+import { P } from './palette.js?v=5';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=5';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -23,11 +23,11 @@ function grass(x0, y0, high) {
   b.rect(0, 0, 16, 16, high ? G[4] : G[3]);
   const odd = (x0 + y0) & 1, j = i => Math.floor(r(i) * 3) - 1;
   const spots = odd ? [[1, 1], [9, 6], [3, 11]] : [[9, 1], [1, 6], [10, 11]];
-  for (const [i, [sx, sy]] of spots.entries()) if (i < 2 || r(30) < 0.6) tuft(b, sx + j(i * 2), sy + j(i * 2 + 1), high ? G[2] : G[1], high ? G[3] : G[2], high ? G[5] : G[4]);
+  for (const [i, [sx, sy]] of spots.entries()) if (i < 2) tuft(b, sx + j(i * 2), sy + j(i * 2 + 1), high ? G[2] : G[1], high ? G[3] : G[2], high ? G[5] : G[4]);
   const k = r(9);
   if (k < 0.10) { const fx = 6 + j(11), fy = 6 + j(12); b.set(fx, fy - 1, P.egg); b.set(fx - 1, fy, P.egg); b.set(fx + 1, fy, P.egg); b.set(fx, fy + 1, P.egg); b.set(fx, fy, P.gold[2]); b.set(fx + 1, fy + 1, G[1]); }
-  else if (k < 0.2) { const lx = 6 + j(13), ly = 6 + j(14); b.set(lx, ly, P.orange[3]); b.set(lx + 1, ly, P.orange[2]); b.set(lx + 1, ly + 1, P.orange[1]); }
-  else if (k < 0.26) { const lx = 6 + j(13), ly = 7 + j(14); b.set(lx, ly, G[5]); b.set(lx + 1, ly, G[4]); b.set(lx + 3, ly + 1, G[5]); }
+  else if (k < 0.13) { const lx = 6 + j(13), ly = 6 + j(14); b.set(lx, ly, P.orange[3]); b.set(lx + 1, ly, P.orange[2]); b.set(lx + 1, ly + 1, P.orange[1]); }
+  else if (k < 0.0) { const lx = 6 + j(13), ly = 7 + j(14); b.set(lx, ly, G[5]); b.set(lx + 1, ly, G[4]); b.set(lx + 3, ly + 1, G[5]); }
   return b;
 }
 
@@ -107,7 +107,7 @@ function blended(x, y, eb, cb, vx, vy) {
     const lx = gx * 4 + Math.floor(hash(gx, gy, 331) * 3) - wx0, ly = gy * 4 + Math.floor(hash(gx, gy, 332) * 3) - wy0;
     const v = e(lx, ly), d = 1 - Math.abs(v - EDGE + 0.04) / 0.2;
     if (d <= 0 || hash(gx, gy, 333) > d) continue;
-    if (v < EDGE && hash(gx, gy, 335) < 0.4) {   // a fleck of bare earth in the grass
+    if (v < EDGE && hash(gx, gy, 335) < 0.15) {   // a fleck of bare earth in the grass
       for (const [dx, dy, c] of [[0, 0, D[2]], [1, 0, D[2]], [2, 0, D[3]], [0, 1, D[1]], [1, 1, D[1]]]) { const px = lx + dx, py = ly + dy; if (px >= 0 && py >= 0 && px < 16 && py < 16) b.set(px, py, c); }
       continue;
     }
@@ -140,7 +140,6 @@ function water(m, x0, y0, f) {
   b.rect(0, 0, 16, 16, W[2]);
   const wx = x0 * 16, wy = y0 * 16;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    if (m === 15 && hash((wx + x) >> 4, (wy + y) >> 3, 7) < 0.3) b.set(x, y, W[1]);
   }
   for (let y = 0; y < 16; y++) {
     const row = (wy + y);
@@ -220,15 +219,15 @@ function vnoise(x, y) {
 function floor(tx, ty) {
   // world-space layout over an 8x8-tile tile-able block: worn 32x24 flagstones in running bond, sunk into
   // mottled packed earth. Some stones are worn away entirely; seams are dark with a lit top-left lip.
-  const b = new Bmp(16, 16), D = P.dirt, r = i => hash(tx, ty, 120 + i);
+  const b = new Bmp(16, 16), D = P.floor, r = i => hash(tx, ty, 120 + i);
   const stone = (X, Y) => { const row = Math.floor(Y / 24), col = Math.floor((X + (row % 2) * 16) / 32); return [col, row, (X + (row % 2) * 16) % 32, Y % 24]; };
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const X = (tx * 16 + x) & 127, Y = (ty * 16 + y) & 127;
     const [c, rw, u, v] = stone(X, Y), keep = hash(c & 3, rw & 7, 77) < 0.7, lit = hash(c & 3, rw & 7, 78);
     const m = vnoise(X / 9, Y / 7);
-    let col = m < 0.3 ? D[1] : m > 0.72 ? D[3] : D[2];
+    let col = m < 0.22 ? D[1] : D[2];   // flat fill, one large worn patch shade
     if (keep) {
-      if (u === 31 || v === 23) col = D[1];
+      if (u === 31 || v === 23) col = P.ink;   // bold black seams (Mina)
       else if ((u === 0 || v === 0) && lit > 0.3) col = D[3];
       if (u === 31 && v === 23) col = D[0];
     }
@@ -245,8 +244,8 @@ function wall(x0, y0) {
   b.rect(0, 0, 16, 16, B[3]);
   for (let row = 0; row < 4; row++) {
     const y = row * 4, off = row % 2 ? 4 : 0;
-    for (let x = 0; x < 16; x++) { b.set(x, y + 3, B[1]); if (b.hex(x, y) !== B[1]) b.set(x, y, B[4]); }
-    for (let x = off; x < 16; x += 8) for (let j = 0; j < 4; j++) b.set(x, y + j, B[1]);
+    for (let x = 0; x < 16; x++) { b.set(x, y + 3, P.ink); if (b.hex(x, y) !== P.ink) b.set(x, y, B[5]); }
+    for (let x = off; x < 16; x += 8) for (let j = 0; j < 4; j++) b.set(x, y + j, P.ink);
     if (r(row) < 0.35) { const x = (off + 2 + Math.floor(r(row + 9) * 4)) % 16; b.set(x, y + 1, B[5]); b.set(x + 1, y + 1, B[4]); }
     if (r(row + 20) < 0.25) { const x = (off + 1 + Math.floor(r(row + 30) * 5)) % 16; b.set(x, y + 2, B[2]); b.set(x + 1, y + 2, B[2]); }
   }
@@ -274,7 +273,7 @@ function walltop(m, x0, y0) {
 }
 function pit(m) {
   const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink);
-  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.dirt[0]); b.set(x, 1, P.brick[2]); b.set(x, 2, P.brick[1]); b.set(x, 3, x % 2 ? P.brick[1] : P.ink); }
+  if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.floor[0]); b.set(x, 1, P.brick[2]); b.set(x, 2, P.brick[1]); b.set(x, 3, x % 2 ? P.brick[1] : P.ink); }
   return b;
 }
 function doorway() { const b = new Bmp(16, 16); b.rect(0, 0, 16, 16, P.ink); return b; }

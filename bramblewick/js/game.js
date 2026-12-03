@@ -2,16 +2,16 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=4';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=4';
-import { T, tileBmp } from './tiles.js?v=4';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=4';
-import { HERO } from './art/hero.js?v=4';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=4';
-import * as PR from './art/props.js?v=4';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=4';
+import { P } from './palette.js?v=5';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=5';
+import { T, tileBmp } from './tiles.js?v=5';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=5';
+import { HERO } from './art/hero.js?v=5';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=5';
+import * as PR from './art/props.js?v=5';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=5';
 
-const W = 256, H = 144, HUD = 14;
+const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
 cvs.width = W; cvs.height = H; ctx.imageSmoothingEnabled = false;
 const Q = new URLSearchParams(location.search);
@@ -43,7 +43,7 @@ const tcache = new Map(); function textCached(s, hex, scale, tiny) { const k = s
 const textOutlined = (s, x, y, hex, scale = 1) => { const k = 'o' + s + hex + scale; let b = tcache.get(k); if (!b) { b = textBmp(s, hex, scale); const o = new Bmp(b.w + 2, b.h + 2); o.blit(b, 1, 1); b = o.outline(P.ink); tcache.set(k, b); } ctx.drawImage(C(b), Math.round(x - 1), Math.round(y - 1)); };
 
 // shadows: 50% checker ellipses (never alpha)
-const shadowBmp = (rx, ry) => { const b = new Bmp(rx * 2, ry * 2); ellipse(b, rx, ry, rx, ry, (x, y) => (x + y) % 2 ? null : P.ink); return b; };
+const shadowBmp = (rx, ry) => { const b = new Bmp(rx * 2, ry * 2); ellipse(b, rx, ry, rx, ry, P.ink2); return b; };   // solid blob, as in Mina
 const SH = { s: shadowBmp(4, 2), m: shadowBmp(6, 2), l: shadowBmp(16, 5) };
 
 // door art, built here from palette pixels
@@ -409,7 +409,7 @@ function strikeHits(h) {
 }
 function cutProp(p) {
   G.area.remove(p);
-  const col = p.type === 'bush' ? P.leaf : p.type === 'pot' ? P.russet : P.dirt;
+  const col = p.type === 'bush' ? P.leaf : p.type === 'pot' ? P.russet : P.olive;
   for (let i = 0; i < 8; i++) bit(p.x, p.y - 7, col[1 + (i % 3)]);
   if (p.type === 'bush') G.area.add({ type: 'bushstub', x: p.x, y: p.y, tx: p.tx, ty: p.ty, deco: true });
   else if (p.type === 'reeds') G.area.add({ type: 'reedstub', x: p.x, y: p.y, tx: p.tx, ty: p.ty, deco: true });
@@ -878,22 +878,51 @@ function drawDarkness() {
   dctx.putImageData(dimg, 0, 0); ctx.drawImage(dark, 0, 0);
 }
 
+// HUD after Zelda GBC / Mina: framed item slots on the left (B: needle, A: roll), counters with dim leading
+// zeros, hearts on the right. Black bar, eggshell frames, one accent colour per element.
+let hudIcons;
+function hudIcon() {
+  if (hudIcons) return hudIcons;
+  const needle = new Bmp(10, 10);
+  for (let i = 0; i < 8; i++) { needle.set(1 + i, 8 - i, i < 2 ? P.gold[1] : i === 7 ? P.egg : P.stone[3]); if (i > 1 && i < 7) needle.set(2 + i, 8 - i, P.stone[1]); }
+  const ball = new Bmp(10, 10);
+  ellipse(ball, 5, 5, 4.2, 4.2, (x, y, nx, ny) => nx * 0.7 + ny * 0.7 < -0.3 ? P.russet[3] : nx * 0.7 + ny * 0.7 < 0.4 ? P.russet[2] : P.russet[1]);
+  for (const [x, y] of [[3, 3], [6, 2], [7, 5], [4, 6], [2, 5]]) ball.set(x, y, P.egg);
+  hudIcons = { needle: C(needle.outline()), ball: C(ball.outline()) };
+  return hudIcons;
+}
+function slot(x, label, icon) {
+  text(label, x, 6, P.egg, 1, true);
+  const bx = x + 5;
+  ctx.fillStyle = P.egg; ctx.fillRect(bx, 1, 14, 14);
+  ctx.fillStyle = P.ink; ctx.fillRect(bx + 1, 2, 12, 12);
+  ctx.fillStyle = P.stone[1]; ctx.fillRect(bx + 1, 13, 12, 1); ctx.fillRect(bx + 12, 2, 1, 12);
+  ctx.drawImage(icon, bx + 1, 2);
+}
+function counter(n, digits, x, y, hex) {     // leading zeros dimmed, Mina style
+  const s = String(n).padStart(digits, '0'), lead = s.length - String(n).length;
+  if (lead) text(s.slice(0, lead), x, y, P.stone[1]);
+  text(s.slice(lead), x + lead * 6, y, hex);
+}
 function drawHUD() {
   ctx.fillStyle = P.ink; ctx.fillRect(0, 0, W, HUD);
-  const s = G.save;
-  for (let i = 0; i < s.max / 2; i++) {
+  ctx.fillStyle = P.ink2; ctx.fillRect(0, HUD - 1, W, 1);
+  const s = G.save, ic = hudIcon();
+  slot(3, 'B', ic.needle); slot(25, 'A', ic.ball);
+  ctx.drawImage(C(PR.SEED[0]), 50, 5); counter(s.seeds, 3, 58, 5, P.gold[2]);
+  let x = 82;
+  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), x, 6); counter(s.keys, 1, x + 10, 5, P.egg); x += 20; if (s.bossKey) { ctx.drawImage(C(PR.BOSS_KEY), x, 6); x += 12; } }
+  if (s.wickstone) ctx.drawImage(C(PR.WICKSTONE), x, 2);
+  const n = s.max / 2, hx = W - 3 - n * 9;
+  for (let i = 0; i < n; i++) {
     const v = s.hp - i * 2, b = v >= 2 ? PR.HEART.full : v === 1 ? PR.HEART.half : PR.HEART.empty;
     const beat = v > 0 && s.hp <= 2 && (G.t >> 4) % 2 && i === Math.ceil(s.hp / 2) - 1 ? -1 : 0;   // low-health heartbeat
-    ctx.drawImage(C(b), 5 + i * 9, 4 + beat);
+    ctx.drawImage(C(b), hx + i * 9, 5 + beat);
   }
-  ctx.drawImage(C(PR.SEED[0]), 222, 4); text(String(s.seeds).padStart(3, '0'), 233, 4, P.gold[2]);
-  ctx.fillStyle = P.ink2; ctx.fillRect(0, HUD - 1, W, 1);
-  if (G.area && G.area.kind === 'room') { ctx.drawImage(C(PR.KEY), 186, 4); text('x' + s.keys, 196, 4, P.egg); if (s.bossKey) ctx.drawImage(C(PR.BOSS_KEY), 170, 4); }
-  if (s.wickstone) ctx.drawImage(C(PR.WICKSTONE), 152, 1);
 }
 function drawBanner() {
   const b = G.banner; if (!b) return;
-  const t = b.t, y = t < 16 ? -14 + ease(t / 16) * 30 : t > 130 ? 16 - ease((t - 130) / 20) * 30 : 16;
+  const t = b.t, y = t < 16 ? -14 + ease(t / 16) * 32 : t > 130 ? 18 - ease((t - 130) / 20) * 32 : 18;
   const w = textWidth(b.text) + 16;
   ctx.fillStyle = P.ink; ctx.fillRect((W - w) >> 1, y, w, 15); ctx.fillStyle = P.teal[1]; ctx.fillRect(((W - w) >> 1) + 2, y + 13, w - 4, 1);
   text(b.text, (W - textWidth(b.text)) >> 1, y + 3, P.egg);

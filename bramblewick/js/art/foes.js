@@ -1,8 +1,8 @@
 // Enemies, authored pixel by pixel after references/gen/enemies.png. 16x16 unless noted.
 // Each has an anticipation frame (the tell before it acts), so the player can read and react.
-import { P } from '../palette.js?v=4';
-import { Bmp, grid, ellipse } from '../pix.js?v=4';
-import { squash } from './hero.js?v=4';
+import { P } from '../palette.js?v=5';
+import { Bmp, grid, ellipse } from '../pix.js?v=5';
+import { squash } from './hero.js?v=5';
 
 const k = P.ink;
 
