@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=5';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=5';
-import { T, tileBmp } from './tiles.js?v=5';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=5';
-import { HERO } from './art/hero.js?v=5';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=5';
-import * as PR from './art/props.js?v=5';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=5';
+import { P } from './palette.js?v=6';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=6';
+import { T, tileBmp } from './tiles.js?v=6';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=6';
+import { HERO } from './art/hero.js?v=6';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=6';
+import * as PR from './art/props.js?v=6';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=6';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -678,31 +678,31 @@ function drawGround(a, ox, oy) {
 function propSprite(p) {
   const f = Math.floor(G.t / 20);
   switch (p.type) {
-    case 'tree': return [PR.TREES[p.variant][p.v], 17, 41];
+    case 'tree': return [PR.TREES[p.variant][p.v], 16, 31];
     case 'bush': return [PR.BUSH, 8, 14];
     case 'bushstub': return [PR.BUSH_STUB, 8, 14];
     case 'shrub': return [PR.SHRUB, 8, 14];
-    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [(p.v ? PR.BRACKEN : PR.REEDS)[i], 8, 21]; }
+    case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [(p.v ? PR.BRACKEN : PR.REEDS)[i], 8, 15]; }
     case 'reedstub': return [PR.REED_STUB, 8, 15];
     case 'rock': return [PR.ROCK, 8, 14];
     case 'cracked': return [PR.BOULDER_CRACKED, 8, 14];
     case 'pot': return [PR.POT, 8, 14];
     case 'chest': return [p.open ? PR.CHEST_OPEN : PR.CHEST, 8, 14];
     case 'sign': return [PR.SIGN, 8, 14];
-    case 'candle': return [p.lit ? PR.CANDLE.lit[(f + p.tx) % 2] : PR.CANDLE.unlit, 8, 16];
+    case 'candle': return [p.lit ? PR.CANDLE.lit[(f + p.tx) % 2] : PR.CANDLE.unlit, 8, 15];
     case 'spikes': return [PR.SPIKES, 8, 15];
     case 'mushrooms': return [PR.MUSHROOMS, 8, 15];
     case 'flowers': return [PR.FLOWERS, 8, 15];
     case 'pebbles': return [PR.PEBBLES, 8, 15];
     case 'lily': return [PR.LILY, 8, 12];
-    case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 16, 30];
-    case 'cave': return [PR.CAVE, 20, 27];
+    case 'shrine': return [p.lit ? PR.SHRINE.lit[f % 2] : PR.SHRINE.dark, 24, 30];
+    case 'cave': return [PR.CAVE, 24, 31];
     case 'patch': return [PR.PATCHES[p.v], 24, 14];
-    case 'fence': return [PR.FENCE, 8, 15];
-    case 'statue': return [PR.STATUE, 8, 25];
-    case 'log': return [PR.LOG, 16, 15];
+    case 'fence': return [PR.FENCE, 8, 14];
+    case 'statue': return [PR.STATUE, 8, 31];
+    case 'log': return [PR.LOG, 16, 14];
     case 'post': return [PR.POST, 4, 9];
-    case 'pillar': return [PR.PILLAR, 8, 21];
+    case 'pillar': return [PR.PILLAR, 8, 30];
     case 'roots': return [PR.ROOTS[p.v], p.v === 'tl' ? 0 : 48, 0];
     case 'mushroom1': return [PR.MUSHROOM1, 3, 6];
   }
@@ -715,7 +715,6 @@ function drawArea(a, ox, oy, live) {
   const list = [];
   for (const p of a.props) {
     if (p.x + ox < cam.x - 40 || p.x + ox > cam.x + W + 40 || p.y + oy < cam.y - 10 || p.y + oy > cam.y + H + 50) continue;
-    if (p.type === 'tree') spr(PR.TREE_SHADOW, p.x + ox - 18, p.y + oy - 7);
     if (p.flat || p.deco) { const [b, ax, ay] = propSprite(p); spr(b, p.x + ox - ax, p.y + oy - ay); }
     else list.push({ y: p.y + oy, draw: () => { const [b, ax, ay] = propSprite(p); if (p.appear && (p.appear >> 1) % 2) return; spr(b, p.x + ox - ax, p.y + oy - ay); } });
   }
@@ -951,11 +950,6 @@ function render() {
   } else list = drawArea(G.area, 0, 0, true);
   list.push({ y: G.hero.y, draw: drawHero });
   list.sort((a, b) => a.y - b.y).forEach(o => o.draw());
-  // staging: when a tree crown hides Tansy, show her silhouette through it
-  const h = G.hero;
-  if (G.area.kind === 'over' && G.area.props.some(p => p.type === 'tree' && h.y < p.y && h.y > p.y - 38 && Math.abs(h.x - p.x) < 16)) {
-    const hb = h.state === 'roll' ? HERO.roll[0] : HERO[h.face][0]; spr(silOf(hb), h.x - 8, h.y - hb.h + 3 - Math.round(h.z));
-  }
   for (const s of G.shots) { const b = s.kind === 'ember' ? EMBER[(G.t >> 2) % 2] : SPORE[(G.t >> 3) % 2]; spr(b, s.x - (b.w >> 1), s.y - (b.h >> 1)); }
   drawFx();
   cam.x = bx; cam.y = by;

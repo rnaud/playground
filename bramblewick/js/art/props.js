@@ -1,7 +1,7 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=5';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=5';
+import { P } from '../palette.js?v=6';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=6';
 
 const k = P.ink;
 
@@ -9,44 +9,43 @@ const k = P.ink;
 // Willow: round crown of lobes shaded in 4 hard bands from the top-left, willow strands hanging off the
 // bottom edge, vertical strand grooves in the lower crown, a flared trunk. 32 x 44, base at the bottom.
 function tree(seed, ramp, opts = {}) {
-  const W = 34, H = 42, b = new Bmp(W, H), r = (i) => hash(seed, i, 77);
-  const lobes = [[17, 16, 15, 11], [7 + r(1) * 2, 20, 7, 6], [27 - r(2) * 2, 20, 7, 6], [17, 8 + r(3) * 2, 10, 6]];
-  // trunk first (crown overlaps it)
-  for (let y = 24; y < H; y++) {
-    const flare = y > H - 5 ? (y - (H - 5)) : 0, x0 = 13 - flare, x1 = 20 + flare;
-    for (let x = x0; x <= x1; x++) b.set(x, y, x === x0 ? P.bark[3] : x >= x1 - 1 ? P.bark[1] : (x + y * 3) % 7 === 0 ? P.bark[1] : P.bark[2]);
+  // exactly 2x2 tiles (32x32), as in Zelda GBC: a round crown filling the top 3/4, a short trunk with roots
+  const W = 32, H = 32, b = new Bmp(W, H), r = (i) => hash(seed, i, 77);
+  const lobes = [[16, 12, 14.5, 10.5], [7, 15, 6.5, 6], [25, 15, 6.5, 6], [16, 6, 9, 5.5]];
+  for (let y = 18; y < H - 1; y++) {
+    const flare = y > H - 5 ? (y - (H - 5)) : 0, x0 = 12 - flare, x1 = 19 + flare;
+    for (let x = x0; x <= x1; x++) b.set(x, y, x === x0 ? P.bark[3] : x >= x1 - 1 ? P.bark[1] : P.bark[2]);
   }
-  for (let x = 12; x < 22; x++) { b.set(x, 29, P.bark[0]); b.set(x, 30, x % 2 ? P.bark[0] : P.bark[1]); }          // crown shadow across the trunk
-  b.set(16, 34, P.bark[0]); b.set(16, 35, P.bark[0]); b.set(17, 36, P.bark[1]);   // a knot
-  const inCrown = (x, y) => lobes.some(([cx, cy, rx, ry]) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; return nx * nx + ny * ny <= 1; });
-  for (let y = 0; y < 30; y++) for (let x = 0; x < W; x++) {
-    if (!inCrown(x, y)) continue;
-    // light: distance to the crown's top-left shoulder, with band edges staggered by a 2-step hash
+  for (let x = 11; x < 21; x++) b.set(x, 24, P.bark[0]);          // crown shadow across the trunk
+  b.set(15, 27, P.bark[0]); b.set(15, 28, P.bark[0]);              // a knot
+  for (let y = 0; y < 25; y++) for (let x = 0; x < W; x++) {
+    if (!lobes.some(([cx, cy, rx, ry]) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; return nx * nx + ny * ny <= 1; })) continue;
+    if (x < 1 || x > W - 2 || y < 1) continue;                     // keep a pixel for the outline
     // flat GBC shading: 3 colours (light / base / shade) in big clean shapes, light from the top-left
-    const lx = (x - 10) / 18, ly = (y - 4) / 23, d = Math.hypot(lx, ly);
+    const lx = (x - 10) / 18, ly = (y - 4) / 20, d = Math.hypot(lx, ly);
     let c = d < 0.42 ? ramp[3] : d < 0.85 ? ramp[2] : ramp[1];
     if (opts.strands && y > 12 && x % 4 === (seed & 3) && c !== ramp[3]) c = ramp[1];
     b.set(x, y, c);
   }
-  if (opts.strands) {   // hanging willow strands below the crown edge
-    for (let x = 3; x < W - 3; x++) {
-      let y = 28; while (y > 0 && !b.on(x, y)) y--;
-      if (y < 10 || x % 2 !== (seed & 1)) continue;
-      const side = Math.abs(x - W / 2) / (W / 2), len = 3 + Math.floor(hash(x, 5, seed) * 5 + side * 7);
-      for (let j = 1; j <= len; j++) { b.set(x, y + j, j === len ? ramp[2] : ramp[1]); if (j < len - 1 && side > 0.4) b.set(x + 1, y + j, ramp[0]); }
+  if (opts.strands) {   // hanging willow strands below the crown edge, kept inside the 2x2 block
+    for (let x = 2; x < W - 2; x++) {
+      let y = 24; while (y > 0 && !b.on(x, y)) y--;
+      if (y < 10 || x % 2 !== (seed & 1) || (x >= 11 && x <= 20)) continue;
+      const side = Math.abs(x - W / 2) / (W / 2), len = Math.min(29 - y, 2 + Math.floor(hash(x, 5, seed) * 3 + side * 5));
+      for (let j = 1; j <= len; j++) b.set(x, y + j, j === len ? ramp[2] : ramp[1]);
     }
   }
   // black linework between the clumps (Zelda draws a tree as outlined clumps, not a gradient):
   // a pixel is ink where the lobe that owns it changes below or to the right
   const owner = (x, y) => { let o = -1; lobes.forEach(([cx, cy, rx, ry], i) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; if (nx * nx + ny * ny <= 1) o = i; }); return o; };
-  for (let y = 0; y < 30; y++) for (let x = 0; x < W; x++) {
-    const o = owner(x, y); if (o < 0) continue;
+  for (let y = 0; y < 25; y++) for (let x = 0; x < W; x++) {
+    const o = owner(x, y); if (!b.on(x, y)) continue; if (o < 0) continue;
     const ob = owner(x, y + 1), or = owner(x + 1, y);
     if ((ob >= 0 && ob !== o && o > ob) || (or >= 0 && or !== o && o > or) || (owner(x - 1, y) >= 0 && owner(x - 1, y) !== o && o > owner(x - 1, y))) b.set(x, y, P.ink);
   }
   // leaf highlights: a few 2-pixel clusters in the lit band
   for (let i = 0; i < 9; i++) {
-    const x = 6 + Math.floor(r(10 + i) * 14), y = 4 + Math.floor(r(30 + i) * 10);
+    const x = 6 + Math.floor(r(10 + i) * 12), y = 3 + Math.floor(r(30 + i) * 9);
     if (b.hex(x, y) === ramp[3] || b.hex(x, y) === ramp[2]) { b.set(x, y, opts.hi || P.egg); if (opts.hi) b.set(x + 1, y, opts.hi); }
   }
   return b.outline();
@@ -94,18 +93,18 @@ export const SHRUB = BUSH.recolor({ [P.leaf[0]]: P.orange[1], [P.leaf[1]]: P.ora
 // reeds / cattails: tall cuttable grass, 16x22, overlapping action (heads lag the stems). Two tints: gold
 // (cattails) and russet bracken, both straight from the overworld concept.
 function reeds(sway, ramp, heads) {
-  const b = new Bmp(16, 22);
+  const b = new Bmp(16, 16);   // one tile, like Zelda's cuttable grass
   const later = [];
-  const stems = [[1, 12, 0], [3, 17, 1], [5, 13, 0], [6, 20, 1], [8, 15, 0], [10, 19, 1], [11, 12, 0], [13, 16, 1], [14, 11, 0]];
+  const stems = [[1, 8, 0], [3, 11, 1], [5, 9, 0], [6, 13, 1], [8, 10, 0], [10, 12, 1], [11, 8, 0], [13, 11, 1], [14, 7, 0]];
   for (const [x, h, head] of stems) {
-    const top = 22 - h;
-    for (let y = 21; y >= top; y--) {
+    const top = 16 - h;
+    for (let y = 15; y >= top; y--) {
       const t = (y - top) / h, dx = t < 0.3 ? sway : 0;
       b.set(x + dx, y, t > 0.75 ? ramp[0] : t > 0.4 ? ramp[1] : t > 0.15 ? ramp[2] : ramp[3]);
     }
     if (head && heads) later.push([x, top]); else b.set(x + sway, top - 1, ramp[3]);
   }
-  for (const [x, top] of later) { const hx = x + sway * 2 - (sway < 0 ? 1 : 0); b.rect(hx - 1, top, 3, 5, P.bark[1]); b.rect(hx, top, 2, 4, P.bark[2]); b.set(hx, top, P.bark[4]); b.set(hx, top + 1, P.bark[3]); b.set(hx, top - 1, ramp[3]); b.set(hx, top - 2, ramp[3]); }
+  for (const [x, top] of later) { const hx = x + sway * 2 - (sway < 0 ? 1 : 0); b.rect(hx - 1, top, 3, 4, P.bark[1]); b.rect(hx, top, 2, 3, P.bark[2]); b.set(hx, top, P.bark[4]); b.set(hx, top + 1, P.bark[3]); b.set(hx, top - 1, ramp[3]); }
   return b.outline();
 }
 const GOLD_R = [P.olive[1], P.olive[2], P.olive[3], P.olive[4]], RUST_R = [P.orange[0], P.orange[1], P.orange[2], P.orange[3]];
@@ -212,42 +211,39 @@ export const SIGN = grid([
 
 // Wick shrine: the ruined candle shrine in the fen (32x32). Unlit until the Wickstone comes home.
 function shrine(lit, f = 0) {
-  const b = new Bmp(32, 32);
+  // 3x2 tiles: a pillar on each outer tile, the arch and altar on the middle tile and a half
+  const b = new Bmp(48, 32);
   const S = [P.stone[0], P.stone[1], P.stone[2], P.stone[3]];
-  // two broken pillars + arch
-  for (const [x0, h] of [[3, 22], [24, 26]]) for (let y = 32 - h; y < 30; y++) for (let x = x0; x < x0 + 5; x++)
-    b.set(x, y, x === x0 ? S[3] : x === x0 + 4 ? S[0] : (y % 5 === 0) ? S[1] : S[2]);
-  ellipse(b, 16, 13, 10, 9, (x, y, nx, ny) => ny > 0.2 ? null : Math.hypot(nx, ny) > 0.72 ? (nx < 0 ? S[3] : S[1]) : null);
-  b.rect(8, 9, 16, 21, P.brick[1]);              // dark niche
-  ellipse(b, 16, 12, 8, 7, (x, y, nx, ny) => ny < 0.2 ? P.brick[1] : null);
-  // steps
-  for (let i = 0; i < 3; i++) for (let x = 5 + i * 2; x < 27 - i * 2; x++) { b.set(x, 31 - i * 2, S[1]); b.set(x, 30 - i * 2, i === 2 ? S[3] : S[2]); }
-  // moss on top of the pillars
-  for (const [x, y] of [[3, 10], [4, 10], [5, 9], [6, 10], [24, 6], [25, 6], [26, 5], [27, 6], [28, 6]]) { b.set(x, y, P.grass[4]); b.set(x, y + 1, P.grass[3]); }
-  // altar with three candles
-  b.rect(11, 22, 10, 3, S[2]); for (let x = 11; x < 21; x++) b.set(x, 22, S[3]);
-  for (const [x, h] of [[12, 5], [15, 7], [19, 4]]) {
+  for (const [x0, h] of [[2, 24], [38, 28]]) for (let y = 31 - h; y < 30; y++) for (let x = x0; x < x0 + 8; x++)
+    b.set(x, y, x === x0 ? S[3] : x === x0 + 7 ? S[0] : (y % 6 === 0) ? P.ink : S[2]);
+  ellipse(b, 24, 14, 15, 12, (x, y, nx, ny) => ny > 0.2 ? null : Math.hypot(nx, ny) > 0.74 ? (nx < 0 ? S[3] : S[1]) : null);
+  b.rect(12, 10, 24, 20, P.brick[1]);
+  ellipse(b, 24, 13, 11, 9, (x, y, nx, ny) => ny < 0.2 ? P.brick[1] : null);
+  for (let i = 0; i < 3; i++) for (let x = 6 + i * 3; x < 42 - i * 3; x++) { b.set(x, 31 - i * 2, S[1]); b.set(x, 30 - i * 2, i === 2 ? S[3] : S[2]); }
+  for (const [x, y] of [[2, 7], [3, 7], [4, 6], [5, 7], [6, 7], [38, 3], [39, 3], [40, 2], [41, 3], [43, 3]]) { b.set(x, y, P.moss[3]); b.set(x, y + 1, P.moss[2]); }
+  b.rect(16, 22, 16, 3, S[2]); for (let x = 16; x < 32; x++) b.set(x, 22, S[3]);
+  for (const [x, h] of [[18, 5], [23, 7], [28, 4]]) {
     b.rect(x, 22 - h, 2, h, P.egg); b.set(x + 1, 22 - h, P.cream[1]);
     for (let y = 22 - h; y < 22; y++) b.set(x + 1, y, P.cream[0]);
     if (lit) { const fl = (x + f) % 2; b.set(x, 22 - h - 1, P.flame[3]); b.set(x + fl, 22 - h - 2, P.flame[2]); b.set(x + 1 - fl, 22 - h - 3, P.flame[1]); }
     else b.set(x, 22 - h - 1, k);
   }
-  if (lit) for (const [x, y] of [[10, 14], [21, 13], [16, 8]]) b.set(x, y, P.flame[2]);
+  if (lit) for (const [x, y] of [[15, 15], [33, 14], [24, 9]]) b.set(x, y, P.flame[2]);
   return b.outline();
 }
 export const SHRINE = { dark: shrine(false), lit: [shrine(true, 0), shrine(true, 1)] };
 
-// Cave mouth into the Rootwarren (32x24): mossy stone arch over black.
+// Cave mouth into the Rootwarren: 3x2 tiles of mossy stone arch, the black mouth exactly one tile wide.
 function cave() {
-  const b = new Bmp(40, 28);
-  ellipse(b, 20, 22, 20, 20, (x, y, nx, ny) => {
-    const l = nx * 0.7 + ny * 0.7 + (hash(x >> 1, y >> 1, 9) - 0.5) * 0.2;
-    return y < 3 && hash(x, y, 3) > 0.5 ? P.grass[4] : l < -0.55 ? P.stone[3] : l < 0 ? P.stone[2] : l < 0.5 ? P.stone[1] : P.stone[0];
+  const b = new Bmp(48, 32);
+  ellipse(b, 24, 27, 23, 26, (x, y, nx, ny) => {
+    if (y < 1 || x < 1 || x > 46) return null;
+    const l = nx * 0.7 + ny * 0.7;
+    return l < -0.5 ? P.stone[3] : l < 0.25 ? P.stone[2] : P.stone[1];
   });
-  ellipse(b, 20, 27, 9, 14, (x, y, nx, ny) => ny > -0.2 ? k : Math.abs(nx) > 0.75 ? P.stone[0] : k);
-  for (let x = 0; x < 40; x++) for (let y = 0; y < 4; y++) if (b.on(x, y) && hash(x, y, 1) > 0.4) b.set(x, y, y < 2 ? P.grass[4] : P.grass[3]);
-  // roots dangling over the mouth
-  for (const [x, l] of [[14, 5], [17, 3], [24, 6], [27, 4]]) for (let j = 0; j < l; j++) b.set(x + (j > 2 ? 1 : 0), 13 + j, P.bark[2]);
+  ellipse(b, 24, 32, 8, 18, (x, y, nx, ny) => Math.abs(nx) > 0.8 && ny < 0 ? P.stone[0] : k);
+  for (let x = 0; x < 48; x++) for (let y = 0; y < 5; y++) if (b.on(x, y) && hash(x, y, 1) > 0.4) b.set(x, y, y < 3 ? P.moss[3] : P.moss[2]);
+  for (const [x, l] of [[18, 5], [21, 3], [27, 6], [30, 4]]) for (let j = 0; j < l; j++) b.set(x + (j > 2 ? 1 : 0), 15 + j, P.bark[2]);
   return b.outline();
 }
 export const CAVE = cave();
@@ -282,7 +278,7 @@ function patch(seed) {
   return b;
 }
 export const PATCHES = [0, 1, 2, 3].map(s => patch(70 + s));
-export const TREE_SHADOW = (() => { const b = new Bmp(36, 12); ellipse(b, 18, 6, 17, 5.5, P.sod); return b; })();   // one flat shade
+
 
 
 // ---------- set pieces after the overworld concept ----------
@@ -307,24 +303,23 @@ export const FENCE = grid([
 export const POST = grid(['..kkkk..', '.k4332k.', '.k3221k.', '.k3221k.', '.k3221k.', '.k3211k.', 'kw3211wk', 'kwwkkwwk', '.kkkkkk.'],
   { k, 1: P.bark[1], 2: P.bark[2], 3: P.bark[3], 4: P.bark[4], w: P.water[4] });
 // mossy stone statue of a hooded figure (16x24)
-export const STATUE = (() => {
-  const b = new Bmp(16, 26), S = P.stone;
-  ellipse(b, 8, 6, 4, 4.5, (x, y, nx, ny) => nx + ny < -0.4 ? S[4] : nx + ny < 0.4 ? S[3] : S[2]);
-  for (let y = 9; y < 20; y++) { const w = 3 + (y - 9) * 0.35; for (let x = Math.round(8 - w); x <= Math.round(8 + w); x++) b.set(x, y, x < 7 ? S[3] : x > 10 ? S[1] : S[2]); }
-  b.set(7, 6, S[0]); b.set(9, 6, S[0]);
-  b.rect(2, 20, 12, 5, S[2]); for (let x = 2; x < 14; x++) { b.set(x, 20, S[4]); b.set(x, 24, S[1]); }
-  for (const [x, y] of [[5, 3], [6, 2], [7, 2], [9, 11], [10, 12], [3, 20], [4, 20], [11, 20], [12, 21], [5, 15], [6, 16]]) b.set(x, y, P.moss[2 + (x % 2)]);
+export const STATUE = (() => {      // 1x2 tiles
+  const b = new Bmp(16, 32), S = P.stone;
+  ellipse(b, 8, 8, 4.5, 5, (x, y, nx, ny) => nx + ny < -0.4 ? S[4] : nx + ny < 0.4 ? S[3] : S[2]);
+  for (let y = 12; y < 25; y++) { const w = 3 + (y - 12) * 0.32; for (let x = Math.round(8 - w); x <= Math.round(8 + w); x++) b.set(x, y, x < 7 ? S[3] : x > 10 ? S[1] : S[2]); }
+  b.set(6, 8, k); b.set(10, 8, k);
+  b.rect(1, 25, 14, 6, S[2]); for (let x = 1; x < 15; x++) { b.set(x, 25, S[4]); b.set(x, 30, S[1]); }
+  for (const [x, y] of [[5, 4], [6, 3], [7, 3], [9, 14], [10, 15], [2, 25], [3, 25], [12, 25], [13, 26], [5, 19], [6, 20]]) b.set(x, y, P.moss[2 + (x % 2)]);
   return b.outline();
 })();
-// dungeon: mossy stone pillar block (16x22)
-export const PILLAR = (() => {
-  const b = new Bmp(16, 22), S = P.stone;
-  b.rect(1, 2, 14, 20, S[1]);
-  for (let y = 2; y < 22; y++) { b.set(1, y, S[2]); b.set(2, y, S[2]); b.set(14, y, S[0]); }
-  b.rect(1, 2, 14, 5, S[3]); for (let x = 1; x < 15; x++) { b.set(x, 2, S[4]); b.set(x, 6, S[1]); }
-  for (let y = 9; y < 22; y += 5) for (let x = 2; x < 14; x++) b.set(x, y, S[0]);
-  for (let x = 1; x < 15; x++) { if (hash(x, 7, 2) < 0.75) b.set(x, 2, P.moss[2]); if (hash(x, 8, 2) < 0.5) b.set(x, 3, P.moss[1]); if (hash(x, 9, 2) < 0.3) b.set(x, 1, P.moss[3]); }
-  for (const [x, y] of [[3, 8], [3, 9], [4, 10], [12, 14], [12, 15], [11, 16], [5, 18], [6, 18]]) b.set(x, y, P.moss[1 + (y % 2)]);
+export const PILLAR = (() => {      // 1x2 tiles: capital, banded shaft with black joints, base
+  const b = new Bmp(16, 32), S = P.stone;
+  b.rect(1, 1, 14, 30, S[2]);
+  for (let y = 1; y < 31; y++) { b.set(1, y, S[3]); b.set(2, y, S[3]); b.set(13, y, S[1]); b.set(14, y, S[1]); }
+  b.rect(1, 1, 14, 5, S[3]); for (let x = 1; x < 15; x++) { b.set(x, 1, S[4]); b.set(x, 6, k); b.set(x, 25, k); }
+  for (let y = 12; y < 25; y += 6) for (let x = 2; x < 14; x++) b.set(x, y, k);
+  b.rect(1, 26, 14, 5, S[1]);
+  for (let x = 1; x < 15; x++) { if (hash(x, 7, 2) < 0.75) b.set(x, 1, P.moss[2]); if (hash(x, 8, 2) < 0.5) b.set(x, 2, P.moss[1]); }
   return b.outline();
 })();
 // dungeon: thick roots spilling from a corner down the wall and over the floor (48x48), and its mirror

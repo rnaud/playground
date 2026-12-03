@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=5';
-import { T, SOLID } from './tiles.js?v=5';
+import { rng, hash } from './pix.js?v=6';
+import { T, SOLID } from './tiles.js?v=6';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -131,7 +131,7 @@ export function buildOverworld(seed = 7) {
   A.add({ type: 'cave', x: cave.x * TILE + 8, y: cave.y * TILE + 15, tx: cave.x, ty: cave.y, solid: [] });
   // concept set pieces: a fence by the start clearing, a mossy statue beside the shrine, mesa chests
   for (let x = start.x - 7; x <= start.x - 4; x++) A.add({ type: 'fence', x: x * TILE + 8, y: (start.y + 2) * TILE + 14, tx: x, ty: start.y + 2, solid: [[x, start.y + 2]] });
-  A.add({ type: 'statue', x: (shrine.x + 3) * TILE + 8, y: (shrine.y - 1) * TILE + 15, tx: shrine.x + 3, ty: shrine.y - 1, solid: [[shrine.x + 3, shrine.y - 1]] });
+  A.add({ type: 'statue', x: (shrine.x + 3) * TILE + 8, y: (shrine.y - 1) * TILE + 15, tx: shrine.x + 3, ty: shrine.y - 1, solid: [[shrine.x + 3, shrine.y - 1], [shrine.x + 3, shrine.y - 2]] });
   mesas.forEach((m, i) => {
     const x = m.x0 + (m.w >> 1), y = m.y0 + m.h - 2 >= m.y0 ? m.y0 + m.h - 2 : m.y0;
     if (i === 0) A.add({ type: 'chest', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], item: 'seedPile', id: 'mesa-chest' });
@@ -164,17 +164,18 @@ export function buildOverworld(seed = 7) {
   for (let tries = 0; tries < 300; tries++) {
     const x = R.int(6, W - 7), y = R.int(ridge[x] + 6, H - 6);
     if (![-2, -1, 0, 1, 2].every(dx => [-1, 0, 1].every(dy => isOpen(x + dx, y + dy) && A.get(x + dx, y + dy) === T.GRASS)) || reserved(x, y) || near(start, x, y, 7)) continue;
-    for (let a = 0; a < 9; a++) { const ang = a / 9 * Math.PI * 2; A.add({ type: 'mushroom1', x: x * TILE + 8 + Math.cos(ang) * 22, y: y * TILE + 10 + Math.sin(ang) * 14, tx: -1, ty: -1, deco: true }); }
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(Math.hypot(dx, dy) - 2) < 0.5 && A.get(x + dx, y + dy) === T.GRASS)   // a ring of mushroom tiles
+      A.add({ type: 'mushrooms', x: (x + dx) * TILE + 8, y: (y + dy) * TILE + 15, tx: x + dx, ty: y + dy, deco: true });
     A.add({ type: 'chest', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], item: 'seedPile', id: 'ring-chest' });
     break;
   }
   // border forest, then scattered forest
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
     const edge = x < 3 || y < 3 || x > W - 4 || y > H - 4;
-    const jx = x + (hash(x, y, 3) < 0.5 ? 0 : 1), jy = y + (hash(x, y, 4) < 0.5 ? 0 : 1);
+    const jx = x, jy = y + 1;   // trees sit on the 2-tile grid, as in Zelda's tidy forest walls
     const dens = forest(jx / 6, jy / 6);
     const onRidge = jy < ridge[jx];
-    if ((edge || dens > 0.62 || onRidge) && (A.get(jx, jy) !== T.HIGH || onRidge) && isOpen(jx, jy) && isOpen(jx + 1, jy) && !reserved(jx, jy) && A.get(jx, jy + 1) !== T.PATH && A.get(jx + 1, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
+    if ((edge || dens > 0.62 || onRidge) && (A.get(jx, jy) !== T.HIGH || onRidge) && isOpen(jx, jy) && isOpen(jx + 1, jy) && isOpen(jx, jy - 1) && isOpen(jx + 1, jy - 1) && !reserved(jx, jy) && !reserved(jx, jy - 1) && A.get(jx, jy + 1) !== T.PATH && A.get(jx + 1, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
       addTree(A, jx, jy, R);
   }
   // flora by rules
@@ -218,7 +219,7 @@ export function buildOverworld(seed = 7) {
 
 function addTree(A, tx, ty, R) {
   const autumn = hash(tx, ty, 9) < 0.25;
-  A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 2 : 3)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid: [[tx, ty], [tx + 1, ty]] });
+  A.add({ type: 'tree', variant: autumn ? 'autumn' : 'willow', v: Math.floor(hash(tx, ty, 10) * (autumn ? 2 : 3)), x: tx * TILE + 16, y: ty * TILE + 15, tx, ty, solid: [[tx, ty], [tx + 1, ty], [tx, ty - 1], [tx + 1, ty - 1]] });   // a 2x2 block
 }
 
 // ---------- the Rootwarren ----------

@@ -3,8 +3,8 @@
 // 3 views (down, right, up); left is right mirrored. Walk = 4 frames: alternating legs, a 1 px dip on the passing beat.
 // Squash / stretch frames are made by removing / doubling whole pixel rows and columns (volume kept), never
 // by scaling, so every frame stays on the pixel grid. The scarf tail is drawn live in game.js (follow-through).
-import { P } from '../palette.js?v=5';
-import { Bmp, grid, ellipse } from '../pix.js?v=5';
+import { P } from '../palette.js?v=6';
+import { Bmp, grid, ellipse } from '../pix.js?v=6';
 
 const K = {
   b: P.bark[1], k: P.ink, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3], e: P.egg,

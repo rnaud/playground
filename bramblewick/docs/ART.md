@@ -77,6 +77,11 @@ General pixel-art craft:
    things you interact with.
 6. **Solid shadows.** A flat dark blob under characters, never a dither.
 7. **Framed HUD.** B/A item slots, counters with dim leading zeros, hearts on the right.
+8. **Everything sits on the 16 px tile grid.** Every prop is a whole number of tiles and is anchored to a
+   tile corner: trees are 2x2 solid blocks in tidy forest walls, reeds fill one tile, the shrine and cave are 3x2,
+   the statue and pillars 1x2, the mushroom ring is a ring of mushroom tiles, and dungeon flagstones are 2x2 with
+   seams on tile edges. Path edges fray inside the path tile; a grass tile is always pure grass. Only characters,
+   pickups and effects move freely.
 
 ## Palette (83 colours, ramps dark to light)
 

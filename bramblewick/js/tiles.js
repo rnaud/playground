@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=5';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=5';
+import { P } from './palette.js?v=6';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=6';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -79,7 +79,10 @@ const EDGE = 0.5;
 function blended(x, y, eb, cb, vx, vy) {
   const b = grass(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt, S = P.stone;
   const E = new Float32Array(256);
-  const ev = (lx, ly) => field(eb, lx, ly) + (wnoise(wx0 + lx, wy0 + ly) - 0.5) * 1.0;
+  // the blend stays inside the earth tiles (Zelda/Mina: every tile is either grass or path; the path tile carries
+  // its own ragged edge). A pixel can only be earth if the tile it lies in is an earth tile.
+  const own = (lx, ly) => (eb >> ((Math.floor(ly / 16) + 1) * 3 + (Math.floor(lx / 16) + 1))) & 1;
+  const ev = (lx, ly) => own(lx, ly) ? field(eb, lx, ly) - 0.22 + (wnoise(wx0 + lx, wy0 + ly) - 0.5) * 0.4 : -1;
   for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) E[ly * 16 + lx] = ev(lx, ly);
   const e = (lx, ly) => lx >= 0 && ly >= 0 && lx < 16 && ly < 16 ? E[ly * 16 + lx] : ev(lx, ly);
   // earth bed: flat dirt with sparse 2x1 specks on a world lattice
@@ -92,7 +95,7 @@ function blended(x, y, eb, cb, vx, vy) {
   const cxa = Math.floor((wx0 - 8) / 8), cxb = Math.floor((wx0 + 24) / 8), cya = Math.floor((wy0 - 8) / 7), cyb = Math.floor((wy0 + 24) / 7);
   if (cb) for (let cy = cya; cy <= cyb; cy++) for (let cx = cxa; cx <= cxb; cx++) {
     const sx = cx * 8 + (cy & 1 ? 4 : 0) + 4 + (hash(cx, cy, 321) - 0.5) * 2 - wx0, sy = cy * 7 + 3.5 + (hash(cx, cy, 322) - 0.5) * 1.5 - wy0;
-    const cf = field(cb, sx, sy) + (wnoise(wx0 + sx, wy0 + sy) - 0.5) * 0.75;
+    const cf = field(cb, sx, sy) - 0.22 + (wnoise(wx0 + sx, wy0 + sy) - 0.5) * 0.4;
     if (cf < 0.6 || (cf < 0.72 && hash(cx, cy, 325) < (0.72 - cf) * 6)) continue;   // stones thin out toward the edge
     const sh = Math.min(1, (cf - 0.6) / 0.25), rx = 1.6 + sh * 1.1 + hash(cx, cy, 323) * 1.0, ry = 1.3 + sh * 0.7 + hash(cx, cy, 324) * 0.7;
     ellipse(b, sx, sy, rx, ry, (px, py, nx, ny) => {
@@ -217,19 +220,19 @@ function vnoise(x, y) {
   return (n(x0, y0) * (1 - sx) + n(x0 + 1, y0) * sx) * (1 - sy) + (n(x0, y0 + 1) * (1 - sx) + n(x0 + 1, y0 + 1) * sx) * sy;
 }
 function floor(tx, ty) {
-  // world-space layout over an 8x8-tile tile-able block: worn 32x24 flagstones in running bond, sunk into
+  // world-space layout over an 8x8-tile tile-able block: worn 32x32 flagstones in running bond, sunk into
   // mottled packed earth. Some stones are worn away entirely; seams are dark with a lit top-left lip.
   const b = new Bmp(16, 16), D = P.floor, r = i => hash(tx, ty, 120 + i);
-  const stone = (X, Y) => { const row = Math.floor(Y / 24), col = Math.floor((X + (row % 2) * 16) / 32); return [col, row, (X + (row % 2) * 16) % 32, Y % 24]; };
+  const stone = (X, Y) => { const row = Math.floor(Y / 32), col = Math.floor((X + (row % 2) * 16) / 32); return [col, row, (X + (row % 2) * 16) % 32, Y % 32]; };   // 2x2-tile slabs, seams on tile edges
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const X = (tx * 16 + x) & 127, Y = (ty * 16 + y) & 127;
     const [c, rw, u, v] = stone(X, Y), keep = hash(c & 3, rw & 7, 77) < 0.7, lit = hash(c & 3, rw & 7, 78);
     const m = vnoise(X / 9, Y / 7);
     let col = m < 0.22 ? D[1] : D[2];   // flat fill, one large worn patch shade
     if (keep) {
-      if (u === 31 || v === 23) col = P.ink;   // bold black seams (Mina)
+      if (u === 31 || v === 31) col = P.ink;   // bold black seams (Mina)
       else if ((u === 0 || v === 0) && lit > 0.3) col = D[3];
-      if (u === 31 && v === 23) col = D[0];
+      if (u === 31 && v === 31) col = D[0];
     }
     b.set(x, y, col);
   }
