@@ -1,12 +1,13 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES } from './pixel.js?v=20261203h';
+import { HIRES, SHAPES, FINE } from './pixel.js?v=20261203i';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
 // hi-res bakes the ground finer (2.5x, 4400 x 4400) and filters it smoothly; the pixel look keeps PPU
-const TPU = HIRES ? 20 : PPU;
+const TPU = HIRES ? 20 : PPU * FINE;
+const WPU = PPU * FINE;   // water texels per world unit in the pixel looks
 export const START = { x: 0, z: 60 };
 export const CAMP = { x: -7, z: 64 };
 export const POND = { x: 40, z: 16, r: 11 };
@@ -546,7 +547,7 @@ export function buildGround(scene) {
     const px = Math.floor((x + HALF) * TPU), py = Math.floor((z + HALF) * TPU);
     const b = R();
     ctx.fillStyle = LOOK.specks[b < 0.6 ? 0 : b < 0.85 ? 1 : 2];
-    if (HIRES) {   // a little rounded dash instead of a run of hard pixels
+    if (SHAPES) {   // a little rounded dash instead of a run of hard pixels
       const w = (R() < 0.5 ? 3 : 2) * KS, two = R() < 0.3;
       ctx.beginPath(); ctx.ellipse(px + w / 2, py + KS / 2, w / 2, KS * 0.45, 0, 0, Math.PI * 2); ctx.fill();
       if (two) { ctx.beginPath(); ctx.arc(px + KS * 1.5, py - KS * 0.5, KS * 0.45, 0, Math.PI * 2); ctx.fill(); }
@@ -581,8 +582,8 @@ export function tuftGeometry(seed, blades, hMin, hMax, tips, base, spread = 0.5)
     const r = R(), tip = tips[r < 0.34 ? 0 : r < 0.74 ? 1 : 2].clone().multiplyScalar(0.92 + R() * 0.16);
     // a square-ended strip: dark root, then the tip colour over the top two thirds
     // hi-res: the blade narrows to a point and bows outwards a little, instead of a square-ended strip
-    const rows = HIRES ? [[0, 0, base, 1], [0.42, 0.7, tip, 0.8], [1, 1.8, tip, 0.04]] : [[0, 0, base, 1], [0.42, 0.7, tip, 1], [1, 1.8, tip, 1]];
-    const bow = HIRES ? [0, 0.55, 1.6] : [0, 0.42, 1];
+    const rows = SHAPES ? [[0, 0, base, 1], [0.42, 0.7, tip, 0.8], [1, 1.8, tip, 0.04]] : [[0, 0, base, 1], [0.42, 0.7, tip, 1], [1, 1.8, tip, 1]];
+    const bow = SHAPES ? [0, 0.55, 1.6] : [0, 0.42, 1];
     for (let k = 0; k < 2; k++) {
       const [f0, s0, c0, w0] = rows[k], [f1, s1, c1, w1] = rows[k + 1];
       const y0 = h * f0, y1 = h * f1, x0 = bx + lx * bow[k], z0 = bz + lz * bow[k], x1 = bx + lx * bow[k + 1], z1 = bz + lz * bow[k + 1];
@@ -613,7 +614,7 @@ function flowerGeometry(seed, palette) {
   for (let i = 0; i < n; i++) {
     const h = 0.14 + R() * 0.12, c = palette[Math.floor(R() * palette.length)].clone().multiplyScalar(1.1 + R() * 0.15);
     const arm = 0.115, bar = 0.042;
-    if (HIRES) {   // hi-res: five petals round a pale eye
+    if (SHAPES) {   // five petals round a pale eye
       const r0 = R() * 6.28, put = (P, cc) => { for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...P[j]); col.push(cc.r, cc.g, cc.b); sw.push(h * 1.5); nor.push(0, 1, 0); } };
       for (let k = 0; k < 5; k++) { const a = r0 + k * 1.2566, u = Math.cos(a) * 0.055, v = Math.sin(a) * 0.055; put(leafShape(x + u, h + v * 0.6, z - v * 0.8, 0.05, a), c); }
       put(leafShape(x, h + 0.001, z - 0.004, 0.022, r0), c.clone().lerp(new THREE.Color(1, 0.95, 0.7), 0.7));
@@ -768,7 +769,7 @@ export function leafGeometry(seed, blobs, density, size, swayAmt = 0.06, ramp = 
       L *= 0.7 + 0.3 * (depth - 0.8) / 0.26;
       const c = pal[Math.max(0, Math.min(4, Math.floor(L * 5)))];
       const sz = size * (0.75 + R() * 0.5), ux = sz, vy = sz * 0.6, vz = -sz * 0.8;
-      const P = HIRES ? leafShape(x, y, z, sz, R() * Math.PI) : [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
+      const P = SHAPES ? leafShape(x, y, z, sz, R() * Math.PI) : [[x - ux, y - vy, z - vz], [x + ux, y - vy, z - vz], [x + ux, y + vy, z + vz], [x - ux, y + vy, z + vz]];
       for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...P[k]); col.push(c.r, c.g, c.b); sw.push(swayAmt * 0.3 * y); nor.push(0, 1, 0); }
     }
   }
@@ -1270,7 +1271,7 @@ export function buildProps(scene, cols, { dense = false } = {}) {   // dense: pa
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
       void main(){
         // snap to the ground's texel grid so the water is pixel art like everything else (hi-res: no snap)
-        vec2 p = ${HIRES ? 'vWorld.xz' : `(floor(vWorld.xz * ${PPU}.0) + 0.5) / ${PPU}.0`};
+        vec2 p = ${HIRES ? 'vWorld.xz' : `(floor(vWorld.xz * ${WPU}.0) + 0.5) / ${WPU}.0`};
         float d = length(p - uC.xz) / uC.y + (vn(p * 0.7) - 0.5) * 0.1;
         if (d > 1.0) discard;
         // stepped depth bands, gently wobbling
@@ -1286,7 +1287,7 @@ ${HIRES ? `        // hi-res: the same bands, with their edges blended over one 
         float hv = h21(floor(vWorld.xz * 24.0));`
   : `        vec3 col = band < 0.5 ? lin(vec3(${LOOK.water[0].join(', ')})) : band < 0.74 ? lin(vec3(${LOOK.water[1].join(', ')})) : band < 0.9 ? lin(vec3(${LOOK.water[2].join(', ')})) : lin(vec3(${LOOK.water[3].join(', ')}));
         // a dithered seam between bands
-        float hv = h21(floor(vWorld.xz * ${PPU}.0));
+        float hv = h21(floor(vWorld.xz * ${WPU}.0));
         if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(${LOOK.water[0].join(', ')}));`}
         // drifting ripple dashes, a few texels long, on alternate rows
         float row = floor(vWorld.z * ${PPU}.0), sp = 1.2 + h21(vec2(row, 3.0)) * 1.6;

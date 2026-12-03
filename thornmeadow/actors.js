@@ -1,8 +1,8 @@
 // Thornmeadow — characters and set pieces, built from boxes (rounded in hi-res).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203h';
-import { HIRES } from './pixel.js?v=20261203h';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203i';
+import { SHAPES } from './pixel.js?v=20261203i';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();
@@ -19,13 +19,13 @@ function roundedBox(w, h, d) {
 }
 // hi-res: swap every scaled unit box under root for a rounded box of that size (stones, runes, pickups)
 function roundify(root) {
-  if (HIRES) root.traverse((m) => { if (m.isMesh && m.geometry === boxG) { m.geometry = roundedBox(m.scale.x, m.scale.y, m.scale.z); m.scale.set(1, 1, 1); } });
+  if (SHAPES) root.traverse((m) => { if (m.isMesh && m.geometry === boxG) { m.geometry = roundedBox(m.scale.x, m.scale.y, m.scale.z); m.scale.set(1, 1, 1); } });
   return root;
 }
 export function box(parent, w, h, d, color, x = 0, y = 0, z = 0, mats) {
-  const m = new THREE.Mesh(HIRES ? roundedBox(w, h, d) : boxG, mats ? lambert(color) : shared(color));
+  const m = new THREE.Mesh(SHAPES ? roundedBox(w, h, d) : boxG, mats ? lambert(color) : shared(color));
   if (mats) mats.push(m.material);
-  if (!HIRES) m.scale.set(w, h, d);
+  if (!SHAPES) m.scale.set(w, h, d);
   m.position.set(x, y, z);
   m.castShadow = true; m.receiveShadow = true;
   parent.add(m);
@@ -93,7 +93,7 @@ function makeHeroHi() {
 }
 
 export function makeHero() {
-  if (HIRES) return makeHeroHi();
+  if (SHAPES) return makeHeroHi();
   // Matches the reference: steel helmet with a bright crown, big dark-red round shield carried in front,
   // mustard cape streaming behind, blue trousers, sword resting upright on the shoulder.
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), mats = [];
@@ -336,7 +336,7 @@ function makePickupHi(kind, root) {
 }
 export function makePickup(kind) {
   const root = new THREE.Group();
-  if (HIRES && makePickupHi(kind, root)) {
+  if (SHAPES && makePickupHi(kind, root)) {
     // (built above)
   } else if (kind === 'heart' || kind === 'container') {
     const c = kind === 'container' ? 0xff6080 : 0xe8443a, s = kind === 'container' ? 1.6 : 1;
@@ -361,8 +361,8 @@ export function makePickup(kind) {
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshBasicMaterial({ color }));
     m.scale.set(0.75 * k, 1.3 * k, 0.75 * k); root.add(m);
     if (LOOK.gemOutline) { const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshBasicMaterial({ color: 0x140c24, side: THREE.BackSide })); m.add(o); }
-    const hi = HIRES ? new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })) : new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    if (HIRES) hi.scale.set(1, 1.4, 1); else hi.scale.set(0.05, 0.08, 0.05);
+    const hi = SHAPES ? new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })) : new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    if (SHAPES) hi.scale.set(1, 1.4, 1); else hi.scale.set(0.05, 0.08, 0.05);
     hi.position.set(-0.05, 0.08, 0.1); root.add(hi);
   }
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });

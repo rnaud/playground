@@ -8,11 +8,24 @@
 // The sun's shadow camera gets the same treatment against the shadow-map grid.
 import * as THREE from 'three';
 
-// Hi-res is the default: draw at the screen's own resolution with 4x MSAA, no snapping and no pixel dither (see
-// game.js resize()). ?res=pixel brings back the chunky low-res look. The reference-scenes page always stays pixel:
-// it recreates pixel-art references 1:1.
-const RES = new URLSearchParams(location.search).get('res');
-export const HIRES = !location.pathname.includes('/scenes/') && RES !== 'pixel';
+// Three looks, picked with ?res= (the \\ key cycles them):
+//   default     fine pixels: the snapped, dithered pixel look on a grid FINE times finer than the classic one, so it
+//               stays chunky but crisp on a 4K screen. Rounded characters and pointed foliage (SHAPES).
+//   ?res=smooth native resolution with 4x MSAA, no snapping and no pixel dither (HIRES), same shapes.
+//   ?res=pixel  the classic chunky low-res look with the blocky shapes.
+// The reference-scenes page always stays classic: it recreates pixel-art references 1:1.
+const RES = location.pathname.includes('/scenes/') ? 'pixel' : new URLSearchParams(location.search).get('res');
+export const LOOKS = ['fine', 'smooth', 'pixel'];
+export const LOOK_NAME = RES === 'smooth' || RES === 'pixel' ? RES : 'fine';
+export const HIRES = LOOK_NAME === 'smooth';
+export const SHAPES = LOOK_NAME !== 'pixel';
+export const FINE = LOOK_NAME === 'fine' ? 2 : 1;   // scene pixels per classic pixel, along each axis
+// URL query for the next look, for the \\ key
+export function nextLookSearch() {
+  const q = new URLSearchParams(location.search), n = LOOKS[(LOOKS.indexOf(LOOK_NAME) + 1) % LOOKS.length];
+  if (n === 'fine') q.delete('res'); else q.set('res', n);
+  return q.toString();
+}
 export const MARGIN = 1;   // extra low-res pixels drawn on each side, to cover the sub-pixel shift
 
 const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3();

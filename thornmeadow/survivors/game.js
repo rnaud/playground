@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261203h';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261203h';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261203h';
+} from '../world.js?v=20261203i';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261203i';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261203i';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES } from '../pixel.js?v=20261203h';
+import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES, FINE, nextLookSearch } from '../pixel.js?v=20261203i';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -82,8 +82,12 @@ function resize() {
     let k = scale * Math.min(2, devicePixelRatio || 1);
     k = Math.min(k, Math.sqrt(3840 * 2160 / ((W + 2 * MARGIN) * (H + 2 * MARGIN))));
     renderer.setSize(Math.round(W * k), Math.round(H * k), false); rt.setSize(Math.round((W + 2 * MARGIN) * k), Math.round((H + 2 * MARGIN) * k));
+  } else if (FINE > 1) {
+    // fine pixels: the scene grid is FINE times the layout grid, each scene pixel a whole number of device pixels
+    const p = Math.max(1, Math.round(scale * (devicePixelRatio || 1) / FINE));
+    renderer.setSize(W * FINE * p, H * FINE * p, false); rt.setSize(W * FINE + 2 * MARGIN, H * FINE + 2 * MARGIN);
   } else { renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN); }
-  post.material.uniforms.uRes.value.set(W, H);
+  post.material.uniforms.uRes.value.set(W * (HIRES ? 1 : FINE), H * (HIRES ? 1 : FINE));
   
   hudC.width = W; hudC.height = H;
 }
@@ -93,7 +97,7 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(LOOK.hemiSky, LOOK.hemiGround, LOOK.hemi); scene.add(hemi);
 const sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunI);
 const SUN_DIR = new THREE.Vector3(1, 1.25, -0.35).normalize();
-sun.castShadow = true; sun.shadow.mapSize.set(HIRES ? 4096 : 2048, HIRES ? 4096 : 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(FINE > 1 || HIRES ? 4096 : 2048, FINE > 1 || HIRES ? 4096 : 2048);
 Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 140 });
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -1070,7 +1074,7 @@ function digits(n, x, y, color = '#f4f0dc', s = 1) {
   }
 }
 const proj = new THREE.Vector3();
-function toScreen(x, y, z) { proj.set(x, y, z).project(camera); return [Math.round((proj.x * 0.5 + 0.5) * (W + 2 * MARGIN) - MARGIN - post.material.uniforms.uOff.value.x), Math.round((-proj.y * 0.5 + 0.5) * (H + 2 * MARGIN) - MARGIN + post.material.uniforms.uOff.value.y)]; }
+function toScreen(x, y, z) { proj.set(x, y, z).project(camera); return [Math.round(((proj.x * 0.5 + 0.5) * (W * FINE + 2 * MARGIN) - MARGIN - post.material.uniforms.uOff.value.x) / FINE), Math.round(((-proj.y * 0.5 + 0.5) * (H * FINE + 2 * MARGIN) - MARGIN + post.material.uniforms.uOff.value.y) / FINE)]; }
 const timerEl = $('timer'), killsEl = $('kills');
 function drawHud(dt) {
   hud.clearRect(0, 0, W, H);
@@ -1122,9 +1126,9 @@ function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * 6);
   cam.x += (hero.x - cam.x) * k; cam.z += (hero.z - cam.z) * k;
   const s = G.shake > 0 ? G.shake * 0.6 : 0, ox = rand(-s, s), oz = rand(-s, s), D = 32;
-  frameCamera(camera, D, (W + 2 * MARGIN) / (H + 2 * MARGIN));
+  frameCamera(camera, D, (W * FINE + 2 * MARGIN) / (H * FINE + 2 * MARGIN));
   camera.position.set(cam.x + ox, D * TILT[0], cam.z + D * TILT[1] + oz); camera.lookAt(cam.x + ox, 0, cam.z + oz);
-  const off = snapCamera(camera, H + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]); U.uPix.value.set(off[2], off[3]);
+  const off = snapCamera(camera, H * FINE + 2 * MARGIN); post.material.uniforms.uOff.value.set(off[0], off[1]); U.uPix.value.set(off[2], off[3]);
   snapShadow(sun, cam.x, cam.z, SUN_DIR);
   U.uPlayer.value.set(hero.x, 0, hero.z);
 }
@@ -1206,7 +1210,7 @@ if (Q.has('debug')) window.TS = { G, hero, enemies, gems, dropGem, owned, items,
 // \ flips between hi-res and the chunky pixel look (reloads)
 addEventListener('keydown', (e) => {
   if (e.code !== 'Backslash') return;
-  const q = new URLSearchParams(location.search); if (HIRES) q.set('res', 'pixel'); else q.delete('res'); location.search = q.toString();
+  location.search = nextLookSearch();
 });
 addEventListener('keydown', (e) => {
   if (e.code !== 'BracketRight' && e.code !== 'BracketLeft') return;
