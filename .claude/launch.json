@@ -40,6 +40,16 @@
         "8171"
       ],
       "port": 8171
+    },
+    {
+      "name": "bramblewick",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8190"
+      ],
+      "port": 8190
     }
   ]
 }
