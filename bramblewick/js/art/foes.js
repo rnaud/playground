@@ -1,13 +1,13 @@
 // Enemies, authored pixel by pixel after references/gen/enemies.png. 16x16 unless noted.
 // Each has an anticipation frame (the tell before it acts), so the player can read and react.
-import { P } from '../palette.js?v=6';
-import { Bmp, grid, ellipse } from '../pix.js?v=6';
-import { squash } from './hero.js?v=6';
+import { P } from '../palette.js?v=7';
+import { Bmp, grid, ellipse } from '../pix.js?v=7';
+import { squash } from './hero.js?v=7';
 
 const k = P.ink;
 
 // Toadstool: hops at you. Frames: stand, crouch (tell), air (stretched), land (squashed).
-const TOAD_K = { k, 1: P.red[1], 2: P.red[2], 3: P.red[3], e: P.egg, f: P.cream[1], F: P.cream[0], r: P.red[0] };
+const TOAD_K = { k, 1: P.water[1], 2: P.water[2], 3: P.water[3], e: P.egg, f: P.cream[1], F: P.cream[0], r: P.water[0] };   // blue caps: red is Tansy's alone
 const TOAD = [          // 16x18: cap and face are the head (12 rows), then a stubby torso with arms, legs and feet
   '.....kkkkkk.....',
   '...kk3ee222kk...',
@@ -155,21 +155,21 @@ const mUp = grid(MOTH_UP, MOTH_K), mDown = grid(MOTH_DOWN, MOTH_K);
 // wingbeat: up, mid (the down pose with its body lifted a pixel), down, mid
 export const MOTH = [mUp, squash(mDown, -1, 6), mDown, squash(mDown, -1, 6)];
 
-// The Toadstool Matriarch, dungeon boss: 40x36, drawn with pixel-centre ellipses in hard bands.
+// The Toadstool Matriarch (violet: the boss colour), dungeon boss: 40x36, drawn with pixel-centre ellipses in hard bands.
 // Frames: stand, crouch (tell), air (stretch), land (squash), hurt.
 function matriarch() {
   const b = new Bmp(40, 44);
   // body under the head: a round torso with stubby arms, then two legs with broad feet
   ellipse(b, 20, 36, 9, 5, (x, y, nx, ny) => nx < -0.5 || ny > 0.45 ? P.cream[0] : P.cream[1]);
   for (const ax of [8, 32]) ellipse(b, ax, 33, 2.6, 3.6, (x, y, nx) => nx < 0 ? P.cream[1] : P.cream[0]);
-  for (const lx of [13, 23]) { b.rect(lx, 39, 4, 2, P.cream[0]); b.rect(lx - 2, 41, 8, 2, P.red[1]); b.rect(lx - 1, 41, 3, 1, P.red[2]); }
+  for (const lx of [13, 23]) { b.rect(lx, 39, 4, 2, P.cream[0]); b.rect(lx - 2, 41, 8, 2, P.violet[1]); b.rect(lx - 1, 41, 3, 1, P.violet[2]); }
   // stem / face
   ellipse(b, 20, 25, 11, 8.5, (x, y, nx, ny) => (nx < -0.55 || ny > 0.5) ? P.cream[0] : P.cream[1]);
   // cap: a wide dome, banded from the top-left light
   ellipse(b, 20, 15, 19, 12, (x, y, nx, ny) => {
     if (ny > 0.45) return null;
     const l = nx * 0.6 + ny * 0.8 + (((x * 7 + y * 3) % 5) === 0 ? 0.06 : 0);   // staggered band edges
-    return ny > 0.28 ? P.red[0] : l < -0.62 ? P.red[3] : l < 0.05 ? P.red[2] : P.red[1];
+    return ny > 0.28 ? P.violet[0] : l < -0.62 ? P.violet[3] : l < 0.05 ? P.violet[2] : P.violet[1];
   });
   // spots: 2x2 / 3x3 eggshell clusters with a 1 px shade, placed by hand
   for (const [x, y, s] of [[9, 9, 3], [17, 5, 3], [27, 8, 3], [33, 13, 2], [13, 15, 2], [22, 12, 2], [5, 15, 2]]) {

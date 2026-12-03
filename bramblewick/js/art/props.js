@@ -1,9 +1,20 @@
 // Props: trees, bushes, reeds, rocks, chests, candles, pickups, HUD icons. Hand-authored grids for the small
 // things; trees are grown procedurally but only out of pixel-art moves (lobes, hard bands, strands, outline).
-import { P } from '../palette.js?v=6';
-import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=6';
+import { P } from '../palette.js?v=7';
+import { Bmp, grid, ellipse, hash, line } from '../pix.js?v=7';
 
 const k = P.ink;
+
+// 3/4 depth for small props (Zelda): the bottom rows of every column are the darkest shade, so the object
+// sits on the ground instead of floating as an outlined blob.
+function grounded(b, shade, rows = 3) {
+  const o = b.clone();
+  for (let x = 0; x < b.w; x++) {
+    let yb = -1; for (let y = b.h - 1; y >= 0; y--) if (b.on(x, y) && b.hex(x, y) !== P.ink) { yb = y; break; }
+    for (let j = 0; j < rows && yb - j >= 0; j++) if (b.on(x, yb - j) && b.hex(x, yb - j) !== P.ink) o.set(x, yb - j, shade);
+  }
+  return o;
+}
 
 // ---------- trees ----------
 // Willow: round crown of lobes shaded in 4 hard bands from the top-left, willow strands hanging off the
@@ -59,7 +70,7 @@ export const TREES = {
 
 // ---------- small flora ----------
 const BUSH_K = { k, 1: P.leaf[0], 2: P.leaf[1], 3: P.leaf[2], 4: P.leaf[3] };
-export const BUSH = grid([
+export const BUSH = grounded(grid([
   '................',
   '.....kkkkk......',
   '...kk34433kk....',
@@ -76,7 +87,7 @@ export const BUSH = grid([
   '....kkkkkkkk....',
   '................',
   '................',
-], BUSH_K);
+], BUSH_K), P.leaf[0]);
 export const BUSH_STUB = grid([
   '................', '................', '................', '................', '................',
   '................', '................', '................', '................',
@@ -116,7 +127,7 @@ export const MUSHROOMS = grid([
   '................', '................', '................', '................', '................', '................',
   '..........kkk...', '.........k32ek..', '..kkk....k222k..', '.k3e2k....kfk...', '.k222k....kfk...', '..kfk.....kfk...',
   '..kfk...kkkfk...', '...k...k3ekk....', '.......kkfk.....', '........k.......',
-], { k, 2: P.red[2], 3: P.red[3], e: P.egg, f: P.cream[1] });
+], { k, 2: P.bark[3], 3: P.bark[4], e: P.egg, f: P.cream[1] });
 export const FLOWERS = grid([
   '................', '................', '................', '................', '................', '................',
   '................', '................', '................', '......e.........', '.....eye........', '......e....e....',
@@ -130,12 +141,12 @@ export const LILY = grid([
 
 // ---------- rocks ----------
 const ROCK_K = { k, 1: P.stone[0], 2: P.stone[1], 3: P.stone[2], 4: P.stone[3], m: P.moss[2], M: P.moss[3] };
-export const ROCK = grid([
+export const ROCK = grounded(grid([
   '................', '................', '................',
   '.....kkkkkk.....', '...kkMmm3332k...', '..kMMm33433322k.', '..km3334333222k.', '.k33334332222 1k'.replace(' ', '1'),
   '.k3333322222211k', '.k2333222222111k', '.k2222222211111k', '..k22222211111k.', '..k11122111111k.', '...kk11111111k..',
   '.....kkkkkkkk...', '................',
-], ROCK_K);
+], ROCK_K), P.stone[0]);
 export const BOULDER_CRACKED = ROCK.recolor((h, x, y) => {
   const crack = [[7, 5], [7, 6], [8, 7], [8, 8], [7, 9], [9, 8], [10, 9], [6, 10], [10, 10], [11, 11]];
   return crack.some(([cx, cy]) => cx === x && cy === y) ? k : null;
@@ -144,11 +155,11 @@ export const PEBBLES = grid(['................', '................', '..........
   '..........kk....', '...kk....k32k...', '..k32k...k22k...', '..k21k....kk....', '...kk...........', '................'], ROCK_K);
 
 // ---------- dungeon props ----------
-export const POT = grid([
+export const POT = grounded(grid([
   '................', '................', '.....kkkkkk.....', '....k122221k....', '.....k2112k.....', '....k333222k....',
   '...k34432222k...', '...k3432222 1k..'.replace(' ', '1'), '...k3322221 1k..'.replace(' ', '1'), '...k3222221 1k..'.replace(' ', '1'), '...k2222211 1k..'.replace(' ', '1'),
   '....k2221111k...', '.....kk1111k....', '.......kkkk.....', '................', '................',
-], { k, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3] });
+], { k, 1: P.bark[0], 2: P.bark[1], 3: P.bark[2], 4: P.bark[3] }), P.bark[0]);   // clay, not red
 
 const CHEST_K = { k, 1: P.bark[0], 2: P.bark[1], 3: P.bark[2], 4: P.bark[3], y: P.gold[1], Y: P.gold[2], w: P.gold[3] };
 export const CHEST = grid([
@@ -283,6 +294,12 @@ export const PATCHES = [0, 1, 2, 3].map(s => patch(70 + s));
 
 // ---------- set pieces after the overworld concept ----------
 // hollow fallen log, mossy on top (32x16)
+// a cut stump (Zelda's rows of stakes): ringed top face, bark sides, roots; grounded
+export const STUMP = grounded(grid([
+  '................', '................', '....kkkkkkkk....', '...k44444444k...', '..k4433333344k..', '..k4332222334k..',
+  '..k4433333344k..', '..kk44444444kk..', '..k3kkkkkkkk3k..', '..k3323232332k..', '..k3323232332k..', '..k2323232322k..',
+  '..k2222222222k..', '.k1k11111111k1k.', '.kk.kkkkkkkk.kk.', '................',
+], { k, 1: P.bark[1], 2: P.bark[2], 3: P.bark[3], 4: P.bark[4] }), P.bark[1], 2);
 export const LOG = (() => {
   const b = new Bmp(32, 16);
   for (let y = 4; y < 14; y++) for (let x = 3; x < 30; x++) b.set(x, y, y < 6 ? P.bark[3] : y < 11 ? (x % 6 === 0 ? P.bark[1] : P.bark[2]) : P.bark[1]);
@@ -290,7 +307,7 @@ export const LOG = (() => {
   ellipse(b, 29, 9, 2.5, 5, P.bark[3]);
   for (let x = 6; x < 28; x++) { if (hash(x, 1, 5) < 0.7) b.set(x, 4, P.moss[2]); if (hash(x, 2, 5) < 0.4) b.set(x, 3, P.moss[3]); if (hash(x, 3, 5) < 0.25) b.set(x, 5, P.moss[1]); }
   for (const [x, y] of [[14, 8], [15, 8], [22, 9]]) b.set(x, y, P.bark[0]);
-  for (const [x, c] of [[10, P.red[2]], [19, P.red[2]], [25, P.orange[3]]]) { b.set(x, 2, c); b.set(x + 1, 2, c); b.set(x, 3, P.cream[1]); }
+  for (const [x, c] of [[10, P.bark[4]], [19, P.bark[4]], [25, P.orange[3]]]) { b.set(x, 2, c); b.set(x + 1, 2, c); b.set(x, 3, P.cream[1]); }
   return b.outline();
 })();
 // wooden fence: post + rails (16x16 tile, horizontal)
@@ -353,4 +370,4 @@ export const SPIKES = (() => {
   }
   return b;
 })();
-export const MUSHROOM1 = grid(['..kkk..', '.k32ek.', 'k3e222k', '.kkfkk.', '..kfk..', '..kkk..'], { k, 2: P.red[2], 3: P.red[3], e: P.egg, f: P.cream[1] });
+export const MUSHROOM1 = grid(['..kkk..', '.k32ek.', 'k3e222k', '.kkfkk.', '..kfk..', '..kkk..'], { k, 2: P.bark[3], 3: P.bark[4], e: P.egg, f: P.cream[1] });

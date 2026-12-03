@@ -1,8 +1,8 @@
 // Ground tiles, 16x16, drawn procedurally by pixel-art rules: flat base, deliberate stamped clusters on a
 // regular lattice (the tidy rhythm of GBC grass), hard edges, no per-pixel noise. Palette after the concepts.
 // Autotiling uses a 4-bit neighbour mask (N=1, E=2, S=4, W=8): bit set = neighbour is the "same" kind.
-import { P } from './palette.js?v=6';
-import { Bmp, hash, ellipse, bayer } from './pix.js?v=6';
+import { P } from './palette.js?v=7';
+import { Bmp, hash, ellipse, bayer } from './pix.js?v=7';
 
 export const T = {
   GRASS: 1, PATH: 2, WATER: 3, DIRT: 4, BRIDGE: 5, HIGH: 6, CLIFF: 7, RIM: 8, STAIRS: 9,
@@ -76,55 +76,48 @@ function field(bits, lx, ly) {
   return f;
 }
 const EDGE = 0.5;
-function blended(x, y, eb, cb, vx, vy) {
-  const b = grass(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt, S = P.stone;
-  const E = new Float32Array(256);
-  // the blend stays inside the earth tiles (Zelda/Mina: every tile is either grass or path; the path tile carries
-  // its own ragged edge). A pixel can only be earth if the tile it lies in is an earth tile.
+// Ground zones (Zelda): plain ground where you walk, a lawn of regular tufts, and flower beds; each is its own
+// look, so a screen reads as areas instead of one even sprinkle. Every detail is a cluster, never a lone pixel.
+function plain(x0, y0) {
+  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, G[3]);
+  if (hash(x0, y0, 5) < 0.22) { const x = 3 + Math.floor(hash(x0, y0, 6) * 9), y = 4 + Math.floor(hash(x0, y0, 7) * 8); b.set(x + 1, y, G[2]); b.set(x, y + 1, G[2]); b.set(x + 1, y + 1, G[1]); b.set(x + 2, y + 1, G[2]); }
+  return b;
+}
+function lawn() {
+  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, P.lawn);
+  for (const [x, y] of [[1, 2], [9, 2], [5, 10], [13, 10]]) for (const ox of [0, -16]) tuft(b, x + ox, y, G[1], G[2], G[4]);   // an 8 px lattice that tiles
+  return b;
+}
+function flowerbed(fl) {
+  const b = new Bmp(16, 16), G = P.grass; b.rect(0, 0, 16, 16, G[3]);
+  for (const [x, y] of [[4, 4], [12, 12]]) {
+    b.set(x - 1, y + 2, G[2]); b.set(x, y + 2, G[1]); b.set(x + 1, y + 2, G[2]); b.set(x, y + 3, G[1]);        // leaves
+    const petals = fl ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, 0], [1, 0], [0, -1], [0, 1]];             // 2-frame sway
+    for (const [dx, dy] of petals) b.set(x + dx, y + dy, P.egg);
+    b.set(x, y, P.gold[2]);
+  }
+  return b;
+}
+function zoneGround(z, x0, y0, fl) { return z === 1 ? lawn() : z === 2 ? flowerbed(fl) : plain(x0, y0); }
+
+// A path tile: flat light earth (Zelda paths are plain), its edge fraying inside the tile toward grass neighbours.
+function blended(x, y, eb, vx, vy) {
+  const b = plain(vx, vy), wx0 = x * 16, wy0 = y * 16, D = P.dirt;
   const own = (lx, ly) => (eb >> ((Math.floor(ly / 16) + 1) * 3 + (Math.floor(lx / 16) + 1))) & 1;
   const ev = (lx, ly) => own(lx, ly) ? field(eb, lx, ly) - 0.22 + (wnoise(wx0 + lx, wy0 + ly) - 0.5) * 0.4 : -1;
-  for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) E[ly * 16 + lx] = ev(lx, ly);
-  const e = (lx, ly) => lx >= 0 && ly >= 0 && lx < 16 && ly < 16 ? E[ly * 16 + lx] : ev(lx, ly);
-  // earth bed: flat dirt with sparse 2x1 specks on a world lattice
+  const M = new Uint8Array(18 * 18);   // earth mask with a 1 px margin, cleaned of lone pixels
+  for (let ly = -1; ly < 17; ly++) for (let lx = -1; lx < 17; lx++) M[(ly + 1) * 18 + lx + 1] = ev(lx, ly) > EDGE ? 1 : 0;
+  const m = (lx, ly) => M[(ly + 1) * 18 + lx + 1];
+  const C = M.slice();
   for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
-    if (e(lx, ly) <= EDGE) continue;
-    const wx = wx0 + lx, wy = wy0 + ly, sp = hash(wx >> 1, wy, 311);
-    b.set(lx, ly, e(lx, ly - 1) <= EDGE ? P.grass[2] : e(lx, ly - 2) <= EDGE ? D[1] : sp < 0.05 ? D[3] : D[2]);
+    const n = m(lx - 1, ly) + m(lx + 1, ly) + m(lx, ly - 1) + m(lx, ly + 1);
+    C[(ly + 1) * 18 + lx + 1] = m(lx, ly) ? (n >= 2 ? 1 : 0) : (n >= 3 ? 1 : 0);
   }
-  // cobbles: running-bond lattice of 8x7 cells in world space, shown where the path field is strong
-  const cxa = Math.floor((wx0 - 8) / 8), cxb = Math.floor((wx0 + 24) / 8), cya = Math.floor((wy0 - 8) / 7), cyb = Math.floor((wy0 + 24) / 7);
-  if (cb) for (let cy = cya; cy <= cyb; cy++) for (let cx = cxa; cx <= cxb; cx++) {
-    const sx = cx * 8 + (cy & 1 ? 4 : 0) + 4 + (hash(cx, cy, 321) - 0.5) * 2 - wx0, sy = cy * 7 + 3.5 + (hash(cx, cy, 322) - 0.5) * 1.5 - wy0;
-    const cf = field(cb, sx, sy) - 0.22 + (wnoise(wx0 + sx, wy0 + sy) - 0.5) * 0.4;
-    if (cf < 0.6 || (cf < 0.72 && hash(cx, cy, 325) < (0.72 - cf) * 6)) continue;   // stones thin out toward the edge
-    const sh = Math.min(1, (cf - 0.6) / 0.25), rx = 1.6 + sh * 1.1 + hash(cx, cy, 323) * 1.0, ry = 1.3 + sh * 0.7 + hash(cx, cy, 324) * 0.7;
-    ellipse(b, sx, sy, rx, ry, (px, py, nx, ny) => {
-      if (px < 0 || py < 0 || px > 15 || py > 15 || e(px, py) < 0.58) return null;
-      const l = nx * 0.7 + ny * 0.7;
-      return l < -0.45 ? S[4] : l < 0.35 ? S[3] : S[2];
-    });
-    for (let px = Math.ceil(sx - rx + 1); px < sx + rx - 1; px++) { const py = Math.round(sy + ry); if (px >= 0 && px < 16 && py >= 0 && py < 16 && b.hex(px, py) === D[2]) b.set(px, py, D[1]); }
-  }
-  // gravel band: 2 px pebbles on a jittered 4 px world lattice, densest at the edge, thinning into the grass
-  for (let gy = Math.floor(wy0 / 4) - 1; gy <= Math.floor((wy0 + 15) / 4); gy++) for (let gx = Math.floor(wx0 / 4) - 1; gx <= Math.floor((wx0 + 15) / 4); gx++) {
-    const lx = gx * 4 + Math.floor(hash(gx, gy, 331) * 3) - wx0, ly = gy * 4 + Math.floor(hash(gx, gy, 332) * 3) - wy0;
-    const v = e(lx, ly), d = 1 - Math.abs(v - EDGE + 0.04) / 0.2;
-    if (d <= 0 || hash(gx, gy, 333) > d) continue;
-    if (v < EDGE && hash(gx, gy, 335) < 0.15) {   // a fleck of bare earth in the grass
-      for (const [dx, dy, c] of [[0, 0, D[2]], [1, 0, D[2]], [2, 0, D[3]], [0, 1, D[1]], [1, 1, D[1]]]) { const px = lx + dx, py = ly + dy; if (px >= 0 && py >= 0 && px < 16 && py < 16) b.set(px, py, c); }
-      continue;
-    }
-    const big = hash(gx, gy, 334) < 0.35;
-    for (const [dx, dy, c] of big ? [[0, 0, S[3]], [1, 0, S[2]], [0, 1, S[2]], [1, 1, S[1]], [0, 2, D[1]], [1, 2, D[1]]] : [[0, 0, S[3]], [1, 0, S[2]], [0, 1, D[1]], [1, 1, D[1]]]) {
-      const px = lx + dx, py = ly + dy;
-      if (px >= 0 && py >= 0 && px < 16 && py < 16 && (c !== D[1] || e(px, py) > EDGE - 0.1)) b.set(px, py, c);
-    }
-  }
-  // grass tufts reaching into the earth just inside the edge (the grass doesn't stop on a line)
-  for (let gy = Math.floor(wy0 / 6) - 1; gy <= Math.floor((wy0 + 15) / 6); gy++) for (let gx = Math.floor(wx0 / 7) - 1; gx <= Math.floor((wx0 + 15) / 7); gx++) {
-    const lx = gx * 7 + Math.floor(hash(gx, gy, 341) * 4) - wx0, ly = gy * 6 + Math.floor(hash(gx, gy, 342) * 3) - wy0, v = e(lx + 2, ly + 2);
-    if (v > EDGE && v < EDGE + 0.14 && hash(gx, gy, 343) < 0.7)
-      for (const [dx, dy] of TUFT) { const px = lx + dx, py = ly + dy; if (px >= 0 && py >= 0 && px < 16 && py < 16) b.set(px, py, dy === 2 ? P.grass[1] : dx === 2 && dy === 0 ? P.grass[4] : P.grass[2]); }
+  const e = (lx, ly) => lx < -1 || ly < -1 || lx > 16 || ly > 16 ? 0 : C[(ly + 1) * 18 + lx + 1];
+  for (let ly = 0; ly < 16; ly++) for (let lx = 0; lx < 16; lx++) {
+    if (!e(lx, ly)) continue;
+    const sp = hash((wx0 + lx) >> 1, wy0 + ly, 311);
+    b.set(lx, ly, !e(lx, ly - 1) ? P.grass[2] : !e(lx, ly - 2) ? D[3] : sp < 0.03 ? D[3] : D[4]);   // grass lip, one shade row, flat fill
   }
   return b;
 }
@@ -152,7 +145,7 @@ function water(m, x0, y0, f) {
       if (hash(cell, row, 3) < 0.55 && ph < 4) b.set(x, y, ph === 0 || ph === 3 ? W[3] : W[4]);
     }
   }
-  if (hash(x0, y0, f + 20) < 0.08) b.set(4 + ((x0 * 5 + f * 3) % 8), 4 + ((y0 * 3 + f) % 8), W[5]);
+  if (hash(x0, y0, f + 20) < 0.08) { const gx = 4 + ((x0 * 5 + f * 3) % 8), gy = 4 + ((y0 * 3 + f) % 8); b.set(gx, gy, W[5]); b.set(gx + 1, gy, W[4]); }
   const foam = (x, y) => b.set(x, y, W[5]);
   if (!(m & 1)) for (let x = 0; x < 16; x++) { b.set(x, 0, P.grass[2]); b.set(x, 1, P.dirt[2]); b.set(x, 2, P.dirt[1]); b.set(x, 3, P.dirt[0]); if ((x + f) % 4) foam(x, 4); }
   if (!(m & 4)) for (let x = 0; x < 16; x++) { b.set(x, 15, P.grass[2]); if ((x + f) % 3) foam(x, 14); }
@@ -285,12 +278,13 @@ const cache = new Map();
 // Returns a canvas (browser) or Bmp (node) for tile `t` at map cell (x, y); m = neighbour mask; f = anim frame.
 export function tileBmp(t, m, x, y, f = 0, extra = 0, nb = null) {
   const v = Math.floor(hash(x, y, 1) * 8);
-  const blend = nb && nb.e && (t === T.GRASS || t === T.PATH || t === T.DIRT);
-  const key = blend ? `B:${x}:${y}:${nb.e}:${nb.c}` : t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
+  const blend = nb && (nb.e & 16) && (t === T.PATH || t === T.DIRT);
+  const zoned = nb && !blend && t === T.GRASS;
+  const key = blend ? `B:${x}:${y}:${nb.e}` : zoned ? `Z:${nb.z}:${nb.z === 2 ? nb.fl : nb.z === 0 ? v : 0}` : t === T.WATER ? `${t}:${m}:${x & 7}:${y & 7}:${f}` : t === T.GRASS || t === T.HIGH ? `${t}:${v}:${(x + y) & 1}` : t === T.CLIFF ? `${t}:${m}:${x & 7}:${extra}` : t === T.FLOOR ? `${t}:${x & 7}:${y & 7}` : `${t}:${m}:${v}:${extra}`;
   let c = cache.get(key);
   if (!c) {
     const vx = v * 13 + ((x + y) & 1), vy = v * 7 + 3;
-    const b = blend ? blended(x, y, nb.e, nb.c, vx, vy) : t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
+    const b = blend ? blended(x, y, nb.e, vx, vy) : zoned ? zoneGround(nb.z, vx, vy, nb.fl) : t === T.GRASS ? grass(vx, vy) : t === T.HIGH ? grass(vx, vy, true) : t === T.PATH ? path(m, vx, vy)
       : t === T.WATER ? water(m, x & 7, y & 7, f) : t === T.DIRT ? dirt(vx, vy) : t === T.BRIDGE ? bridge()
       : t === T.CLIFF ? cliff(m, x & 7, extra) : t === T.RIM ? rim(m, vx, vy) : t === T.STAIRS ? stairs(extra)
       : t === T.FLOOR ? floor(x & 7, y & 7) : t === T.WALL ? wall(vx, vy) : t === T.WALLTOP ? walltop(m, vx, vy) : t === T.PIT ? pit(m) : doorway();

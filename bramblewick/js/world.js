@@ -2,8 +2,8 @@
 // by A* from the start clearing to the shrine and the Rootwarren cave, forest by density noise, flora by
 // rules (reeds at water, bushes along the path). The Rootwarren (dungeon) has a fixed progression graph
 // (keys, locks, boss) with procedurally furnished rooms. Coordinates: tiles are 16 px; props in pixels.
-import { rng, hash } from './pix.js?v=6';
-import { T, SOLID } from './tiles.js?v=6';
+import { rng, hash } from './pix.js?v=7';
+import { T, SOLID } from './tiles.js?v=7';
 
 export const TILE = 16, VIEW_W = 256, VIEW_H = 144, ROOM_W = 16, ROOM_H = 9;
 
@@ -42,10 +42,12 @@ function noise(seed) {
 }
 
 export function buildOverworld(seed = 7) {
-  const W = 64, H = 45, A = new Area('over', W, H, T.GRASS), R = rng(seed);
+  // 4x6 screens of 16x8 tiles (Zelda flip-screens; the HUD sits above each screen)
+  const W = 64, H = 48, A = new Area('over', W, H, T.GRASS), R = rng(seed);
   A.name = 'THE FEN';
   const water = noise(seed + 1), forest = noise(seed + 2);
-  const start = { x: 31, y: 39 }, shrine = { x: 31, y: 27 }, cave = { x: 47 + R.int(0, 6), y: 8 }, secret = { x: 9 + R.int(0, 4), y: 15 + R.int(0, 5) };
+  // landmarks sit in the middle of their own screens (screen columns are 16 tiles, rows 8)
+  const start = { x: 24, y: 36 }, shrine = { x: 24, y: 28 }, cave = { x: 54 + R.int(0, 2), y: 8 }, secret = { x: 7, y: 19 };
   const near = (p, x, y, r) => Math.hypot(p.x - x, p.y - y) < r;
   const elev = new Set();   // plateau tiles (raised ground)
 
@@ -53,8 +55,8 @@ export function buildOverworld(seed = 7) {
   // Its edge steps by whole tiles every few columns (regular, readable jaggies), flat around the cave.
   const ridge = [];
   for (let x = 0, cur = 5; x < W; x++) {
-    if (x % 5 === 0) cur = 4 + Math.floor(hash(x, 1, seed) * 3);
-    ridge[x] = Math.abs(x - cave.x) <= 3 ? 5 : cur;
+    if (x % 5 === 0) cur = 1 + Math.floor(hash(x, 1, seed) * 3);
+    ridge[x] = Math.abs(x - cave.x) <= 3 ? 1 : cur;   // the cave sits high in screen row 0 with room below
     for (let y = 0; y <= ridge[x]; y++) elev.add(y * W + x);
   }
   cave.y = ridge[cave.x] + 2;
@@ -122,6 +124,14 @@ export function buildOverworld(seed = 7) {
   // clearings
   for (const [p, r] of [[start, 4], [shrine, 3], [cave, 3]]) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r && A.get(p.x + x, p.y + y) === T.WATER) A.set(p.x + x, p.y + y, T.GRASS);
 
+  // ground zones: plain walking ground (0), lawn (1) in noise-shaped areas, flower beds (2) placed by design
+  const meadow = noise(seed + 5);
+  A.zone = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) A.zone[y * W + x] = meadow(x / 5, y / 4) > 0.55 ? 1 : 0;
+  const bed = (x, y) => { if (A.get(x, y) === T.GRASS) A.zone[y * W + x] = 2; };
+  for (let dx = -3; dx <= 3; dx++) if (Math.abs(dx) >= 2) { bed(shrine.x + dx, shrine.y); bed(shrine.x + dx, shrine.y + 1); }   // beds flanking the shrine steps
+  for (const dx of [-2, -1, 1, 2]) bed(start.x + dx, start.y - 2);
+
   const isOpen = (x, y) => (A.get(x, y) === T.GRASS || A.get(x, y) === T.HIGH) && !A.solidProp[y * W + x] && !A.props.some(p => Math.abs(p.tx - x) < 1 && Math.abs(p.ty - y) < 1);
   const reserved = (x, y) => near(start, x, y, 4) || near(shrine, x, y, 3) || near({ x: cave.x, y: cave.y + 1 }, x, y, 3.5);
 
@@ -144,13 +154,9 @@ export function buildOverworld(seed = 7) {
     text: ['CURL UP AND ROLL (K) TO SMASH', 'CRACKED STONE. A SECRET LIES WEST.'] });
   A.start = { x: start.x * TILE + 8, y: start.y * TILE + 8 };
 
-  // secret grove: a ring of trees, a cracked boulder in the gap, a chest with a heart container inside
-  for (let a = 0; a < 16; a++) {
-    const ang = a / 16 * Math.PI * 2, tx = Math.round(secret.x + Math.cos(ang) * 3.2), ty = Math.round(secret.y + Math.sin(ang) * 2.6);
-    if (a === 4) continue;  // the gap (south)
-    if (isOpen(tx, ty)) addTree(A, tx, ty, R);
-  }
-  for (let y = secret.y - 2; y <= secret.y + 3; y++) for (let x = secret.x - 3; x <= secret.x + 3; x++) if (A.get(x, y) === T.WATER) A.set(x, y, T.GRASS);
+  // secret grove: a frame of 2x2 trees around a chest, its one gap stopped by a cracked boulder
+  for (let y = secret.y - 2; y <= secret.y + 3; y++) for (let x = secret.x - 4; x <= secret.x + 3; x++) if (A.get(x, y) === T.WATER || A.get(x, y) === T.PATH) A.set(x, y, T.GRASS);
+  for (const [dx, dy] of [[-4, -1], [-2, -1], [0, -1], [2, -1], [-4, 1], [2, 1], [-4, 3], [-2, 3], [2, 3]]) addTree(A, secret.x + dx, secret.y + dy, R);
   const gap = { x: secret.x, y: secret.y + 3 };
   A.add({ type: 'cracked', x: gap.x * TILE + 8, y: gap.y * TILE + 14, tx: gap.x, ty: gap.y, solid: [[gap.x, gap.y]] });
   A.add({ type: 'chest', x: secret.x * TILE + 8, y: secret.y * TILE + 14, tx: secret.x, ty: secret.y, solid: [[secret.x, secret.y]], item: 'heartContainer', id: 'fen-heart' });
@@ -169,13 +175,36 @@ export function buildOverworld(seed = 7) {
     A.add({ type: 'chest', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], item: 'seedPile', id: 'ring-chest' });
     break;
   }
+  // ---- screen composition (Zelda): every 16x8 screen gets framed corners (2x2 trees), and screens without a
+  // landmark get one symmetric focal set piece in the middle: a row of stumps, rocks around a flower bed,
+  // a flower bed flanked by bushes, or a pair of trees.
+  const SW = 16, SHT = 8;
+  const pathy = (x, y) => { const t = A.get(x, y); return t === T.PATH || t === T.BRIDGE || t === T.DIRT; };
+  const canTree = (x, y) => [[0, 0], [1, 0], [0, -1], [1, -1]].every(([dx, dy]) => isOpen(x + dx, y + dy) && A.get(x + dx, y + dy) === T.GRASS && !reserved(x + dx, y + dy))
+    && ![[-1, 0], [2, 0], [0, 1], [1, 1], [-1, -1], [2, -1], [0, -2], [1, -2]].some(([dx, dy]) => pathy(x + dx, y + dy));
+  const freeTile = (x, y) => isOpen(x, y) && A.get(x, y) === T.GRASS && !reserved(x, y) && A.zone[y * W + x] !== 2 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => pathy(x + dx, y + dy));
+  const landmarks = [start, shrine, cave, secret, ...mesas.map(m => ({ x: m.x0 + m.w / 2, y: m.y0 + m.h / 2 }))];
+  const solidAt = (type) => (x, y) => A.add({ type, x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: type === 'bush' });
+  const all = (cells) => cells.every(([x, y]) => freeTile(x, y));
+  for (let sy = 0; sy < H / SHT; sy++) for (let sx = 0; sx < W / SW; sx++) {
+    const x0 = sx * SW, y0 = sy * SHT;
+    for (const [tx, ty] of [[x0, y0 + 1], [x0 + 14, y0 + 1], [x0, y0 + 7], [x0 + 14, y0 + 7]]) if (canTree(tx, ty)) addTree(A, tx, ty, R);
+    if (landmarks.some(p => p.x >= x0 - 1 && p.x < x0 + SW + 1 && p.y >= y0 - 1 && p.y < y0 + SHT + 1)) continue;
+    const cx = x0 + 7, cy = y0 + 3, kind = Math.floor(hash(sx, sy, 404) * 4);
+    const bedRect = (xa, xb, ya, yb) => { for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) if (freeTile(x, y)) A.zone[y * W + x] = 2; };
+    if (kind === 0) { const row = [-2, -1, 0, 1, 2, 3].map(d => [cx + d, cy + 1]); if (all(row)) row.forEach(([x, y]) => solidAt('stump')(x, y)); }
+    else if (kind === 1) { const c = [[cx - 1, cy], [cx + 2, cy], [cx - 1, cy + 2], [cx + 2, cy + 2]]; if (all(c)) { c.forEach(([x, y]) => solidAt('rock')(x, y)); bedRect(cx, cx + 1, cy, cy + 2); } }
+    else if (kind === 2) { const c = [[cx - 2, cy], [cx - 2, cy + 1], [cx + 3, cy], [cx + 3, cy + 1]]; if (all(c)) { c.forEach(([x, y]) => solidAt('bush')(x, y)); bedRect(cx - 1, cx + 2, cy, cy + 1); } }
+    else if (canTree(cx - 3, cy + 2) && canTree(cx + 3, cy + 2)) { addTree(A, cx - 3, cy + 2, R); addTree(A, cx + 3, cy + 2, R); if (all([[cx, cy + 2], [cx + 1, cy + 2]])) { solidAt('bush')(cx, cy + 2); solidAt('bush')(cx + 1, cy + 2); } }
+  }
+
   // border forest, then scattered forest
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
     const edge = x < 3 || y < 3 || x > W - 4 || y > H - 4;
     const jx = x, jy = y + 1;   // trees sit on the 2-tile grid, as in Zelda's tidy forest walls
     const dens = forest(jx / 6, jy / 6);
     const onRidge = jy < ridge[jx];
-    if ((edge || dens > 0.62 || onRidge) && (A.get(jx, jy) !== T.HIGH || onRidge) && isOpen(jx, jy) && isOpen(jx + 1, jy) && isOpen(jx, jy - 1) && isOpen(jx + 1, jy - 1) && !reserved(jx, jy) && !reserved(jx, jy - 1) && A.get(jx, jy + 1) !== T.PATH && A.get(jx + 1, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
+    if ((edge || dens > 0.62 || onRidge) && (A.get(jx, jy) !== T.HIGH || onRidge) && [[0, 0], [1, 0], [0, -1], [1, -1]].every(([dx, dy]) => isOpen(jx + dx, jy + dy) && A.zone[(jy + dy) * W + jx + dx] !== 2) && !reserved(jx, jy) && !reserved(jx, jy - 1) && A.get(jx, jy + 1) !== T.PATH && A.get(jx + 1, jy) !== T.PATH && A.get(jx - 1, jy) !== T.PATH && !near(secret, jx, jy, 4.5))
       addTree(A, jx, jy, R);
   }
   // flora by rules
@@ -184,15 +213,16 @@ export function buildOverworld(seed = 7) {
     const byWater = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => A.get(x + dx, y + dy) === T.WATER);
     const byPath = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]].some(([dx, dy]) => A.get(x + dx, y + dy) === T.PATH);
     const h = hash(x, y, 50);
+    if (A.zone[y * W + x] === 2) continue;
+    // groups, not scatter: reeds line the water, reed and bracken beds come in patches of one kind, and
+    // bushes line the path in runs of three
     const clump = forest(x / 3 + 40, y / 3 + 40);
-    if ((byWater && h < 0.7) || (clump > 0.68 && h < 0.75 && !byPath && A.get(x, y) !== T.HIGH)) A.add({ type: 'reeds', v: !byWater && hash(x, y, 52) < 0.45 ? 1 : 0, x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, cut: true });
-    else if (byPath && h < 0.12) A.add({ type: 'bush', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: true });
-    else if (forest(x / 6, y / 6) > 0.5 && h < 0.10) A.add({ type: 'bush', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: true });
-    else if (h < 0.06) A.add({ type: 'shrub', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]] });
-    else if (h < 0.075) A.add({ type: 'rock', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]] });
-    else if (h < 0.11) A.add({ type: 'reeds', x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, cut: true });
-    else if (h < 0.14) A.add({ type: hash(x, y, 51) < 0.5 ? 'mushrooms' : 'flowers', x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, deco: true });
-    else if (h < 0.15) A.add({ type: 'pebbles', x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, deco: true });
+    if (byWater && h < 0.8) A.add({ type: 'reeds', v: 0, x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, cut: true });
+    else if (clump > 0.7 && !byPath && A.get(x, y) !== T.HIGH) A.add({ type: 'reeds', v: hash(Math.floor(x / 4), Math.floor(y / 3), 52) < 0.4 ? 1 : 0, x: x * TILE + 8, y: y * TILE + 15, tx: x, ty: y, cut: true });
+    else if (byPath) {
+      const horiz = pathy(x, y - 1) || pathy(x, y + 1), run = horiz ? Math.floor(x / 3) * 131 + y : Math.floor(y / 3) * 131 + x;
+      if (hash(run, horiz ? 1 : 2, 53) < 0.28) A.add({ type: 'bush', x: x * TILE + 8, y: y * TILE + 14, tx: x, ty: y, solid: [[x, y]], cut: true });
+    }
   }
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (A.get(x, y) === T.WATER && A.mask(x, y) !== 15 && hash(x, y, 61) < 0.12)
     A.add({ type: 'post', x: x * TILE + 8, y: y * TILE + 12, tx: x, ty: y });

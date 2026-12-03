@@ -82,21 +82,32 @@ General pixel-art craft:
    the statue and pillars 1x2, the mushroom ring is a ring of mushroom tiles, and dungeon flagstones are 2x2 with
    seams on tile edges. Path edges fray inside the path tile; a grass tile is always pure grass. Only characters,
    pickups and effects move freely.
+9. **The hero is 4 colours plus black and the only red thing.** Tansy is spine shade, spine light, face cream and
+   scarf teal. Enemies get their own hues (blue toadstools, a violet Matriarch), pots are clay brown, autumn trees
+   amber. Hearts stay red, since they're UI.
+10. **Paths are flat.** Plain light earth with a grass lip; no cobbles or gravel competing with the hero.
+11. **No lone pixels.** Every detail is a deliberate cluster; path edges are cleaned of isolated pixels.
+12. **Ground zones.** Plain walking ground, lawn (a regular tuft lattice) in noise-shaped areas, and flower beds
+    placed by design (they sway in a slow 2-frame loop).
+13. **Composed flip-screens.** The fen is 4x6 screens of 16x8 tiles; the camera slides a whole screen at a time.
+    Each screen has framed corners, landmarks sit mid-screen, and screens without one get a symmetric focal
+    piece (a row of stumps, rocks around a flower bed, bushes flanking a bed, or a pair of trees). Bushes line
+    paths in runs, reeds line water, and reed or bracken beds come in patches of one kind.
+14. **3/4 depth.** Bushes, rocks, pots and stumps have a dark bottom band so they sit on the ground.
 
-## Palette (83 colours, ramps dark to light)
+## Palette (84 colours, ramps dark to light)
 
 Defined in `js/palette.js`; this table is the reference. Phase 3 follows the GBC / Mina graphic rules below.
 
 | ramp | colours |
 |---|---|
-| floor | `#2a1c14` `#47331f` `#645039` `#7f6644` `#a08a62` |
 | ink (outline, HUD) | `#1a1014` `#33242a` |
 | eggshell | `#f9e6c0` |
 | stone (cobbles, cliffs, ruins) | `#2c2830` `#5c5864` `#8e8a96` `#c4c0c4` `#eeeae2` |
 | grass (ochre-olive ground) | `#3a3612` `#5e7020` `#8ea42c` `#d8c868` `#ecdc8c` `#f8f0bc` |
 | olive (willows, beetle) | `#16260c` `#245218` `#3e8020` `#68ac2c` `#9cd040` `#d8f080` |
 | moss (bushes, tufts) | `#14321a` `#225c24` `#3a8c2c` `#6cbc40` |
-| orange (autumn shrubs, bracken) | `#561806` `#9c3810` `#d86418` `#f89c30` `#ffd060` |
+| orange (autumn shrubs, bracken) | `#4a2808` `#7a4210` `#c07818` `#e8a838` `#f8d068` |
 | dirt (path bed, dungeon floor) | `#4a2c18` `#8a5c34` `#bc8c58` `#dcb07c` `#f0d4a4` |
 | water | `#081638` `#0e3470` `#1a5cae` `#3890d8` `#78c4f0` `#d0f0ff` |
 | bark | `#2a140a` `#5a2e14` `#8a4c22` `#b87438` `#e0a058` |

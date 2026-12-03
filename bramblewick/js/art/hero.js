@@ -3,12 +3,15 @@
 // 3 views (down, right, up); left is right mirrored. Walk = 4 frames: alternating legs, a 1 px dip on the passing beat.
 // Squash / stretch frames are made by removing / doubling whole pixel rows and columns (volume kept), never
 // by scaling, so every frame stays on the pixel grid. The scarf tail is drawn live in game.js (follow-through).
-import { P } from '../palette.js?v=6';
-import { Bmp, grid, ellipse } from '../pix.js?v=6';
+import { P } from '../palette.js?v=7';
+import { Bmp, grid, ellipse } from '../pix.js?v=7';
 
+// Four colours plus black, as Link and Mina use: spine shade, spine light, face cream, scarf teal. The grids keep
+// their finer letters (they document intent), but they all collapse onto these four.
+const SPINE = P.russet[1], SPINE_L = P.russet[2], FACE = P.cream[1], SCARF = P.teal[2];
 const K = {
-  b: P.bark[1], k: P.ink, 1: P.russet[0], 2: P.russet[1], 3: P.russet[2], 4: P.russet[3], e: P.egg,
-  f: P.cream[1], F: P.cream[0], p: P.red[3], t: P.teal[1], T: P.teal[0], l: P.teal[2], B: P.bark[2],
+  b: SPINE, k: P.ink, 1: SPINE, 2: SPINE, 3: SPINE_L, 4: SPINE_L, e: FACE,
+  f: FACE, F: FACE, p: FACE, t: SCARF, T: SCARF, l: SCARF, B: SPINE,
 };
 
 // Chibi proportions, as in Zelda GBC and Mina: a 16x20 frame with an 11-row head (55%), big low-set eyes,
@@ -124,19 +127,16 @@ function rollFrames() {
   const frames = [];
   for (let f = 0; f < 4; f++) {
     const b = new Bmp(16, 16);
-    ellipse(b, 8, 8, 6.2, 6.2, (x, y, nx, ny) => {
-      const l = nx * 0.7 + ny * 0.7;
-      return l < -0.55 ? P.russet[3] : l < -0.05 ? P.russet[2] : l < 0.55 ? P.russet[1] : P.russet[0];
-    });
+    ellipse(b, 8, 8, 6.2, 6.2, (x, y, nx, ny) => nx * 0.7 + ny * 0.7 < 0 ? SPINE_L : SPINE);
     for (const [r, n, off] of [[2.6, 5, 0], [4.8, 8, 0.4]]) for (let s = 0; s < n; s++) {
       const a = (s / n) * Math.PI * 2 + off + f * (Math.PI / 2) / (n / 2);
       const x = Math.floor(8 + Math.cos(a) * r), y = Math.floor(8 + Math.sin(a) * r);
-      b.set(x, y, P.egg);
-      b.set(x + 1, y + 1, P.russet[0]);   // tip casts a 1 px shadow down-right
+      b.set(x, y, FACE);
+      b.set(x + 1, y + 1, SPINE);   // tip casts a 1 px shadow down-right
     }
     for (let s = 0; s < 8; s++) {
       const a = s * Math.PI / 4 + f * Math.PI / 8, x = Math.floor(8 + Math.cos(a) * 7.1), y = Math.floor(8 + Math.sin(a) * 7.1);
-      b.set(x, y, P.russet[1]);
+      b.set(x, y, SPINE);
     }
     frames.push(b.outline());
   }

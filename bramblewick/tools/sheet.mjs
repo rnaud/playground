@@ -2,8 +2,8 @@
 // Render every authored sprite to one upscaled PNG for review: node tools/sheet.mjs out.png [scale]
 // Lays out each art module's exports on a mid-grey and a dark strip so outlines and highlights both read.
 import fs from 'node:fs'; import zlib from 'node:zlib';
-import { Bmp } from '../js/pix.js?v=6';
-import { P } from '../js/palette.js?v=6';
+import { Bmp } from '../js/pix.js?v=7';
+import { P } from '../js/palette.js?v=7';
 
 const out = process.argv[2] || 'sheet.png', S = +(process.argv[3] || 4);
 const items = [];
@@ -13,10 +13,10 @@ const collect = (name, v) => {
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) collect(`${name}.${k}`, x);
 };
 for (const m of (process.argv[4] || 'hero,foes,props').split(',')) {
-  try { const mod = await import(`../js/art/${m}.js?v=6`); for (const [k, v] of Object.entries(mod)) collect(k, v); }
+  try { const mod = await import(`../js/art/${m}.js?v=7`); for (const [k, v] of Object.entries(mod)) collect(k, v); }
   catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
 }
-if (!process.argv[4]) try { const t = await import('../js/tiles.js?v=6'); if (t.sampleTiles) collect('tiles', t.sampleTiles()); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
+if (!process.argv[4]) try { const t = await import('../js/tiles.js?v=7'); if (t.sampleTiles) collect('tiles', t.sampleTiles()); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
 
 // shelf packing, 512 px wide at 1x
 const W = 400, pad = 3; let x = pad, y = pad, rowH = 0; const pos = [];

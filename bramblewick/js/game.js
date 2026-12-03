@@ -2,14 +2,14 @@
 // Animation follows Disney's 12 principles (docs/ANIMATION.md): every action has anticipation, contact and
 // recovery frames; impacts get hit-stop and shake; squash/stretch are authored pixel frames; the scarf and
 // reeds carry follow-through; hops, drops and knockbacks travel on arcs; movement eases in and out.
-import { P } from './palette.js?v=6';
-import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=6';
-import { T, tileBmp } from './tiles.js?v=6';
-import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=6';
-import { HERO } from './art/hero.js?v=6';
-import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=6';
-import * as PR from './art/props.js?v=6';
-import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=6';
+import { P } from './palette.js?v=7';
+import { Bmp, grid, ellipse, bayer, textBmp, textWidth, hash, line } from './pix.js?v=7';
+import { T, tileBmp } from './tiles.js?v=7';
+import { buildOverworld, buildDungeon, TILE, ROOM_W, ROOM_H, doorCells, OPP } from './world.js?v=7';
+import { HERO } from './art/hero.js?v=7';
+import { TOADSTOOL, WISP, BEETLE, SLUGS, MOTH, MATRIARCH, EMBER, SPORE } from './art/foes.js?v=7';
+import * as PR from './art/props.js?v=7';
+import { initAudio, sfx, playMusic, toggleMute } from './sfx.js?v=7';
 
 const W = 256, H = 144, HUD = 16;
 const cvs = document.getElementById('screen'), ctx = cvs.getContext('2d');
@@ -139,10 +139,13 @@ function enterArea(area, x, y, face) {
 function snapCamera() {
   const a = G.area, h = G.hero;
   if (a.kind === 'room') { cam.x = 0; cam.y = 0; return; }
-  cam.x = clamp(h.x - W / 2, 0, a.w * TILE - W); cam.y = clamp(h.y - H / 2 - 8, -HUD, a.h * TILE - H);
-  cam.fx = cam.x; cam.fy = cam.y;
+  const [sx, sy] = screenOf(h); cam.x = sx * W; cam.y = sy * SCR_H - HUD; G.scroll = null;
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// flip-screens (Zelda): the overworld is a grid of 256x128 screens; the camera never follows, it slides a whole
+// screen when Tansy crosses an edge, and the world holds still while it does
+const SCR_H = 128;
+const screenOf = h => [clamp(Math.floor(h.x / W), 0, G.area.w * TILE / W - 1), clamp(Math.floor((h.y - 2) / SCR_H), 0, Math.ceil(G.area.h * TILE / SCR_H) - 1)];
 const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // slow in, slow out
 
 // ---------- collision ----------
@@ -409,7 +412,7 @@ function strikeHits(h) {
 }
 function cutProp(p) {
   G.area.remove(p);
-  const col = p.type === 'bush' ? P.leaf : p.type === 'pot' ? P.russet : P.olive;
+  const col = p.type === 'bush' ? P.leaf : p.type === 'pot' ? P.bark : P.olive;
   for (let i = 0; i < 8; i++) bit(p.x, p.y - 7, col[1 + (i % 3)]);
   if (p.type === 'bush') G.area.add({ type: 'bushstub', x: p.x, y: p.y, tx: p.tx, ty: p.ty, deco: true });
   else if (p.type === 'reeds') G.area.add({ type: 'reedstub', x: p.x, y: p.y, tx: p.tx, ty: p.ty, deco: true });
@@ -610,6 +613,13 @@ function update() {
   if (G.hitstop > 0) { G.hitstop--; return; }     // impact freeze frames
   if (G.dialog) updateDialog();
   if (G.trans) { updateTrans(); if (G.trans && G.trans.type === 'slide') return; }
+  if (G.scroll) {
+    const sc = G.scroll, e = ease(++sc.t / sc.dur), h = G.hero;
+    cam.x = Math.round(sc.x0 + (sc.x1 - sc.x0) * e); cam.y = Math.round(sc.y0 + (sc.y1 - sc.y0) * e);
+    h.x += sc.dx * 14 / sc.dur; h.y += sc.dy * 14 / sc.dur; h.walk++;   // a short push into the new screen
+    if (sc.t >= sc.dur) G.scroll = null;
+    return;
+  }
   updateHero();
   if (!G.dialog) {
     for (const f of G.foes) if (!f.dead) updateFoe(f);
@@ -620,12 +630,9 @@ function update() {
   updateFx(); checkExits();
   if (G.banner) { G.banner.t++; if (G.banner.t > 150) G.banner = null; }
   for (const p of G.area.props) if (p.appear) p.appear--;
-  // camera: eased follow with look-ahead in the facing direction (staging: show where you are going)
-  if (G.area.kind === 'over' && !G.trans) {
-    const h = G.hero, [dx, dy] = DV[h.face], la = h.state === 'walk' ? 22 : 8;
-    const tx = clamp(h.x + dx * la - W / 2, 0, G.area.w * TILE - W), ty = clamp(h.y + dy * la * 0.6 - H / 2 - 6, -HUD, G.area.h * TILE - H);
-    cam.fx += (tx - cam.fx) * 0.08; cam.fy += (ty - cam.fy) * 0.08;
-    cam.x = Math.round(cam.fx); cam.y = Math.round(cam.fy);
+  if (G.area.kind === 'over' && !G.trans && !G.scroll) {
+    const [sx, sy] = screenOf(G.hero), x1 = sx * W, y1 = sy * SCR_H - HUD;
+    if (x1 !== cam.x || y1 !== cam.y) G.scroll = { x0: cam.x, y0: cam.y, x1, y1, t: 0, dur: 44, dx: Math.sign(x1 - cam.x), dy: Math.sign(y1 - cam.y) };
   }
   if (G.shake > 0) G.shake *= 0.82; if (G.shake < 0.5) G.shake = 0;
 }
@@ -669,7 +676,7 @@ function drawGround(a, ox, oy) {
         if (u === T.PATH || u === T.DIRT || u === T.BRIDGE) e |= bit;
         if (u === T.PATH || u === T.BRIDGE) c |= bit;
       }
-      nb = { e, c };
+      nb = { e, c, z: a.zone ? a.zone[ty * a.w + tx] : 0, fl: (G.t >> 5) & 1 };
     }
     ctx.drawImage(tileBmp(t, m, tx, ty, f, extra, nb), tx * TILE + ox - cam.x, ty * TILE + oy - cam.y);
     if (t === T.BRIDGE) { ctx.fillStyle = P.bark[0]; const wl = a.get(tx, ty - 1) === T.WATER; if (wl) ctx.fillRect(tx * TILE + ox - cam.x, ty * TILE + oy - cam.y, 16, 1); }
@@ -685,6 +692,7 @@ function propSprite(p) {
     case 'reeds': { const near = G.hero && Math.abs(G.hero.x - p.x) < 10 && Math.abs(G.hero.y - p.y + 4) < 8; const i = near ? (Math.floor(G.t / 5) % 4) : (Math.floor((G.t + p.tx * 13) / 28) % 4); return [(p.v ? PR.BRACKEN : PR.REEDS)[i], 8, 15]; }
     case 'reedstub': return [PR.REED_STUB, 8, 15];
     case 'rock': return [PR.ROCK, 8, 14];
+    case 'stump': return [PR.STUMP, 8, 14];
     case 'cracked': return [PR.BOULDER_CRACKED, 8, 14];
     case 'pot': return [PR.POT, 8, 14];
     case 'chest': return [p.open ? PR.CHEST_OPEN : PR.CHEST, 8, 14];
@@ -804,7 +812,7 @@ function drawHero() {
 function drawScarf(h, z) {
   const s = h.scarf;
   for (let i = 1; i < s.length; i++) {
-    const p = s[i]; px(p.x, p.y - z, i === s.length - 1 ? P.teal[2] : P.teal[1]); px(p.x, p.y + 1 - z, P.teal[0]);
+    const p = s[i]; px(p.x, p.y - z, P.teal[2]); px(p.x, p.y + 1 - z, P.ink);
   }
 }
 // The needle: a 12 px blade swept on an arc around the hand, with a smear on the active frames that lingers
