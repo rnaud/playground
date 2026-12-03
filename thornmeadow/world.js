@@ -1,10 +1,12 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES } from './pixel.js?v=20261203a';
+import { HIRES } from './pixel.js?v=20261203b';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
+// ?res=hi bakes the ground finer (2.5x, 4400 x 4400) and filters it smoothly; the pixel look keeps PPU
+const TPU = HIRES ? 20 : PPU;
 export const START = { x: 0, z: 60 };
 export const CAMP = { x: -7, z: 64 };
 export const POND = { x: 40, z: 16, r: 11 };
@@ -431,7 +433,7 @@ export function resolve(ent, cols, extra) {
 const PATH_C = LOOK.path;
 const SAND_C = LOOK.sand;
 export function buildGround(scene) {
-  const S = HALF * 2 * PPU;
+  const S = HALF * 2 * TPU, KS = TPU / PPU;   // KS: speck sizes are kept in world units
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
   const img = ctx.createImageData(S, S), d = img.data;
@@ -443,9 +445,9 @@ export function buildGround(scene) {
   const mix = (a, b, t, o) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; };
   const col = [0, 0, 0], tmp = [0, 0, 0];
   for (let py = 0; py < S; py++) {
-    const z = py / PPU - HALF;
+    const z = py / TPU - HALF;
     for (let px = 0; px < S; px++) {
-      const x = px / PPU - HALF;
+      const x = px / TPU - HALF;
       const fx = x + HALF, fz = z + HALF, i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * MN + i;
       const m = (mf[o] * (1 - u) + mf[o + 1] * u) * (1 - v) + (mf[o + MN] * (1 - u) + mf[o + MN + 1] * u) * v;
       const f = hash2(px, py) * 0.5 + vnoise(x * 1.6, z * 1.6) * 0.5;
@@ -541,14 +543,22 @@ export function buildGround(scene) {
   for (let n = 0; n < HALF * HALF * 1.6 * (LOOK.speckK ?? 2.4); n++) {
     const x = (R() * 2 - 1) * HALF, z = (R() * 2 - 1) * HALF;
     if (pathDist(x, z) < 1.4 || dist(x, z, POND) < POND.r + 1 || dist(x, z, SPRING) < SPRING.r + 0.5) continue;
-    const px = Math.floor((x + HALF) * PPU), py = Math.floor((z + HALF) * PPU);
+    const px = Math.floor((x + HALF) * TPU), py = Math.floor((z + HALF) * TPU);
     const b = R();
     ctx.fillStyle = LOOK.specks[b < 0.6 ? 0 : b < 0.85 ? 1 : 2];
+    if (HIRES) {   // a little rounded dash instead of a run of hard pixels
+      const w = (R() < 0.5 ? 3 : 2) * KS, two = R() < 0.3;
+      ctx.beginPath(); ctx.ellipse(px + w / 2, py + KS / 2, w / 2, KS * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      if (two) { ctx.beginPath(); ctx.arc(px + KS * 1.5, py - KS * 0.5, KS * 0.45, 0, Math.PI * 2); ctx.fill(); }
+      continue;
+    }
     ctx.fillRect(px, py, R() < 0.5 ? 3 : 2, 1);
     if (R() < 0.3) ctx.fillRect(px + 1, py - 1, 1, 1);
   }
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (HIRES) { tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4; }
+  else { tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
   const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2); geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, envLambert(0xffffff, { map: tex }));
   mesh.receiveShadow = true;
@@ -1236,16 +1246,25 @@ export function buildProps(scene, cols, { dense = false } = {}) {   // dense: pa
     fragmentShader: `uniform float uTime; uniform vec3 uC; varying vec3 vWorld; ${CLOUD_GLSL}
       vec3 lin(vec3 c){ return pow(c / 255.0, vec3(2.2)); }
       void main(){
-        // snap to the ground's texel grid so the water is pixel art like everything else
-        vec2 p = (floor(vWorld.xz * ${PPU}.0) + 0.5) / ${PPU}.0;
+        // snap to the ground's texel grid so the water is pixel art like everything else (?res=hi: no snap)
+        vec2 p = ${HIRES ? 'vWorld.xz' : `(floor(vWorld.xz * ${PPU}.0) + 0.5) / ${PPU}.0`};
         float d = length(p - uC.xz) / uC.y + (vn(p * 0.7) - 0.5) * 0.1;
         if (d > 1.0) discard;
         // stepped depth bands, gently wobbling
         float band = d + (vn(p * 0.9 + vec2(uTime * 0.04, uTime * 0.017)) - 0.5) * 0.12;
-        vec3 col = band < 0.5 ? lin(vec3(${LOOK.water[0].join(', ')})) : band < 0.74 ? lin(vec3(${LOOK.water[1].join(', ')})) : band < 0.9 ? lin(vec3(${LOOK.water[2].join(', ')})) : lin(vec3(${LOOK.water[3].join(', ')}));
+${HIRES ? `        // ?res=hi: the same bands, with their edges blended over one screen pixel
+        float bw = max(fwidth(band), 1e-4);
+        vec3 col = lin(vec3(${LOOK.water[0].join(', ')}));
+        col = mix(col, lin(vec3(${LOOK.water[1].join(', ')})), smoothstep(0.5 - bw, 0.5 + bw, band));
+        col = mix(col, lin(vec3(${LOOK.water[2].join(', ')})), smoothstep(0.74 - bw, 0.74 + bw, band));
+        col = mix(col, lin(vec3(${LOOK.water[3].join(', ')})), smoothstep(0.9 - bw, 0.9 + bw, band));
+        // a thin dark seam between the middle bands instead of a dithered one
+        col = mix(col, lin(vec3(${LOOK.water[0].join(', ')})), (1.0 - smoothstep(0.006, 0.006 + bw, abs(band - 0.74))) * 0.7);
+        float hv = h21(floor(vWorld.xz * 24.0));`
+  : `        vec3 col = band < 0.5 ? lin(vec3(${LOOK.water[0].join(', ')})) : band < 0.74 ? lin(vec3(${LOOK.water[1].join(', ')})) : band < 0.9 ? lin(vec3(${LOOK.water[2].join(', ')})) : lin(vec3(${LOOK.water[3].join(', ')}));
         // a dithered seam between bands
         float hv = h21(floor(vWorld.xz * ${PPU}.0));
-        if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(${LOOK.water[0].join(', ')}));
+        if (abs(band - 0.74) < 0.02 && hv > 0.5) col = lin(vec3(${LOOK.water[0].join(', ')}));`}
         // drifting ripple dashes, a few texels long, on alternate rows
         float row = floor(vWorld.z * ${PPU}.0), sp = 1.2 + h21(vec2(row, 3.0)) * 1.6;
         float xx = vWorld.x * ${PPU}.0 + uTime * sp * 0.35 * (mod(row, 2.0) < 1.0 ? 1.0 : -1.0);
@@ -1259,8 +1278,10 @@ export function buildProps(scene, cols, { dense = false } = {}) {   // dense: pa
         float rr = length(rf - ro * 0.4);
         float ring = step(abs(rr - rph * 0.45), 0.045) * step(h21(rc + 11.0 + floor(uTime * 0.8 + rh * 7.0)), uRain * 0.7);
         col = mix(col, lin(vec3(${LOOK.water[4].join(', ')})), ring * (1.0 - rph) * 0.9);
-        // foam pixels lapping at the edge
-        if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 0.6 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));
+        // foam pixels lapping at the edge (?res=hi: a soft lapping band)
+        ${HIRES ? `{ float fw = max(fwidth(d), 1e-4), fm = smoothstep(0.95 - fw, 0.95 + fw, d + 0.02 * sin(uTime * 0.6 + atan(p.y - uC.z, p.x - uC.x) * 9.0));
+          col = mix(col, lin(vec3(${LOOK.water[5].join(', ')})), fm * (0.6 + 0.4 * vn(p * 3.0 + uTime * 0.1))); }`
+        : `if (d > 0.95 && hv > 0.45 + 0.35 * sin(uTime * 0.6 + d * 30.0)) col = lin(vec3(${LOOK.water[5].join(', ')}));`}
         col *= mix(0.62, 1.0, cloudShade(p)) * ${LOOK.waterGlow.toFixed(2)};
         gl_FragColor = vec4(col, 1.0);
       }`,
