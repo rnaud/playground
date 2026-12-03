@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A living terrain model: raise mountains, pour rain, and watch rivers carve canyons in real time. Hydraulic and thermal erosion simulated in WebGPU compute.">
+<title>Erosion</title>
+<style>
+  :root {
+    --paper:#efe6cf; --paper2:#e6dbc0; --ink:#2b2823; --dim:rgba(43,40,35,.62); --rule:rgba(43,40,35,.28);
+    --sienna:#a8522a; --water:#2c6f8e; --moss:#5a7443;
+    --type:"American Typewriter","Courier Prime","Courier New",ui-monospace,monospace;
+    --display:"Bodoni 72","Bodoni MT",Didot,"Didot LT STD","Playfair Display",Georgia,serif;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#d9cfb6; }
+  body { font:12.5px/1.45 var(--type); color:var(--ink); -webkit-user-select:none; user-select:none; -webkit-font-smoothing:antialiased; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; outline:none; }
+  body.tool-orbit #scene { cursor:grab; }
+  .ui { position:fixed; z-index:3; transition:opacity .6s, transform .5s; }
+  body.intro .ui { opacity:0; pointer-events:none; }
+  .card { background:var(--paper); border:1px solid var(--ink); box-shadow:0 0 0 3px var(--paper), 0 0 0 4px var(--rule), 0 10px 26px rgba(50,38,20,.28);
+          background-image:linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size:100% 22px, 22px 100%; background-position:0 -1px, -1px 0; background-blend-mode:multiply; }
+  .card { background-image:linear-gradient(rgba(43,40,35,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(43,40,35,.07) 1px, transparent 1px); background-size:11px 11px; }
+  body.shot .ui, body.shot #title, body.shot #wipe { display:none !important; }
+  .caps { text-transform:uppercase; letter-spacing:.16em; font-size:10.5px; }
+
+  /* cartouche */
+  #brand { left:16px; top:16px; padding:9px 14px 9px; min-width:214px; }
+  #brand h1 { margin:0; font:500 25px/1 var(--display); letter-spacing:.3em; text-transform:uppercase; }
+  #brand .sub { margin-top:6px; padding-top:5px; border-top:1px solid var(--ink); display:flex; justify-content:space-between; gap:14px; white-space:nowrap; }
+  #brand a { color:var(--sienna); text-decoration:none; }
+  #brand a:hover { text-decoration:underline; }
+  #sheet { color:var(--dim); }
+  #year { font-variant-numeric:tabular-nums; }
+
+  /* tool palette */
+  #tools { left:16px; top:104px; padding:6px; display:flex; flex-direction:column; gap:4px; width:58px; }
+  #tools button { width:44px; height:42px; padding:3px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; position:relative; }
+  #tools svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  #tools button i { font-style:normal; font-size:8.5px; letter-spacing:.08em; opacity:.6; }
+  #tools button::after { content:attr(data-tip); position:absolute; left:52px; top:50%; transform:translateY(-50%); white-space:nowrap; background:var(--ink); color:var(--paper); padding:2px 8px; font-size:11px; opacity:0; pointer-events:none; transition:opacity .15s; z-index:5; }
+  #tools button:hover::after { opacity:1; }
+  #brushbox { margin-top:4px; padding-top:6px; border-top:1px solid var(--ink); display:flex; flex-direction:column; gap:2px; align-items:center; }
+  #brushbox label { font-size:8.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); }
+  #brushbox input { width:44px; }
+
+  button, select { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--rule); border-radius:0; padding:3px 8px 3px; cursor:pointer; }
+  button:hover, select:hover { border-color:var(--ink); background:rgba(43,40,35,.06); }
+  button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--sienna); outline-offset:1px; }
+  button:disabled { opacity:.45; cursor:default; }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; height:16px; background:transparent; margin:0; cursor:pointer; min-width:0; }
+  input[type=range]::-webkit-slider-runnable-track { height:1px; background:var(--ink); }
+  input[type=range]::-moz-range-track { height:1px; background:var(--ink); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:9px; height:13px; margin-top:-6px; background:var(--sienna); border:1px solid var(--ink); }
+  input[type=range]::-moz-range-thumb { width:8px; height:12px; border-radius:0; background:var(--sienna); border:1px solid var(--ink); }
+
+  /* field notes */
+  #panel { right:16px; top:16px; width:248px; padding:10px 13px 11px; max-height:calc(100% - 64px); overflow:auto; scrollbar-width:thin; }
+  #panel.shut { transform:translateX(calc(100% + 30px)); }
+  #panel h2 { margin:9px 0 4px; font:inherit; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--sienna); display:flex; align-items:center; gap:8px; }
+  #panel h2:first-child { margin-top:0; }
+  #panel h2::after { content:""; flex:1; height:1px; background:var(--rule); }
+  .row { display:flex; gap:4px; flex-wrap:wrap; }
+  .row button { flex:1 1 auto; padding:3px 5px; white-space:nowrap; }
+  .sl { display:grid; grid-template-columns:76px 1fr 30px; align-items:center; gap:6px; }
+  .sl output { text-align:right; font-variant-numeric:tabular-nums; color:var(--dim); font-size:11px; }
+  #ffbar { height:5px; margin-top:5px; border:1px solid var(--ink); display:none; }
+  #ffbar i { display:block; height:100%; width:0; background:repeating-linear-gradient(135deg, var(--sienna) 0 3px, transparent 3px 5px); }
+  body.ff #ffbar { display:block; }
+  #stat { margin-top:8px; padding-top:6px; border-top:1px solid var(--ink); color:var(--dim); font-size:11px; display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
+  #notes { right:16px; top:16px; display:none; }
+  #panel.shut ~ #notes { display:block; }
+  #shut { position:absolute; right:8px; top:6px; border:0; padding:0 4px; font-size:14px; line-height:1; z-index:1; }
+
+  #legend { left:50%; top:16px; transform:translateX(-50%); padding:5px 14px; text-align:center; white-space:nowrap; display:none; }
+  body.debugview #legend { display:block; }
+  #legend .bar { display:inline-block; width:90px; height:7px; vertical-align:middle; margin:0 7px; border:1px solid var(--ink); }
+
+  #hint { left:50%; bottom:12px; transform:translateX(-50%); max-width:calc(100% - 200px); padding:4px 14px 5px; text-align:center; font-size:11px; color:var(--ink); pointer-events:none; background:rgba(239,230,207,.9); border:1px solid var(--rule); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #hint kbd { font:inherit; font-size:10px; padding:0 4px; margin:0 1px; border:1px solid rgba(43,40,35,.5); }
+  @media (max-width:1100px), (pointer:coarse) { #hint { display:none; } }
+  @media (max-width:640px) { #brand { min-width:0; padding:6px 10px; } #brand h1 { font-size:18px; } #sheet { display:none; } #tools { top:84px; } #panel { width:min(248px, calc(100vw - 96px)); } }
+
+  #wipe { position:fixed; top:0; bottom:0; width:0; border-left:1px dashed var(--paper); z-index:2; display:none; pointer-events:none; filter:drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+  #wipe span { position:absolute; top:50%; padding:2px 8px; background:var(--ink); color:var(--paper); white-space:nowrap; }
+  #wipe .a { right:8px; } #wipe .b { left:8px; }
+  body.wiping #wipe { display:block; }
+
+  #toast { left:50%; bottom:44px; transform:translate(-50%,8px); padding:4px 14px; background:var(--ink); color:var(--paper); opacity:0; pointer-events:none; transition:opacity .4s, transform .4s; white-space:nowrap; z-index:4; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+
+  /* title sheet */
+  #title { position:fixed; inset:0; z-index:8; display:flex; align-items:center; justify-content:center; padding:20px; background:#d9cfb6; transition:opacity 1.2s, background-color 1.6s; }
+  #title.ready { background:rgba(217,207,182,.38); }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title .sheet { position:relative; width:min(560px, 100%); padding:34px 36px 30px; text-align:center; overflow:hidden; }
+  #title svg.contours { position:absolute; inset:0; width:100%; height:100%; opacity:.5; pointer-events:none; }
+  #title .over { position:relative; color:var(--dim); }
+  #title h1 { position:relative; margin:10px 0 8px; font:500 clamp(38px,9vw,74px)/1 var(--display); letter-spacing:.24em; padding-left:.24em; text-transform:uppercase; }
+  #title .rule { position:relative; height:5px; border-top:1px solid var(--ink); border-bottom:1px solid var(--ink); margin:0 auto 14px; width:72%; }
+  #title p { position:relative; margin:0 auto; max-width:420px; font-size:13.5px; }
+  #title .scale { position:relative; margin:18px auto 0; width:200px; height:7px; border:1px solid var(--ink); background:linear-gradient(90deg, var(--ink) 25%, transparent 25% 50%, var(--ink) 50% 75%, transparent 75%); }
+  #title .scalel { position:relative; display:flex; justify-content:space-between; width:214px; margin:2px auto 0; font-size:10px; color:var(--dim); }
+  #go { position:relative; margin-top:20px; font-size:13px; padding:8px 24px; letter-spacing:.2em; text-transform:uppercase; border-color:var(--ink); background:var(--paper); }
+  #go:hover:not(:disabled) { background:var(--ink); color:var(--paper); }
+  #go:disabled { animation:wait 1.5s ease-in-out infinite; }
+  @keyframes wait { 50% { opacity:.3; } }
+  #title.fail #go, #title.fail .scale, #title.fail .scalel { display:none; }
+  #err { display:none; position:relative; margin:18px auto 0; max-width:430px; padding:11px 15px; border:1px solid var(--sienna); background:rgba(168,82,42,.09); text-align:left; }
+  #title.fail #err { display:block; }
+  #title a { color:var(--sienna); }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" tabindex="0" aria-label="Erosion: a block of terrain being shaped by rain and rivers"></canvas>
+
+<div id="brand" class="ui card">
+  <h1>Erosion</h1>
+  <div class="sub"><a href="../">&larr; Playground</a><span id="sheet">Sheet I &middot; <span id="year">year 0</span></span></div>
+</div>
+
+<div id="tools" class="ui card" role="toolbar" aria-label="Tools">
+  <button data-tool="orbit" data-tip="Look around (V)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/></svg><i>V</i></button>
+  <button data-tool="raise" data-tip="Raise land (Q)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 19l6-10 4 6 3-4 5 8z"/><path d="M12 6V2M10 4l2-2 2 2"/></svg><i>Q</i></button>
+  <button data-tool="lower" data-tip="Lower land (W)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h5c1 6 7 6 8 0h5"/><path d="M12 14v6M10 18l2 2 2-2"/></svg><i>W</i></button>
+  <button data-tool="smooth" data-tip="Smooth (E)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9l3-4 3 5 3-6 3 6 3-4 3 3" opacity=".45"/><path d="M2 17c4-3 7-3 10-1s6 2 10-1"/></svg><i>E</i></button>
+  <button data-tool="rain" data-tip="Rain cloud (R)" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M7 13a4 4 0 010-8 5 5 0 019.6 1A3.5 3.5 0 0117 13z"/><path d="M8 16l-1 3M12 16l-1 4M16 16l-1 3"/></svg><i>R</i></button>
+  <button data-tool="spring" data-tip="Spring: click to place, click it again to remove (S)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3c3 4 5 6.5 5 9.5a5 5 0 01-10 0C7 9.500 9 7 12 3z"/><path d="M4 21c3-2 5 1 8-1s5 1 8-1"/></svg><i>S</i></button>
+  <button data-tool="drain" data-tip="Drain water (D)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v9M9 13l3 3 3-3"/></svg><i>D</i></button>
+  <div id="brushbox">
+    <label for="radius">size</label><input id="radius" type="range" min="8" max="160" step="1" value="46" aria-label="Brush radius">
+    <label for="strength">force</label><input id="strength" type="range" min="0.05" max="1" step="0.01" value="0.5" aria-label="Brush strength">
+  </div>
+</div>
+
+<div id="panel" class="ui card">
+  <button id="shut" title="Fold the notes away (N)" aria-label="Hide panel">&times;</button>
+  <h2>Terrain</h2>
+  <div class="row" id="presets">
+    <button data-preset="range">Mountain range</button><button data-preset="volcano">Volcano island</button>
+    <button data-preset="mesa">Mesa</button><button data-preset="dunes">Dunes &amp; river</button><button data-preset="slab">Flat slab</button>
+  </div>
+  <div class="row" style="margin-top:4px"><button id="reset" title="Start this terrain again">Reset</button><button id="reseed" title="A new terrain of the same kind">New seed</button></div>
+
+  <h2>Time</h2>
+  <div class="row" id="speeds">
+    <button data-speed="0" title="Pause (Space)">&#10073;&#10073;</button><button data-speed="1" aria-pressed="true">1&times;</button><button data-speed="4">4&times;</button><button data-speed="16">16&times;</button>
+  </div>
+  <div class="row" style="margin-top:4px"><button id="ff" title="Run 1,000 years as fast as the GPU will go (F)">Fast-forward 1,000 years</button></div>
+  <div id="ffbar"><i></i></div>
+
+  <h2>Weather</h2>
+  <div class="sl"><label for="rain">Rainfall</label><input id="rain" type="range" min="0" max="1" step="0.01" value="0.3"><output id="rainO"></output></div>
+  <div class="sl"><label for="sea">Sea level</label><input id="sea" type="range" min="-30" max="70" step="0.5" value="0"><output id="seaO"></output></div>
+  <div class="sl"><label for="tod">Sun</label><input id="tod" type="range" min="0" max="1" step="0.005" value="0.2"><output id="todO"></output></div>
+
+  <h2>Processes</h2>
+  <div class="sl"><label for="ero">Rivers cut</label><input id="ero" type="range" min="0" max="3" step="0.05" value="1"><output id="eroO"></output></div>
+  <div class="sl"><label for="thermal">Slopes slip</label><input id="thermal" type="range" min="0" max="2" step="0.05" value="1"><output id="thermalO"></output></div>
+
+  <h2>View</h2>
+  <div class="row" id="views">
+    <button data-view="0" aria-pressed="true" title="1">Beauty</button><button data-view="1" title="2">Depth</button><button data-view="2" title="3">Flow</button>
+    <button data-view="3" title="4">Sediment</button><button data-view="4" title="5">Cut / fill</button><button data-view="5" title="6">Hardness</button>
+  </div>
+  <div class="row" style="margin-top:4px">
+    <button id="contours" aria-pressed="true" title="Contour lines (C)">Contours</button>
+    <button id="wipeBtn" title="Hold B: the land as it was, left of the pointer">Then / now</button>
+    <button id="mute" aria-pressed="false" title="Mute (M)">Sound on</button>
+  </div>
+
+  <h2>Sheet</h2>
+  <div class="row">
+    <button id="export" title="Download the heightmap as a 16-bit PNG and a JSON sidecar">Export heightmap</button>
+    <select id="grid" aria-label="Grid size" title="Simulation grid (reloads)"><option value="512">512&sup2;</option><option value="1024" selected>1024&sup2;</option><option value="2048">2048&sup2;</option></select>
+  </div>
+  <div id="stat"><span id="statL">&nbsp;</span><span id="fps"></span></div>
+</div>
+<button id="notes" class="ui card caps" title="Open the notes (N)">Notes</button>
+
+<div id="legend" class="ui card caps"><span id="legA"></span><span class="bar" id="legBar"></span><span id="legB"></span></div>
+<div id="wipe"><span class="a caps">then</span><span class="b caps">now</span></div>
+<div id="toast" class="ui caps"></div>
+
+<div id="hint" class="ui">drag on the land: tool &middot; drag off it or <kbd>Alt</kbd>-drag: orbit &middot; right-drag: pan &middot; scroll: zoom &middot; <kbd>[</kbd><kbd>]</kbd> size &middot; <kbd>1</kbd>&ndash;<kbd>6</kbd> views &middot; hold <kbd>B</kbd> then / now &middot; <kbd>Space</kbd> pause &middot; <kbd>F</kbd> 1,000 years</div>
+
+<div id="title">
+  <div class="sheet card">
+    <svg class="contours" viewBox="0 0 560 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="#a8522a" stroke-width=".8">
+      <path d="M-20 80C60 40 120 110 200 70S330 10 420 60 520 30 600 70"/><path d="M-20 120C70 80 130 150 210 105S340 50 430 100 530 75 600 110"/>
+      <path d="M-20 330C80 300 150 370 240 335S360 290 450 330 540 310 600 340"/><path d="M-20 370C90 340 160 400 250 372S370 330 460 368 550 350 600 378"/>
+      <path d="M40 210c0-50 60-80 130-70s90-40 170-30 150 40 150 100-70 100-150 95-120 30-190 20S40 270 40 210z" opacity=".7"/>
+      <path d="M90 212c0-34 44-56 96-48s70-30 132-22 112 30 112 74-52 72-112 68-92 22-146 15-82-50-82-87z" opacity=".6"/>
+      <path d="M150 214c0-20 28-34 62-29s50-18 90-13 74 18 74 44-34 44-74 41-60 14-96 9-56-30-56-52z" opacity=".5"/>
+    </svg>
+    <div class="over caps">Playground survey &middot; sheet I</div>
+    <h1>Erosion</h1>
+    <div class="rule"></div>
+    <p>A block of country on a drafting table. Raise mountains, pour rain on them, and watch the rivers find their way down, cutting valleys and laying fans and deltas where they slow.</p>
+    <div class="scale"></div><div class="scalel"><span>0</span><span>500</span><span>1000 yr</span></div>
+    <p class="caps" style="margin-top:10px;font-size:10px;color:var(--dim)">hydraulic &amp; thermal erosion &middot; WebGPU compute</p>
+    <button id="go" disabled>Laying out the sheet&hellip;</button>
+    <div id="err"></div>
+  </div>
+</div>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>

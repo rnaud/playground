@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="One unbroken fall from orbit to a blade of grass on the ringed planet Calyx: a quadtree cube-sphere, a marched atmosphere and volumetric clouds in WebGPU.">
+<title>Planetfall</title>
+<style>
+  :root { --void:#05070d; --ink:#0a0f1a; --pale:#e8eef5; --dim:rgba(232,238,245,.62); --amber:#ffb454; --sky:#8fd3ff; --line:rgba(232,238,245,.26); --red:#ff6b5a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--void); }
+  body { font:12.5px/1.45 "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color:var(--pale); -webkit-user-select:none; user-select:none; }
+  .mono { font-family:ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric:tabular-nums; }
+  .cap { text-transform:uppercase; letter-spacing:.22em; font-size:10px; color:var(--dim); }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; outline:none; }
+  .hud { position:fixed; z-index:2; text-shadow:0 1px 2px rgba(0,0,0,.8), 0 0 14px rgba(0,0,0,.45); transition:opacity .8s; }
+  body.intro .hud, body.bare .hud { opacity:0; pointer-events:none; }
+
+  #brand { left:20px; top:16px; }
+  #brand b { display:block; font-weight:500; font-size:15px; letter-spacing:.52em; text-transform:uppercase; }
+  #brand a { color:var(--pale); opacity:.66; font-size:11.5px; text-decoration:none; border-bottom:1px solid var(--line); letter-spacing:.04em; }
+  #brand a:hover { opacity:1; border-color:var(--amber); }
+
+  #read { right:20px; top:16px; text-align:right; min-width:220px; }
+  #alt { font-size:34px; line-height:1; font-weight:300; letter-spacing:.01em; }
+  #alt small { font-size:13px; color:var(--amber); margin-left:5px; letter-spacing:.14em; }
+  #phase { margin:7px 0 9px; color:var(--amber); }
+  #read dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:2px 12px; justify-content:end; }
+  #read dt { text-align:right; } #read dd { margin:0; font-size:12.5px; min-width:9.5em; }
+
+  /* the fall, as an instrument: log altitude from orbit to the grass */
+  #ladder { left:22px; top:50%; height:min(46vh,380px); width:64px; transform:translateY(-50%); }
+  #ladder i { position:absolute; left:0; width:9px; height:1px; background:var(--line); }
+  #ladder span { position:absolute; left:15px; transform:translateY(-50%); white-space:nowrap; }
+  #ladder::before { content:""; position:absolute; left:0; top:0; bottom:0; width:1px; background:linear-gradient(var(--line), var(--line)); }
+  #mark { position:absolute; left:-4px; width:9px; height:9px; margin-top:-4.5px; border:1.5px solid var(--amber); border-radius:50%; background:rgba(255,180,84,.25); box-shadow:0 0 10px rgba(255,180,84,.7); }
+
+  #hint { left:20px; bottom:14px; font-size:11.5px; color:var(--dim); max-width:min(66vw,820px); }
+  #hint kbd { font:inherit; font-size:10.5px; color:var(--pale); padding:0 5px; margin:0 1px; border:1px solid var(--line); border-radius:3px; background:rgba(10,15,26,.5); text-shadow:none; }
+
+  #panel { right:20px; bottom:14px; display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  #sunRow { display:flex; align-items:center; gap:10px; }
+  #sun { -webkit-appearance:none; appearance:none; width:190px; height:18px; background:transparent; cursor:pointer; margin:0; }
+  #sun::-webkit-slider-runnable-track { height:2px; background:linear-gradient(90deg, #1b2440, var(--amber) 28%, #fff7e0 50%, var(--amber) 72%, #1b2440); }
+  #sun::-moz-range-track { height:2px; background:linear-gradient(90deg, #1b2440, var(--amber) 28%, #fff7e0 50%, var(--amber) 72%, #1b2440); }
+  #sun::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; margin-top:-6px; border-radius:50%; background:var(--amber); border:2px solid var(--ink); box-shadow:0 0 0 1px var(--amber), 0 0 12px rgba(255,180,84,.8); }
+  #sun::-moz-range-thumb { width:11px; height:11px; border-radius:50%; background:var(--amber); border:2px solid var(--ink); box-shadow:0 0 0 1px var(--amber); }
+  #btns { display:flex; gap:6px; align-items:center; }
+  button, select { font:inherit; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--pale); background:rgba(10,15,26,.52); border:1px solid var(--line); border-radius:2px; padding:5px 11px; cursor:pointer; text-shadow:none; }
+  button:hover, select:hover { border-color:var(--amber); }
+  button.go { border-color:var(--amber); color:var(--amber); }
+  button.go:hover { background:var(--amber); color:var(--ink); }
+  button[aria-pressed="true"] { background:var(--pale); color:var(--ink); border-color:var(--pale); }
+  button:focus-visible, select:focus-visible, #sun:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+  #fps { font-size:10.5px; color:var(--dim); min-width:4.4em; text-align:right; }
+
+  #toast { left:50%; top:15%; transform:translate(-50%,-8px); text-align:center; opacity:0; transition:opacity .9s, transform .9s; pointer-events:none; z-index:3; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast b { display:block; font-weight:300; font-size:clamp(20px,3vw,34px); letter-spacing:.3em; text-transform:uppercase; padding-left:.3em; }
+  #toast span { display:block; margin-top:6px; }
+
+  #pad { left:16px; bottom:56px; display:none; grid-template-columns:repeat(3,52px); grid-template-rows:repeat(2,52px); gap:6px; }
+  #pad button { font-size:17px; padding:0; border-radius:50%; background:rgba(10,15,26,.42); touch-action:none; letter-spacing:0; }
+  @media (pointer:coarse) { #pad { display:grid; } #hint { display:none; } #ladder { display:none; } }
+  @media (max-width:1180px) { #hint { bottom:54px; max-width:min(92vw,820px); } }
+  @media (max-width:760px) { #hint { display:none; } #sun { width:120px; } #alt { font-size:26px; } #ladder { display:none; } }
+
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;
+           background:radial-gradient(ellipse at 50% 46%, rgba(5,7,13,.1) 0%, rgba(5,7,13,.5) 58%, rgba(5,7,13,.86) 100%); transition:opacity 1.6s; text-shadow:0 1px 3px rgba(0,0,0,.8), 0 0 26px rgba(0,0,0,.6); }
+  #title::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 50% 120%, #1c3a66 0%, #0b1428 38%, #05070d 72%); transition:opacity 2.4s; }
+  #title.ready::before { opacity:0; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title svg { width:132px; height:132px; margin-bottom:26px; overflow:visible; }
+  #title h1 { margin:0; font-weight:200; font-size:clamp(30px,6.6vw,74px); letter-spacing:.5em; text-transform:uppercase; padding-left:.5em; }
+  #title .rule { width:min(420px,64vw); height:1px; margin:20px 0 16px; background:linear-gradient(90deg, transparent, var(--amber), transparent); }
+  #title p { margin:0; max-width:520px; font-size:15px; font-weight:300; line-height:1.6; color:var(--pale); opacity:.92; }
+  #title .tag { margin-top:14px; }
+  #go { margin-top:30px; font-size:12.5px; padding:11px 30px; letter-spacing:.34em; border-color:var(--amber); color:var(--amber); background:transparent; }
+  #go:hover:not(:disabled) { background:var(--amber); color:var(--ink); }
+  #go:disabled { border-color:var(--line); color:var(--dim); cursor:default; animation:pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.4; } }
+  #title.fail #go { display:none; }
+  #title .err { display:none; margin-top:26px; max-width:500px; padding:14px 18px; border:1px solid var(--red); border-radius:2px; background:rgba(255,107,90,.1); font-size:13.5px; line-height:1.55; }
+  #title.fail .err { display:block; }
+  #title a { color:var(--pale); }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" tabindex="0" aria-label="Planetfall: the ringed planet Calyx, from orbit down to its grass"></canvas>
+
+<div id="brand" class="hud"><b>Planetfall</b><a href="../">&larr; Playground</a></div>
+
+<div id="read" class="hud">
+  <div id="alt" class="mono"><span id="altV">0</span><small id="altU">km</small></div>
+  <div id="phase" class="cap">orbit</div>
+  <dl>
+    <dt class="cap">speed</dt><dd class="mono" id="spd">0 m/s</dd>
+    <dt class="cap">position</dt><dd class="mono" id="ll">0.00&deg;N 0.00&deg;E</dd>
+    <dt class="cap">local time</dt><dd class="mono" id="lt">12:00</dd>
+  </dl>
+</div>
+
+<div id="ladder" class="hud" aria-hidden="true"><div id="mark"></div></div>
+
+<div id="toast" class="hud"><b></b><span class="cap"></span></div>
+
+<div id="hint" class="hud"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; drag to look &middot; <kbd>Q</kbd><kbd>E</kbd> roll &middot; <kbd>Space</kbd><kbd>C</kbd> up / down &middot; scroll: speed &middot; <kbd>Shift</kbd> boost &middot; <kbd>Enter</kbd> descend &middot; <kbd>O</kbd> orbit &middot; <kbd>F</kbd> walk / fly &middot; <kbd>P</kbd> mouse lock &middot; <kbd>H</kbd> hide &middot; <kbd>M</kbd> mute</div>
+
+<div id="pad" class="hud">
+  <button data-k="q" aria-label="Roll left">&#8634;</button><button data-k="w" aria-label="Forward">&#9650;</button><button data-k="e" aria-label="Roll right">&#8635;</button>
+  <button data-k="a" aria-label="Left">&#9664;</button><button data-k="s" aria-label="Back">&#9660;</button><button data-k="d" aria-label="Right">&#9654;</button>
+</div>
+
+<div id="panel" class="hud">
+  <div id="sunRow"><span class="cap">sun</span><input id="sun" type="range" min="0" max="1" step="0.001" value="0.5" aria-label="Position of the sun"></div>
+  <div id="btns">
+    <span id="fps" class="mono"></span>
+    <button id="descend" class="go" title="Fly the descent to the landing site (Enter)">Descend</button>
+    <button id="orbit" title="Return to orbit (O)">Orbit</button>
+    <select id="quality" aria-label="Quality"><option value="low">Low</option><option value="med" selected>Medium</option><option value="high">High</option></select>
+    <button id="mute" aria-pressed="false" title="Mute (M)">Sound on</button>
+  </div>
+</div>
+
+<div id="title">
+  <svg viewBox="-60 -60 120 120" aria-hidden="true">
+    <defs><clipPath id="back"><rect x="-70" y="-70" width="140" height="70"/></clipPath><clipPath id="front"><rect x="-70" y="0" width="140" height="70"/></clipPath>
+      <radialGradient id="pg" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="#bfe9ff"/><stop offset=".5" stop-color="#2f6ea6"/><stop offset="1" stop-color="#0a1830"/></radialGradient></defs>
+    <g transform="rotate(-18)">
+      <ellipse rx="56" ry="13" fill="none" stroke="#ffb454" stroke-width="2.4" opacity=".85" clip-path="url(#back)"/>
+      <ellipse rx="47" ry="10.4" fill="none" stroke="#ffb454" stroke-width="1" opacity=".55" clip-path="url(#back)"/>
+      <circle r="27" fill="url(#pg)"/>
+      <ellipse rx="56" ry="13" fill="none" stroke="#ffb454" stroke-width="2.4" clip-path="url(#front)"/>
+      <ellipse rx="47" ry="10.4" fill="none" stroke="#ffb454" stroke-width="1" opacity=".75" clip-path="url(#front)"/>
+    </g>
+    <path d="M38-52L4-6" stroke="#e8eef5" stroke-width="1" stroke-dasharray="1.5 4" opacity=".8"/><circle cx="38" cy="-52" r="2.2" fill="#e8eef5"/>
+  </svg>
+  <h1>Planetfall</h1>
+  <div class="rule"></div>
+  <p>The ringed world Calyx turns below you. Fall from orbit through its air and its weather, all the way down, until you are standing in the grass.</p>
+  <p class="tag cap">a whole planet in webgpu &middot; no cuts, no loading screens</p>
+  <button id="go" disabled>Surveying the planet&hellip;</button>
+  <div class="err" id="err"></div>
+</div>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>
