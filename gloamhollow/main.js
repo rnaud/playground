@@ -36,6 +36,44 @@ const GLOAM = createPlan({
 });
 const GLOAM_FEEL = { BODY_W: 12, BODY_H: 14, RUN_MAX: 50, RUN_ACCEL: 380, RUN_DECEL: 600, JUMP_SPEED: 250 };
 
+// how a gloamling is animated: poses are HELD for 4 ticks (15 a second, like hand-drawn frames) while it moves every tick
+const POOL = 56, RISE = 40, FORM = 14, MELT = 34, HOLD_TICKS = 4, TAU = Math.PI * 2;
+const S_BLOB = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: SHADE[0], shade: 'round' });
+const S_POOL = makeStyle({ z: Z.ACTOR + 0.006, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
+const S_EYE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 255, emisGI: 0, outline: null, shade: 'flat' });
+/**
+ * The dark as a liquid body: a pool on the ground and a column that wells up out of it, sways and drips.
+ * k 0..1 = how far it has risen. Used for a gloamling climbing out of the ground and (run backwards) for one melting.
+ * @param {any} b batch @param {number} x @param {number} y ground @param {number} k @param {number} q held tick @param {number} seed
+ * @param {number} pool pool half-width @param {boolean} eyes @param {number} face
+ */
+function drawDark(b, x, y, k, q, seed, pool, eyes, face) {
+  b.style(S_POOL);
+  if (pool > 1) {                                                  // the pool: ink with a violet lip, creeping at its edges
+    const cr = Math.sin(q * 0.3 + seed) * 1.5;
+    b.ellipse(x + cr * 0.5, y + 1, pool + 1, 3, 0, SHADE[3]); b.ellipse(x + cr * 0.5, y + 1, pool, 2.2, 0, SHADE[0]);
+    b.rect(Math.round(x - pool - 3 - cr), y, 2, 1, SHADE[0]); b.rect(Math.round(x + pool + 2 + cr), y, 3, 1, SHADE[0]);
+  }
+  const bub = (q + seed * 7) % 20;                                 // it bubbles: a bead swells, lifts and is gone
+  if (pool > 5 && bub < 12) b.circle(x + ((seed * 5 + Math.floor((q + seed * 7) / 20) * 7) % 13) - 6 + 0.5, y - 1 - (bub >> 1), bub < 8 ? 2 : 1, SHADE[bub < 8 ? 1 : 3]);
+  if (k <= 0.02) return;
+  const over = Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5), settle = k > 0.8 ? (k - 0.8) * 5 : 0;
+  const wob = (/** @type {number} */ i) => Math.sin(q * 0.5 + seed + i * 2.1) * (1 - 0.6 * settle);
+  const r0 = 3.5 + 3 * k + wob(0) * 0.8 + 2 * settle, r1 = 2.5 + 2.2 * k + wob(1), r2 = 2.5 + 2 * k + wob(2) * 0.6 + settle;
+  const h = Math.max(r0 * 2, 27 * over - 9 * settle), sway = 3.5 * Math.sin(q * 0.3 + seed * 2) * (1 - settle);
+  const y0 = y - r0 + 1, x1 = x + sway * 0.6 - face * 1.5 * k, y1 = y - h * 0.55, x2 = x + sway + face * (2 + 4 * settle) * k, y2 = y - h + r2;
+  b.style(S_BLOB);
+  for (let i = 0; i < 2; i++) {                                    // feelers that go up ahead of the body and curl over
+    const sx = (i ? 1 : -1), tx = x + sx * (pool * 0.5 + 2), th = h * (0.45 + 0.25 * i) * (1 - settle);
+    if (pool > 4 && th > 3) { const cx = tx + sx * 2 * Math.sin(q * 0.4 + i * 3 + seed); b.capsule(tx, y, cx, y - th * 0.6, 1.6, 1.2, SHADE[1]); b.capsule(cx, y - th * 0.6, cx - sx * 3, y - th, 1.2, 0.7, SHADE[2]); }
+  }
+  b.capsule(x, y0, x1, y1, r0, r1, SHADE[2]);                      // a heavy foot still in the pool, a waist, a head
+  b.capsule(x1, y1, x2, y2, r1, r2, SHADE[2]);
+  b.circle(x1 - 1.5, y1 - 1, Math.max(1, r1 * 0.45), SHADE[3]);    // the moon finds its wet upper side
+  b.circle(x2 - 1, y2 - 1, Math.max(1, r2 * 0.5), SHADE[4]);
+  if (k > 0.3 && k < 0.95) b.capsule(x1 + face * r1, y1 + 2, x1 + face * (r1 + 1), y1 + 5 + 2 * wob(3), 1, 0.6, SHADE[1]);   // a drip
+  if (eyes) { const ex = Math.round(x2 + face * 1), ey = Math.round(y2 - 1); b.style(S_EYE); b.rect(ex - 2, ey, 2, 2, EYE); b.rect(ex + 2, ey, 2, 2, EYE); }
+}
 const S_BOLT = makeStyle({ z: Z.ACTOR - 0.01, occ: 0, emis: 255, emisGI: null, outline: null, shade: 'flat' });
 const S_DECK = makeStyle({ z: Z.PROP, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'bevel' });
 const S_RUNE = makeStyle({ z: Z.PROP, occ: 0, emis: 200, emisGI: null, outline: null, shade: 'flat' });
@@ -44,7 +82,7 @@ const TEXT = 0xcfe0e0, DIM = 0x7c96a0, GOLD = 0xffd9a0;
 
 /** @param {any} app */
 function gameScene(app) {
-  const W = app.width, H = app.height, seed = app.seed, demo = !!app.param('demo', false);
+  const W = app.width, H = app.height, seed = app.seed, demo = !!app.param('demo', false), calm = +app.param('calm', 0);   // ?calm=N: the autopilot lets a gloamling live N ticks (to watch it move)
   const L = makeLevel(), B = bake(L, seed, [W, H]);
   const map = createTilemap(L.grid), world = createMoverWorld(map);
   const hero = createPlatformer(world, L.spawn.x - 4, L.spawn.y - 16, { feel: { RUN_MAX: 100, RUN_ACCEL: 900 }, onEvent: (type, e) => { app.events.emit(type, e); sound(type, e); } });
@@ -59,6 +97,7 @@ function gameScene(app) {
   const ps = createParticles({ capacity: 512, seed });
   const emit = defineEmitters(ps, { dust: { colors: [ROCK[11], ROCK[8]] }, sparks: { colors: [WARM[4], WARM[3], WARM[1]] } });
   const POOF = ps.define({ burst: 10, angle: -90, spread: 360, speed: [14, 50], life: [0.35, 0.8], gravity: -30, drag: 3, size: [2.4, 1], colors: [SHADE[4], SHADE[2], SHADE[1]], alpha: [0.95, 0.7, 0] });
+  const WISP = ps.define({ burst: 1, angle: -90, spread: 70, speed: [6, 20], life: [0.4, 0.9], gravity: -22, drag: 2, wind: 1, size: [2.2, 1], colors: [SHADE[3], SHADE[2], SHADE[1]], alpha: [0.85, 0.5, 0] });
   const ZAP = ps.define({ burst: 6, angle: -90, spread: 360, speed: [30, 110], life: [0.15, 0.4], gravity: 200, drag: 2, size: [1.4, 1], colors: [BOLT[3], BOLT[2], BOLT[1]], alpha: [1, 0.9, 0], emissive: [1, 0.4], blend: 'add' });
   const col = createCollider({ tilemap: createTilemap(L.grid, { walls: false }) });
   const life = createLife({ wind, particles: ps, events: app.events, collider: col, emit, view: [W, H], seed });
@@ -85,9 +124,10 @@ function gameScene(app) {
   });
 
   // ---- game state ----------------------------------------------------------------------------------------------
-  /** @type {{ ctl: any, vi: any, age: number, phase: number, leaper: boolean, hop: number }[]} */
+  /** @type {{ ctl: any, vi: any, age: number, lope: number, leaper: boolean, hop: number, wind: number, sq: number, air: boolean, seed: number, base: number }[]} */
   const gloams = [];
   const rifts = L.rifts.map((q) => ({ ...q, left: q.n, cd: 0, tell: 0 }));
+  const melts = /** @type {{ x: number, y: number, t: number, face: number, seed: number }[]} */ ([]);
   const bolts = /** @type {{ x: number, y: number, vx: number, life: number }[]} */ ([]);
   const G = { tick: 0, dead: 0, deaths: 0, banished: 0, lit: 0, cp: { x: L.spawn.x, y: L.spawn.y }, fireCd: 0, flash: 0, won: 0, moved: 0, intro: 0 };
   const focus = { x: 0, y: 0, w: 8, h: 30, vx: 0, onGround: true };
@@ -107,7 +147,8 @@ function gameScene(app) {
   /** @param {any} g @param {boolean} burnt */
   function undo(g, burnt) {
     const b = g.ctl.body;
-    ps.burst(POOF, b.x + 5, b.y + 5, 12); ps.burst(burnt ? emit.sparks : ZAP, b.x + 5, b.y + 5, 6);
+    ps.burst(POOF, b.x + 6, b.y + 4, 5); ps.burst(burnt ? emit.sparks : ZAP, b.x + 6, b.y + 6, 6);
+    melts.push({ x: g.ctl.anim.x, y: groundUnder(g.ctl.anim.x, g.ctl.anim.y - 4) || g.ctl.anim.y, t: 0, face: g.ctl.anim.facing, seed: g.seed });   // it loses its shape and runs back into the ground
     app.audio.play('hit', { x: b.x, y: b.y, gain: 0.7 });
     world.removeActor(b); gloams.splice(gloams.indexOf(g), 1); G.banished++;
   }
@@ -119,6 +160,7 @@ function gameScene(app) {
   }
   function respawn() {
     while (gloams.length) world.removeActor(/** @type {any} */ (gloams.pop()).ctl.body);
+    melts.length = 0;
     for (const r of rifts) { r.cd = 0; r.tell = 0; if (!lampLit(r.x, r.y)) r.left = r.n; }
     hero.body.x = G.cp.x - 4; hero.body.y = G.cp.y - 16; hero.vx = hero.vy = 0;
     HERO.reset(G.cp.x, G.cp.y, 1); cam.snap(aim());
@@ -165,7 +207,7 @@ function gameScene(app) {
       // the spark bolt
       G.fireCd -= dt; if (G.flash > 0) G.flash--;
       let fire = !demo && input && input.pressed('attack');
-      if (demo) for (const g of gloams) { const dx = g.ctl.anim.x - A.x; if (dx * A.facing > 0 && Math.abs(dx) < 130 && Math.abs(g.ctl.anim.y - A.y) < 22) fire = true; }
+      if (demo) for (const g of gloams) { const dx = g.ctl.anim.x - A.x; if (g.age > calm && dx * A.facing > 0 && Math.abs(dx) < 130 && Math.abs(g.ctl.anim.y - A.y) < 22) fire = true; }
       if (fire && G.fireCd <= 0 && !G.won && A.state !== 'climb') {
         bolts.push({ x: A.x + A.facing * 9, y: A.y - 11, vx: A.facing * 300, life: 0.7 });
         G.fireCd = 0.28; G.flash = 4; app.audio.play('blip', { x: A.x, y: A.y, gain: 0.6 });
@@ -175,37 +217,53 @@ function gameScene(app) {
       const b = bolts[i]; b.x += b.vx * dt; b.life -= dt;
       bbox.x = b.x - 4; bbox.y = b.y - 2; bbox.h = 12;
       let hit = b.life <= 0 || col.solidAt(b.x, b.y);
-      for (const g of gloams) if (!hit && g.age > 20 && boxesOverlap(bbox, g.ctl.body, 1)) { undo(g, false); hit = true; }
+      for (const g of gloams) if (!hit && g.age > 26 && boxesOverlap(bbox, g.ctl.body, 1)) { undo(g, false); hit = true; }
       if (hit) { if (b.life > 0) ps.burst(ZAP, b.x, b.y, 5); bolts.splice(i, 1); }
     }
 
-    // rifts: two eyes open in the dark ahead of the hero, then a gloamling climbs out
+    // rifts: the dark pools on the ground ahead of the hero, wells up into a body, and the body finds its legs
     const hx = hero.anim.x;
     for (const r of rifts) {
       if (r.cd > 0) r.cd -= dt;
       if (r.tell > 0) {
         if (--r.tell === 0) {
-          const leaper = (r.left + r.x) % 3 === 0;
-          const ctl = createPlatformer(world, r.x - 6, r.y - 14, { feel: { ...GLOAM_FEEL, RUN_MAX: leaper ? 68 : 50 } });
-          gloams.push({ ctl, vi: createVirtualInput(['left', 'right', 'up', 'down', 'jump']), age: 0, phase: 0, leaper, hop: 0 });
-          r.left--; r.cd = 1.5;
+          const leaper = (r.left + r.x) % 3 === 0, base = leaper ? 64 : 48;
+          const ctl = createPlatformer(world, r.x - 6, r.y - 14, { feel: { ...GLOAM_FEEL, RUN_MAX: base } });
+          gloams.push({ ctl, vi: createVirtualInput(['left', 'right', 'up', 'down', 'jump']), age: 0, lope: 0, leaper, hop: 0, wind: 0, sq: 0, air: false, seed: (r.x + r.left * 13) % 17, base });
+          r.left--; r.cd = 1.7;
         }
-      } else if (!G.dead && !G.won && r.left > 0 && r.cd <= 0 && gloams.length < 4 && hx > r.x - 170 && hx < r.x - 30 && !lampLit(r.x, r.y)) r.tell = 40;
+      } else if (!G.dead && !G.won && r.left > 0 && r.cd <= 0 && gloams.length < 4 && hx > r.x - 170 && hx < r.x - 30 && !lampLit(r.x, r.y)) r.tell = POOL;
     }
     for (let i = gloams.length - 1; i >= 0; i--) {
       const g = gloams[i], a = g.ctl.anim, vi = g.vi; g.age++;
-      const dx = hx - a.x, dir = G.dead || g.age < 30 ? 0 : Math.sign(dx);
+      const up = g.age > RISE + 8, dx = hx - a.x;
+      let dir = G.dead || !up ? 0 : Math.sign(dx);
+      // a lope, not a walk: it gathers, then surges. The surge is real speed, so the body lunges and checks as it comes
+      g.lope += dt * (g.leaper ? 2.5 : 1.9);
+      const surge = Math.max(0, Math.sin(g.lope * TAU));
+      g.ctl.feel.RUN_MAX = g.base * (0.3 + 1.4 * surge);
+      if (g.hop > 0) g.hop--;
+      if (g.wind > 0) { dir = 0; g.wind--; }                           // coiled: it stops dead before it springs
+      else if (g.leaper && up && a.grounded && g.hop === 0 && Math.abs(dx) < 60 && Math.abs(dx) > 22) { g.wind = 14; g.hop = 90; dir = 0; }
+      const spring = g.leaper && g.wind === 0 && g.hop === 89;
+      if (spring) dir = Math.sign(dx);
       vi.set('left', dir < 0); vi.set('right', dir > 0);
       const blocked = dir !== 0 && (dir > 0 ? g.ctl.body.wallR : g.ctl.body.wallL);
-      if (g.hop > 0) g.hop--;
-      const leap = g.leaper && a.grounded && g.hop === 0 && Math.abs(dx) < 56 && Math.abs(dx) > 20;
-      if (leap) g.hop = 70;
-      vi.set('jump', !!blocked || leap || (a.vy < 0 && vi.down('jump')));
+      if (spring) { g.ctl.feel.RUN_MAX = g.base * 2.1; g.ctl.vx = Math.sign(dx) * g.base * 2.1; }
+      else if (!a.grounded && g.hop > 40) g.ctl.feel.RUN_MAX = g.base * 2.1;
+      vi.set('jump', !!blocked || spring || (a.vy < 0 && vi.down('jump')));
       vi.update(); g.ctl.update(dt, vi);
-      if (a.grounded) g.phase = (g.phase + Math.abs(a.vx) * dt / 24) % 1;
+      if (a.grounded && g.air) g.sq = 1;                               // it lands heavy and spreads
+      g.air = !a.grounded; g.sq *= 0.86;
+      if (up && g.age % 9 === 0 && Math.abs(a.vx) > 12) ps.burst(WISP, a.x - a.facing * 7, a.y - 9, 1);   // it sheds itself as it runs
       if (g.ctl.body.y > L.worldH + 24) { world.removeActor(g.ctl.body); gloams.splice(i, 1); continue; }
-      if (g.age > 30 && lampLit(a.x, a.y)) { undo(g, true); continue; }
-      if (!G.dead && !G.won && g.age > 30 && boxesOverlap(hbox, g.ctl.body, -2)) die();
+      if (g.age > 14 && lampLit(a.x, a.y)) { undo(g, true); continue; }
+      if (!G.dead && !G.won && up && boxesOverlap(hbox, g.ctl.body, -2)) die();
+    }
+    for (let i = melts.length - 1; i >= 0; i--) {
+      const m = melts[i]; m.t++;
+      if (m.t % 5 === 0 && m.t < MELT - 8) ps.burst(WISP, m.x + ((m.t * 7 + m.seed) % 11) - 5, m.y - 10 + m.t * 0.3, 1);
+      if (m.t >= MELT) melts.splice(i, 1);
     }
     if (G.won === 2) while (gloams.length) undo(gloams[0], true);
 
@@ -233,11 +291,29 @@ function gameScene(app) {
     render(/** @type {any} */ r) {
       const t = r.time, fx = r.fx, b = r.batch;
       life.draw(b, 0, r.camera);
-      for (const g of gloams) {                                      // one rig, posed per creature
-        const a = g.ctl.anim, p = GLOAM.pose, rise = clamp(g.age / 30, 0, 1);
-        p.mode = a.grounded && Math.abs(a.vx) > 4 ? 'walk' : 'stand'; p.stride = g.phase; p.turn = a.facing;
-        p.crouch = a.grounded ? 1 - rise : 0.4; p.sy = 0.3 + 0.7 * rise; p.breath = Math.sin(t * 5 + g.age) * 0.5;
-        GLOAM.build(); GLOAM.draw(r, Math.round(a.x), Math.round(a.y));
+      for (const q of rifts) if (q.tell > 0) {                         // the dark gathering: a pool that spreads and bubbles
+        const hq = Math.floor((POOL - q.tell) / HOLD_TICKS) * HOLD_TICKS;
+        drawDark(b, q.x, q.y, 0, hq, q.x % 17, 2 + 11 * Math.min(1, hq / (POOL - 12)), false, 1);
+      }
+      for (const m of melts) {                                         // a body run backwards: it sags, spreads and soaks away
+        const hq = Math.floor(m.t / HOLD_TICKS) * HOLD_TICKS, k = hq / MELT;
+        drawDark(b, Math.round(m.x), Math.round(m.y), Math.max(0, 0.6 * (1 - k * 1.6)), hq, m.seed, k < 0.7 ? 9 + 6 * k : 13 * (1 - k) / 0.3, false, m.face);
+      }
+      for (const g of gloams) {                                        // one rig, posed per creature, on held frames
+        const a = g.ctl.anim, p = GLOAM.pose, x = Math.round(a.x), y = Math.round(a.y);
+        const hq = Math.floor(g.age / HOLD_TICKS) * HOLD_TICKS, face = hero.anim.x >= a.x ? 1 : -1;
+        if (hq < RISE) { drawDark(b, x, y, hq / RISE, hq, g.seed, 13 * (1 - 0.6 * hq / RISE), hq > RISE * 0.45, face); continue; }
+        const form = clamp((hq - RISE) / FORM, 0, 1), ph = Math.floor(g.lope * 15) / 15, surge = Math.max(0, Math.sin(ph * TAU));
+        const moving = a.grounded && Math.abs(a.vx) > 6;
+        p.turn = hq < RISE + 8 ? face : a.facing;
+        p.mode = moving ? 'walk' : 'stand'; p.stride = ph % 1;
+        p.crouch = g.wind > 0 ? 0.9 : a.grounded ? Math.max(0.55 * (1 - form), 0.5 * g.sq) : 0;
+        p.sy = (1.25 - 0.25 * form) * (a.grounded ? 1 - 0.28 * g.sq + (moving ? 0.1 * (surge - 0.5) : 0.04 * Math.sin(hq * 0.12 + g.seed)) : 1.14);
+        p.lean = moving ? 0.22 * surge : g.wind > 0 ? -0.15 : 0;
+        p.look = g.wind > 0 ? -2 : moving ? 3 * surge : Math.sin(hq * 0.05 + g.seed) * 1.5;
+        p.breath = Math.sin(hq * 0.1 + g.seed);
+        if (form < 1) drawDark(b, x, y, 0, hq, g.seed, 8 * (1 - form), false, face);   // the last of the pool under its feet
+        GLOAM.build(); GLOAM.draw(r, x, y);
       }
       b.style(S_DECK); b.rect(deck.x, deck.y, L.deck.w, L.deck.h, ROCK[10]); b.rect(deck.x + 2, deck.y + L.deck.h, L.deck.w - 4, 2, ROCK[6]);
       b.style(S_RUNE); b.rect(deck.x + 6, deck.y + L.deck.h + 2, L.deck.w - 12, 1, BOLT[1]);
@@ -254,10 +330,6 @@ function gameScene(app) {
       }
       if (G.flash > 0 && !G.dead) r.addLight({ x: hero.anim.x + hero.anim.facing * 10, y: hero.anim.y - 11, color: BOLT_COLOR, intensity: 1.6, radius: px(60), kind: 'point', gi: 0 });
       ps.drawInto(b, fx, amb.styles);
-      fx.style({ blend: 'alpha', lit: false, z: 0 });
-      for (const q of rifts) if (q.tell > 0 && (q.tell > 26 || q.tell % 6 < 4)) {   // the tell: eyes in the dark
-        fx.rect(q.x - 3, q.y - 7, 2, 2, EYE, 1); fx.rect(q.x + 2, q.y - 7, 2, 2, EYE, 1);
-      }
       fx.style({ blend: 'add', lit: false, z: 0.985 });                // star twinkle, in the sky layer's own px
       const sx = r.camera.x * (1 - STACK.depth.PARALLAX.SKY), sy = r.camera.y * (1 - STACK.depth.PARALLAX.SKY);
       for (let k = 0; k < B.stars.length; k += 2) if (((k * 7 + Math.floor(t * 3)) % 11) === 0) fx.rect(Math.floor(B.stars[k] + sx), Math.floor(B.stars[k + 1] + sy), 1, 1, STAR[2], 0.7);
