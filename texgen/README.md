@@ -97,10 +97,12 @@ Deep links work under the Playground subdirectory, for example:
 
 ## Verification
 
-From the Playground root, run `node --test texgen/tests/*.test.mjs`. This exercises texture generation across the look/material catalog, PNG/CLI exports and seeded world plans. Browser checks should cover character animation, authored and generated worlds, walking, seed changes and PNG/GLB/zip downloads.
+From the Playground root, run `node --test texgen/tests/*.test.mjs` with Node.js 24. This exercises texture generation across the look/material catalog, PNG/CLI exports, seeded world plans and hero movement/animation at 30, 60 and 120 Hz. Browser checks should cover character animation, authored and generated worlds, walking, seed changes and PNG/GLB/zip downloads.
 
 ## Research and provenance
 
 Ported from `jumpman/tools/texgen` at commit `19a946c0`, including the working-tree changes to `app.js`, `index.html`, `worlds.js` and the new `worldgen.js`. The Jumpman source remains intact. The full research notes, Python analysis scripts and vendored Three.js MIT licence are preserved here.
 
 The analysis scripts are optional research tools. They accept paths to local exports or the user's own ROM and write results to a supplied work directory; they do not depend on Jumpman's code. Python scripts using image or array analysis need `numpy` and `Pillow`. The generator and viewer do not need a ROM or any extracted game assets. Keep local research inputs and extracted output outside this static-site repository.
+
+The [hero movement audit](audits/hero-motion/) includes synchronized before/after gameplay recordings and frame sequences. To reproduce the capture, serve the repo on port 8766 and run `node texgen/tests/motion-browser.mjs /tmp/hero-frames` with Playwright and Chrome installed. `PLAYWRIGHT_MODULE` can point to an installed Playwright entry point; `TEXGEN_URL` overrides the served URL. The script sends keyboard events, steps the real controller and collision at 30 Hz, saves every frame, and asserts that the run, jump, side flip and landing occurred.

@@ -31,11 +31,12 @@ After a study of procedural motion (a gait clock, foot placement, two-bone IK, s
 - **The solver** places hips, chest and head, then each leg and arm by two-bone IK. Feet do not cross, soles stay on
   the floor, hands and forearms are pushed out of the trunk, head, legs and skirt, a one-piece toon leg only lifts as
   far as the belly allows, and a figure lying, sitting or rolling rests on its real lowest point.
-- **Gait.** Walks and runs come from a gait clock driven by ground speed, so feet do not slide: a foot stands for
-  part of the cycle and moves back with the ground, then swings forward on an arc.
+- **Gait.** Walks and runs come from a gait clock driven by ground speed: a foot stands for part of the cycle and moves
+  back, then swings forward on an arc. Cadence is capped, so stylized foot sliding remains at high speeds. Toons
+  cap at 2.2 cycles/second and use a larger run stride with stable bent-elbow shoulder swings.
 - **Skirts** hang: each ring is pushed out by the leg above it, cloth is only so long, and the hem lies on the floor.
   In a long skirt a figure kneels to sit.
-- **Overlap.** Hands, head, chest twist and squash follow through springs; clips cross-fade over 0.16 s; the head
+- **Overlap.** Hands, head, chest twist and squash follow through springs; clips cross-fade over 0.16 s (0.06 s on in-game takeoff); the head
   and chest turn to look at a point (the player, in the worlds).
 - **Held things** stay upright in a hand that carries them, and that hand gestures less; a one-handed gesture is
   mirrored to the free hand.
@@ -115,3 +116,10 @@ frame). Enemies have hit points (`hp`), and beaten ones play their `die` clip be
   back; a short tabard splays stiffly in a deep crouch.
 - Seen from under the floor, a knee folded right up in a roll shows a sliver of the inside of the leg.
 - The foundry has no ladder.
+
+## Hero motion audit
+
+See [the recorded comparison](audits/hero-motion/) for consecutive frames, full-speed/slow playback and measurements.
+Ground contact is discrete across clip transitions. One-piece leg reach may correct grounded poses, but never
+adds height in flight. The side flip turns the body sideways during its roll so rotation follows local +Z travel,
+then restores its forward orientation before landing. The controller continues to own world position and facing.

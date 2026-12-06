@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero movement audit · Texgen</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#131c24;color:#edf3f7}body{max-width:1200px;margin:32px auto;padding:0 20px;line-height:1.6}a{color:#8ed9ff}h1{line-height:1.2}p{max-width:850px}.videos{display:grid;grid-template-columns:1fr 1fr;gap:20px}figure{margin:0}figcaption{font-weight:650}video,img{width:100%;display:block;border-radius:8px}nav{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}button,select{font:inherit;padding:8px 16px;border:1px solid #506171;border-radius:6px;background:#263745;color:inherit;cursor:pointer}table{border-collapse:collapse;width:100%;margin:24px 0}th,td{text-align:left;border-bottom:1px solid #374957;padding:10px}details{margin:20px 0}summary{cursor:pointer;font-size:1.1rem}small{color:#b2c3cf}@media(max-width:650px){.videos{grid-template-columns:1fr}body{padding:0 12px}}
+</style>
+<a href="../../">← Texgen</a>
+<h1>Hero movement audit</h1>
+<p>The running arms were too fast and snapped between collision-avoidance solutions. The side flip rolled across the direction of travel. Airborne poses also inherited ground corrections during takeoff.</p>
+<div class="videos">
+<figure><figcaption>Before · da1c1ca</figcaption><video id="before" src="before.webm" controls muted playsinline preload="auto"></video></figure>
+<figure><figcaption>After · stable shoulder swings</figcaption><video id="after" src="after.webm" controls muted playsinline preload="auto"></video></figure>
+</div>
+<nav aria-label="Comparison playback">
+<button id="play">Play together</button><button id="pause">Pause</button>
+<button data-time="0.8">Run</button><button data-time="2.7">Jump</button><button data-time="5.567">Side flip</button>
+<label>Speed <select id="rate"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label>
+</nav>
+<small>Same controller inputs and village collision geometry, 216 consecutive frames at 30 fps (7.2 seconds). Captured one simulation step at a time, encoded at the simulation rate. The camera starts at a clear lane for each action; actors are held still to make the comparison repeatable. This is a controlled replay, not a hardware frame-pacing benchmark.</small>
+<table>
+<thead><tr><th>Check</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Full-speed arm cycles</td><td>3.30 / second</td><td>2.20 / second</td></tr>
+<tr><td>Largest hand displacement, steady run at 60 Hz</td><td>14.5 cm / frame</td><td>5.6 cm / frame</td></tr>
+<tr><td>Takeoff pose blend</td><td>160 ms</td><td>60 ms</td></tr>
+<tr><td>Side-flip rotation</td><td>Across travel</td><td>Along travel; upright and facing forward at finish</td></tr>
+<tr><td>Held / tapped jump apex, 60 Hz</td><td>1.73 m / 0.79 m</td><td>1.73 m / 0.79 m</td></tr>
+</tbody>
+</table>
+<p>The run now uses the model’s bent elbows, swung from the shoulders, instead of asking the hands to reach through the torso. Arms and legs share a slower clock and a larger leg stride. Ground contact releases on the first airborne frame; the leg solver no longer shifts the airborne body vertically. No controller speeds, jump impulses or gravity were changed.</p>
+<details><summary>Run — consecutive samples every 67 ms</summary><img src="run.jpg" alt="Six before and six after running frames at matching simulation times" loading="lazy"></details>
+<details><summary>Jump — takeoff, rise, apex and descent</summary><img src="jump.jpg" alt="Matching jump frames before and after, sampled every 167 milliseconds" loading="lazy"></details>
+<details><summary>Side flip — reversal, rotation and recovery</summary><img src="sideflip.jpg" alt="Matching side flip frames showing corrected orientation, sampled every 200 milliseconds" loading="lazy"></details>
+<p>Validation: 17 tests pass, including motion checks at 30, 60 and 120 Hz, plus the browser replay of run, stop, jump, reversal, side flip and landing. Mesh checks retain the existing small scarf/head and thigh/torso overlaps; side flip has no reported intersections. The short legs still use stylized foot sliding at top travel speed. Slopes, moving platforms and all other action combinations were not exhaustively audited.</p>
+<p><a href="../../#asset=village&still">Try the village</a> · <a href="../../#asset=hero&clip=run&still">Inspect the hero</a> · <a href="../../tests/motion-browser.mjs">Replay script</a></p>
+<script>
+const videos=[document.querySelector('#before'),document.querySelector('#after')];
+const pause=()=>videos.forEach(v=>v.pause());
+document.querySelector('#play').onclick=async()=>{const t=videos[1].ended?0:videos[1].currentTime;videos.forEach(v=>v.currentTime=t);await Promise.all(videos.map(v=>v.play()));};
+document.querySelector('#pause').onclick=pause;
+document.querySelector('#rate').onchange=e=>videos.forEach(v=>v.playbackRate=Number(e.target.value));
+document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>{pause();videos.forEach(v=>v.currentTime=Number(b.dataset.time));});
+</script>
+</html>

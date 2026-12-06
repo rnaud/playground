@@ -87,6 +87,10 @@ function gait(p, c, g) {
 }
 const WALK = { stride: 0.62, lift: 0.13, duty: 0.62, arm: 0.45, bob: 0.018, lean: 0.04, twist: 0.1, sway: 0.02, v: 0.95 };
 const RUN = { stride: 1.12, lift: 0.3, duty: 0.38, arm: 0.9, bob: 0.04, lean: 0.26, twist: 0.16, sway: 0.01, v: 3.4, pump: 0.85 };
+// Short, rigid legs need a readable stride. Keep the modelled bent elbows and swing
+// from the shoulders; reaching through the torso made the IK avoidance pop sideways.
+const TOON_RUN = { ...RUN, stride: 1.7, lift: 0.45, duty: 0.42, arm: 0.6, lean: 0.16, twist: 0.1, pump: 0 };
+const gaitFor = (R, clip) => R.toon && clip === CLIPS.run ? TOON_RUN : clip.gait;
 const tuck = (p, a) => { feet(p, 0.02, 0.38 * a, 0.2 * a, 0.5 * a, 0.25 * a); p.cx = 0.5 * a; p.nx = 0.3 * a; arms(p, 0.3, -0.5, 0.5, a, 0.8, -0.3, -0.3); };
 const arc = (c, t, t0, t1, h) => { if (c.show) { const u = clamp((t - t0) / (t1 - t0)); return 4 * h * u * (1 - u) + (u > 0 && u < 1 ? 0.06 : 0); } return 0; }; // on show a jump goes up and comes down; in a world the game moves the figure
 const breathe = (p, t, a = 1) => { const b = sin(t * 1.8); p.cx += 0.015 * a * b; p.hy -= 0.005 * a * (1 + b); p.aRs += 0.02 * b; p.aLs += 0.02 * b; };
@@ -103,7 +107,7 @@ export const CLIPS = {
   // ---- standing and moving
   idle: { label: 'Idle (breathing, shifting weight)', group: 'Moving', fn(p, t) { breathe(p, t); const w = tanh(sin(t * 0.45) * 2.2); p.hx = 0.035 * w; p.hrz = 0.035 * w; p.cz = -0.05 * w; p.ny = 0.3 * sin(t * 0.37) * sin(t * 0.23 + 1); p.nz = 0.03 * w; } },
   walk: { label: 'Walk', group: 'Moving', gait: WALK, fn(p, t, c) { gait(p, c, WALK); } },
-  run: { label: 'Run', group: 'Moving', gait: RUN, fn(p, t, c) { gait(p, c, RUN); } },
+  run: { label: 'Run', group: 'Moving', gait: RUN, fn(p, t, c) { gait(p, c, c.R.toon ? TOON_RUN : RUN); } },
   sneak: { label: 'Tiptoe', group: 'Moving', gait: { stride: 0.34, lift: 0.2, duty: 0.7, arm: 0, bob: 0.01, lean: 0.16, twist: 0.05, crouch: 0.1, roll: 0.3, v: 0.4 }, fn(p, t, c) { gait(p, c, this.gait); arms(p, 0.3, -0.35, 0.42, 0.9, 0.8, -0.5, -0.4); p.nx = -0.1; p.ny = 0.25 * sin(c.ph * TAU * 0.5); } },
   back: { label: 'Walk backwards', group: 'Moving', gait: { ...WALK, stride: -0.45, arm: 0.3, lean: -0.03, v: 0.6 }, fn(p, t, c) { gait(p, c, this.gait); } },
   strafe: { label: 'Sidestep', group: 'Moving', fn(p, t) { const w = t * 5, a = 0.5 + 0.5 * sin(w), b = 0.5 + 0.5 * sin(w - 1.9); foot(p, 'R', 0.3 * a, 0.1 * max(0, cos(w)), 0); foot(p, 'L', -0.3 * b + 0.3, 0.1 * max(0, cos(w - 1.9)), 0); p.hx = 0.15 * (a + b) - 0.02; p.hy = -0.08; arms(p, 0.35, -0.45, 0.35, 0.8); p.cx = 0.08; } },
@@ -126,7 +130,7 @@ export const CLIPS = {
   double: { label: 'Double jump', group: 'Jumping', dur: 1.0, air: [0.02, 0.9], fn(p, t, c) { p.gr = 0; const up = k(t, 0, 0.14), dn = k(t, 0.55, 0.8); p.y = arc(c, t, 0, 0.95, 0.75); arms(p, ...mix([0.8, 0.62, -0.1], [0.92, 0.12, 0.05], dn), up); const A = c.R.toon ? 2.2 : 1, ld = 1 - k(t, 0.78, 0.95); foot(p, 'R', 0.06, lerp(0.22, 0.34, dn) * up * ld * A, lerp(-0.28, 0.12, dn) * up * A, 0.8 * up * ld); foot(p, 'L', 0.06, lerp(0.22, 0.1, dn) * up * ld * A, lerp(-0.28, -0.1, dn) * up * A, 0.8 * up * ld); p.cx = -0.2 * up * (1 - dn); p.nx = -0.25 * up * (1 - dn); p.rx = lerp(-0.3, 0.22, dn) * up * ld; p.mid = up; /* arched back with both heels kicked up behind, then one knee comes through for the landing */ p.sq = 1 + 0.1 * bump(t, 0, 0.3); } },
   triple: { label: 'Triple jump (somersault)', group: 'Jumping', dur: 1.1, air: [0.06, 0.95], fn(p, t, c) { p.stow = 1; p.gr = 0; const u = clamp((t - 0.08) / 0.72), a = k(t, 0, 0.12) * (1 - k(t, 0.74, 0.9)); p.y = arc(c, t, 0, 1.05, 1.0); p.rx = TAU * u; p.mid = a; tuck(p, a); p.look = 0; } },
   backflip: { label: 'Backflip', group: 'Jumping', dur: 1.0, air: [0.1, 0.94], fn(p, t, c) { p.stow = 1; p.gr = t < 0.09 ? 1 : 0; const u = clamp((t - 0.1) / 0.68), a = k(t, 0.06, 0.2) * (1 - k(t, 0.72, 0.9)), an = bump(t, 0, 0.14); p.y = arc(c, t, 0.08, 0.95, 0.85); p.z = c.show ? 0 : 0; p.hy = -0.3 * an; p.rx = -TAU * u; p.mid = a; tuck(p, a); p.look = 0; } },
-  sideflip: { label: 'Side flip', group: 'Jumping', dur: 1.0, air: [0.05, 0.94], fn(p, t, c) { p.stow = 1; p.gr = 0; const u = clamp((t - 0.05) / 0.72), a = k(t, 0, 0.14) * (1 - k(t, 0.72, 0.9)); p.y = arc(c, t, 0, 0.95, 0.85); p.rz = TAU * u; p.mid = a; arms(p, 0.9, 0.35, 0, a); feet(p, 0.12 * a, 0.12 * a, 0, 0.5 * a); p.look = 0; } },
+  sideflip: { label: 'Side flip', group: 'Jumping', dur: 1.0, air: [0.05, 0.94], fn(p, t, c) { p.stow = 1; p.gr = 0; const u = clamp((t - 0.05) / 0.72), a = k(t, 0, 0.14) * (1 - k(t, 0.72, 0.9)); p.y = arc(c, t, 0, 0.95, 0.85); p.ry = PI / 2 * k(t, 0.05, 0.15) * (1 - k(t, 0.77, 0.94)); p.rz = TAU * u; p.mid = a; arms(p, 0.9, 0.35, 0, a); feet(p, 0.12 * a, 0.12 * a, 0, 0.5 * a); p.look = 0; } },
   long: { label: 'Long jump', group: 'Jumping', dur: 1.0, air: [0.08, 0.78], fn(p, t, c) { p.stow = 1; p.gr = 0; const a = k(t, 0, 0.15), b = 1 - k(t, 0.8, 0.98), w = a * b; p.y = arc(c, t, 0, 0.98, 0.3); p.rx = 0.85 * w; p.mid = w; arms(p, 0.18, 0.92, 0.2, w, 1, 0, -0.2); foot(p, 'R', 0.03, 0.05 * w, -0.1 * w, 0.9 * w); foot(p, 'L', 0.03, 0.14 * w, -0.2 * w, 0.9 * w); p.nx = -0.6 * w; } },
   fall: { label: 'Fall', group: 'Jumping', fn(p, t, c) { p.y = c.show ? 0.14 : 0; p.gr = 0; const w = t * 9; arm(p, 'R', 0.78, 0.35 + 0.12 * sin(w), 0.1); arm(p, 'L', 0.78, 0.35 + 0.12 * sin(w + 2), 0.1); foot(p, 'R', 0.05, 0.1 + 0.05 * sin(w), 0.08 * cos(w), 0.5); foot(p, 'L', 0.05, 0.1 - 0.05 * sin(w), -0.08 * cos(w), 0.5); p.nx = 0.2; p.cx = 0.1; } },
   land: { label: 'Land', group: 'Jumping', dur: 0.45, fn(p, t) { const a = 1 - k(t, 0.05, 0.42), b = bump(t, 0, 0.3); p.hy = -0.36 * a; p.hz = -0.06 * a; p.cx = 0.4 * a; p.nx = -0.2 * a; arms(p, 0.55, -0.55, 0.25, a); feet(p, 0.05 * a, 0, 0, 0, 0.3 * a); p.sq = 1 - 0.16 * b; } },
@@ -199,8 +203,8 @@ export function play(st, name, again = false, clips = CLIPS) { if (!clips[name] 
 function mirror(p) { const q = { ...p }; for (const key of KEYS) { const m = /^([af])([RL])(.*)$/.exec(key); if (m) q[key] = p[m[1] + (m[2] === 'R' ? 'L' : 'R') + m[3]]; } for (const key of ['ry', 'rz', 'hx', 'hry', 'hrz', 'cy', 'cz', 'ny', 'nz']) q[key] = -p[key]; return q; }
 /** The pose of a clip at a time, with nothing added: what the audit and the collision check look at. */
 export function poseOf(R, name, t, ph, show = true, climb) {
-  const clip = CLIPS[name] || CLIPS.idle, p = { ...DEF }, tt = clip.dur ? min(t, clip.dur) : t;
-  clip.fn(p, tt, { ph: ph ?? (clip.gait ? (tt * clip.gait.v * clip.gait.duty) / abs(clip.gait.stride) : tt * 0.9), R, show, climb });
+  const clip = CLIPS[name] || CLIPS.idle, g = gaitFor(R, clip), p = { ...DEF }, tt = clip.dur ? min(t, clip.dur) : t;
+  clip.fn(p, tt, { ph: ph ?? (g ? (tt * g.v * g.duty) / abs(g.stride) : tt * 0.9), R, show, climb });
   if (R.real) realise(p, name, clip);
   return clip.one && R.carry.R && !R.carry.L ? mirror(p) : p; // a one-handed gesture is made with the hand that is free
 }
@@ -217,14 +221,15 @@ function realise(p, name, clip) {
  *  raw (no springs or fades: exactly the clip), show (jumps travel), vy (for the tail). Fills st.M (a matrix per bone) and st.sq. */
 export function update(R, st, dt, inp = {}) {
   if (R.beast) return updateBeast(R, st, dt, inp);
-  const clip = CLIPS[st.clip] || CLIPS.idle, g = clip.gait;
-  st.t += dt; st.fade = min(1, st.fade + dt / 0.16); st.done = !!clip.dur && st.t >= clip.dur;
+  const clip = CLIPS[st.clip] || CLIPS.idle, g = gaitFor(R, clip);
+  st.t += dt; st.fade = min(1, st.fade + dt / (inp.air != null ? 0.06 : 0.16)); st.done = !!clip.dur && st.t >= clip.dur; // takeoff must read before the apex of a short hop
   if (inp.air != null && clip.air) { st.t = lerp(clip.air[0], clip.air[1], clamp(inp.air)); st.done = false; } // in a world a jump's pose follows the real rise and fall (0 leaving the ground, 0.5 at the top, 1 back at the height it left from), not a clock: air time depends on the ground
   if (inp.at != null) { st.t = inp.at; const P = poseOf(R, st.clip, st.t, undefined, true); st.last = { ...P }; st.tailA = 0; st.sp = null; st.fade = 1; solve(R, P, st, 1); return P; } // one moment of a clip, exactly
-  if (g) { const r = ((inp.speed != null ? inp.speed / R.L : g.v * R.stride) * g.duty) / max(0.05, abs(g.stride) * R.stride), cap = g.duty < 0.5 ? 3.3 : 2.2; st.ph += cap * Math.tanh(r / cap) * dt; } /* legs can only go so fast: a short-legged figure moving quickly lets its feet slide, as in the games, instead of blurring (a run tops out at 6.6 steps a second, a walk at 4.4) */ else if (st.clip === 'crawl') st.ph += dt * (inp.speed != null ? inp.speed * 0.9 : 0.8);
+  if (g) { const r = ((inp.speed != null ? inp.speed / R.L : g.v * R.stride) * g.duty) / max(0.05, abs(g.stride) * R.stride), cap = R.toon ? 2.2 : g.duty < 0.5 ? 3.3 : 2.2; st.ph += cap * Math.tanh(r / cap) * dt; } // 4.4 steps/s for short-legged toons, shared by arms and legs; stylized slip remains at high travel speeds.
+  else if (st.clip === 'crawl') st.ph += dt * (inp.speed != null ? inp.speed * 0.9 : 0.8);
   let P = poseOf(R, st.clip, st.t, g || st.clip === 'crawl' ? st.ph : undefined, !!inp.show, inp.climb);
   if (!inp.raw) {
-    if (st.fade < 1 && st.from) { const f = st.fade * st.fade * (3 - 2 * st.fade), F = st.from; for (const key of KEYS) P[key] = lerp(F[key], P[key], f); }
+    if (st.fade < 1 && st.from) { const f = st.fade * st.fade * (3 - 2 * st.fade), F = st.from; for (const key of KEYS) if (key !== 'gr') P[key] = lerp(F[key], P[key], f); } // contact is discrete: an airborne pose must release the floor immediately
     st.last = { ...P };
     if (!st.sp) { st.sp = {}; for (const [key] of SPRUNG) st.sp[key] = new Spring(P[key]); }
     for (const [key, hz, z] of SPRUNG) P[key] = st.sp[key].step(P[key], hz, z, dt); // overlap: hands, head and squash trail behind and settle
@@ -261,7 +266,7 @@ function solve(R, P, st, ease) {
       M['thigh' + S].compose(a, r.qa.multiply(G.iu), one); M['shin' + S].compose(r.b, r.qb.multiply(G.il), one); M['foot' + S].compose(r.c, qf, one);
       err = min(err, r.c.y - c.y); legs.push([a, r.b, r.c]);
     }
-    if (R.toon && pass === 0 && abs(err) > 1e-5 && err < 1e8) lift -= err; else break; // one-piece legs cannot reach: move the body so the lower foot is where it was asked to be
+    if (R.toon && ground && pass === 0 && abs(err) > 1e-5 && err < 1e8) lift -= err; else break; // contact correction belongs to grounded poses; airborne leg reach must not move the body
   }
   const K = R.skirt, qhi = Qh.clone().invert();
   if (K) { // a skirt hangs over the legs: each ring is pushed out as far as the leg above it reaches, and it shortens rather than go through the floor (see app.js drape)
