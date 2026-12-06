@@ -8,6 +8,17 @@
 </style>
 <a href="../../">← Texgen</a>
 <h1>Hero movement audit</h1>
+<section>
+<h2>Latest · original SM64 run on an articulated hero</h2>
+<p>The hero now has separate thighs and shins with working knees. Its arms already had elbows. The run uses the original 72-frame Mario 64 running clip, fitted to these limb lengths. The larger arm arc runs at a capped 2 cycles/second, with a short blend across the loop boundary to remove a wrist flick. Stops and jumps blend out of the imported pose.</p>
+<video src="original-run.webm" controls muted playsinline preload="metadata" aria-label="Imported run, stop, real jump and side flip in the village"></video>
+<p><small>216 consecutive simulation frames at 30 fps. This is a controlled replay of the actual game controller, including a jump and a reversal side flip. Camera resets separate the three actions. It is not a device performance benchmark.</small></p>
+<details><summary>Knees and elbows — one full running cycle from the side</summary><img src="original-profile.jpg" alt="Six side-view running poses showing articulated elbows and knees" loading="lazy"></details>
+<details><summary>Current run and jump — consecutive samples</summary><img src="original-run.jpg" alt="Run poses every 67 milliseconds and jump poses every 133 milliseconds" loading="lazy"></details>
+<p>23 tests pass, including knee articulation, fixed limb lengths across proportions, loop continuity, rapid stop/restart, and airborne root ownership. Chrome and mobile WebKit pass the 27-character play and touch checks. Physical iPhone hardware remains untested. Short legs still slide at high travel speeds; this is retargeted motion, not exact SM64 physics or timing.</p>
+<p><a href="../../#asset=village&hero=hero">Play the hero</a> · <a href="../../#asset=hero&clip=run">Inspect the run in Deep dive</a></p>
+</section>
+<h2>Earlier procedural animation correction</h2>
 <p>The running arms were too fast and snapped between collision-avoidance solutions. The side flip rolled across the direction of travel. Airborne poses also inherited ground corrections during takeoff.</p>
 <div class="videos">
 <figure><figcaption>Before · da1c1ca</figcaption><video id="before" src="before.webm" controls muted playsinline preload="auto"></video></figure>

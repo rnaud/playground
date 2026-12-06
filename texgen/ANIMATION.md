@@ -1,10 +1,37 @@
 # Animation
 
-The figures with a skeleton (hero, sprout, robot, carpenter, townswoman, elder, guard, ghoul) are animated without
-keyframes. `anim.js` holds everything; `app.js` places the meshes.
+Most figure animations are procedural. The hero’s run now retargets the original Super Mario 64
+`MARIO_ANIM_RUNNING` (`0x72`) clip; `anim.js` blends it with the procedural actions, and `app.js` places the meshes.
 
 Pick an animation under **Animation** in the Shape panel, or press **Show all animations** for a sheet of every one.
 Deep links: `#asset=woman&clip=dance` plays one, `&ct=0.4` freezes it at that second, `&sheet=3` opens the sheet.
+
+## Original Mario 64 run on the hero
+
+The hero has separate thigh and shin meshes and distinct hip, knee and ankle joints. Previously its knee and
+ankle occupied the same point, leaving one rigid leg; that could not reproduce the source knee bends.
+The other characters retain their own rigs and animation families.
+
+`motion/sm64-run-data.js` contains the 72 source frames’ joint rotations and vertical motion, extracted from
+Jumpman’s local Mario GLB by `analysis/export-sm64-run.mjs`. The animation is Nintendo’s original motion;
+this is not a newly authored procedural imitation. No source model or texture is included.
+
+`sm64-run.js` converts source bone axes into the hero’s rest frames and reconstructs the hierarchy using the
+hero’s limb lengths. Quaternions interpolate between frames. Local joint rotations blend into and out of the
+run, retaining limb lengths, including interrupted stop/restart transitions. The original pose has a much
+larger hand arc than the previous fixed-elbow swing, so its speed-driven cadence caps at **2 cycles/s**
+(4 steps/s). The gallery uses the same 2-cycle/s clock. Three frames on either side of the loop boundary are
+blended to avoid exposing the source’s last-to-first wrist flick at this slower rate.
+
+This is a fitted port, not bit-for-bit SM64 playback: proportions, cadence, loop blending and visual floor
+correction differ. The source game’s procedural torso-lean callbacks are not part of the exported clip.
+The controller still owns position, facing and jump height; imported run influence releases within 60 ms of
+takeoff. Top-speed foot sliding remains because the hero’s very short legs cannot cover the controller’s travel
+at this cadence. Other actions are still procedural.
+
+Verification: `node --test texgen/tests/*.test.mjs`; `tests/motion-browser.mjs` captures 216 consecutive in-game
+frames of running, stopping, a real jump and a reversal side flip; `tests/experience-browser.mjs webkit` checks
+mobile layouts, touch jumping and all 27 playable characters. See the [motion audit](audits/hero-motion/).
 
 ## What the games have, and what we had
 

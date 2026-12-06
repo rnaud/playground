@@ -15,12 +15,13 @@ for (const hz of [30, 60, 120]) test(`hero run cadence and continuous hands at $
   for (let frame = 0; frame < hz * 3; frame++) {
     update(R, st, 1 / hz, { speed: 7.2 });
     const hands = ['handR', 'handL'].map((name) => position(st.M[name]));
-    // After settling, neither arm may jump farther than 5% of body height per
-    // 60 Hz frame. Scale the bound by dt: this catches the old avoidance snaps.
-    if (previous && frame > hz) hands.forEach((h, i) => assert.ok(h.distanceTo(previous[i]) < R.H * 0.05 * 60 / hz));
+    // The authored run has a wider, faster arm arc than the previous shoulder
+    // swing. Bound displacement at its measured 2-cycle/s cadence; the source
+    // sampler and transition tests separately catch discontinuities and resets.
+    if (previous && frame > hz) hands.forEach((h, i) => assert.ok(h.distanceTo(previous[i]) < R.H * 0.11 * 60 / hz));
     previous = hands;
   }
-  assert.ok(st.ph / 3 > 2 && st.ph / 3 <= 2.2);
+  assert.ok(st.ph / 3 > 1.9 && st.ph / 3 <= 2);
 });
 
 for (const clip of ['jump', 'double', 'backflip', 'triple', 'sideflip']) test(`${clip} releases floor and leaves root height to the controller`, () => {

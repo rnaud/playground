@@ -1111,7 +1111,7 @@ if (ASSETS[state.asset].world) experience.world = state.asset;
 if (LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
 else { experience.world = state.asset; setWalk(true); syncPlayUI(); }
 /** Six moments of a clip that between them show all of it. */
-function sampleTimes(clip) { const c = clipsOnShow()[clip], g = c.gait, span = c.dur || (g ? Math.abs(g.stride) / (g.v * g.duty) : 1.5); return [0, 1, 2, 3, 4, 5].map((i) => (c.dur ? 0.06 + (i / 5) * 0.9 : i / 6) * span); }
+function sampleTimes(clip) { const c = clipsOnShow()[clip], g = c.gait, span = clip === 'run' && [...(group.userData.figs || [])][0]?.R.originalRun ? 0.5 : c.dur || (g ? Math.abs(g.stride) / (g.v * g.duty) : 1.5); return [0, 1, 2, 3, 4, 5].map((i) => (c.dur ? 0.06 + (i / 5) * 0.9 : i / 6) * span); }
 /** Show the figure on screen at one moment of a clip, exactly as the clip gives it. */
 function setPose(clip, t) { for (const fig of group.userData.figs || []) { fig.bind = false; fig.st.clip = clip; update(fig.R, fig.st, 0, { at: t }); poseFigure(fig); } }
 /** Every animation of the figure on show, one picture each, on a sheet over the page. which: 0 to 5, the moment of each clip to show. */
@@ -1127,7 +1127,7 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+window.__texgen = { experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {

@@ -189,7 +189,7 @@ function toon(o) {
     for (const g of hairFor(hair, hw, hs, hd, chin, false, t('hairLen'))) parts.push({ ...head, slot: S.hair, geometry: at(g, 0, hc, 0) });
     const A = { lean: 0.5, bend: 0.75, fwd: 0.15, ...o.arms }, th = ((o.thick || 1) * t('limbs')) / tall, ar = H * 0.05 * th, al = (T * 0.8 + L * 0.1) * t('arms'), lr = H * 0.07 * th, fr = ((H * 0.07 * (o.thick || 1)) / tall) * t('feet'), fist = ((H * 0.09 * (o.fist || 1)) / tall) * t('hands'), st = (o.stance || 1.15) * t('stance'); // Mario's fist is a fifth of his height across, his shoe nearly a quarter long
     const lean = A.lean + t('spread', 0), bend = Math.max(0, A.bend + t('elbow', 0)), fh0 = Math.max(H * 0.085, lr * 1.1);
-    const rig = { H, toon: true, hips: [0, L, 0], chest: [0, L + T * 0.45, 0], head: [0, neck, 0], blend: [L + T * 0.2, L + T * 0.65], sh: {}, el: {}, wr: {}, pole: {}, hip: {}, kn: {}, an: {}, grip: {}, carry: {}, thick: sw * 0.4, seatH: lr * 1.2, heelH: fh0 * 0.62, faceZ: hd * 0.5, handR: fist, foot: fr * 3, stride: 0.72, sole: [fr * 2.5, fr * 1.0], legR: lr, armR: ar,
+    const rig = { H, toon: true, originalRun: !!o.originalRun, hips: [0, L, 0], chest: [0, L + T * 0.45, 0], head: [0, neck, 0], blend: [L + T * 0.2, L + T * 0.65], sh: {}, el: {}, wr: {}, pole: {}, hip: {}, kn: {}, an: {}, grip: {}, carry: {}, thick: sw * 0.4, seatH: lr * 1.2, heelH: fh0 * 0.62, faceZ: hd * 0.5, handR: fist, foot: fr * 3, stride: 0.72, sole: [fr * 2.5, fr * 1.0], legR: lr, armR: ar,
       solids: [['chest', [0, L + T * 0.5, 0], [sw * (0.5 + belly * 0.06), T * 0.62, sw * (0.45 + belly * 0.1)]], ['head', [0, hc, 0], [hw * 0.52, hs * 0.52, hd * 0.52]]] };
     for (const s of [-1, 1]) {
       const sh = [s * Math.max(sw * (0.31 * wide + 0.04) - ar * 0.1, ar * 0.6), L + T * 0.8, 0], arm = { bone: 'arm' + SD(s) }, l1 = al * 0.5; armJoints(rig, SD(s), sh, s * lean, A.fwd, l1, l1, bend);
@@ -199,7 +199,14 @@ function toon(o) {
       parts.push({ ...hand, slot: S.hands, geometry: hang(at(ball(fist, fist * 0.95, fist * 1.05, 6, 4), 0, -l1 - fist * 0.6, 0), sh, s * lean, A.fwd, l1, bend) });
       parts.push({ ...hand, slot: S.hands, geometry: hang(loft([[-l1 * 1.02, 0.01], [-l1 * 1.0, ar * 1.45], [-l1 * 0.72, ar * 1.3], [-l1 * 0.7, 0.01]], 6), sh, s * lean, A.fwd, l1, bend) }); // glove cuff
       const lx = s * sw * 0.26 * st, leg = { bone: 'thigh' + SD(s) }, fh = fh0; rig.hip[SD(s)] = [lx, L, 0]; rig.kn[SD(s)] = rig.an[SD(s)] = [lx, fh * 0.62, 0];
-      parts.push({ ...leg, slot: S.legs, geometry: at(loft([[-L + fh, 0.01], [-L + fh * 1.05, lr * 0.85], [-L * 0.3, lr], [0.02, lr * 1.1], [0.05, 0.01]], 5), lx, L, 0) }); // leg: closed at both ends
+      if (o.originalRun) {
+        // Two rounded, overlapping pieces preserve the short-leg silhouette while
+        // giving the imported run a real knee. Other toon recipes keep their rig.
+        const ankleY = fh * 0.62, kneeY = L - (L - ankleY) * (89 / 156), upper = L - kneeY, lower = kneeY - ankleY;
+        rig.kn[SD(s)] = [lx, kneeY, 0];
+        parts.push({ ...leg, slot: S.legs, geometry: at(loft([[-upper - lr * 0.3, 0.01], [-upper, lr * 0.85], [-upper * 0.5, lr], [0.02, lr * 1.1], [0.05, 0.01]], 5), lx, L, 0) });
+        parts.push({ bone: 'shin' + SD(s), slot: S.legs, geometry: at(loft([[-lower - lr * 0.15, 0.01], [-lower * 0.8, lr * 0.8], [0, lr * 0.85], [lr * 0.4, lr * 0.6], [lr * 0.65, 0.01]], 5), lx, kneeY, 0) });
+      } else parts.push({ ...leg, slot: S.legs, geometry: at(loft([[-L + fh, 0.01], [-L + fh * 1.05, lr * 0.85], [-L * 0.3, lr], [0.02, lr * 1.1], [0.05, 0.01]], 5), lx, L, 0) }); // leg: closed at both ends
       parts.push({ bone: 'foot' + SD(s), slot: S.feet, geometry: at(loft([[-fh * 0.62, 0.01], [-fh * 0.6, fr * 1.25, fr * 1.65], [-fh * 0.1, fr * 1.4, fr * 1.8], [fh * 0.55, fr * 1.1, fr * 1.25, -fr * 0.4], [fh * 0.95, 0.01, 0.01, -fr * 0.5]], 6).rotateY(s * 0.3), lx, fh * 0.62, fr * 0.75) });
     }
     if (o.extras) o.extras(parts, { H, hs, hw, hd, hc, L, T, sw, neck, ar, al, head, fist, rig }, seed);
@@ -384,7 +391,7 @@ const REAL = { real: true, fit: 8, hatSlot: 9, heldSlot: 10, h: 1.78, neck: 0.86
 const person = (main, second, boots, skin = [0.9, 0.72, 0.56]) => ({ slots: [wear(main), wear(second), tint('skin', skin), { material: 'realface', seed: 1, w: 32, h: 64, colorA: skin, colorC: [0.16, 0.1, 0.05] }, tint('hair', [0.2, 0.12, 0.06]), flat(boots), tint('hand', skin), flat(boots), { material: 'fitting', colorA: [0.75, 0.7, 0.5] }, flat(main.map((x) => x * 0.8)), flat([0.13, 0.13, 0.15]), flat([0.8, 0.8, 0.76])] });
 export const CHARACTERS = {
   hero: { label: 'Hero (Mario 64 recipe)', character: true, slots: [flat([0.05, 0.55, 0.75]), flat([0.16, 0.18, 0.62]), tint('skin', SKIN), face(3), tint('hair', [0.45, 0.25, 0.1]), flat([0.45, 0.2, 0.08]), flat([1, 1, 1]), flat([1, 0.78, 0.05])],
-    build: toon({ h: 1.2, head: 0.47, leg: 0.19, w: 0.38, hair: 'tuft', pants: true, stance: 1.25, arms: { lean: 0.55, bend: 0.9, fwd: 0.2 },
+    build: toon({ originalRun: true, h: 1.2, head: 0.47, leg: 0.19, w: 0.38, hair: 'tuft', pants: true, stance: 1.25, arms: { lean: 0.55, bend: 0.9, fwd: 0.2 },
       extras(parts, d) { // scarf: a ring at the neck with a tail behind, and thick eyebrows as real geometry
         parts.push({ slot: 7, geometry: open(loft([[d.neck - d.T * 0.12, d.sw * 0.3, d.sw * 0.27], [d.neck + d.T * 0.02, d.sw * 0.34, d.sw * 0.31], [d.neck + d.T * 0.16, d.sw * 0.27, d.sw * 0.25]], 7)) });
         d.rig.tail = [0, d.neck, -d.sw * 0.25]; parts.push({ slot: 7, bone: 'tail', geometry: place(open(loft([[-d.T * 0.9, 0.01], [-d.T * 0.85, d.sw * 0.13, 0.012], [0, d.sw * 0.1, 0.012]], 4)), 0, d.neck, -d.sw * 0.27, 0, -0.5) });

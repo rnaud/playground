@@ -1,8 +1,8 @@
 # How the games build characters and enemies
 
 Measured from the decompiled models (155 of them: 91 Mario 64 actors, 32 Ocarina townsfolk and animals, 32 Ocarina
-enemies), posed with their own animation and rendered locally to look at them. None of that material is in this
-repository. **Banjo-Kazooie's character models are not in the export we have** (only its level geometry is), so the
+enemies), posed with their own animation and rendered locally to look at them. The source models and textures are not in this repository. The hero’s running motion has since been
+explicitly ported; see [ANIMATION.md](ANIMATION.md). **Banjo-Kazooie's character models are not in the export we have** (only its level geometry is), so the
 Banjo column below is from general knowledge of the game, not measurement.
 
 ## The numbers

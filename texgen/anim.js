@@ -1,8 +1,9 @@
-// Procedural animation for the figures: no keyframes. A figure is a small skeleton (root, hips, chest, head, two-bone
+// Procedural animation for the figures, with a retargeted source run for the hero. A figure is a small skeleton (root, hips, chest, head, two-bone
 // arms and legs, hands, feet, plus a skirt, a tail and held props); every clip is a function of time that returns a
 // pose (where the hands and feet should be, how the hips, spine and head turn), and the solver places the bones with
 // two-bone IK. Springs add overlap, and clips cross-fade. See ANIMATION.md.
 import * as THREE from 'three';
+import { applyOriginalRun, RUN_CADENCE } from './sm64-run.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, { sin, cos, abs, min, max, sqrt, tanh } = Math;
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t, fract = (x) => x - Math.floor(x);
@@ -31,7 +32,7 @@ function ik(a, c, pole, l1, l2) {
 /** Build the skeleton from the joints a figure's builder reports (characters.js), scaled by s. */
 export function makeRig(j, s = 1) {
   if (j.nodes) return makeBeast(j, s);
-  const v = (a) => V(a[0] * s, a[1] * s, a[2] * s), o = { root: V(), hips: v(j.hips), chest: v(j.chest), head: v(j.head), tail: v(j.tail || j.head) }, R = { o, s, H: j.H * s, toon: !!j.toon, real: !!j.real, stride: j.stride ?? 1, carry: j.carry || {}, arm: {}, leg: {} };
+  const v = (a) => V(a[0] * s, a[1] * s, a[2] * s), o = { root: V(), hips: v(j.hips), chest: v(j.chest), head: v(j.head), tail: v(j.tail || j.head) }, R = { o, s, H: j.H * s, toon: !!j.toon, originalRun: !!j.originalRun, real: !!j.real, stride: j.stride ?? 1, carry: j.carry || {}, arm: {}, leg: {} };
   o.skirt = o.hips.clone();
   for (const [S] of SIDES) {
     Object.assign(o, { ['arm' + S]: v(j.sh[S]), ['fore' + S]: v(j.el[S]), ['hand' + S]: v(j.wr[S]), ['prop' + S]: v((j.grip && j.grip[S]) || j.wr[S]), ['thigh' + S]: v(j.hip[S]), ['shin' + S]: v(j.kn[S]), ['foot' + S]: v(j.an[S]) });
@@ -197,7 +198,7 @@ export function makeState(clip = 'idle', R) {
   return { clip, t: 0, ph: 0, fade: 1, from: null, last: null, done: false, M, sq: 1, sp: null, lookY: 0, lookP: 0, tail: new Spring(), kx: 1, kz: 1 };
 }
 /** Start a clip (does nothing if it is already playing, unless again is set). */
-export function play(st, name, again = false, clips = CLIPS) { if (!clips[name] || (st.clip === name && !again)) return; st.from = st.last && (st.last.nodes ? { gr: st.last.gr, nodes: Object.fromEntries(Object.entries(st.last.nodes).map(([k, v]) => [k, { ...v }])) } : { ...st.last }); if (st.from && !st.from.nodes) for (const key of ['rx', 'ry', 'rz']) st.from[key] -= TAU * Math.round(st.from[key] / TAU); /* a finished flip is upright again: the next clip must not fade back through a whole turn */ st.fade = st.from ? 0 : 1; st.clip = name; st.t = 0; st.done = false; }
+export function play(st, name, again = false, clips = CLIPS) { if (!clips[name] || (st.clip === name && !again)) return; st.runExitWeight = st.runWeight || 0; st.from = st.last && (st.last.nodes ? { gr: st.last.gr, nodes: Object.fromEntries(Object.entries(st.last.nodes).map(([k, v]) => [k, { ...v }])) } : { ...st.last }); if (st.from && !st.from.nodes) for (const key of ['rx', 'ry', 'rz']) st.from[key] -= TAU * Math.round(st.from[key] / TAU); /* a finished flip is upright again: the next clip must not fade back through a whole turn */ st.fade = st.from ? 0 : 1; st.clip = name; st.t = 0; st.done = false; }
 
 /** The same pose with left and right exchanged. */
 function mirror(p) { const q = { ...p }; for (const key of KEYS) { const m = /^([af])([RL])(.*)$/.exec(key); if (m) q[key] = p[m[1] + (m[2] === 'R' ? 'L' : 'R') + m[3]]; } for (const key of ['ry', 'rz', 'hx', 'hry', 'hrz', 'cy', 'cz', 'ny', 'nz']) q[key] = -p[key]; return q; }
@@ -224,8 +225,12 @@ export function update(R, st, dt, inp = {}) {
   const clip = CLIPS[st.clip] || CLIPS.idle, g = gaitFor(R, clip);
   st.t += dt; st.fade = min(1, st.fade + dt / (inp.air != null ? 0.06 : 0.16)); st.done = !!clip.dur && st.t >= clip.dur; // takeoff must read before the apex of a short hop
   if (inp.air != null && clip.air) { st.t = lerp(clip.air[0], clip.air[1], clamp(inp.air)); st.done = false; } // in a world a jump's pose follows the real rise and fall (0 leaving the ground, 0.5 at the top, 1 back at the height it left from), not a clock: air time depends on the ground
-  if (inp.at != null) { st.t = inp.at; const P = poseOf(R, st.clip, st.t, undefined, true); st.last = { ...P }; st.tailA = 0; st.sp = null; st.fade = 1; solve(R, P, st, 1); return P; } // one moment of a clip, exactly
-  if (g) { const r = ((inp.speed != null ? inp.speed / R.L : g.v * R.stride) * g.duty) / max(0.05, abs(g.stride) * R.stride), cap = R.toon ? 2.2 : g.duty < 0.5 ? 3.3 : 2.2; st.ph += cap * Math.tanh(r / cap) * dt; } // 4.4 steps/s for short-legged toons, shared by arms and legs; stylized slip remains at high travel speeds.
+  if (inp.at != null) { st.t = inp.at; const P = poseOf(R, st.clip, st.t, undefined, true); st.last = { ...P }; st.tailA = 0; st.sp = null; st.fade = 1; solve(R, P, st, 1); applyOriginalRun(R, st, inp); return P; } // one moment of a clip, exactly
+  if (g) {
+    const authored = R.originalRun && st.clip === 'run', cap = authored ? RUN_CADENCE : R.toon ? 2.2 : g.duty < 0.5 ? 3.3 : 2.2;
+    const r = ((inp.speed != null ? inp.speed / R.L : g.v * R.stride) * g.duty) / max(0.05, abs(g.stride) * R.stride);
+    st.ph += (authored && inp.speed == null ? RUN_CADENCE : cap * Math.tanh(r / cap)) * dt;
+  } // One clock for arms and legs; the authored hero's larger arm arc caps at 2 cycles/s. Stylized slip remains at high travel speeds.
   else if (st.clip === 'crawl') st.ph += dt * (inp.speed != null ? inp.speed * 0.9 : 0.8);
   let P = poseOf(R, st.clip, st.t, g || st.clip === 'crawl' ? st.ph : undefined, !!inp.show, inp.climb);
   if (!inp.raw) {
@@ -240,6 +245,7 @@ export function update(R, st, dt, inp = {}) {
     st.tailA = st.tail.step(clamp((inp.speed || 0) * 0.22 - (inp.vy || 0) * 0.08, -0.2, 1.3), 2.5, 0.35, dt);
   } else { st.last = { ...P }; st.tailA = 0; }
   solve(R, P, st, inp.raw ? 1 : min(1, dt * 12));
+  applyOriginalRun(R, st, inp);
   return P;
 }
 
