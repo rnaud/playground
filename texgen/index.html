@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Texgen · Playground</title>
 <style>
   :root { color-scheme: dark; --bg: #16161a; --panel: #1f1f25; --line: #33333d; --text: #e6e6ea; --dim: #9a9aa6; --accent: #f2b233; }
@@ -35,13 +35,75 @@
   @media (max-width: 720px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; } main { grid-row: 1; } aside { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); } #swatches { display: none; }
     body.walking { grid-template-rows: 100vh 0; } body.walking aside { display: none; } }
   .check { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+
+  /* Play is the front door; the complete workshop lives in Deep dive. */
+  body { grid-template-columns: 1fr; height: 100vh; height: 100dvh; overscroll-behavior: none; }
+  body:not(.deep-dive) aside, body:not(.deep-dive) #swatches { display: none; }
+  body.deep-dive { grid-template-columns: 320px 1fr; }
+  body.deep-dive aside { display: block; }
+  #playbar { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; }
+  .brand { font-weight: 750; padding: 8px 12px; border-radius: 12px; background: #151c25df; }
+  #playbar label { margin: 0 0 0 auto; display: flex; gap: 8px; padding: 5px 8px; background: #151c25ed; border-radius: 12px; }
+  #playerSelect { max-width: 220px; }
+  #playbar button, #playbar select, dialog button, dialog select { min-height: 44px; font-size: 16px; }
+  #playbar button, .return-world { background: #151c25ed; border-radius: 12px; }
+  body.deep-dive #playbar, body.deep-dive #touchControls, body.deep-dive #movePad { display: none; }
+  .workshop-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: -12px; background: var(--panel); padding: 10px 0; z-index: 2; }
+  .workshop-heading h1 { margin: 0; }
+  .return-world { min-height: 44px; padding: 8px 12px; }
+  #stat { top: calc(max(12px, env(safe-area-inset-top)) + 68px); }
+  #hud { bottom: max(12px, env(safe-area-inset-bottom)); max-width: 570px; }
+  #say { bottom: calc(155px + env(safe-area-inset-bottom)); width: max-content; max-width: 80%; }
+  #touchControls { display: none; position: absolute; z-index: 4; right: max(16px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); gap: 10px; align-items: flex-end; }
+  #touchControls button { border: 1px solid #ffffff66; background: #172534dc; border-radius: 50%; width: 58px; height: 58px; font-size: 14px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #touchControls #tJump { width: 78px; height: 78px; background: #f2b233; color: #18140c; font-weight: 750; }
+  #touchControls button.pressed { transform: scale(.92); background: #6b8ba4; }
+  #movePad { display: none; position: absolute; z-index: 3; left: calc(22px + env(safe-area-inset-left)); bottom: calc(30px + env(safe-area-inset-bottom)); width: 110px; height: 110px; border: 1px solid #ffffff70; border-radius: 50%; background: #15232c55; pointer-events: none; }
+  #movePad i { position: absolute; left: 31px; top: 31px; width: 46px; height: 46px; border-radius: 50%; background: #ffffff66; border: 1px solid #fff9; }
+  #movePad span { position: absolute; bottom: -24px; width: 100%; text-align: center; color: #fff; text-shadow: 0 1px 3px #000; }
+  dialog { color: var(--text); background: #20252e; border: 1px solid #627080; border-radius: 18px; padding: 24px; width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; }
+  dialog::backdrop { background: #081018a6; }
+  dialog h2 { color: var(--text); font-size: 22px; text-transform: none; margin: 0 0 20px; }
+  dialog label { display: grid; grid-template-columns: 1fr; font-size: 14px; margin: 16px 0; }
+  dialog .menu-actions { display: grid; gap: 10px; margin: 18px 0; }
+  dialog .primary { background: var(--accent); color: #15151b; font-weight: 700; }
+  dialog a { color: #a9d8ff; } dialog summary { padding: 12px 0; cursor: pointer; font-size: 16px; }
+  #menuSeedRow[hidden] { display: none; }
+  #menuSeedRow { display: flex; align-items: center; gap: 12px; }
+  #menuSeedRow button { flex: 1; }
+  @media (pointer: coarse) {
+    select, input, button { font-size: 16px; } select, input[type=number], button { min-height: 44px; }
+    body.walking:not(.deep-dive) #touchControls { display: flex; }
+    body.walking:not(.deep-dive) #movePad { display: block; }
+    #hud { display: none !important; }
+  }
+  @media (max-width: 720px) {
+    body, body.walking { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+    body.deep-dive { grid-template-columns: 1fr; grid-template-rows: 42dvh minmax(0, 1fr); }
+    body.deep-dive main { grid-row: 1; } body.deep-dive aside { grid-row: 2; }
+    #playbar { gap: 6px; } #playbar label { gap: 4px; padding: 4px; } #playbar label span { display: none; }
+    #playerSelect { max-width: 160px; } .brand { padding: 9px 8px; }
+  }
+  @media (max-width: 380px) {
+    #playerSelect { max-width: 140px; }
+    #touchControls { gap: 8px; right: max(12px, env(safe-area-inset-right)); }
+    #touchControls button { width: 48px; height: 48px; font-size: 12px; }
+    #touchControls #tJump { width: 68px; height: 68px; font-size: 15px; }
+    #movePad { left: calc(16px + env(safe-area-inset-left)); width: 90px; height: 90px; }
+    #movePad i { left: 21px; top: 21px; }
+  }
+  @media (pointer: coarse) and (max-height: 500px) {
+    #movePad { width: 90px; height: 90px; bottom: calc(24px + env(safe-area-inset-bottom)); } #movePad i { left: 21px; top: 21px; }
+    #touchControls { bottom: calc(12px + env(safe-area-inset-bottom)); }
+    #say { bottom: 100px; }
+  }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
-<aside>
+<aside id="workshop" aria-label="Deep dive workshop">
   <a class="back" href="../">&larr; Playground</a>
-  <h1>Texgen · N64 workshop</h1>
+  <div class="workshop-heading"><h1>Deep dive</h1><button id="returnWorld" class="return-world">Back to world</button></div>
   <label class="wide">Look <select id="style"></select></label>
   <label class="wide">Object <select id="asset"></select></label>
   <div id="shape" style="display:none">
@@ -80,13 +142,22 @@
   <div class="row"><button id="savePack">All materials in this look (zip)</button></div>
 </aside>
 <main>
-  <canvas id="view"></canvas>
+  <canvas id="view" aria-label="Texgen world and asset preview"></canvas>
   <div id="stat" style="display:none"></div><div id="say" style="display:none"></div>
-  <div id="hud" style="display:none"><span class="keys">Click the view to capture the mouse · WASD to move · mouse to look · Space to jump (again on landing: double, triple) · Shift to crouch (with the stick: crawl): + Space while running long jump, standing backflip, in the air slam · E to punch, at a run or in the air dive, with Shift at a run slide kick; E also picks up and throws crates · walk into a ladder to climb it · jump at a wall then Space: wall kick · V first person · Esc to stop</span>
-    <span class="touch">Left side: move · right side: look</span>
-    <span class="tbtns"><button id="tJump">Jump</button><button id="tCrouch">Crouch</button><button id="tAct">Act</button><button id="tView">View</button><button id="tStop">Stop</button></span></div>
+  <div id="playbar"><span class="brand">Texgen</span><label><span>Character</span><select id="playerSelect" aria-label="Play as character"></select></label><button id="openMenu" aria-haspopup="dialog">Menu</button></div>
+  <div id="hud" style="display:none"><span class="keys">WASD move · drag to look · Space jump · Shift crouch · E act · V view · Esc menu</span></div>
+  <div id="movePad" aria-hidden="true"><i></i><span>Move</span></div>
+  <div id="touchControls" aria-label="Touch controls"><button id="tCrouch" aria-label="Hold to crouch">Crouch</button><button id="tAct" aria-label="Action">Act</button><button id="tJump" aria-label="Jump">Jump</button></div>
   <div id="swatches"><canvas id="sw1" width="192" height="192"></canvas><canvas id="sw3" width="192" height="192"></canvas></div>
 </main>
+<dialog id="gameMenu" aria-labelledby="menuTitle">
+  <h2 id="menuTitle">Explore Texgen</h2>
+  <label>World<select id="playWorld"></select></label>
+  <div id="menuSeedRow" hidden><span id="menuSeed"></span><button id="playNewWorld">New world</button></div>
+  <div class="menu-actions"><button id="resumePlay" class="primary">Resume exploring</button><button id="tView">Switch to first person</button><button id="deepDive">Deep dive · workshop &amp; exports</button></div>
+  <details><summary>How to play</summary><p>Touch: drag the left side to move, the right side to look. Hold Crouch and tap Jump for a backflip, or a long jump while running. Act attacks, picks up and throws.</p><p>Keyboard: WASD moves, drag to look, Space jumps, Shift crouches, E acts. V changes view. Escape opens this menu.</p><p>Jump again on landing for double and triple jumps. Reverse while running, then jump for a side flip.</p></details>
+  <p><a href="../">Back to Playground</a></p>
+</dialog>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

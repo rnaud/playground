@@ -7,9 +7,15 @@ Nothing here is derived from a ROM; the style numbers come from the measurements
 
     python3 -m http.server 8765     # from the Playground root; open http://localhost:8765/texgen/
 
-Pick a look (Mario 64, Mario Kart 64, Banjo-Kazooie, Ocarina of Time, GoldenEye), an object and a material; every slider
-regenerates live. Exports: the texture as PNG, the object as GLB (unlit material, vertex colours, nearest
-filtering), or every material of the current look as a zip with a manifest.
+The demo opens directly in **Village Green**, ready to explore. The **Character** picker swaps between all 27 people and creatures without restarting the world or losing collectibles. **Menu** selects any of the ten worlds, generates another seeded layout, switches camera view, or opens **Deep dive**.
+
+**Deep dive** keeps the full workbench on the same page: pick a look (Mario 64, Mario Kart 64, Banjo-Kazooie, Ocarina of Time, GoldenEye), object and material; sliders regenerate live. Export a texture/normal PNG, model GLB, or material zip. **Back to world** resumes exploration; inspecting a different asset rebuilds scene contents on return.
+
+On touchscreens, drag the left side to move and the right side to look. Jump, Crouch and Act support simultaneous touches; quick taps are retained until the next game frame. Menus pause play and clear held inputs. The layout follows the dynamic viewport and device safe areas, in portrait and landscape. Desktop: WASD, drag/mouse look, Space, Shift and E; Escape opens the menu.
+
+Characters share the controller and keep their own proportions and animation vocabulary. Very small or large characters are scaled to fit; creatures without a matching action use a native fallback pose. Switching in the air retains the jump's launch speed for pose timing. Old avatar textures are disposed on replacement.
+
+Share a world and character with `#asset=village&hero=bat`, a seeded world with `#asset=gen_meadow&wseed=27&hero=hero`, or open the workbench directly with `#asset=hero&dive&clip=run`.
 
 The browser uses the bundled Three.js r187 files in `vendor/`; no npm install, build step, CDN or Jumpman checkout is needed. The CLI requires Node.js 22.2 or newer (`node:zlib.crc32`).
 
@@ -106,3 +112,9 @@ Ported from `jumpman/tools/texgen` at commit `19a946c0`, including the working-t
 The analysis scripts are optional research tools. They accept paths to local exports or the user's own ROM and write results to a supplied work directory; they do not depend on Jumpman's code. Python scripts using image or array analysis need `numpy` and `Pillow`. The generator and viewer do not need a ROM or any extracted game assets. Keep local research inputs and extracted output outside this static-site repository.
 
 The [hero movement audit](audits/hero-motion/) includes synchronized before/after gameplay recordings and frame sequences. To reproduce the capture, serve the repo on port 8766 and run `node texgen/tests/motion-browser.mjs /tmp/hero-frames` with Playwright and Chrome installed. `PLAYWRIGHT_MODULE` can point to an installed Playwright entry point; `TEXGEN_URL` overrides the served URL. The script sends keyboard events, steps the real controller and collision at 30 Hz, saves every frame, and asserts that the run, jump, side flip and landing occurred.
+
+## Play and mobile regression checks
+
+With the site served on port 8766, run `node texgen/tests/experience-browser.mjs chromium` and `node texgen/tests/experience-browser.mjs webkit`. These require Playwright, Chrome and the Playwright WebKit browser. Set `PLAYWRIGHT_MODULE` to an installed module entry point if needed, and `TEXGEN_URL` to another server. An optional second argument selects the screenshot directory.
+
+The suite covers all 27 characters walking/jumping, midair swaps, preserved position/collectibles, stable GPU resources after repeated swaps, all ten worlds, a fast touch tap, simultaneous movement/jump and cancellation (Chromium), same-page Deep dive, PNG export, share-link reload, and 320×568 / 390×664 / 844×390 layouts. Verified with Chrome and WebKit 26.5 using an iPhone profile on macOS; physical iPhone hardware and older iOS versions have not been tested.

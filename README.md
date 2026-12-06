@@ -23,6 +23,6 @@ workflow in `.github/workflows/pages.yml`.
 
 ## Texgen
 
-[Texgen](texgen/) is the procedural N64 art workshop: textures, props, characters, monsters, animations, authored worlds and seeded world generation. It runs as part of this static site with its own vendored Three.js.
+[Texgen](texgen/) opens in a playable N64-style world with 27 switchable characters and creatures. Menu → Deep dive opens the complete procedural art workshop: textures, props, animations, authored worlds and seeded world generation. It runs as part of this static site with its own vendored Three.js.
 
 Open `/texgen/` on the local server. See [the workbench documentation](texgen/README.md) for browser controls, PNG/GLB/zip exports, the Node batch CLI and the preserved research notes.

@@ -7,6 +7,7 @@ import { WORLDS, blobShadow } from './worlds.js';
 import { MONSTERS } from './monsters.js';
 import { CHARACTERS, FEATURES, COLOURS, PALETTES, restyle, vary } from './characters.js';
 import { makePlayer, stepPlayer } from './player.js';
+import { PLAYABLE, playLabel, playerScale, playerClip, playerAnimationSpeed } from './playable.js';
 import { measure } from './measure.js';
 import { makeRig, makeState, play, update, parentRel, CLIPS, CLIP_GROUPS, PARENT } from './anim.js';
 
@@ -22,6 +23,7 @@ const SLIDERS = [
 ];
 
 // ---- state: one parameter set per texture slot of the current object
+const experience = { mode: 'play', world: 'village', hero: PLAYABLE[LINK.get('hero')] ? LINK.get('hero') : null, resume: null };
 const state = { style: 'sm64', asset: 'plane', slot: 0, slots: [], display: {}, tweaks: {}, wseed: Math.max(1, Math.floor(+LINK.get('wseed')) || 1) }; // tweaks: shape slider values per character
 const tex = []; // per slot: { result, canvas, texture }
 
@@ -146,6 +148,7 @@ function makeTex(spec, t = { canvas: document.createElement('canvas'), ncanvas: 
   t.ncanvas.width = r.width; t.ncanvas.height = r.height; t.ncanvas.getContext('2d').putImageData(new ImageData(r.normal, r.width, r.height), 0, 0);
   if (t.ntexture) t.ntexture.dispose();
   t.ntexture = new THREE.CanvasTexture(t.ncanvas); t.ntexture.generateMipmaps = false; t.ntexture.colorSpace = THREE.NoColorSpace;
+  if (t.shut && !((spec.material === 'eye' || spec.material === 'mouth') && !spec.lid)) disposeTex(t.shut);
   t.shut = (spec.material === 'eye' || spec.material === 'mouth') && !spec.lid ? makeTex({ ...spec, lid: 1 }, t.shut || undefined) : null; // the same eye, closed: swapped in to blink, as the games do
   return t;
 }
@@ -322,7 +325,7 @@ function drawSwatches() {
 }
 
 function refresh(what = 'slot') {
-  if (what === 'all') state.slots.forEach((_, i) => regen(i)); else if (what === 'slot') regen(state.slot);
+  if (what === 'all') { while (tex.length > state.slots.length) disposeTex(tex.pop()); state.slots.forEach((_, i) => regen(i)); } else if (what === 'slot') regen(state.slot);
   rebuildScene(); drawSwatches();
 }
 
@@ -411,6 +414,7 @@ function setAsset(name) {
   const [pos, target] = a.view || [[5, 3.6, 6.5], [0, 1.1, 0]]; camera.position.set(...pos); controls.target.set(...target);
   state.slots = (a.slots ? restyle(a, state.tweaks[name]) : []).map((sp) => ({ seed: state.slots[0]?.seed || 1, ...(typeof sp === 'string' ? { material: sp } : sp) }));
   refresh('all'); syncUI(); shapeUI();
+  syncPlayUI();
 }
 function setStyle(name) {
   state.style = name; const st = STYLES[name];
@@ -434,7 +438,7 @@ for (const k of ['filter', 'wrap']) $(k).onchange = (e) => { state.display[k] = 
 $('shade').oninput = (e) => { state.display.shade = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; refresh('none'); };
 $('lowres').onchange = resize;
 $('bump').onchange = (e) => { BUMP.value = e.target.checked ? 1 : 0; LAMP.value = BUMP.value && walk.on ? 1 : 0; refresh('all'); if (walk.on) buildAvatar(); };
-$('explore').onclick = () => setWalk(!walk.on);
+$('explore').onclick = () => experience.mode === 'dive' ? returnToWorld() : setWalk(!walk.on);
 const setWorld = (n) => { const on = walk.on; state.wseed = Math.max(1, n | 0); setAsset(state.asset); if (on) setWalk(true); }; // another generated world of the same kind; if you were on foot you stay on foot
 $('wseed').onchange = (e) => setWorld(+e.target.value); $('newWorld').onclick = () => setWorld(1 + Math.floor(Math.random() * 99999));
 
@@ -493,29 +497,37 @@ $('savePack').onclick = async () => {
 const EYE = 1.05, RADIUS = 0.3, STEP = 0.55;
 const walk = { on: false, feet: new THREE.Vector3(), vy: 0, yaw: 0, pitch: 0, ground: false, keys: new Set(), solids: [], drag: false, third: true, stick: [0, 0], phase: 0, moving: 0, P: makePlayer(), focus: new THREE.Vector3(), lookT: 9 };
 const avatar = new THREE.Group(), avatarShadow = new THREE.Group(); scene.add(avatar, avatarShadow); avatar.visible = avatarShadow.visible = false;
-const heroName = () => { const n = LINK.get('hero') || ASSETS[state.asset].hero; return CHARACTERS[n] && CHARACTERS[n].build ? n : 'hero'; };
+const heroName = () => experience.hero || (PLAYABLE[ASSETS[state.asset].hero] ? ASSETS[state.asset].hero : 'hero');
+let avatarTextures = [];
+function disposeTex(t) { if (!t) return; t.texture?.dispose(); t.ntexture?.dispose(); disposeTex(t.shut); }
 /** The player's body: the hero character with its own textures in the current look, plus a blob shadow. */
 function buildAvatar() {
   clearGroup(avatar);
-  const name = heroName(), c = CHARACTERS[name], k = state.tweaks[name], t = restyle(c, k).map((sp) => makeTex(sp)); // a world may name who you play (the depot: a realistic adult); #hero=name overrides it
-  addMeshes(c.build(state.slots[0].seed, 0, k), avatar, (i) => t[i], state.display.shade, true);
+  avatarTextures.forEach(disposeTex);
+  const name = heroName(), c = PLAYABLE[name], k = state.tweaks[name], t = avatarTextures = restyle(c, k).map((sp) => makeTex(sp)); // the picker and #hero override a world's default character
+  const parts = c.build(state.slots[0].seed, 0, k);
+  avatar.scale.setScalar(playerScale(parts.rig.H));
+  avatar.userData.character = name;
+  addMeshes(parts, avatar, (i) => t[i], state.display.shade, true);
+  stepFigures(avatar, 0);
+  syncPlayUI();
   clearGroup(avatarShadow); addMeshes([{ shadow: true, geometry: blobShadow(0, 0, 0, 0.42) }], avatarShadow);
 }
 const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), dir = new THREE.Vector3();
 function cast(x, y, z, d, far) { ray.set(tmp.set(x, y, z), d); ray.near = 0; ray.far = far; const hs = ray.intersectObjects(walk.solids, false); for (const h of hs) if (h.object.visible) return h; }
-function lock() { try { renderer.domElement.requestPointerLock()?.catch?.(() => {}); } catch {} } // refused in some embedded views: dragging still looks around
+function lock() { if (matchMedia('(pointer: coarse)').matches || $('gameMenu').open || experience.mode !== 'play') return; try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {} } // refused in some embedded views: dragging still looks around
 function spawn() {
   const a = ASSETS[state.asset], [x, z, yaw] = a.spawn || [0, 0, 0], h = cast(x, 60, z, DOWN, 200);
-  walk.feet.set(x, h ? h.point.y : 0, z); walk.yaw = yaw; walk.pitch = walk.third ? -0.26 : 0; walk.P = makePlayer(); walk.P.facing = yaw + Math.PI; walk.focus.copy(walk.feet); walk.lookT = 9; if (walk.carry) { walk.carry.held = false; walk.carry.vx = 0; walk.carry.vz = 0; walk.carry.vy = 0; walk.carry = null; }
+  walk.feet.set(x, h ? h.point.y : 0, z); walk.yaw = yaw; walk.pitch = walk.third ? -0.26 : 0; walk.P = makePlayer(); walk.launchVy = null; walk.lastVy = 0; walk.airAction = null; walk.P.facing = yaw + Math.PI; walk.focus.copy(walk.feet); walk.lookT = 9; if (walk.carry) { walk.carry.held = false; walk.carry.vx = 0; walk.carry.vz = 0; walk.carry.vy = 0; walk.carry = null; }
 }
-function setWalk(on) {
-  walk.on = on; controls.enabled = !on; walk.keys.clear();
+function setWalk(on, { capture = false, resume = null } = {}) {
+  walk.on = on; controls.enabled = !on; clearInput();
   $('explore').textContent = on ? 'Stop exploring (Esc)' : 'Explore on foot'; $('hud').style.display = on ? '' : 'none'; document.body.classList.toggle('walking', on);
   if (on && !$('lowres').checked) { $('lowres').checked = true; resize(); } // exploring shows the picture the console would output
   LAMP.value = on && BUMP.value ? 1 : 0; avatar.visible = avatarShadow.visible = on; if (on) buildAvatar(); walk.stick = [0, 0]; $('stat').style.display = on ? '' : 'none'; if (!on) $('say').style.display = 'none';
   camera.fov = on ? 62 : 45; camera.near = on ? 0.05 : 0.1; camera.updateProjectionMatrix();
-  if (on) { $('spin').checked = false; group.rotation.y = 0; group.updateMatrixWorld(true); document.activeElement?.blur(); spawn(); lock(); }
-  else { if (document.pointerLockElement) document.exitPointerLock(); const [pos, target] = ASSETS[state.asset].view || [[5, 3.6, 6.5], [0, 1.1, 0]]; camera.position.set(...pos); controls.target.set(...target); }
+  if (on) { $('spin').checked = false; group.rotation.y = 0; group.updateMatrixWorld(true); document.activeElement?.blur(); if (resume) { walk.feet.copy(resume.feet); walk.P = resume.P; walk.focus.copy(resume.focus); walk.yaw = resume.yaw; walk.pitch = resume.pitch; } else spawn(); if (capture) lock(); }
+  else { if (document.pointerLockElement) document.exitPointerLock?.(); const [pos, target] = ASSETS[state.asset].view || [[5, 3.6, 6.5], [0, 1.1, 0]]; camera.position.set(...pos); controls.target.set(...target); }
 }
 const ENV = { cast, STEP, EYE, RADIUS, ladders: [], water(x, z) { for (const q of walk.pools || []) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return q.y; return null; } }, TAU = Math.PI * 2, wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 // ---- things that live in a world: gems, people, enemies, signs, lifts and doors (declared by worlds.js, run here)
@@ -523,9 +535,12 @@ let actors = [], worldHalf = 60, AC = null;
 const game = { gems: 0, total: 0, health: 3, coins: 0, flags: {} };
 const SOUNDS = { jump: [320, 620, 0.12, 'square'], double: [380, 760, 0.12, 'square'], triple: [450, 1000, 0.22, 'square'], long: [300, 520, 0.16, 'square'], backflip: [300, 700, 0.2, 'square'], side: [340, 720, 0.18, 'square'], wallkick: [420, 840, 0.1, 'square'],
   gem: [990, 1480, 0.14, 'triangle'], stomp: [300, 90, 0.15, 'square'], hurt: [200, 70, 0.3, 'sawtooth'], pound: [140, 50, 0.2, 'sawtooth'], splash: [900, 200, 0.25, 'triangle'], punch: [240, 160, 0.07, 'square'], throw: [260, 520, 0.12, 'triangle'], spin: [500, 800, 0.1, 'triangle'], coin: [1320, 1760, 0.07, 'square'], heart: [520, 1040, 0.25, 'triangle'], smash: [180, 60, 0.12, 'sawtooth'], cut: [700, 300, 0.06, 'sawtooth'], open: [260, 780, 0.35, 'triangle'], prize: [400, 900, 0.12, 'square'], click: [150, 110, 0.06, 'square'], tick: [1000, 900, 0.03, 'square'], spring: [200, 900, 0.22, 'triangle'], thud: [110, 60, 0.12, 'square'], cluck: [600, 420, 0.07, 'square'], grab: [500, 400, 0.06, 'triangle'], win: [660, 1320, 0.5, 'triangle'] };
+function unlockAudio() {
+  try { AC ||= new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume().catch(() => {}); } catch {}
+}
 function beep(kind) {
-  const sd = SOUNDS[kind]; if (!sd || !walk.on) return;
-  try { AC = AC || new AudioContext(); const [f0, f1, d, type] = sd, t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); } catch {}
+  const sd = SOUNDS[kind]; if (!sd || !walk.on || !AC || AC.state !== 'running') return;
+  try { const [f0, f1, d, type] = sd, t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); } catch {}
 }
 function buildActors(parts) {
   actors = (parts.ents || []).map((def, id) => ({ def, id, meshes: [], x: def.x, y: def.y, z: def.z, yaw: def.ry || 0, moving: 0, phase: id * 1.7, t: (id * 0.37) % 3, tx: def.x, tz: def.z, walk: false, gone: false, squash: 1, squashT: 0, open: 0, time: id * 1.3, tall: (ASSETS[def.name]?.tall ?? (def.name === 'critter' ? 0.75 : 1.5)) * (def.s || 1), hp: ASSETS[def.name]?.hp ?? 1 }));
@@ -871,15 +886,19 @@ function carrying(inp, dt) {
 }
 const FIDGETS = [['search', 3.2], ['yawn', 2.8], ['stretch', 3.0]];
 function stepWalk(dt) {
-  const k = walk.keys, P = walk.P, p = walk.feet;
+  const k = walk.keys, P = walk.P, p = walk.feet, held = (code) => k.has(code) || pendingButtons.has(code);
   const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - walk.stick[1], s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + walk.stick[0];
   const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0); if (turn) { walk.yaw += turn * 2.2 * dt; walk.lookT = 0; }
   walk.lookT += dt;
   const sn = Math.sin(walk.yaw), cs = Math.cos(walk.yaw), mx = -sn * f + cs * s, mz = -cs * f - sn * s; // the stick is read relative to the camera, as in the games
-  const inp = { mag: Math.min(1, Math.hypot(mx, mz)), yaw: Math.atan2(mx, mz), jump: k.has('Space'), crouch: k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyZ'), act: k.has('KeyE') || k.has('KeyX') || k.has('KeyF'), heavy: !!walk.carry };
+  const inp = { mag: Math.min(1, Math.hypot(mx, mz)), yaw: Math.atan2(mx, mz), jump: held('Space'), crouch: held('ShiftLeft') || held('ShiftRight') || held('KeyZ'), act: held('KeyE') || held('KeyX') || held('KeyF'), heavy: !!walk.carry };
+  pendingButtons.clear(); // even a tap shorter than one 30 Hz frame is consumed once
   carrying(inp, dt);
   if (!walk.third && inp.mag > 0.05) P.facing = inp.yaw;
+  const wasGrounded = P.ground;
   stepPlayer(P, p, inp, dt, ENV);
+  if (!P.ground && (wasGrounded || P.action !== walk.airAction || P.vy > (walk.lastVy ?? P.vy) + 0.01)) walk.launchVy = Math.max(2.5, P.vy);
+  walk.airAction = P.action; walk.lastVy = P.vy;
   for (const e of P.events) { beep(e); if (e === 'pound') for (const a of actors) if (!a.gone && POUNDED.has(a.def.kind) && Math.hypot(a.x - p.x, a.z - p.z) < 2.2 && Math.abs(a.y + (a.lift || 0) - p.y) < 0.9) a.pounded = Math.hypot(a.x - p.x, a.z - p.z) < 1.4 ? 2 : 1; } // a ground pound flattens what is right under it and shakes what is near
   if (P.floor && state.slots[P.floor.object.userData.slot]?.material === 'lava') { beep('hurt'); game.health = 3; return spawn(); } // lava sends you back to the start
   if (p.y < -25 || Math.abs(p.x) > worldHalf + 5 || Math.abs(p.z) > worldHalf + 5) return spawn();
@@ -895,7 +914,17 @@ function stepWalk(dt) {
     if (walk.idleT > 36) clip = 'sit'; else if (into > 0 && into < FIDGETS[n % 3][1]) clip = FIDGETS[n % 3][0];
   } else walk.idleT = 0;
   const again = P.events.includes('punch');
-  for (const fig of avatar.userData.figs || []) { const st = fig.st, was = st.clip; play(st, clip, again); if (st.clip !== was) { if (clip === 'pickup') st.t = 0.12; else if (clip === 'throw') st.t = 0.24; else if (!P.ground && !P.ledge && !P.swim && !P.ladder && !walk.carry) st.t = A === 'jump' ? 0.14 : A === 'backflip' ? 0.1 : A === 'fall' ? 0 : 0.06; } if (st.clip !== was || P.ground) fig.v0 = Math.max(2.5, P.vy); fig.clip = null; fig.inp = { speed, vy: P.vy, climb: P.ladder ? P.climbY : null, air: !P.ground && !P.ledge && !P.swim && !P.ladder ? (fig.v0 - P.vy) / (2 * fig.v0) : null }; } // in the air a clip starts past its wind-up: the game has already left the ground
+  for (const fig of avatar.userData.figs || []) {
+    const st = fig.st, was = st.clip, chosen = playerClip(fig.R, clip, speed > 0.25), airborne = !P.ground && !P.ledge && !P.swim && !P.ladder;
+    play(st, chosen, again, fig.R.clips);
+    if (st.clip !== was && !fig.R.beast) {
+      if (clip === 'pickup') st.t = 0.12; else if (clip === 'throw') st.t = 0.24;
+      else if (airborne && !walk.carry) st.t = A === 'jump' ? 0.14 : A === 'backflip' ? 0.1 : A === 'fall' ? 0 : 0.06;
+    }
+    if (st.clip !== was || P.ground || fig.v0 == null) fig.v0 = walk.launchVy ?? Math.max(2.5, P.vy);
+    fig.clip = null;
+    fig.inp = { speed: playerAnimationSpeed(fig.R, speed, avatar.scale.x), vy: P.vy, climb: P.ladder ? P.climbY : null, air: airborne ? (fig.v0 - P.vy) / (2 * fig.v0) : null };
+  }
   avatar.rotation.set(0, P.facing, 0, 'YXZ'); avatar.position.copy(p);
   avatar.visible = walk.third && !(P.hurt > 0 && Math.floor(P.hurt * 14) % 2); animate(avatar, walk.moving, walk.phase); stepFigures(avatar, dt);
   const g = P.ground ? null : cast(p.x, p.y + 0.4, p.z, DOWN, 40); avatarShadow.position.set(p.x, (g ? g.point.y : p.y) + 0.05, p.z); avatarShadow.visible = walk.third; // the round shadow stays on the ground: how you judge a landing
@@ -908,49 +937,161 @@ function stepWalk(dt) {
   } else { camera.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ'); camera.position.set(p.x, p.y + EYE, p.z); }
 }
 const cv = renderer.domElement;
-cv.addEventListener('click', () => { if (walk.on && !document.pointerLockElement) lock(); });
-// mouse look; dragging works too when the browser will not capture the mouse. Touch: left half of the view is a move stick, right half looks around.
-const touches = new Map();
+const touches = new Map(), buttonPointers = new Map(), pendingButtons = new Set();
+const controlsFocused = () => document.activeElement?.matches('input, select, textarea');
+const paused = () => $('gameMenu').open || document.hidden || (experience.mode === 'play' && controlsFocused());
+function drawStick() { $('movePad').querySelector('i').style.transform = `translate(${walk.stick[0] * 30}px, ${walk.stick[1] * 30}px)`; }
+function clearInput() {
+  walk.keys.clear(); walk.stick = [0, 0]; walk.drag = false;
+  walk.P.pj = walk.P.pz = walk.P.pa = false;
+  touches.clear(); buttonPointers.clear(); pendingButtons.clear();
+  document.querySelectorAll('#touchControls .pressed').forEach((b) => b.classList.remove('pressed'));
+  drawStick();
+}
+cv.addEventListener('click', () => { if (walk.on && !paused() && !document.pointerLockElement) lock(); });
 cv.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch' && walk.on) { const r = cv.getBoundingClientRect(); touches.set(e.pointerId, { stick: e.clientX - r.left < r.width * 0.45, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }); e.preventDefault(); } else walk.drag = true;
+  if (!walk.on || paused()) return;
+  if (e.pointerType === 'touch') {
+    const r = cv.getBoundingClientRect(), stick = e.clientX - r.left < r.width * 0.45 && ![...touches.values()].some((t) => t.stick);
+    touches.set(e.pointerId, { stick, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+    cv.setPointerCapture(e.pointerId); e.preventDefault();
+  } else walk.drag = true;
 });
-const endTouch = (e) => { const t = touches.get(e.pointerId); if (t?.stick) walk.stick = [0, 0]; touches.delete(e.pointerId); walk.drag = false; };
+const endTouch = (e) => {
+  const t = touches.get(e.pointerId); if (t?.stick) { walk.stick = [0, 0]; drawStick(); }
+  touches.delete(e.pointerId); walk.drag = false;
+  const b = buttonPointers.get(e.pointerId);
+  if (b) {
+    buttonPointers.delete(e.pointerId);
+    if (e.type !== 'pointerup') pendingButtons.delete(b.code);
+    if (![...buttonPointers.values()].some((p) => p.code === b.code)) { walk.keys.delete(b.code); b.el.classList.remove('pressed'); }
+  }
+};
 addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+cv.addEventListener('lostpointercapture', endTouch);
 addEventListener('pointermove', (e) => {
-  if (!walk.on) return;
+  if (!walk.on || paused()) return;
   const t = touches.get(e.pointerId);
   if (t) {
-    if (t.stick) { const dx = (e.clientX - t.x0) / 50, dy = (e.clientY - t.y0) / 50, l = Math.max(1, Math.hypot(dx, dy)); walk.stick = [dx / l, dy / l]; }
+    if (t.stick) { const dx = (e.clientX - t.x0) / 50, dy = (e.clientY - t.y0) / 50, l = Math.max(1, Math.hypot(dx, dy)); walk.stick = [dx / l, dy / l]; drawStick(); }
     else { walk.lookT = 0; walk.yaw -= (e.clientX - t.x) * 0.006; walk.pitch = Math.max(-1.45, Math.min(1.45, walk.pitch - (e.clientY - t.y) * 0.006)); }
     t.x = e.clientX; t.y = e.clientY; return;
   }
   if (!(document.pointerLockElement === cv || walk.drag)) return;
-  walk.lookT = 0; walk.yaw -= e.movementX * 0.0025; walk.pitch = Math.max(-1.45, Math.min(1.45, walk.pitch - e.movementY * 0.0025));
+  walk.lookT = 0; walk.yaw -= (e.movementX || 0) * 0.0025; walk.pitch = Math.max(-1.45, Math.min(1.45, walk.pitch - (e.movementY || 0) * 0.0025));
 });
-for (const [id, code] of [['tJump', 'Space'], ['tCrouch', 'KeyZ'], ['tAct', 'KeyE']]) { $(id).addEventListener('pointerdown', (e) => { walk.keys.add(code); e.preventDefault(); }); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(ev, () => walk.keys.delete(code)); }
-for (const [id, fn] of [['tView', () => { walk.third = !walk.third; }], ['tStop', () => setWalk(false)]]) $(id).addEventListener('click', fn);
+for (const [id, code] of [['tJump', 'Space'], ['tCrouch', 'KeyZ'], ['tAct', 'KeyE']]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', (e) => {
+    if (!walk.on || paused()) return;
+    buttonPointers.set(e.pointerId, { code, el }); walk.keys.add(code); pendingButtons.add(code); el.classList.add('pressed');
+    el.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  el.addEventListener('lostpointercapture', endTouch);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 addEventListener('keydown', (e) => {
-  if (!walk.on) return;
-  if (e.code === 'Escape' && !document.pointerLockElement) return setWalk(false);
-  if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) walk.third = !walk.third; // see yourself / through your own eyes
+  if (e.code === 'Escape') {
+    if ($('gameMenu').open) return; // the dialog's cancel event owns Escape while open
+    if (experience.mode === 'dive') return returnToWorld();
+    e.preventDefault(); return setMenu(true);
+  }
+  if (!walk.on || paused() || controlsFocused()) return;
+  if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) { walk.third = !walk.third; syncPlayUI(); }
   walk.keys.add(e.code); if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => walk.keys.delete(e.code));
-addEventListener('blur', () => walk.keys.clear());
+addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
+$('playerSelect').addEventListener('focus', clearInput);
+document.addEventListener('pointerdown', () => { if (walk.on) unlockAudio(); }, { capture: true });
+document.addEventListener('keydown', () => { if (walk.on && !controlsFocused()) unlockAudio(); });
+
+// ---- play-first experience; the full workshop remains on this page
+for (const [label, catalog] of [['People', CHARACTERS], ['Creatures', MONSTERS]]) {
+  const group = document.createElement('optgroup'); group.label = label;
+  for (const [name, asset] of Object.entries(catalog)) group.append(new Option(playLabel(asset), name));
+  $('playerSelect').append(group);
+}
+fill($('playWorld'), Object.entries(WORLDS).map(([name, world]) => [name, playLabel(world)]));
+function syncPlayUI() {
+  $('playerSelect').value = heroName();
+  const world = ASSETS[state.asset].world ? state.asset : experience.world;
+  $('playWorld').value = world;
+  $('menuSeedRow').hidden = !ASSETS[world].seeded;
+  $('menuSeed').textContent = `World ${state.wseed}`;
+  $('tView').textContent = walk.third ? 'Switch to first person' : 'Switch to third person';
+}
+function updatePlayLink() {
+  if (experience.mode !== 'play') return;
+  const q = new URLSearchParams({ asset: experience.world, hero: heroName() });
+  if (ASSETS[experience.world].seeded) q.set('wseed', state.wseed);
+  history.replaceState(null, '', `#${q}`);
+}
+function setMenu(open) {
+  clearInput();
+  if (open && !$('gameMenu').open) { if (document.pointerLockElement) document.exitPointerLock?.(); syncPlayUI(); $('gameMenu').showModal(); }
+  else if (!open && $('gameMenu').open) $('gameMenu').close();
+}
+function choosePlayer(name) {
+  if (!PLAYABLE[name]) return;
+  experience.hero = name; clearInput();
+  if (walk.on) buildAvatar();
+  $('playerSelect').blur(); syncPlayUI(); updatePlayLink();
+}
+function startWorld(name) {
+  if (!WORLDS[name]) return;
+  experience.world = name; experience.resume = null; experience.mode = 'play';
+  document.body.classList.remove('deep-dive'); setMenu(false);
+  setAsset(name); resize(); setWalk(true); syncPlayUI(); updatePlayLink();
+}
+function openDeepDive() {
+  setMenu(false);
+  if (walk.on) experience.resume = { asset: state.asset, feet: walk.feet.clone(), P: walk.P, focus: walk.focus.clone(), yaw: walk.yaw, pitch: walk.pitch };
+  experience.mode = 'dive';
+  if (walk.on) setWalk(false);
+  document.body.classList.add('deep-dive'); resize(); $('returnWorld').focus();
+}
+function returnToWorld() {
+  const target = ASSETS[state.asset].world ? state.asset : experience.world, resume = experience.resume?.asset === target ? experience.resume : null;
+  experience.mode = 'play'; experience.world = target;
+  document.body.classList.remove('deep-dive');
+  if (state.asset !== target) setAsset(target);
+  resize(); setWalk(true, { resume }); experience.resume = null; syncPlayUI(); updatePlayLink();
+}
+$('playerSelect').onchange = (e) => choosePlayer(e.target.value);
+$('openMenu').onclick = () => setMenu(true);
+$('resumePlay').onclick = () => setMenu(false);
+$('gameMenu').addEventListener('cancel', (e) => { e.preventDefault(); setMenu(false); });
+$('gameMenu').addEventListener('close', clearInput);
+let pointerWasLocked = false;
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === cv;
+  if (pointerWasLocked && !locked && walk.on && experience.mode === 'play') setMenu(true);
+  pointerWasLocked = locked;
+});
+$('playWorld').onchange = (e) => startWorld(e.target.value);
+$('playNewWorld').onclick = () => { setWorld(1 + Math.floor(Math.random() * 99999)); syncPlayUI(); updatePlayLink(); setMenu(false); };
+$('deepDive').onclick = openDeepDive;
+$('returnWorld').onclick = returnToWorld;
+$('tView').onclick = () => { walk.third = !walk.third; syncPlayUI(); setMenu(false); };
 
 // ---- loop
 function resize() {
-  const el = renderer.domElement.parentElement, w = el.clientWidth, h = el.clientHeight, low = $('lowres').checked;
+  const el = renderer.domElement.parentElement, w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight), low = $('lowres').checked;
   renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
   renderer.setSize(low ? 320 : w, low ? Math.round((320 * h) / w) : h, false);
   VI.value = low ? 1 : 0; renderer.domElement.classList.toggle('soft', low); // the console's video chip blurs the picture on the way out
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+window.visualViewport?.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(renderer.domElement.parentElement);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   if (VI.value && now - last < 31) return; // N64 output runs at 30 frames a second
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (paused()) { renderer.render(scene, camera); return; }
   if ($('animate').checked) TIME.value += dt;
   if (walk.on) stepWalk(dt); else { avatarShadow.visible = false; if ($('spin').checked) group.rotation.y += 0.004; controls.update(); }
   const playing = $('animate').checked ? 1 : 0; if (ASSETS[state.asset].world && (playing || walk.on)) stepActors(dt); stepSparks(dt);
@@ -962,10 +1103,13 @@ renderer.setAnimationLoop((now) => {
 });
 
 state.display = { filter: 'n64', wrap: 'repeat', shade: STYLES.sm64.shade };
-resize(); setAsset('plane');
+resize(); if (!ASSETS[LINK.get('asset')]) setAsset('village');
 // deep link: index.html#asset=hero&yaw=0.5&still opens that object, turned, without spinning
 { const q = new URLSearchParams(location.hash.slice(1)), n = q.get('asset'); if (n && ASSETS[n]) { if (q.has('vary')) state.tweaks[n] = vary(ASSETS[n], +q.get('vary')); for (const kv of (q.get('shape') || '').split(',')) { const [k, val] = kv.split(':'); if (k && val != null) (state.tweaks[n] ||= {})[k] = /color/i.test(k) ? unhex('#' + val) : val !== '' && Number.isFinite(+val) ? +val : val; } $('asset').value = n; setAsset(n); if (q.has('still')) $('spin').checked = false; if (q.has('rest')) $('animate').checked = false; if (q.has('t')) TIME.value = +q.get('t'); if (clipsOnShow()[q.get('clip')]) { state.clip = q.get('clip'); $('clip').value = state.clip; } group.rotation.y = +(q.get('yaw') || 0);
     if (q.has('sheet')) setTimeout(() => sheet(+(q.get('sheet') || 3), +(q.get('yaw') || 0.6)), 300); if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); controls.update(); } } } // cam=x,y,z,tx,ty,tz places the camera; rest stops the walk
+if (ASSETS[state.asset].world) experience.world = state.asset;
+if (LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
+else { experience.world = state.asset; setWalk(true); syncPlayUI(); }
 /** Six moments of a clip that between them show all of it. */
 function sampleTimes(clip) { const c = clipsOnShow()[clip], g = c.gait, span = c.dur || (g ? Math.abs(g.stride) / (g.v * g.duty) : 1.5); return [0, 1, 2, 3, 4, 5].map((i) => (c.dur ? 0.06 + (i / 5) * 0.9 : i / 6) * span); }
 /** Show the figure on screen at one moment of a clip, exactly as the clip gives it. */
@@ -983,7 +1127,7 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { renderer, scene, sheet, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+window.__texgen = { experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {
