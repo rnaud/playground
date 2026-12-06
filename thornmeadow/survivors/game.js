@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, POND, U, Colliders, resolve, patch,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
-} from '../world.js?v=20261203i';
-import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261203i';
-import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261203i';
+} from '../world.js?v=20261206b';
+import { makeHero, makeDog, makeSlime, makeBoar, makeGoblin, makeWasp, makeArrow, makePickup, makeMole, makeMushroom, makeWisp, makeEnt, makeShaman } from '../actors.js?v=20261206b';
+import { initVfx, updateVfx, slash, shockwave, cracks, hitStar, markMaterial, makeMist, bolt, crescent } from '../vfx.js?v=20261206b';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES, FINE, nextLookSearch } from '../pixel.js?v=20261203i';
+import { snapCamera, snapShadow, resizePixelTarget, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES, FINE, nextLookSearch } from '../pixel.js?v=20261206b';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -26,7 +26,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(LOOK.bg);
 const camera = makeCamera();
-// hi-res (the default, see pixel.js): the screen's own size, multisampled; ?res=pixel: small, blown up to hard pixels
+// Original pixel art by default; fine and smooth are optional later experiments.
 const rt = new THREE.WebGLRenderTarget(4, 4, HIRES ? { type: THREE.HalfFloatType, samples: 4, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }
   : { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -82,11 +82,7 @@ function resize() {
     let k = scale * Math.min(2, devicePixelRatio || 1);
     k = Math.min(k, Math.sqrt(3840 * 2160 / ((W + 2 * MARGIN) * (H + 2 * MARGIN))));
     renderer.setSize(Math.round(W * k), Math.round(H * k), false); rt.setSize(Math.round((W + 2 * MARGIN) * k), Math.round((H + 2 * MARGIN) * k));
-  } else if (FINE > 1) {
-    // fine pixels: the scene grid is FINE times the layout grid, each scene pixel a whole number of device pixels
-    const p = Math.max(1, Math.round(scale * (devicePixelRatio || 1) / FINE));
-    renderer.setSize(W * FINE * p, H * FINE * p, false); rt.setSize(W * FINE + 2 * MARGIN, H * FINE + 2 * MARGIN);
-  } else { renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN); }
+  } else resizePixelTarget(renderer, rt, W, H);
   post.material.uniforms.uRes.value.set(W * (HIRES ? 1 : FINE), H * (HIRES ? 1 : FINE));
   
   hudC.width = W; hudC.height = H;
@@ -1207,7 +1203,7 @@ if (Q.has('start')) startRun(Q.get('start') || 'sword');
 if (Q.has('debug')) window.TS = { G, hero, enemies, gems, dropGem, owned, items, bosses, renderer, camera, THREE, spawnRing, spawnBoss, openCards, applyChoice, WEAPONS, PASSIVES, dogs, EVOS, evolve, moleAmbush, KINDS };
 
 // [ and ] flip through the art-direction looks (reloads, since the world is baked at load)
-// \ flips between hi-res and the chunky pixel look (reloads)
+// \ cycles classic pixels (default), fine pixels and smooth (reloads)
 addEventListener('keydown', (e) => {
   if (e.code !== 'Backslash') return;
   location.search = nextLookSearch();

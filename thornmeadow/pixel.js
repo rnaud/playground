@@ -4,26 +4,25 @@
 // fraction of one of those pixels, every edge in the scene lands on a different pixel each frame and the
 // whole picture crawls and shimmers. So the camera is snapped to the pixel grid on its own right / up axes,
 // the scene is drawn one pixel larger on every side, and the leftover fraction is applied when the target is
-// blown up to the screen, in screen pixels: the picture glides smoothly but every texel stays put.
+// blown up to the screen: the picture glides smoothly but every scene texel stays put. Only the boundary
+// of an enlarged texel blends over one physical screen pixel; its interior stays flat and crisp.
 // The sun's shadow camera gets the same treatment against the shadow-map grid.
 import * as THREE from 'three';
 
-// Three looks, picked with ?res= (the \\ key cycles them):
-//   default     fine pixels: the snapped, dithered pixel look on a grid FINE times finer than the classic one, so it
-//               stays chunky but crisp on a 4K screen. Rounded characters and pointed foliage (SHAPES).
-//   ?res=smooth native resolution with 4x MSAA, no snapping and no pixel dither (HIRES), same shapes.
-//   ?res=pixel  the classic chunky low-res look with the blocky shapes.
+// The original pixel-art direction (018e399, before the hi-res experiments) is the default:
+// coarse scene grid, block-built characters and props, square foliage, stepped ground/water and dither.
+// ?res=fine and ?res=smooth retain the later experiments as explicit comparisons only.
 // The reference-scenes page always stays classic: it recreates pixel-art references 1:1.
 const RES = location.pathname.includes('/scenes/') ? 'pixel' : new URLSearchParams(location.search).get('res');
-export const LOOKS = ['fine', 'smooth', 'pixel'];
-export const LOOK_NAME = RES === 'smooth' || RES === 'pixel' ? RES : 'fine';
+export const LOOKS = ['pixel', 'fine', 'smooth'];
+export const LOOK_NAME = RES === 'fine' || RES === 'smooth' ? RES : 'pixel';
 export const HIRES = LOOK_NAME === 'smooth';
 export const SHAPES = LOOK_NAME !== 'pixel';
 export const FINE = LOOK_NAME === 'fine' ? 2 : 1;   // scene pixels per classic pixel, along each axis
 // URL query for the next look, for the \\ key
 export function nextLookSearch() {
   const q = new URLSearchParams(location.search), n = LOOKS[(LOOKS.indexOf(LOOK_NAME) + 1) % LOOKS.length];
-  if (n === 'fine') q.delete('res'); else q.set('res', n);
+  if (n === 'pixel') q.delete('res'); else q.set('res', n);
   return q.toString();
 }
 export const MARGIN = 1;   // extra low-res pixels drawn on each side, to cover the sub-pixel shift
@@ -66,7 +65,25 @@ export const SAMPLE_GLSL = HIRES ? /* glsl */`
 uniform vec2 uOff;
 vec2 srcUv(vec2 uv, vec2 res) { return (uv * res + ${MARGIN.toFixed(1)}) / (res + ${(2 * MARGIN).toFixed(1)}); }` : /* glsl */`
 uniform vec2 uOff;
-vec2 srcUv(vec2 uv, vec2 res) { return (floor(uv * res + uOff) + 0.5 + ${MARGIN.toFixed(1)}) / (res + ${(2 * MARGIN).toFixed(1)}); }`;
+vec2 srcUv(vec2 uv, vec2 res) {
+  vec2 p = uv * res + uOff;
+  // Reconstruct the coverage of a screen pixel at each enlarged texel boundary. This is a translation
+  // of one snapped frame, not a blend of frames. Plain floor() steps at display-pixel boundaries;
+  // ordinary bilinear magnification softens the entire low-res pixel instead of just its edge.
+  vec2 base = floor(p - 0.5) + 0.5;
+  vec2 coverage = clamp((p - base - 0.5) / max(fwidth(p), vec2(0.00001)) + 0.5, 0.0, 1.0);
+  return (base + coverage + ${MARGIN.toFixed(1)}) / (res + ${(2 * MARGIN).toFixed(1)});
+}`;
+
+// Present at the actual device size: rounding the output to a multiple of the scene grid and then
+// stretching it in CSS resamples the pixels a second time, causing uneven widths during a pan.
+// Linear filtering is intentional: srcUv confines it to one display pixel around each texel edge.
+export function resizePixelTarget(renderer, target, width, height) {
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setSize(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), false);
+  target.texture.magFilter = target.texture.minFilter = THREE.LinearFilter;
+  target.setSize(width * FINE + 2 * MARGIN, height * FINE + 2 * MARGIN);
+}
 
 // The games use an orthographic camera: with perspective, anything standing up off the ground (grass, trees,
 // characters) slides by a different fraction of a pixel than the ground under it, so it crawls however the

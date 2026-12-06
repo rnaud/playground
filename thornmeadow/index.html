@@ -105,7 +105,7 @@
   <p><a href="../">&larr; Playground</a> &middot; <a href="survivors/">Try Thornmeadow Survivors &rarr;</a> &middot; <a href="scenes/">Reference scenes &rarr;</a></p>
   <p>An original top-down action-RPG slice in pixel-art low-poly 3D:
      wind in thick grass, drifting cloud shadows, flowers, and a soft lens vignette.
-     Press <kbd>\</kbd> to cycle the looks: fine pixels (default), smooth (<code>?res=smooth</code>) and the original chunky pixels (<code>?res=pixel</code>).</p>
+     Press <kbd>\</kbd> to cycle the looks: original chunky pixels (default), finer pixels (<code>?res=fine</code>) and smooth (<code>?res=smooth</code>).</p>
   <p class="hint"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows move &middot; <kbd>Space</kbd>/<kbd>J</kbd> sword: tap up to three times for a combo
      (the third blow breaks guards), hold and release for a spin &middot; hold <kbd>Shift</kbd>/<kbd>K</kbd> to raise the shield: raise it just as a hit lands
      for a perfect block that staggers the attacker and sends arrows back &middot; <kbd>L</kbd>/<kbd>C</kbd> roll through attacks &middot; <kbd>F</kbd> shoot the bow
@@ -128,6 +128,6 @@
   addEventListener('unhandledrejection', (e) => tmFail((e.reason && e.reason.message) || e.reason));
   setTimeout(() => { if (document.getElementById('loading')) tmFail('The game took too long to load.'); }, 20000);
 </script>
-<script type="module" src="game.js?v=20261203i"></script>
+<script type="module" src="game.js?v=20261206b"></script>
 </body>
 </html>

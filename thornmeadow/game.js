@@ -4,18 +4,18 @@ import {
   HALF, START, LOOK, LOOK_NAMES, LOOK_DEFAULT as LOOKS_DEFAULT, CAMP, CIRCLE, ARENA, GATE, DIG_SPOTS, U, Colliders, resolve,
   buildGround, buildGrass, buildFlowers, buildProps, buildBushes,
   LOOKOUT, WARCAMP, MOLEFIELD, HIVES, HOLLOW, PEDDLER, POND, leafGeometry, leafMaterial,
-} from './world.js?v=20261203i';
+} from './world.js?v=20261206b';
 import {
   makeHero, makeDog, makeSlime, makeBoar, makeHermit, makeCampfire, makeTent, makeRunestone,
   makeStandingStone, makeChest, makeGate, makePickup,
   makeGoblin, makeMole, makeWasp, makeHive, makeArrow, makeBow, makeStake, makePlatform, makePeddler, makeEyeStone, makeVineDoor,
-} from './actors.js?v=20261203i';
+} from './actors.js?v=20261206b';
 import {
   initVfx, updateVfx, slash, shockwave, cracks, makeNova, glowPool, parryHex, hitStar, markMaterial,
   makeMist, makeRain, makeDustDevil, makeShaft,
-} from './vfx.js?v=20261203i';
+} from './vfx.js?v=20261206b';
 
-import { snapCamera, snapShadow, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES, FINE, nextLookSearch } from './pixel.js?v=20261203i';
+import { snapCamera, snapShadow, resizePixelTarget, SAMPLE_GLSL, MARGIN, makeCamera, frameCamera, TILT, HIRES, FINE, nextLookSearch } from './pixel.js?v=20261206b';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene'), hudC = $('hud'), hud = hudC.getContext('2d');
 const TAU = Math.PI * 2;
@@ -91,11 +91,7 @@ function resize() {
     let k = scale * Math.min(2, devicePixelRatio || 1);
     k = Math.min(k, Math.sqrt(3840 * 2160 / ((W + 2 * MARGIN) * (H + 2 * MARGIN))));
     renderer.setSize(Math.round(W * k), Math.round(H * k), false); rt.setSize(Math.round((W + 2 * MARGIN) * k), Math.round((H + 2 * MARGIN) * k));
-  } else if (FINE > 1) {
-    // fine pixels: the scene grid is FINE times the layout grid, each scene pixel a whole number of device pixels
-    const p = Math.max(1, Math.round(scale * (devicePixelRatio || 1) / FINE));
-    renderer.setSize(W * FINE * p, H * FINE * p, false); rt.setSize(W * FINE + 2 * MARGIN, H * FINE + 2 * MARGIN);
-  } else { renderer.setSize(W * scale, H * scale, false); rt.setSize(W + 2 * MARGIN, H + 2 * MARGIN); }
+  } else resizePixelTarget(renderer, rt, W, H);
   post.material.uniforms.uRes.value.set(W * (HIRES ? 1 : FINE), H * (HIRES ? 1 : FINE));
   
   hudC.width = W; hudC.height = H;
@@ -1865,7 +1861,7 @@ if (Q.has('at')) { const [x, z] = Q.get('at').split(',').map(Number); hero.x = c
 if (Q.has('start')) start();
 if (Q.has('debug')) window.TM = { G, hero, dog, enemies, boss, runes, chest, gate, keys, pressed, grass, cam, renderer, rt, scene, camera, THREE, post, sun, hemi, bushes, WX, devil, queen, camps, chests, hollow, projectiles, marks, SHOP, hurtHero };
 
-// \ flips between hi-res and the chunky pixel look, ?res=pixel (reloads: the renderer is set up at load)
+// \ cycles classic pixels (default), fine pixels and smooth (reloads: the renderer is set up at load)
 addEventListener('keydown', (e) => {
   if (e.code !== 'Backslash') return;
   location.search = nextLookSearch();

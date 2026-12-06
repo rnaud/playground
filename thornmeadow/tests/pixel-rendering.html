@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Thornmeadow pixel stability regression</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
+</script>
+<pre id="results">Running GPU checks…</pre>
+<script type="module">
+// Serve the repository, then open thornmeadow/tests/pixel-rendering.html (also with ?res=fine).
+// Frozen scenery isolates camera shimmer from intentional wind, water and character animation.
+import * as THREE from 'three';
+import { makeCamera, frameCamera, snapCamera, SAMPLE_GLSL, MARGIN, HIRES, SHAPES, LOOK_NAME, nextLookSearch, resizePixelTarget, FINE } from '../pixel.js?v=20261206b';
+import { U, paintedMaterial } from '../world.js?v=20261206b';
+const results = [];
+const check = (ok, name) => { if (!ok) throw new Error(name); results.push(name); };
+try {
+  check(!HIRES, 'Pixel shader path is active');
+  if (!new URLSearchParams(location.search).has('res')) {
+    check(LOOK_NAME === 'pixel' && FINE === 1 && !SHAPES, 'Default restores the original resolution and block-built art');
+    check(new URLSearchParams(nextLookSearch()).get('res') === 'fine', 'Later experiments require explicit selection');
+  }
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const target = new THREE.WebGLRenderTarget(66, 50);
+  resizePixelTarget(renderer, target, 32, 24);
+  check(renderer.domElement.width === Math.round(innerWidth * devicePixelRatio) &&
+    renderer.domElement.height === Math.round(innerHeight * devicePixelRatio), 'Output matches physical display dimensions');
+  check(target.width === 32 * FINE + 2 * MARGIN && target.height === 24 * FINE + 2 * MARGIN, 'Scene has overscan on every edge');
+  target.setSize(66, 50);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x113355);
+  scene.add(new THREE.AmbientLight(0xffffff, 2));
+  U.uClouds.value = 0; U.uTime.value = 0; U.uPlayer.value.set(0, 0, 0);
+  const geo = new THREE.SphereGeometry(4, 18, 12);
+  const count = geo.attributes.position.count;
+  geo.setAttribute('aSway', new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+  geo.setAttribute('aShade', new THREE.Float32BufferAttribute(new Float32Array(count).fill(0.52), 1));
+  geo.setAttribute('aUp', new THREE.Float32BufferAttribute(new Float32Array(count).fill(0.5), 1));
+  const mat = paintedMaterial([0x183029, 0x4f7331, 0xcfae48], {sway: true});
+  const mesh = new THREE.Mesh(geo, mat); mesh.position.set(0, 2, 0); scene.add(mesh);
+  const camera = makeCamera(); frameCamera(camera, 23, 66 / 50);
+  camera.position.set(0, 15, 18); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const ppx = (camera.top - camera.bottom) / 50;
+  snapCamera(camera, 50);
+  const origin = camera.position.clone();
+  function renderAt(x, y) {
+    camera.position.copy(origin).addScaledVector(right, x * ppx).addScaledVector(up, y * ppx);
+    const off = snapCamera(camera, 50); U.uPix.value.set(off[2], off[3]);
+    check(Math.abs(off[0]) <= 0.500001 && Math.abs(off[1]) <= 0.500001, `Bounded remainder at ${x}, ${y}`);
+    renderer.setRenderTarget(target); renderer.render(scene, camera);
+    const data = new Uint8Array(66 * 50 * 4); renderer.readRenderTargetPixels(target, 0, 0, 66, 50, data);
+    return data;
+  }
+  const base = renderAt(0, 0);
+  const same = (a,b) => a.every((v,i)=>Math.abs(v-b[i]) <= 1);
+  check(same(base, renderAt(0.24, -0.24)), 'Subpixel camera motion does not rerasterize scenery');
+  for (const [dx,dy] of [[1,0],[0,1],[1,1],[-1,-1]]) {
+    const next = renderAt(dx,dy); let maxError=0;
+    for(let y=2;y<48;y++) for(let x=2;x<64;x++) for(let c=0;c<3;c++) {
+      maxError=Math.max(maxError,Math.abs(next[(y*66+x)*4+c]-base[((y+dy)*66+x+dx)*4+c]));
+    }
+    check(maxError <= 1, `Rigid ${dx}, ${dy} pixel pan preserves painted dither and canopy checkerboard (error ${maxError})`);
+  }
+  // A known stripe image tests the actual GLSL display pass independently of world shading.
+  const data = new Uint8Array(10 * 6 * 4);
+  const texture = new THREE.DataTexture(data, 10, 6); texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  function stripes(shift) {
+    for(let y=0;y<6;y++) for(let x=0;x<10;x++) {
+      const i=(y*10+x)*4, c=((x-1+shift)%2+2)%2*255;
+      data[i]=data[i+1]=data[i+2]=c; data[i+3]=255;
+    }
+    texture.needsUpdate=true;
+  }
+  const post = new THREE.ShaderMaterial({ uniforms: { tDiffuse:{value:texture}, uOff:{value:new THREE.Vector2()} },
+    vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv; ${SAMPLE_GLSL}
+      void main(){gl_FragColor=texture2D(tDiffuse,srcUv(vUv,vec2(8.,4.)));}` });
+  const postScene=new THREE.Scene(); postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),post));
+  const output=new THREE.WebGLRenderTarget(32,16);
+  function present(offset,shift=0) {
+    stripes(shift); post.uniforms.uOff.value.set(offset,0);
+    renderer.setRenderTarget(output); renderer.render(postScene,new THREE.Camera());
+    const bytes=new Uint8Array(32*16*4); renderer.readRenderTargetPixels(output,0,0,32,16,bytes); return bytes;
+  }
+  const coverage=[0,0.0625,0.125,0.1875,0.25].map(off=>present(off)[(8*32+3)*4]);
+  check(coverage.every((v,i)=>Math.abs(v-i*255/4)<=1), `Smooth edge coverage within one display pixel: ${coverage.join(', ')}`);
+  const stationary=present(0);
+  check(stationary.every((v,i)=>i%4===3 || v===0 || v===255), 'Aligned pixel interiors stay sharp');
+  check(same(present(0.49999,0),present(-0.49999,1)), 'No jump when the camera crosses a low-resolution pixel boundary');
+  for(const off of [-0.5,0.5]) {
+    data.fill(255); texture.needsUpdate=true; post.uniforms.uOff.value.set(off,off);
+    renderer.setRenderTarget(output); renderer.render(postScene,new THREE.Camera());
+    const bytes=new Uint8Array(32*16*4); renderer.readRenderTargetPixels(output,0,0,32,16,bytes);
+    check(bytes.every(v=>v===255), `Overscan covers corners at offset ${off}`);
+  }
+  renderer.dispose();
+  window.testResult={passed:true,checks:results};
+} catch(error) { window.testResult={passed:false,checks:results,error:error.stack}; }
+document.querySelector('#results').textContent=JSON.stringify(window.testResult,null,2);
+</script>

@@ -1,8 +1,8 @@
 // Thornmeadow — characters and set pieces, built from boxes (rounded in hi-res).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261203i';
-import { SHAPES } from './pixel.js?v=20261203i';
+import { lambert, stoneMaterial, LOOK, haloTexture } from './world.js?v=20261206b';
+import { SHAPES } from './pixel.js?v=20261206b';
 
 const boxG = new THREE.BoxGeometry(1, 1, 1);
 const cache = new Map();

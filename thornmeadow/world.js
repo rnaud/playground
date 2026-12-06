@@ -1,7 +1,7 @@
 // Thornmeadow — the world: noise, ground, grass, flowers, trees, rocks, cliffs, water.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIRES, SHAPES, FINE } from './pixel.js?v=20261203i';
+import { HIRES, SHAPES, FINE } from './pixel.js?v=20261206b';
 
 export const HALF = 110;             // the map spans -HALF..HALF on x and z
 export const PPU = 8;                // ground texels per world unit
@@ -295,6 +295,7 @@ export function edgeDist(x, z) { return HALF - Math.max(Math.abs(x), Math.abs(z)
 
 // ---------- shared shader patch: world position, cloud shadows, wind ----------
 export const U = {
+  uPix: { value: new THREE.Vector2() },
   uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRain: { value: 0 },
   uClouds: { value: 1 }, uMute: { value: 0 }, uDevil: { value: new THREE.Vector4(0, 0, 0, 3) }, uWind: { value: new THREE.Vector2(0.86, 0.5) },
 };
@@ -313,6 +314,7 @@ float cloudShade(vec2 p){
 export function patch(mat, sway = false, mute = false) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uPlayer = U.uPlayer; sh.uniforms.uRain = U.uRain; sh.uniforms.uMute = U.uMute; sh.uniforms.uClouds = U.uClouds;
+    sh.uniforms.uPix = U.uPix;
     sh.uniforms.uDevil = U.uDevil; sh.uniforms.uWind = U.uWind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -354,7 +356,7 @@ float gustBend(float ph){ return (35.0 - 56.0 * springH(ph, 1.0) + 28.0 * spring
         mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uMute; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uMute; uniform vec2 uPix; uniform vec3 uPlayer; varying vec3 vWorld;\n${sway ? 'varying float vSheen;' : ''}\n${CLOUD_GLSL}`)
       .replace('#include <aomap_fragment>', `reflectedLight.directDiffuse *= cloudShade(vWorld.xz);\n#include <aomap_fragment>`);
     if (sway) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     let extra = '';
@@ -369,7 +371,7 @@ if (vWorld.y > 1.3) {
   ${HIRES ? `{ const float PB2[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
     vec2 fq2 = mod(floor(gl_FragCoord.xy), 4.0);   // hi-res: a soft fade, screen-door at the screen's own pixels
     if ((PB2[int(fq2.y) * 4 + int(fq2.x)] + 0.5) / 16.0 < 0.62 * smoothstep(3.4, 2.4, length(dd))) discard; }`
-  : `if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;`}
+  : `if (length(dd) < 3.2 && mod(floor(gl_FragCoord.x) + uPix.x + floor(gl_FragCoord.y) + uPix.y, 2.0) < 1.0) discard;`}
 }\n`;
     if (extra) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + extra);
   };
@@ -796,7 +798,6 @@ export function leafMaterial() {
 // The dither is fixed to the world, not the screen: U.uPix is the camera's whole-pixel position (from
 // snapCamera), so walking never makes the pattern crawl.
 export const PAINT_L = new THREE.Vector3(-0.72, 0.62, 0.2).normalize();
-U.uPix = { value: new THREE.Vector2() };
 export function paintedMaterial(ramp, { sway = false, mute = true, speck = 0.3, cell = 0.1, snow = null, snowAmt = 0, lift = 0, side = THREE.FrontSide } = {}) {
   const mat = patch(new THREE.MeshLambertMaterial({ color: 0xffffff, side }), sway, mute), inner = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   const cols = ramp.map((c) => (Array.isArray(c) ? C(...c) : new THREE.Color(c))); while (cols.length < 6) cols.push(cols[cols.length - 1]);
@@ -809,7 +810,7 @@ export function paintedMaterial(ramp, { sway = false, mute = true, speck = 0.3, 
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvS = aShade; vU = aUp; vObj = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform vec3 uRamp[6]; uniform int uN; uniform vec3 uPaintL, uSnow; uniform float uSpeck, uSpeckF, uSnowAmt, uLift; uniform vec2 uPix;
+uniform vec3 uRamp[6]; uniform int uN; uniform vec3 uPaintL, uSnow; uniform float uSpeck, uSpeckF, uSnowAmt, uLift;
 varying float vS; varying float vU; varying vec3 vObj;
 const float PB[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
