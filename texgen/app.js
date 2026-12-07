@@ -983,7 +983,7 @@ function stepActors(dt) {
       else if (d.roam) [wantYaw, speed] = wander(a, d, dt, 1.1);
     }
     let social=null,partner=null;
-    if(a.fig&&!a.fig.R.beast&&!enemy&&!d.post&&(d.social||state.style==='ww')){
+    if(a.fig&&!a.fig.R.beast&&!enemy&&!d.post&&!a.script&&(d.social||state.style==='ww')){
       a.social ||= makeSocial(a.id+1,d.personality||['sunny','thoughtful','shy'][a.id%3]);
       if(!near)partner=actors.find(e=>e!==a&&!e.gone&&e.def.kind==='npc'&&!e.def.post&&!fights(e)&&e.fig&&!e.fig.R.beast&&Math.abs(e.y-a.y)<.6&&Math.hypot(e.x-a.x,e.z-a.z)<4.5);
       social=stepSocial(a.social,dt,{visible:on,distance:Math.abs(dy)<2.5?dist:99,jumping:!P.ground&&P.vy>1,danger:a.fear,event:socialEvent,partner:partner?partner.id+1:null});
@@ -998,9 +998,9 @@ function stepActors(dt) {
         socialSay=line?`${d.personName||playLabel(ASSETS[d.name])}: ${line}`:'';
       }
     }
-    // A villager with a script (village/life.js) is told where to go and what to do; fear comes first, and so does stopping to greet you.
-    const scripted = a.script && !a.fear && !B && !(social?.stop && social.target === 'player' && on) ? a.script(a, dt, { near, dist, dx, dz, dy, on }) : null;
-    if (scripted) { speed = scripted.speed || 0; if (scripted.yaw != null) wantYaw = scripted.yaw; if (scripted.say && near && dist < 2.7) say = scripted.say; }
+    // A villager with a script (village/life.js) is told where to go, which clip to play and what to say: the script owns all three, so none of the stock gestures or lines appear. Fear still comes first.
+    const scripted = a.script && !a.fear && !B ? a.script(a, dt, { near, dist, dx, dz, dy, on }) : null;
+    if (scripted) { speed = scripted.speed || 0; if (scripted.yaw != null) wantYaw = scripted.yaw; if (say === d.say) say = ''; if (scripted.say && near && dist < 2.7) say = scripted.say; }
     a.B = B;
     if (ASSETS[d.name]?.still) speed = 0; // rooted things turn to face you but stay put
     if (!B || !B.fixed) a.yaw += clampN(wrapA(wantYaw - a.yaw), -(B?.turn ?? 4) * dt, (B?.turn ?? 4) * dt);
@@ -1014,7 +1014,7 @@ function stepActors(dt) {
       f.clip = B ? B.clip : a.fear ? (speed ? 'run' : 'scared') : speed ? 'walk' : d.post && !(close && d.say && d.post === 'guard') ? d.post : close && d.say ? 'talk' : 'idle';
       f.emotion=a.fear?'scared':social?.emotion||null;f.speaking=social?social.speaking:null;
       if(social&&!a.fear&&!speed)f.clip=social.clip;
-      if (scripted && !speed && scripted.clip) f.clip = scripted.clip;
+      if (scripted && scripted.clip) f.clip = scripted.clip;
       if (scripted && scripted.speaking != null) f.speaking = scripted.speaking;
       const lx=social?.target==='partner'&&partner?partner.x-a.x:dx,lz=social?.target==='partner'&&partner?partner.z-a.z:dz,ly=social?.target==='partner'&&partner?partner.y-a.y:dy;
       f.inp = { speed, look: near || (social?.target==='player'&&on) || (social?.target==='partner'&&partner) ? new THREE.Vector3(lx * c - lz * sn, ly + 1.0, lx * sn + lz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
@@ -1120,7 +1120,7 @@ function stepWalk(dt) {
 const cv = renderer.domElement;
 const touches = new Map(), buttonPointers = new Map(), pendingButtons = new Set();
 const controlsFocused = () => document.activeElement?.matches('input, select, textarea');
-const paused = () => $('gameMenu').open || document.hidden || (experience.mode === 'play' && controlsFocused());
+const paused = () => $('gameMenu').open || document.hidden || (experience.mode === 'play' && controlsFocused() && !document.activeElement.dataset.live); // data-live: a field you type in while the world carries on (talking to a villager)
 function drawStick() { $('movePad').querySelector('i').style.transform = `translate(${walk.stick[0] * 30}px, ${walk.stick[1] * 30}px)`; }
 function clearInput() {
   walk.keys.clear(); walk.stick = [0, 0]; walk.drag = false;

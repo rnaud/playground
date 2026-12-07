@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(name, context, next) { return next(name === 'three' ? new URL('../../texgen/vendor/three.module.js', import.meta.url).href : name, context); } });
 const { PLACES, VILLAGERS, route, zoneOf } = await import('../coast.js');
-const { tidyReply, tidyPlan, jsonIn, WRITTEN, writtenPlan, MODELS, DEFAULT_MODEL } = await import('../planner.js');
+const { tidyTurn, tidyReply, tidyPlan, jsonIn, MODELS, DEFAULT_MODEL } = await import('../planner.js');
 
-test('every villager has a hand-written day that only uses real places, in order', () => {
-  for (const v of VILLAGERS) {
-    const plan = writtenPlan(v.id); assert.ok(WRITTEN[v.id], v.id); assert.ok(plan.length >= 5);
-    plan.forEach((e, i) => { assert.ok(PLACES[e.place], e.place); assert.ok(e.hour >= 6 && e.hour <= 21); if (i) assert.ok(e.hour > plan[i - 1].hour); });
-    assert.equal(plan.at(-1).place, 'home');
-  }
+test('every villager has a home, a voice and the facts the language model is told about them', () => {
+  for (const v of VILLAGERS) { assert.equal(v.home.length, 4); assert.ok(v.voice && v.rate > 0.5); for (const key of ['name', 'role', 'nature', 'dream']) assert.ok(v[key], `${v.id}.${key}`); }
+  const planner = readFileSync(new URL('../planner.js', import.meta.url), 'utf8'), life = readFileSync(new URL('../life.js', import.meta.url), 'utf8');
+  assert.ok(!/WRITTEN|writtenPlan/.test(planner + life), 'no hand-written days'); // every line a villager says comes from the model
 });
 
 test('a model reply is cleaned: thinking stripped, unknown places dropped, hours rising, day stretched, home last', () => {
@@ -38,4 +37,11 @@ test('a spoken reply loses thinking, name tags, stage directions and quotes, and
   assert.equal(tidyReply('<think>hmm</think>Mira: "Hello there! *waves* Lovely day."', 'Mira'), 'Hello there! Lovely day.');
   const long = tidyReply('One sentence here. '.repeat(30)); assert.ok(long.length <= 220 && long.endsWith('.'));
   assert.equal(tidyReply('  '), 'Hm.');
+});
+
+test('a conversation turn is cleaned: reaction, three distinct options, and a change of plan only to a real place', () => {
+  const t = tidyTurn({ say: 'Mira: "Come to the feast!"', does: 'Claps Hands.', options: ['"I will come."', 'i will come.', 'What is on the menu?', 'Let us dance', 'extra'], then: { place: 'meadow', action: 'Dances happily', thought: 'A feast needs dancing.' } }, 'Mira');
+  assert.equal(t.say, 'Come to the feast!'); assert.equal(t.does, 'claps hands'); assert.equal(t.options.length, 3); assert.deepEqual(t.then, { place: 'meadow', action: 'dances happily', thought: 'A feast needs dancing.' });
+  assert.equal(tidyTurn({ say: 'Hm.', does: '', options: [], then: { place: 'stay', action: 'sits', thought: '' } }).then, null);
+  assert.equal(tidyTurn({ say: 'Hm.', then: { place: 'moon', action: 'flies away', thought: '' } }).then, null);
 });

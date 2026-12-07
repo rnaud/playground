@@ -23,7 +23,7 @@ workflow in `.github/workflows/pages.yml`.
 
 ## Village life
 
-[Village life](village/) is texgen's Wind Waker study island with its seven people given days to live. A small language model (WebLLM, on WebGPU) writes each day as JSON, a scheduler walks them between places, SprongMotion animates each action from its words, and KittenTTS gives them voices when you talk with them. See [how it is put together](village/README.md).
+[Village life](village/) is texgen's Wind Waker study island with its seven people brought to life by three small models running in the browser: a language model writes their days and their side of every conversation, SprongMotion makes every motion from words as it is needed, and KittenTTS speaks every line. See [how it is put together](village/README.md).
 
 ## Texgen
 

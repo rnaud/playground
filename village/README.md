@@ -3,30 +3,39 @@
 Open `/village/` on the local server. The page is texgen's world player showing Gullwind Coast (the Wind Waker study
 island), with a village running on top of it. Nothing is added to the world: its seven people are the island's own cast.
 
-Three parts, each doing only what it is good at:
+Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is written
+or animated by hand, so the village waits behind a loading screen until all three models are in, the first days are written
+and the first few body motions exist.
 
 | Part | File | What it does |
 | --- | --- | --- |
-| Language model | `planner.js` | Writes one villager's day: 6 to 8 entries of hour, place, action, thought. |
-| Scheduler | `life.js` | Keeps the clock, walks each villager to where their plan says, shows names and the panel. |
-| Motion model | `../texgen/sprong.js` | Turns each action's words into a motion with SprongMotion-14M and fits it to the figure. |
-| Voice model | `voice.js`, `voice-worker.js` | Speaks a villager's line with KittenTTS when you walk up or talk with them. |
+| Language model | `planner.js` | Writes each islander's day, and every conversation turn: their words, their reaction, your reply options, what they do next. |
+| Motion model | `../texgen/sprong.js` | Makes every motion from words with SprongMotion-14M, at the moment a body needs it, and fits it to the figure. |
+| Voice model | `voice.js`, `voice-worker.js` | Speaks every line with KittenTTS. |
+| Scheduler | `life.js` | The plain part: the loading gate, the clock, walking people between places, the panel. |
 
-`coast.js` names the places on the island, who the villagers are, and the way between the meadow, the hill and the jetty.
-`index.html` borrows texgen's page (styles, import map, markup) at load time, so texgen itself carries nothing of the village
-except one hook: an actor with a `script` function is told where to go and which clip to play.
+`coast.js` names the places on the island, who the islanders are (name, role, nature, dream, voice: the facts the language
+model is told), and the way between the meadow, the hill and the jetty. `index.html` borrows texgen's page (styles, import
+map, markup) at load time. Texgen carries two small hooks for this: an actor with a `script` function is told where to go,
+which clip to play and what to say (its stock gestures and lines are then switched off), and a text field marked `data-live`
+does not pause the world while you type. The visitor you walk as is texgen's own character and is not part of the village.
 
 ## The language model
 
-The model runs in the browser with [WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 (vendored in `vendor/web-llm`, Apache-2.0)
-on WebGPU. It is fetched from Hugging Face only when you press the button, and cached by the browser. Until then the villagers
-follow days written by hand (`WRITTEN` in `planner.js`), so the village is alive at once.
+[WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 (vendored in `vendor/web-llm`, Apache-2.0) on WebGPU; the model comes
+from Hugging Face and is cached by the browser.
 
-The reply is held to a JSON schema while it is generated and cleaned again afterwards (`tidyPlan`): unknown places are dropped,
-hours are made to rise, a day that stops at lunch is stretched to the evening, and the last entry is at home. Each night the
-next day is written, with what the villager did today and their dream in the prompt, so days follow from one another.
+**Days.** One request per islander returns 6 to 8 entries of hour, place, action and thought, held to a JSON schema while it
+is generated and cleaned afterwards (`tidyPlan`): unknown places dropped, hours made to rise, a day that stops at lunch
+stretched to the evening, home last. A reply that cannot be used is asked for again with another seed. Each night the next
+day is written with today's doings and the islander's dream in the prompt. Days are kept in `localStorage` per model.
 
-Tried through this page on an Apple laptop, seven villagers each:
+**Conversations.** Each turn is two requests (about 2.5 s together): first the spoken reply as plain text, then a JSON
+"staging" of it: what the body does, three things you could say back (a warm one, a question, a suggestion), and what the
+islander goes and does when the talk ends. You can always type your own line instead. When the talk ends that last part
+becomes a new entry in their day, so asking someone up to the lookout sends them there.
+
+Tried through this page on an Apple laptop, seven islanders each:
 
 | Model | Time per day | Notes |
 | --- | --- | --- |
@@ -34,30 +43,33 @@ Tried through this page on an Apple laptop, seven villagers each:
 | Qwen3 0.6B | 3 to 9 s | Always valid, but repeats the same few actions and flat thoughts. |
 | Gemma 3 1B | 7 to 17 s | Slower; days often start at noon and stay in one place. |
 
-Pick another with the menu, or `?model=<WebLLM model id>`.
+Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
 
-## Actions become motions
+## Motions
 
-Each distinct action ("pulls a rope") is sent once to SprongMotion as `a person pulls a rope`, as a 4 second loop, and the
-result is shared by everyone who does it. The 33 MB motion model loads when the page opens; the hand-written days' 25 actions
-take under half a minute in all. Until an action's motion is ready the villager uses a built-in gesture. `?nomotion` skips
-the motion model.
+Every clip a villager plays is `a person <words>` sent to SprongMotion and retargeted. Five are made at the loading screen
+because every body needs them at once: stands still, walks forward, talks while gesturing with both hands, stands and nods,
+lies down on the ground. Walking speed is taken from the generated walk (its stride times the figure's leg length), so feet
+do not slide. Everything else is made when it is needed: an action when the islander sets off towards it (about a second;
+they stand until it is ready), a reaction the moment the language model names it in a conversation. A clip is kept and
+shared by everyone who does the same thing.
 
-## Talking with them
+**Motion prompts** (on by default, tick box in the panel) shows over each head, and in the panel, the exact prompt the body
+is playing, to judge how well the motion matches.
 
-Walk up to someone who is not on their way somewhere and press Enter. Type a line (or press Speak, where the browser has
-speech recognition; that part is the browser's own service, not a model in this page). With the language model loaded they
-answer in character, knowing who they are, what they are doing right now and who their neighbours are; replies take well
-under a second. Without it they can only say what is on their mind.
+## Voices
 
-Tick **Voices** and their lines are spoken. [KittenTTS](https://github.com/KittenML/KittenTTS) nano 0.8 (15 M parameters,
-25 MB int8 ONNX, Apache-2.0) runs in a worker on ONNX Runtime Web; each villager has one of its eight voices and their own
-pace. The steps follow KittenTTS's own Python: eSpeak phonemes (phonemizer.js), the model's symbol table, the voice's style
-row chosen by the line's length, and the same 5000-sample trim. A sentence is synthesised about four times faster than it
-plays. The model comes from Hugging Face on first use and is cached; the runtimes are vendored in `vendor/ort`
-(MIT) and `vendor/phonemizer` (Apache-2.0, containing eSpeak NG, GPL-3.0-or-later).
+[KittenTTS](https://github.com/KittenML/KittenTTS) nano 0.8 (15 M parameters, 25 MB int8 ONNX, Apache-2.0) runs in a worker
+on ONNX Runtime Web; each islander has one of its eight voices and their own pace. The steps follow KittenTTS's own Python:
+eSpeak phonemes (phonemizer.js), the model's symbol table, the voice's style row chosen by the line's length, and the same
+5000-sample trim. A sentence is synthesised about four times faster than it plays. Islanders say what is on their mind when
+you walk up, and speak every conversation reply. The runtimes are vendored in `vendor/ort` (MIT) and `vendor/phonemizer`
+(Apache-2.0, containing eSpeak NG, GPL-3.0-or-later). The Voices box only mutes.
+
+Talking back: Enter beside someone (or click the hint) opens the conversation. Speak, where shown, uses the browser's own
+speech recognition, which is not a model in this page.
 
 ## Checks
 
-`node --test village/tests/*.test.mjs` covers the hand-written days, the reply clean-up and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
+`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of days and conversation turns, and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.

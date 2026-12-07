@@ -9,9 +9,18 @@
 <base href="../texgen/">
 <style>
   #stat { display: none !important; }
+  #lifeGate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #101a2c; color: #e9ecf3; font: 15px/1.5 system-ui, sans-serif; }
+  #lifeGate .box { width: min(560px, calc(100vw - 32px)); } #lifeGate h1 { margin: 0 0 6px; font-size: 26px; } #lifeGate p { color: #aab2c6; margin: 0 0 14px; }
+  #lifeGate ul { list-style: none; margin: 0 0 16px; padding: 0; } #lifeGate li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid #263149; }
+  #lifeGate li i { font-style: normal; color: #ffd98a; font-variant-numeric: tabular-nums; } #lifeGate li.done i { color: #8fe0a4; }
+  #lifeGate progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: #5b7cff; }
+  #lifeGate button { font: 600 16px/1 system-ui, sans-serif; color: #fff; background: #5b7cff; border: 0; border-radius: 9px; padding: 12px 22px; cursor: pointer; width: auto; }
+  #lifeGateError { color: #ff9c9c !important; }
   #lifeNight { position: fixed; inset: 0; background: #0b1436; opacity: 0; pointer-events: none; z-index: 3; mix-blend-mode: multiply; transition: opacity 0.4s; }
   #lifeTags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
-  .nametag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: rgba(20, 24, 34, 0.72); color: #fff; font: 600 12px/1.5 system-ui, sans-serif; white-space: nowrap; }
+  .nametag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: rgba(20, 24, 34, 0.72); color: #fff; font: 600 12px/1.5 system-ui, sans-serif; white-space: nowrap; text-align: center; }
+  .nametag code { display: block; font: 11px/1.4 ui-monospace, monospace; color: #9fe6b0; } .nametag code:empty { display: none; }
+  #life code.prompt { grid-column: 1 / -1; font: 11px/1.4 ui-monospace, monospace; color: #9fe6b0; }
   #life { position: fixed; top: 10px; right: 10px; z-index: 6; width: min(330px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 10px 12px; border-radius: 12px; background: rgba(18, 22, 32, 0.86); color: #e9ecf3; font: 13px/1.4 system-ui, sans-serif; backdrop-filter: blur(6px); }
   body.deep-dive #life, body.deep-dive #lifeTags, body.deep-dive #lifeNight { display: none; }
   #life h1 { margin: 0; font-size: 15px; } #life .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -24,46 +33,62 @@
   #life summary::-webkit-details-marker { display: none; }
   #life .role { color: #9aa3ba; } #life .doing { grid-column: 1 / -1; color: #bcd0ff; } #life q { grid-column: 1 / -1; color: #d9dce6; font-style: italic; }
   #life .plan { margin: 6px 0 4px; padding-left: 0; list-style: none; color: #aab2c6; font-variant-numeric: tabular-nums; }
-  #life .plan li.now { color: #fff; font-weight: 600; } #life .plan li.moved::after { content: ' ✦'; color: #8fb0ff; }
+  #life .plan li.now { color: #fff; font-weight: 600; }
   #life small { color: #8f98ae; display: block; } #lifeStatus { min-height: 1.4em; color: #ffd98a; margin-top: 6px; }
   #life details.about { margin-top: 6px; color: #aab2c6; } #life details.about summary { display: block; color: #8f98ae; }
   #life label.check { display: inline-flex; gap: 4px; align-items: center; width: auto; margin: 0; }
-  #lifeTalkHint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; padding: 4px 12px; border-radius: 12px; background: rgba(18, 22, 32, 0.82); color: #fff; font: 600 13px/1.5 system-ui, sans-serif; }
+  #lifeTalkHint { border: 0; cursor: pointer; width: auto; position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; padding: 4px 12px; border-radius: 12px; background: rgba(18, 22, 32, 0.82); color: #fff; font: 600 13px/1.5 system-ui, sans-serif; }
   #lifeTalk { display: none; position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 7; width: min(460px, calc(100vw - 20px)); padding: 10px 12px; border-radius: 12px; background: rgba(18, 22, 32, 0.92); color: #e9ecf3; font: 14px/1.4 system-ui, sans-serif; }
   #lifeTalk.open { display: block; } #lifeTalk .top { display: flex; justify-content: space-between; align-items: center; }
   #lifeTalk .row { display: flex; gap: 6px; margin-top: 8px; } #lifeTalkLog { max-height: 150px; overflow: auto; margin-top: 6px; }
-  #lifeTalkLog p { margin: 4px 0; } #lifeTalkLog p.you { color: #bcd0ff; } #lifeTalkLog p.wait { color: #8f98ae; font-style: italic; }
+  #lifeTalkLog p { margin: 4px 0; } #lifeTalkLog p.you { color: #bcd0ff; } #lifeTalkLog p.wait { color: #8f98ae; font-style: italic; } #lifeTalkLog p.does { color: #9fe6b0; font: 11px/1.4 ui-monospace, monospace; margin: 0 0 4px; }
+  #lifeTalkOptions { display: grid; gap: 5px; margin-top: 8px; } #lifeTalkOptions button { text-align: left; padding: 6px 10px; width: 100%; } #lifeTalkOptions button:hover { background: #3a4670; }
   #lifeTalkInput { flex: 1; min-width: 0; font: inherit; color: #fff; background: #20263a; border: 1px solid #47506a; border-radius: 7px; padding: 5px 9px; }
   #lifeTalk button { font: inherit; color: inherit; background: #2b3246; border: 1px solid #47506a; border-radius: 7px; padding: 3px 9px; cursor: pointer; width: auto; }
   #lifeTalk .row button { flex: none; } body.talking #say { display: none !important; }
-  #lifeTalk button.on { background: #c0392b; border-color: #c0392b; } #lifeTalkLoad { margin-top: 8px; }
+  #lifeTalk button.on { background: #c0392b; border-color: #c0392b; }
   body.deep-dive #lifeTalk, body.deep-dive #lifeTalkHint { display: none; }
   @media (max-width: 700px) { #life { top: auto; bottom: 10px; max-height: 38dvh; } }
 </style>
 </head>
 <body>
+<div id="lifeGate">
+  <div class="box">
+    <h1>Village life</h1>
+    <p>Everything the islanders say, how they sound and how they move is made by three small models running in this page. The village opens when all three are in. They are downloaded once and kept by your browser.</p>
+    <ul>
+      <li id="gate-mind"><span>Language model · <b id="gateModel">LFM2.5 1.2B</b> · writes their days and answers you</span><i>waiting</i><progress max="1" value="0"></progress></li>
+      <li id="gate-motion"><span>Motion model · SprongMotion 14M (33 MB) · every movement</span><i>waiting</i><progress max="1" value="0"></progress></li>
+      <li id="gate-voice"><span>Voice model · KittenTTS nano (25 MB) · every spoken line</span><i>waiting</i><progress max="1" value="0"></progress></li>
+      <li id="gate-days"><span>Writing today for each islander</span><i>waiting</i><progress max="1" value="0"></progress></li>
+      <li id="gate-moves"><span>First motions: standing, walking, talking, listening, lying down</span><i>waiting</i><progress max="1" value="0"></progress></li>
+    </ul>
+    <p id="lifeGateError" hidden></p>
+    <button id="lifeGateGo" hidden>Enter the village</button><button id="lifeGateRetry" hidden>Try again</button>
+  </div>
+</div>
 <template id="lifeMarkup">
   <div id="lifeNight"></div>
   <div id="lifeTags"></div>
   <section id="life" aria-label="Village life">
     <div class="top"><h1>Village life</h1><span id="lifeClock">Day 1 · 07:30</span></div>
     <div class="row" id="lifeSpeed"><span>Time</span><button data-speed="0">Pause</button><button data-speed="1" class="on">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button></div>
-    <div class="row"><button id="lifeView">From above</button><label class="check"><input id="lifeVoice" type="checkbox"> Voices</label></div>
+    <div class="row"><button id="lifeView">From above</button><label class="check"><input id="lifeVoice" type="checkbox"> Voices</label><label class="check"><input id="lifePrompts" type="checkbox"> Motion prompts</label></div>
     <div id="lifePeople"></div>
-    <div class="row"><select id="lifeModel" aria-label="Language model"></select><button id="lifeWrite">Let a language model write their days</button></div>
+    <div class="row"><select id="lifeModel" aria-label="Language model"></select><button id="lifeWrite">Write new days</button></div>
     <div id="lifeStatus" aria-live="polite"></div>
     <details class="about"><summary>How this works</summary>
-      <p>A small language model, running in this browser on WebGPU, writes each villager's day: where they go, what they do, what they think. A plain scheduler walks them there as the hours pass. Each action's few words go to SprongMotion, a 14-million-parameter text-to-motion model that also runs here, and the motion it returns is fitted to the villager's body. Actions marked ✦ are animated from text.</p>
-      <p>Nothing leaves this page. The motion model (33 MB) loads at once; the language model (a few hundred MB) only when you ask. Walk up to anyone to see what they are thinking, and press Enter to talk with them. Tick Voices and KittenTTS, a 15-million-parameter speech model (25 MB), says their lines aloud.</p>
+      <p>A small language model, running in this browser on WebGPU, writes each islander's day (where they go, what they do, what they think) and answers when you talk to them. A plain scheduler walks them there as the hours pass. Every movement is made from a few words by SprongMotion when a body needs it, from walking and standing to each action and each reaction in a conversation, a 14-million-parameter text-to-motion model, and fitted to the islander's body. Every line is spoken by KittenTTS, a 15-million-parameter speech model.</p>
+      <p>Nothing leaves this page. Walk up to anyone to hear what is on their mind, and press Enter to talk with them: pick one of the answers the model offers or write your own. What you say changes how they react and what they go and do next. The visitor you walk as is texgen's own character and is not part of this.</p>
       <p><button id="lifeReset">Start over from day 1</button></p>
     </details>
   </section>
-  <div id="lifeTalkHint" hidden></div>
+  <button id="lifeTalkHint" hidden></button>
   <section id="lifeTalk" aria-label="Conversation">
     <div class="top"><b id="lifeTalkWho"></b><button id="lifeTalkClose" aria-label="End conversation">Esc</button></div>
     <div id="lifeTalkLog" aria-live="polite"></div>
-    <div class="row"><input id="lifeTalkInput" type="text" maxlength="200" placeholder="Say something…" autocomplete="off"><button id="lifeTalkMic" title="Speak instead of typing">Speak</button></div>
-    <button id="lifeTalkLoad" hidden>Load the language model so they can answer anything</button>
+    <div id="lifeTalkOptions"></div>
+    <div class="row"><input id="lifeTalkInput" data-live="1" type="text" maxlength="200" placeholder="…or write your own answer" autocomplete="off"><button id="lifeTalkMic" title="Speak instead of typing">Speak</button></div>
   </section>
 </template>
 <script>
