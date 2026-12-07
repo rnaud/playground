@@ -1,4 +1,4 @@
-// A villager's day, written by a small language model running in the browser (WebLLM on WebGPU; the library is
+// What each villager does next and says, written by a small language model running in the browser (WebLLM on WebGPU; the library is
 // vendored in vendor/web-llm, the model is fetched from Hugging Face on first use and cached by the browser).
 // The model only writes: who goes where at what hour, doing what, thinking what. The output is held to a JSON
 // schema while it is generated, then checked again here, because a model this small still wanders.
@@ -18,17 +18,18 @@ const PLACE_IDS = Object.keys(PLACES);
 export const MOODS = ['neutral', 'happy', 'amused', 'curious', 'surprised', 'worried', 'sad', 'angry', 'scared', 'shy', 'sleepy', 'proud'];
 const tidyMood = (m) => (MOODS.includes(m) ? m : 'neutral');
 
-const SCHEMA = { type: 'object', properties: { day: { type: 'array', minItems: 6, maxItems: 8, items: { type: 'object',
-  properties: { hour: { type: 'integer', minimum: 6, maximum: 21 }, place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', maxLength: 40 }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS } },
-  required: ['hour', 'place', 'action', 'thought', 'mood'] } } }, required: ['day'] };
+const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 } },
+  required: ['place', 'action', 'thought', 'mood', 'hours'] };
+const DECIDE = `You decide the next thing one villager does, on a small island with a harbour. Reply with JSON only:
+- "place": where they go now, one of ${PLACE_IDS.join(', ')}. Usually somewhere other than where they just were; it can be where a neighbour is, to join them.
+- "action": what their body does there, 2 to 5 words starting with a verb, something a mime could act out. Pick what fits their work, their mood and the place. No names, no speech. Never something they have already done today, and not what a neighbour is doing unless they go to join them.
+- "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream.
+- "mood": how they feel, one of ${MOODS.join(', ')}.
+- "hours": how long they stay at it, 1 to 3.`;
 
-const SYSTEM = `You write one day in the life of one villager on a small island with a harbour. Reply with JSON only.
-"day" is a list of 6 to 8 entries in order of time, spread from early morning to night. Each entry has:
-- "hour": a whole hour from 6 to 21, later than the entry before it.
-- "place": one of ${PLACE_IDS.join(', ')}. Use at least four different places. The first and last entries are at home.
-- "action": what their body does there, 2 to 5 words starting with a verb, something a mime could act out. Pick what fits their work and mood, from movements like: sweeps, hammers, saws, digs, rows, pulls a rope, lifts a box, carries a basket, picks flowers, stirs a pot, waves, bows, dances, stretches, sits down, kneels, crouches, climbs, throws a stone, points ahead, looks around, claps, jumps, marches. No names, no speech. Do not repeat an action.
-- "mood": how they feel then, one of ${MOODS.join(', ')}. Vary it through the day.
-- "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream. Each thought is different.`;
+// Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
+const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
+function someMoves(seed, n = 7) { const all = MOVES.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
 
 const line = { type: 'string', maxLength: 90 };
 const OPTIONS = { type: 'object', properties: { react: line, ask: line, suggest: line }, required: ['react', 'ask', 'suggest'] };
@@ -40,21 +41,11 @@ export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.g
 /** A body movement as the motion model likes it: a few plain lower-case words. */
 export const tidyAction = (text) => String(text || '').split(/[,;]/)[0].replace(/["“”.!*]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40);
 
-/** Make what the model wrote safe to act on: real places, rising hours over the whole day, short plain actions, home at the end. Throws if too little is left. */
-export function tidyPlan(raw) {
-  const list = Array.isArray(raw?.day) ? raw.day : [], out = []; let last = 5;
-  for (const e of list) {
-    if (!e || !PLACES[e.place]) continue;
-    const hour = Math.max(last + 1, Math.min(21, Math.round(+e.hour) || last + 1)); if (hour > 21) break;
-    const action = tidyAction(e.action), thought = String(e.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110);
-    if (!/^[a-z]{3,}/.test(action) || out.some((o) => o.action === action && o.place === e.place)) continue;
-    out.push({ hour, place: e.place, action, thought, mood: tidyMood(e.mood) }); last = hour;
-  }
-  if (out.length < 4) throw new Error('The plan had too few usable entries.');
-  const first = out[0].hour, end = out[out.length - 1].hour;
-  if (end < 19) for (const e of out) e.hour = Math.round(first + ((e.hour - first) * (20 - first)) / Math.max(1, end - first)); // a day that stops at lunch is stretched to the evening
-  out[out.length - 1].place = 'home';
-  return out;
+/** One activity made safe to act on: a real place, a short plain action, a mood the face can show, 1 to 3 hours. Throws if it cannot be used. */
+export function tidyEntry(raw) {
+  const action = tidyAction(raw?.action);
+  if (!raw || !PLACES[raw.place] || !/^[a-z]{3,}/.test(action)) throw new Error('The activity could not be used.');
+  return { place: raw.place, action, thought: String(raw.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw.mood), hours: Math.max(1, Math.min(3, Math.round(+raw.hours) || 1)) };
 }
 
 /** The JSON object in a reply, without a thinking block or stray words round it. */
@@ -77,7 +68,7 @@ export function tidyTurn(raw, name = '') {
   return { say, mood: tidyMood(raw?.mood), does: /^[a-z]{3,}/.test(does) ? does : null, options: options.slice(0, 3), then };
 }
 
-/** load() fetches the model; plan(villager, { day, yesterday }) writes one day. onStatus(text, fraction) reports the download. */
+/** load() fetches the model; next(villager, …) decides what they do now; chat(villager, …) is one conversation turn. onStatus(text, fraction) reports the download. */
 export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {}) {
   let engine = null, loading = null, line = Promise.resolve();
   const inTurn = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; }; // one request at a time: the engine holds a single conversation state
@@ -86,16 +77,14 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
     const webllm = await import('./vendor/web-llm/index.js');
     engine = await webllm.CreateMLCEngine(model, { initProgressCallback: (p) => onStatus(p.text, p.progress) });
   })().catch((e) => { loading = null; throw e; }));
-  const plan = (v, o) => inTurn(() => writePlan(v, o)), chat = (v, o) => inTurn(() => answer(v, o));
-  async function writePlan(v, { day = 1, yesterday = null } = {}) {
+  const next = (v, o) => inTurn(() => decide(v, o)), chat = (v, o) => inTurn(() => answer(v, o));
+  /** What this villager does now. time: the time of day in words; done: what they have done so far today; around: what the others are doing right now; late: the day is ending. */
+  async function decide(v, { day = 1, time = '', done = '', around = '', late = false, seed = 1 } = {}) {
     await load();
-    const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. This is day ${day}.${yesterday ? ` Yesterday they: ${yesterday}.` : ''} Write today's entries.${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
-    const request = { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], temperature: 0.9, top_p: 0.95, max_tokens: 800, seed: (day * 7919 + v.name.length * 104729) >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(SCHEMA) } };
-    const started = performance.now(); let out;
-    try { out = await engine.chat.completions.create({ ...request, extra_body: { enable_thinking: false } }); } // Qwen3 thinks aloud unless told not to; other models may refuse the field
-    catch (e) { out = await engine.chat.completions.create(request); }
-    const text = out.choices[0].message.content, entries = tidyPlan(JSON.parse(jsonIn(text)));
-    return { entries, seconds: (performance.now() - started) / 1000, tokens: out.usage?.completion_tokens ?? null, raw: text };
+    const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. It is ${time} on day ${day}.${done ? ` So far today they: ${done}.` : ' They have just got up.'}${around ? ` Right now on the island: ${around}.` : ''}${late ? ' The day is ending: they go home.' : ''} Movements that could suit, or think of another: ${someMoves(seed)}. What does ${v.name} do next?${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
+    const started = performance.now(), out = await engine.chat.completions.create({ messages: [{ role: 'system', content: DECIDE }, { role: 'user', content: user }], temperature: 0.9, top_p: 0.95, max_tokens: 160, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(NEXT) } });
+    const entry = tidyEntry(JSON.parse(jsonIn(out.choices[0].message.content))); if (late) entry.place = 'home';
+    return { entry, seconds: (performance.now() - started) / 1000 };
   }
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
@@ -127,5 +116,5 @@ Each is one short sentence in your own voice, speaking to ${v.name}.`, `${talk}\
     } catch (e) { /* no reaction this turn */ }
     return tidyTurn({ say, mood: staged.mood, does: staged.does, options, then: staged.then }, v.name);
   }
-  return { model, load, plan, chat, get ready() { return !!engine; } };
+  return { model, load, next, chat, get ready() { return !!engine; } };
 }

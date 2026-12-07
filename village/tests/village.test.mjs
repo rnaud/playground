@@ -4,24 +4,18 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(name, context, next) { return next(name === 'three' ? new URL('../../texgen/vendor/three.module.js', import.meta.url).href : name, context); } });
 const { PLACES, VILLAGERS, route, zoneOf } = await import('../coast.js');
-const { tidyTurn, tidyReply, tidyPlan, jsonIn, MODELS, DEFAULT_MODEL } = await import('../planner.js');
+const { tidyTurn, tidyReply, tidyEntry, jsonIn, MODELS, DEFAULT_MODEL } = await import('../planner.js');
 
 test('every villager has a home, a voice and the facts the language model is told about them', () => {
   for (const v of VILLAGERS) { assert.equal(v.home.length, 4); assert.ok(v.voice && v.rate > 0.5); for (const key of ['name', 'role', 'nature', 'dream']) assert.ok(v[key], `${v.id}.${key}`); }
   const planner = readFileSync(new URL('../planner.js', import.meta.url), 'utf8'), life = readFileSync(new URL('../life.js', import.meta.url), 'utf8');
-  assert.ok(!/WRITTEN|writtenPlan/.test(planner + life), 'no hand-written days'); // every line a villager says comes from the model
+  assert.ok(!/WRITTEN|writtenPlan|tidyPlan/.test(planner + life), 'no hand-written or pre-written days'); // every line a villager says comes from the model
 });
 
-test('a model reply is cleaned: thinking stripped, unknown places dropped, hours rising, day stretched, home last', () => {
-  const reply = '<think>\n\n</think>\nSure!\n' + JSON.stringify({ day: [
-    { hour: 6, place: 'home', action: 'Stretches.', thought: 'Morning.' }, { hour: 7, place: 'moon', action: 'flies', thought: 'no' },
-    { hour: 7, place: 'jetty', action: 'pulls a rope', thought: 'Heave.' }, { hour: 7, place: 'meadow', action: 'dances', thought: 'La.' },
-    { hour: 9, place: 'meadow', action: 'dances', thought: 'Again.' }, { hour: 10, place: 'lookout', action: 'looks around', thought: 'Far.' }] });
-  const plan = tidyPlan(JSON.parse(jsonIn(reply)));
-  assert.deepEqual(plan.map((e) => e.place), ['home', 'jetty', 'meadow', 'home']);
-  assert.equal(plan[0].action, 'stretches'); assert.equal(plan.at(-1).hour, 20);
-  for (let i = 1; i < plan.length; i++) assert.ok(plan[i].hour > plan[i - 1].hour);
-  assert.throws(() => tidyPlan({ day: [{ hour: 6, place: 'home', action: 'sits', thought: '' }] }));
+test('an activity from the model is cleaned, and refused when it names no real place or action', () => {
+  const e = tidyEntry(JSON.parse(jsonIn('<think>\n\n</think>\nSure!\n' + JSON.stringify({ place: 'jetty', action: 'Pulls a rope, hard.', thought: ' Heave! ', mood: 'giddy', hours: 9 }))));
+  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3 });
+  assert.throws(() => tidyEntry({ place: 'moon', action: 'flies', thought: '', mood: 'happy', hours: 1 })); assert.throws(() => tidyEntry({ place: 'home', action: '', thought: '', mood: 'happy', hours: 1 }));
 });
 
 test('routes join the meadow, the hill and the jetty both ways', () => {

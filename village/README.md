@@ -4,12 +4,12 @@ Open `/village/` on the local server. The page is texgen's world player showing 
 island), with a village running on top of it. Nothing is added to the world: its seven people are the island's own cast.
 
 Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is written
-or animated by hand, so the village waits behind a loading screen until all three models are in, the first days are written
-and the first few body motions exist.
+or animated by hand, so the village waits behind a loading screen until all three models are in and the
+first few body motions exist.
 
 | Part | File | What it does |
 | --- | --- | --- |
-| Language model | `planner.js` | Writes each islander's day, and every conversation turn: their words, their reaction, your reply options, what they do next. |
+| Language model | `planner.js` | Decides what each islander does next, and writes every conversation turn: their words, their reaction, your reply options, what they do next. |
 | Motion model | `../texgen/sprong.js` | Makes every motion from words with SprongMotion-14M, at the moment a body needs it, and fits it to the figure. |
 | Voice model | `voice.js`, `voice-worker.js` | Speaks every line with KittenTTS. |
 | Scheduler | `life.js` | The plain part: the loading gate, the clock, walking people between places, the panel. |
@@ -25,19 +25,22 @@ does not pause the world while you type. The visitor you walk as is texgen's own
 [WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 (vendored in `vendor/web-llm`, Apache-2.0) on WebGPU; the model comes
 from Hugging Face and is cached by the browser.
 
-**Days.** One request per islander returns 6 to 8 entries of hour, place, action and thought, held to a JSON schema while it
-is generated and cleaned afterwards (`tidyPlan`): unknown places dropped, hours made to rise, a day that stops at lunch
-stretched to the evening, home last. A reply that cannot be used is asked for again with another seed. Each night the next
-day is written with today's doings and the islander's dream in the prompt. Days are kept in `localStorage` per model.
+**What they do.** Nobody has a day written in advance. Shortly before an islander finishes what they are doing, one
+request asks what they do next: a place, an action, a thought, a mood and how many hours it lasts, held to a JSON schema and
+cleaned afterwards (`tidyEntry`). The request says who they are, their dream, the time of day, what they have done so far
+today and what the others are doing right now, plus a handful of movement ideas in a different order each time. An answer
+that is one bare word, repeats something from today or copies a neighbour elsewhere is asked for again. From eight in the
+evening they are sent home; they sleep through the night and decide afresh after dawn. Each decision takes under a second.
+Only the day number and each islander's last few doings are kept in `localStorage`.
 
 **Conversations.** Each turn is three small requests: the spoken reply as plain text (shown and spoken at once); then, written
 from the visitor's side, three things you could say back to that line (a reaction, a question, a suggestion); then what the
 body does and what the islander goes and does when the talk ends. You can always type your own line instead. When the talk ends that last part
-becomes a new entry in their day, so asking someone up to the lookout sends them there.
+becomes what they are doing, at once, so asking someone up to the lookout sends them there.
 
 Tried through this page on an Apple laptop, seven islanders each:
 
-| Model | Time per day | Notes |
+| Model | Time for a whole day (earlier version) | Notes |
 | --- | --- | --- |
 | LFM2.5 1.2B (default) | about 3 s | Most varied places and thoughts; 2 of 9 replies needed a second try. |
 | Qwen3 0.6B | 3 to 9 s | Always valid, but repeats the same few actions and flat thoughts. |
@@ -45,7 +48,7 @@ Tried through this page on an Apple laptop, seven islanders each:
 
 Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
 
-**Moods.** Every plan entry and every conversation line also carries a mood from the twelve faces of texgen's expression
+**Moods.** Every activity and every conversation line also carries a mood from the twelve faces of texgen's expression
 engine (happy, curious, worried, proud…). The face shows it, and the mouth moves whenever that islander's voice is playing.
 
 ## Motions
@@ -74,5 +77,5 @@ speech recognition, which is not a model in this page.
 
 ## Checks
 
-`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of days and conversation turns, and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
+`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.
