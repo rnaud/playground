@@ -4,6 +4,7 @@
 // two-bone IK. Springs add overlap, and clips cross-fade. See ANIMATION.md.
 import * as THREE from 'three';
 import { applyOriginalRun, RUN_CADENCE } from './sm64-run.js';
+import { EMOTIONS } from './emotions.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, { sin, cos, abs, min, max, sqrt, tanh } = Math;
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t, fract = (x) => x - Math.floor(x);
@@ -184,13 +185,35 @@ export const CLIPS = {
     feet(p, 0.05 + 0.2 * kick, 0.02 + 0.2 * (1 - kick) * k(u, 0.2, 0.45) * (1 - k(u, 0.8, 1)), 0.0, 0.9, 0.5 * (1 - kick)); } },
   ladder: { label: 'Climb a ladder', group: 'Swimming, climbing', fn(p, t, c) { p.stow = 1; p.gr = 0; const w = c.climb != null ? c.climb * 4.2 : t * 5.5; for (const [S, s] of SIDES) { const q = sin(w + (s > 0 ? 0 : PI)); arm(p, S, 0.1, 0.62 + 0.26 * q, 0.6, 1, 0.9, -0.5, -0.1); foot(p, S === 'R' ? 'L' : 'R', 0.03, 0.2 + 0.16 * q, 0.16, 0.2, 0.25); } p.nx = -0.3; p.hz = 0.06; p.y = c.show ? 0.02 * sin(w * 2) : 0; p.hx = 0.03 * sin(w); p.look = 0.3; } },
 };
-for (const [name, c] of Object.entries(CLIPS)) c.name = name;
-export const CLIP_GROUPS = [...new Set(Object.values(CLIPS).map((c) => c.group))];
+
 
 class Spring { // a damped spring, stepped in small slices so it stays stable at any frame rate
   constructor(x = 0) { this.x = x; this.v = 0; }
   step(target, hz, zeta, dt) { const w = TAU * hz; for (let left = dt; left > 0; left -= 0.008) { const h = min(0.008, left); this.v += (w * w * (target - this.x) - 2 * zeta * w * this.v) * h; this.x += this.v * h; } return this.x; }
 }
+// Emotional performances have a clear arrival, a readable hold, and a release.
+// Their roots stay planted; gameplay remains the sole owner of translation.
+const acting=(t,d=3.2)=>k(t,0,.32)*(1-k(t,d-.45,d));
+const ACTING={
+ happy(p,t){const a=acting(t),s=sin(t*2.4);breathe(p,t,.7);p.cx=-.055*a;p.nz=.075*s*a;p.hx=.025*s*a;arms(p,.43,-.66,.22,a,.8,-.6,-.2);},
+ amused(p,t,c){const a=acting(t,3.4),laugh=sin(t*8)*(.5+.5*sin(t*1.8));p.stow=1;p.cx=(.12+.055*laugh)*a;p.nx=(-.17+.06*laugh)*a;p.hy=(-.04-.015*laugh)*a;arms(p,-c.R.mx*.35,-.5,.57,a,.8,-.5,-.2);p.look=.3;},
+ curious(p,t,c){const a=acting(t);breathe(p,t,.5);p.nz=.19*a;p.nx=.07*a;p.cx=.075*a;arm(p,'R',-c.R.mx*.65,c.R.chin-.08,c.R.face+.14,a,.5,-1,.1);arm(p,'L',.3,-.85,.12,a);p.look=.55;},
+ surprised(p,t){const a=acting(t,2.4),start=bump(t,.04,.7);p.hy=-.07*start;p.cx=-.16*a;p.nx=-.09*a;arms(p,.72,.12,.45,a,1,-.3,-.2);p.nz=.04*a;p.look=.5;},
+ worried(p,t,c){const a=acting(t);breathe(p,t,.6);p.cx=.13*a;p.nz=-.10*a;p.nx=.13*a;arms(p,-c.R.mx*.55,-.12,.56,a,.6,-1,-.1);p.hx=.018*sin(t*1.9)*a;p.look=.6;},
+ sad(p,t){const a=acting(t);breathe(p,t,.4);p.cx=.20*a;p.nx=.30*a;p.hy=-.035*a;p.nz=.06*a;arms(p,.11,-.95,.06,a,.4,-.6,-.4);p.look=.15;},
+ angry(p,t){const a=acting(t,2.8);p.cx=.17*a;p.nx=-.12*a;p.hy=-.04*a;arms(p,.48,-.65,.13,a,.9,-.4,-.5);p.cy=.045*sin(t*2)*a;p.look=.7;},
+ scared(p,t,c){const a=acting(t,2.6);p.stow=1;p.hy=-.14*a;p.cx=.20*a;p.nx=-.12*a;p.nz=.09*a;arms(p,-c.R.mx*.45,c.R.chin+.02,c.R.face+.16,a,.9,-.6,.1);p.look=.3;},
+ shy(p,t,c){const a=acting(t);breathe(p,t,.45);p.nx=.22*a;p.ny=.28*a;p.nz=-.12*a;p.cx=.08*a;arms(p,-c.R.mx*.62,-.65,.36,a,.5,-1,-.1);p.look=.22;},
+ sleepy(p,t){const a=acting(t,4.2),nod=.5+.5*sin(t*1.35);p.cx=.13*a;p.nx=(.22+.12*nod)*a;p.nz=.14*a;arms(p,.14,-.95,.08,a);p.look=.1;},
+ proud(p,t){const a=acting(t,3.4);breathe(p,t,.65);p.cx=-.12*a;p.nx=-.17*a;p.nz=.06*a;arms(p,.35,-.52,-.02,a,1,-.3,-.7);p.hx=.025*a;p.look=.55;},
+};
+for(const [name,fn] of Object.entries(ACTING))CLIPS[`emote_${name}`]={label:EMOTIONS[name].label,group:'Emotions',dur:EMOTIONS[name].duration,fn};
+CLIPS.greet={label:'Greet (raise, wave, settle)',group:'Emotions',dur:2.2,fn(p,t){const a=acting(t,2.2),wave=sin(Math.max(0,t-.35)*7)*k(t,.28,.5)*(1-k(t,1.45,1.7));arm(p,'R',.52+.13*wave,.72,.27,a,1,-.5,-.1);p.nz=-.085*a;p.cz=-.035*a;}};
+CLIPS.listen={label:'Listen (attentive pause)',group:'Emotions',fn(p,t){breathe(p,t,.5);p.nz=.07;p.nx=.04+.055*bump(t%3.2,1.2,2.1);arms(p,.22,-.9,.12,.4);}};
+CLIPS.converse={label:'Converse (phrased gesture)',group:'Emotions',fn(p,t){breathe(p,t,.65);const u=t%3.9,a=k(u,.2,.65)*(1-k(u,2.0,2.65));arm(p,'R',.36,-.3,.58,a,.7,-.8,-.1);arm(p,'L',.25,-.7,.25,a*.35,.6,-.8,-.1);p.nx=.055*bump(u,.6,1.4);p.cy=.05*a;p.nz=.025*sin(t*1.4);}};
+
+for (const [name, c] of Object.entries(CLIPS)) c.name = name;
+export const CLIP_GROUPS = [...new Set(Object.values(CLIPS).map((c) => c.group))];
 const SPRUNG = [...SIDES.flatMap(([S]) => [`a${S}x`, `a${S}y`, `a${S}z`, `a${S}s`].map((key) => [key, 5.5, 0.6])), ['nx', 4, 0.7], ['ny', 4, 0.7], ['nz', 4, 0.7], ['cy', 5, 0.75], ['sq', 4.5, 0.4]];
 
 export function makeState(clip = 'idle', R) {
@@ -233,6 +256,7 @@ export function update(R, st, dt, inp = {}) {
   } // One clock for arms and legs; the authored hero's larger arm arc caps at 2 cycles/s. Stylized slip remains at high travel speeds.
   else if (st.clip === 'crawl') st.ph += dt * (inp.speed != null ? inp.speed * 0.9 : 0.8);
   let P = poseOf(R, st.clip, st.t, g || st.clip === 'crawl' ? st.ph : undefined, !!inp.show, inp.climb);
+  if(inp.emotionStrength!=null&&st.clip.startsWith('emote_'))for(const key of KEYS)if(key!=='gr')P[key]=lerp(DEF[key],P[key],clamp(inp.emotionStrength));
   if (!inp.raw) {
     if (st.fade < 1 && st.from) { const f = st.fade * st.fade * (3 - 2 * st.fade), F = st.from; for (const key of KEYS) if (key !== 'gr') P[key] = lerp(F[key], P[key], f); } // contact is discrete: an airborne pose must release the floor immediately
     st.last = { ...P };

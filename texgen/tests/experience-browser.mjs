@@ -18,7 +18,7 @@ try {
   await page.evaluate(() => { __texgen.renderer.setAnimationLoop(null); __texgen.game.coins = 7; });
 
   const names = await page.locator('#playerSelect option').evaluateAll((options) => options.map((o) => o.value));
-  assert.equal(names.length, 29);
+  assert.equal(names.length, 37);
   for (const name of names) {
     const snapshot = () => page.evaluate(() => ({ pos: __texgen.walk.feet.toArray(), coins: __texgen.game.coins, world: __texgen.group.uuid }));
     const before = await snapshot();
@@ -117,7 +117,7 @@ try {
   assert.ok((await download).suggestedFilename().endsWith('.png'));
   await page.locator('#returnWorld').click(); assert.ok(await page.evaluate(() => __texgen.walk.on));
   await shot('final'); assert.deepEqual(errors, []);
-  console.log(`${engine}: 29 characters, 11 worlds, swaps, touch, responsive layouts, Deep dive and PNG export passed`);
+  console.log(`${engine}: 37 characters, 11 worlds, swaps, touch, responsive layouts, Deep dive and PNG export passed`);
 } finally {
   await browser.close();
 }

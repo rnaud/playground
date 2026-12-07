@@ -132,3 +132,12 @@ node texgen/tests/waker-coast-browser.mjs webkit /tmp/coast-webkit
 ```
 
 This is a small original exploration, not a reconstruction of Outset Island or Nintendo's characters. Buildings are exterior props and the moored sailboat is scenery. Facial acting, wind-driven scenery animation, material-specific GX lighting and the original ocean system remain differences. Browser checks do not replace a physical iPhone test or prove that first-time players will find the route unaided.
+
+
+## Cast and expression iteration — 7 December
+
+The [coastal cast study](CAST.md) adds eight original silhouette families, sixteen independent proportion controls, seeded relatives, and articulated coastal characters. The reference study separates head, shoulders, waist, hips, segment lengths, extremities and posture, with comparison images at a fixed camera scale. The broader cast includes children, elderly figures, stocky and lanky adults, broad upper bodies and broad lower bodies. These are authored design interpretations, not extracted meshes or exact original-model measurements.
+
+Twelve facial moods and eleven matching gestures now accompany greeting, conversation and listening. Seven coastal residents share six body families and react to the player and one another. Expression and cast workshop visits preserve current-world progress; the earlier rebuild limitation still applies to changing worlds or seeds. Facial shading is per actor even when materials are shared. The [visual study](studies/wind-waker/#cast) includes the cast comparison and continuous performance recording.
+
+The subsequent torso audit decodes six original neutral-pose body meshes and samples their cross-sections. It corrects the too-high waist and overlapping, elliptical torso/pelvis construction in all coastal figures, including the earlier Mariner and Islander. See the [torso findings and measurements](CAST.md#torso-correction-why-the-first-pass-looked-inflated).

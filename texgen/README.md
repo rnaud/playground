@@ -126,3 +126,8 @@ The [hero movement audit](audits/hero-motion/) includes synchronized before/afte
 With the site served on port 8766, run `node texgen/tests/experience-browser.mjs chromium` and `node texgen/tests/experience-browser.mjs webkit`. These require Playwright, Chrome and the Playwright WebKit browser. Set `PLAYWRIGHT_MODULE` to an installed module entry point if needed, and `TEXGEN_URL` to another server. An optional second argument selects the screenshot directory.
 
 The suite covers all 29 characters walking/jumping, midair swaps, preserved position/collectibles, stable GPU resources after repeated swaps, all eleven worlds, a fast touch tap, simultaneous movement/jump and cancellation (Chromium), same-page Deep dive, PNG export, share-link reload, and 320×568 / 390×664 / 844×390 layouts. Verified with Chrome and WebKit 26.5 using an iPhone profile on macOS; physical iPhone hardware and older iOS versions have not been tested.
+
+
+### Coastal cast and emotions
+
+Menu → **Character shapes · cast workshop** selects eight shape families, generates repeatable individuals by seed, and exposes independent body proportions. **Explore as this character** brings the generated figure into the current world. Menu → **Character emotions · close-up** previews twelve moods, face strength, gaze and body acting. The in-world Feeling control triggers gestures that nearby residents respond to. See [the cast study](CAST.md) and [visual comparison](studies/wind-waker/#cast).

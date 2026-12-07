@@ -7,7 +7,7 @@ const { makeRig, makeState, play, update } = await import('../anim.js');
 
 test('every character has a valid playable rig and finite poses for the controller actions', () => {
   const actions = ['idle', 'walk', 'run', 'jump', 'double', 'triple', 'sideflip', 'backflip', 'fall', 'land', 'crouch', 'crawl', 'punch', 'dive', 'pound', 'swim', 'ladder', 'hurt', 'carry'];
-  assert.equal(Object.keys(PLAYABLE).length, 29);
+  assert.equal(Object.keys(PLAYABLE).length, 37);
   for (const [name, asset] of Object.entries(PLAYABLE)) {
     const parts = asset.build(1, 0), rig = makeRig(parts.rig), state = makeState('idle', rig), scale = playerScale(rig.H);
     assert.ok(rig.H * scale >= 0.8 - 1e-9 && rig.H * scale <= 1.5 + 1e-9, name);

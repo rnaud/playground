@@ -30,7 +30,7 @@ function grassLip(points,y,spread=.04,height=6){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(UV,2));g.computeVertexNormals();return g;
 }
 export const COAST_ROUTE=[[0,1.6,14],[0,1.6,7],[9,1.6,5],[19,1.6,0],[20,4.4,-8],[15,7.6,-14],[7,7.6,-14],[-1,7.6,-9]];
-export const COAST_DEF={label:'Gullwind Coast · Wind Waker art study',style:'ww',hero:'mariner',sky:0x59b7d6,fog:[100,280],view:[[52,48,72],[0,3,0]],spawn:[0,15,0],light:{sun:[1,1,.9],shade:[.4,.5,.6]},build(w){
+export const COAST_DEF={label:'Gullwind Coast · Wind Waker art study',style:'ww',hero:'wayfarer',sky:0x59b7d6,fog:[100,280],view:[[52,48,72],[0,3,0]],spawn:[0,15,0],light:{sun:[1,1,.9],shade:[.4,.5,.6]},build(w){
  const coast=contour(COAST),beach=coast.map(([x,z])=>[x*1.12,z*1.12]),high=contour(UPLAND);
  w.add(face(beach,.25),'sand');w.add(walls(beach,.25,-3,1.06),'ww_cliff');
  w.add(face(coast,1.6),'ww_meadow');w.add(walls(coast,1.6,.24,1.025),'ww_cliff');
@@ -56,10 +56,14 @@ export const COAST_DEF={label:'Gullwind Coast · Wind Waker art study',style:'ww
  w.add(at(box(3.3,.22,9,3),2,.45,30),'ww_timber');
  for(const z of [26.5,30,33.5])for(const x of [.3,3.7])w.add(at(box(.22,1.5,.22),x,.2,z),'ww_timber');
  w.put('waker_boat',7,0,29,-.25,1.2);
- w.npc('islander',-5,1.6,5,.3,{roam:1.1,say:'Follow the sandy path up to the wind lookout. The harbour is just behind you.'});
- w.npc('mariner',4,1.6,8,-.8,{roam:1,say:'The sailboat is moored at the little jetty. The white surf traces the beach.'},{0:{material:'ww_sail'},1:flat([.55,.26,.18])});
- w.npc('islander',-8,7.6,-10,1,{roam:.8,say:'From here you can see the whole route home.'},{0:flat([.68,.35,.22])});
+ w.npc('matron',-5,1.6,5,.3,{roam:1.1,social:true,personality:'sunny',personName:'Mira',say:'Follow the sandy path up to the wind lookout. The harbour is just behind you.'});
+ w.npc('wayfarer',4,1.6,8,-.8,{roam:1,social:true,personality:'shy',personName:'Finn',say:'The sailboat is moored at the little jetty. The white surf traces the beach.'},{0:{material:'ww_sail'},1:flat([.55,.26,.18])});
+ w.npc('sage',-8,7.6,-10,1,{roam:.8,social:true,personality:'thoughtful',personName:'Rowan',say:'From here you can see the whole route home.'},{0:flat([.68,.35,.22])});
  for(const [x,y,z] of [[0,1.6,10],[5,1.6,6],[13,1.6,3],[19.5,3,-4],[17.5,6,-11],[9,7.6,-14],[-3,7.6,-9],[-11,1.6,8],[2,.55,32],[-16,.25,24],[23,1.6,6]])w.gem(x,y+.7,z);
+ w.npc('skipper',2,1.6,5,.3,{roam:.7,social:true,personality:'sunny',personName:'Pip',say:'A good day for a walk. Wave hello — we will wave back.'},{0:flat([.64,.35,.27])});
+ w.npc('harbor_gran',-7.5,1.6,8,-.5,{roam:.8,social:true,personality:'thoughtful',personName:'Ash',say:'I was wondering where that path leads. Up to the lookout, perhaps?'},{0:flat([.38,.55,.32])});
+ w.npc('shipwright',-6,1.6,11,1,{roam:.65,social:true,personality:'sunny',personName:'Bram',say:'I am patching the boats today. Come down to the jetty later.'});
+ w.npc('wayfarer',6.5,1.6,8,-.8,{roam:.6,social:true,personality:'thoughtful',personName:'Kit',say:'Finn and I are planning a walk up the hill.'});
  w.flock('bird',0,1.6,9,3,4);w.flock('butterfly',-16,1.6,5,4,2);
  // Distant landforms give the horizon scale without a rectangular enclosing wall.
  for(const [x,z,scale] of [[-95,-100,1.1],[95,-90,.8],[-110,50,.55]]){const pts=contour([[-11,-7],[0,-13],[14,-4],[10,9],[-7,11]]).map(([a,b])=>[x+a*scale,z+b*scale]);w.add(face(pts,8*scale),'ww_meadow',{nonsolid:true});w.add(walls(pts,8*scale,-2),'ww_cliff',{nonsolid:true});}

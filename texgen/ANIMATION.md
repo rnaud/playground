@@ -150,3 +150,8 @@ See [the recorded comparison](audits/hero-motion/) for consecutive frames, full-
 Ground contact is discrete across clip transitions. One-piece leg reach may correct grounded poses, but never
 adds height in flight. The side flip turns the body sideways during its roll so rotation follows local +Z travel,
 then restores its forward orientation before landing. The controller continues to own world position and facing.
+
+
+## Coastal acting
+
+`emotions.js` owns the per-actor expression and social state. `anim.js` adds eleven `emote_*` clips plus `greet`, `listen` and `converse`; gestures have arrival, hold and release phases rather than rapid looping arm swings. Faces ease between analytic eye/mouth profiles, with independent blinks and phrase-based speech. `stepWalk` gives movement, jumping and gameplay actions priority over voluntary gestures. The eight families in `proportions.js` share this rig with real knees and elbows. See [CAST.md](CAST.md) for controls, state preservation and validation.

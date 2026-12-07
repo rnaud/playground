@@ -11,7 +11,7 @@ try{
  await page.goto(base);await page.waitForFunction(()=>window.__texgen);
  await page.locator('#openMenu').click();await page.locator('#wakerMenu').click();await page.locator('#wakerCoast').click();
  assert.equal(await page.evaluate(()=>__texgen.state.asset),'waker_coast');
- assert.equal(await page.locator('#playerSelect').inputValue(),'mariner');
+ assert.equal(await page.locator('#playerSelect').inputValue(),'wayfarer');
  await page.evaluate(()=>{const a=__texgen;a.renderer.setAnimationLoop(null);for(let i=0;i<45;i++)a.stepWalk(1/60)});
  const route=await page.evaluate(async()=>[... (await import('./waker-world.js')).COAST_ROUTE]);
  const records=[];

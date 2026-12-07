@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EMOTIONS, makeExpression, stepExpression, emotionForClip, makeSocial, stepSocial, FACE_GLSL } from './emotions.js';
 import { WAKER, setWakerPalette, updateWakerLight, drawWakerRamp, softenFigureNormals } from './wind-waker.js';
 import { WAKER_SHADOW, renderWakerShadows } from './waker-shadows.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -7,6 +8,7 @@ import { generate, resolve, MATERIALS, STYLES, FORMATS, OVERLAYS, CATEGORIES, tm
 import { ASSETS as PROPS, bake } from './assets.js';
 import { WORLDS, blobShadow } from './worlds.js';
 import { MONSTERS } from './monsters.js';
+import { CAST, varyCast } from './proportions.js';
 import { CHARACTERS, FEATURES, COLOURS, PALETTES, restyle, vary } from './characters.js';
 import { makePlayer, stepPlayer } from './player.js';
 import { PLAYABLE, playLabel, playerScale, playerClip, playerAnimationSpeed } from './playable.js';
@@ -27,6 +29,9 @@ const SLIDERS = [
 // ---- state: one parameter set per texture slot of the current object
 const experience = { mode: 'play', world: 'village', hero: PLAYABLE[LINK.get('hero')] ? LINK.get('hero') : null, resume: null };
 const state = { style: 'sm64', asset: 'plane', slot: 0, slots: [], display: {}, tweaks: {}, wseed: Math.max(1, Math.floor(+LINK.get('wseed')) || 1) }; // tweaks: shape slider values per character
+const playerActing = { name: null, remaining: 0, serial: 0, face: null, faceTime: 0 };
+let socialEvent = { id: 0, name: 'neutral' };
+let emotionWorldResume = null;
 const tex = []; // per slot: { result, canvas, texture }
 
 // ---- three.js scene with an N64-like material: texture x vertex colour, three-point filtering
@@ -82,12 +87,16 @@ vec4 threePoint(sampler2D m, vec2 sz, vec2 uv){ // the N64's cheap bilinear: ble
   return c0 + abs(o.x) * (c1 - c0) + abs(o.y) * (c2 - c0);
 }
 vec4 samp(vec2 uv){ return mode == 0 ? threePoint(map, size, uv) : texture2D(map, uv); }
+${FACE_GLSL}
 void main(){
   vec2 uv = vUv + scroll * time; // scrolling texture: water, lava, waterfalls
 #ifdef WAKER
   if (wwKind > 2.5) uv += 0.025 * vec2(sin(vUv.y * 12.566 + time * 0.5), sin(vUv.x * 12.566 - time * 0.4));
 #endif
   vec4 c = samp(uv);
+#ifdef EXPRESSIVE
+  c = vec4(expressionPaint(vUv),1.0);
+#endif
   if (dual > 0.5) c = mix(c, samp(vUv + scroll2 * time + vec2(0.37, 0.61)), 0.5); // second copy sliding another way
   if (c.a < cut) discard;
   c.rgb *= tint;
@@ -174,7 +183,7 @@ function setWrap(texture, meta) {
   const rep = state.display.wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
   texture.wrapS = meta.tile ? rep : THREE.ClampToEdgeWrapping; texture.wrapT = meta.tileV ? rep : THREE.ClampToEdgeWrapping;
 }
-function makeMaterial(t, double, t2, sky, lit, figure = false) {
+function makeMaterial(t, double, t2, sky, lit, figure = false, expressive = false) {
   const d = state.display, m = t.result.meta;
   t.texture.magFilter = t.texture.minFilter = d.filter === 'linear' ? THREE.LinearFilter : THREE.NearestFilter;
   if (state.style === 'ww') { t.texture.generateMipmaps = true; t.texture.minFilter = THREE.LinearMipmapLinearFilter; t.texture.magFilter = THREE.LinearFilter; t.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); }
@@ -201,7 +210,13 @@ function makeMaterial(t, double, t2, sky, lit, figure = false) {
     if (t2) { t2.texture.generateMipmaps = true; t2.texture.magFilter = THREE.LinearFilter; t2.texture.minFilter = THREE.LinearMipmapLinearFilter; t2.texture.anisotropy = t.texture.anisotropy; t2.texture.needsUpdate = true; }
   }
   if (sky) Object.assign(opt, { depthWrite: false, depthTest: false });
+  if (expressive && state.style === 'ww' && ['eye','mouth'].includes(t.kind)) {
+    (opt.defines ||= {}).EXPRESSIVE = 1;
+    const skin = Array.from(t.result.data.slice(0,3),x=>x/255);
+    Object.assign(uniforms, {expressionEye:{value:new THREE.Vector4(1,0,.24,0)},expressionMouth:{value:new THREE.Vector4(.28,0,.025,0)},expressionDetail:{value:new THREE.Vector4(1,0,0,0)},expressionGaze:{value:new THREE.Vector2()},expressionPart:{value:t.kind==='eye'?1:2},expressionSide:{value:1},expressionSpeech:{value:0},expressionSkin:{value:new THREE.Vector3(...skin)},expressionInk:{value:new THREE.Vector3(...(t.result.meta.colorC || [.10,.14,.16]))}});
+  }
   const made = new THREE.ShaderMaterial(opt);
+  made.userData.expressive = !!opt.defines?.EXPRESSIVE;
   if (t.shut) { const c = t.shut.texture; c.magFilter = t.texture.magFilter; c.minFilter = t.texture.minFilter; c.generateMipmaps = t.texture.generateMipmaps; c.anisotropy = t.texture.anisotropy; setWrap(c, m); c.needsUpdate = true; made.userData.lids = [t.texture, c]; made.userData.mouth = t.kind === 'mouth'; }
   return made;
 }
@@ -245,13 +260,14 @@ function addMeshes(parts, target, texOf, shade, allLit = false) {
         g.translate(-og.x, -og.y, -og.z); p.rigged = { bone, fig, w };
       }
       if (p.pivot && !p.pos) { const o = p.joint || p.pivot; g.translate(-o[0], -o[1], -o[2]); p.pos = p.pivot; if (p.joint) p.off = p.joint.map((v, i) => v - p.pivot[i]); } // a prop viewed on its own
-      mesh = new THREE.Mesh(g, mats[key + (fig ? 'f' : '')] || (mats[key + (fig ? 'f' : '')] = makeMaterial(texOf(p.slot), !!p.double, p.slot2 != null ? texOf(p.slot2) : null, p.sky, lit, !!fig)));
+      mesh = new THREE.Mesh(g, mats[key + (fig ? fig.R.beast ? 'b' : 'f' : '')] || (mats[key + (fig ? fig.R.beast ? 'b' : 'f' : '')] = makeMaterial(texOf(p.slot), !!p.double, p.slot2 != null ? texOf(p.slot2) : null, p.sky, lit, !!fig, !!fig && !fig.R.beast)));
     }
     if (p.pos) mesh.position.set(...p.pos);
     mesh.rotation.order = 'YXZ'; mesh.rotation.y = p.ry || 0;
     if (p.off && !p.shadow) Object.assign(mesh.userData = {}, { off: p.off, base: new THREE.Vector3(...p.pos), bend: p.bend, lag: p.lag, fixed: p.fixed, p0: p.fixed && Float32Array.from(mesh.geometry.attributes.position.array), n0: p.fixed && Float32Array.from(mesh.geometry.attributes.normal.array) });
     mesh.userData = { ...mesh.userData, slot: p.slot, double: !!p.double, shadow: p.shadow, sky: p.sky, billboard: p.billboard, bob: p.bob, anim: p.anim, spin: p.spin, sway: p.sway, tag: p.tag, ent: p.ent, piv: p.piv, ry: p.ry || 0, y0: mesh.position.y, nonsolid: p.nonsolid || p.shadow || p.sky || !!p.pivot };
     if (p.rigged) { built.add(p.rigged.fig); const { bone, fig, w } = p.rigged; Object.assign(mesh.userData, { bone, fig, w, nonsolid: true, p0: w && Float32Array.from(mesh.geometry.attributes.position.array), n0: w && Float32Array.from(mesh.geometry.attributes.normal.array) }); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; fig.meshes.push(mesh); mesh.userData.ext = extremes(mesh.geometry); }
+    if (mesh.material.userData.expressive && mesh.userData.fig) bindExpression(mesh);
     if (p.sky) { mesh.renderOrder = -10; mesh.frustumCulled = false; }
     if (p.shadow) mesh.renderOrder = 5;
     target.add(mesh);
@@ -329,13 +345,33 @@ function poseFigure(fig) {
   for (const B of fig.batches || []) fillBatch(B, st, _base);
 }
 /** Advance every figure in a group. A figure plays fig.clip with fig.inp (see anim.js update); fig.bind shows it as modelled, unposed. */
-const TALKS = new Set(['talk', 'laugh', 'cheer', 'yawn', 'scared', 'angry']);
+function bindExpression(mesh) {
+  const fig=mesh.userData.fig,P=mesh.geometry.attributes.position,U=mesh.geometry.attributes.uv;
+  let covariance=0;for(let i=0;i<P.count;i++)covariance+=P.getX(i)*(U.getX(i)-.5);
+  mesh.userData.expressionSide=covariance<0?-1:1;
+  fig.expression ||= makeExpression(1+(fig.ent??0)*7+Math.abs((fig.x||0)*3+(fig.z||0)*11));
+  mesh.onBeforeRender=()=>{
+    const e=fig.expression,u=mesh.material.uniforms;
+    u.expressionEye.value.fromArray(e.eye);u.expressionMouth.value.fromArray(e.mouth);
+    u.expressionDetail.value.set(e.pupil,e.arch,e.blush,e.blink);u.expressionGaze.value.fromArray(e.gaze);
+    u.expressionSide.value=mesh.userData.expressionSide;u.expressionSpeech.value=e.speech;
+    mesh.material.uniformsNeedUpdate=true;
+  };
+}
+function stepFace(fig,dt) {
+  if(!fig.expression)return;
+  const look=fig.inp?.look,head=fig.st.lookY||0;
+  const gaze=fig.previewGaze || (look&&look.z>0?[clampN((Math.atan2(look.x,look.z)-head)*1.5,-1,1),clampN((look.y-fig.R.o.head.y)/Math.max(.5,Math.hypot(look.x,look.z)),-1,1)]:[0,0]);
+  stepExpression(fig.expression,fig.bind?'neutral':fig.emotion||emotionForClip(fig.st.clip),dt,{gaze,speaking:!fig.bind&&(fig.speaking??fig.talk),strength:fig.emotionStrength??1,speechTime:fig.st.t});
+}
+const TALKS = new Set(['talk', 'converse', 'laugh', 'emote_amused', 'cheer', 'yawn', 'scared', 'angry']);
 function stepFigures(target, dt) {
   for (const fig of target.userData.figs || []) {
     const st = fig.st;
     if (fig.bind) { for (const b of Object.keys(st.M)) st.M[b].makeTranslation(fig.R.o[b].x, fig.R.o[b].y, fig.R.o[b].z); st.scale = [1, 1, 1]; st.drape = null; }
-    else { const C = fig.R.clips; if (fig.clip) play(st, C[fig.clip] ? fig.clip : 'idle', false, C); if (fig.loop && st.done && st.t > C[st.clip].dur + 0.5) play(st, st.clip, true, C); update(fig.R, st, dt, fig.inp || {}); }
+    else { const C = fig.R.clips; if (fig.clip) play(st, C[fig.clip] ? fig.clip : 'idle', false, C); if (fig.loop && st.done && st.t > C[st.clip].dur + 0.5) play(st, st.clip, true, C); update(fig.R, st, dt, {...fig.inp,emotionStrength:fig.emotionStrength}); }
     fig.talk = !fig.bind && TALKS.has(st.clip);
+    stepFace(fig,dt);
     poseFigure(fig);
   }
 }
@@ -349,7 +385,8 @@ function fold(m, b) {
 function animate(target, walkK, phase) {
   for (const m of target.children) {
     const u = m.userData; if (u.whole) continue;
-    if (m.material.userData.mouth) { // the mouth opens and shuts while its owner talks: the open mouth is a second texture, swapped in as the eyelids are
+    if (m.material.userData.expressive) { /* per-figure face uniforms are set immediately before each draw */ }
+    else if (m.material.userData.mouth) { // the mouth opens and shuts while its owner talks: the open mouth is a second texture, swapped in as the eyelids are
       if (!u.mouthHook) { u.mouthHook = true; m.onBeforeRender = () => { const mat = m.material, f = m.userData.fig, tt = TIME.value * 13 + (f ? (f.x || 0) * 3 + (f.z || 0) : 0), open = f && f.talk && Math.sin(tt) + Math.sin(tt * 0.63) > 0.1; mat.uniforms.map.value = mat.userData.lids[open ? 1 : 0]; mat.uniformsNeedUpdate = true; }; }
     } else if (m.material.userData.lids) m.material.uniforms.map.value = m.material.userData.lids[(TIME.value + (m.parent.id % 5) * 0.7) % 3.4 > 3.26 ? 1 : 0];
     if (u.sky) m.position.copy(camera.position);
@@ -408,7 +445,7 @@ function fillClips() {
   const sel = $('clip'), C = clipsOnShow(); if (sel._for !== C) { sel._for = C; sel.innerHTML = ''; for (const gname of [...new Set(Object.values(C).map((c) => c.group || 'Animations'))]) { const og = document.createElement('optgroup'); og.label = gname; for (const [name, c] of Object.entries(C)) if ((c.group || 'Animations') === gname) og.append(new Option(c.label, name)); sel.append(og); } }
   if (!C[state.clip]) state.clip = C.walk ? 'walk' : C.move ? 'move' : Object.keys(C)[0]; sel.value = state.clip;
 }
-$('clip').onchange = () => { state.clip = $('clip').value; $('animate').checked = true; };
+$('clip').onchange = () => { state.clip = $('clip').value; $('animate').checked = true; for(const f of group.userData.figs||[]){f.emotion=null;f.speaking=null;} };
 const fill = (sel, entries) => { sel.innerHTML = ''; for (const [v, l] of entries) sel.add(new Option(l, v)); };
 fill($('style'), Object.entries(STYLES).map(([k, v]) => [k, v.label]));
 for (const [label, set] of [['Objects', PROPS], ['Characters', CHARACTERS], ['Monsters', MONSTERS], ['Test worlds', WORLDS]]) { const g = document.createElement('optgroup'); g.label = label; for (const [k, v] of Object.entries(set)) g.append(new Option(v.label, k)); $('asset').append(g); }
@@ -432,6 +469,8 @@ function shapeUI() {
   const a = ASSETS[state.asset], box = $('shapeSliders'), t = state.tweaks[state.asset] || {};
   $('shape').style.display = a.tweaks ? '' : 'none'; box.innerHTML = ''; if (!a.tweaks) return;
   const sw = $('swapBox'); sw.innerHTML = '';
+  $('castControls').hidden = !a.castFamily;
+  if(a.castFamily){$('castFamily').value=a.castFamily;$('castSeed').value=t.castSeed??1;$('castDescription').textContent=CAST[a.castFamily].shape;}
   if (a.swaps) {
     for (const [k, label, choices] of FEATURES) {
       const l = document.createElement('label'); l.className = 'wide'; l.innerHTML = `${label} <select></select>`; const sel = l.querySelector('select'); fill(sel, choices); sel.value = t[k] ?? '-'; sw.append(l);
@@ -450,6 +489,10 @@ function shapeUI() {
   }
 }
 $('shapeReset').onclick = () => { delete state.tweaks[state.asset]; shapeUI(); relook(); };
+for(const [key,p] of Object.entries(CAST))$('castFamily').add(new Option(p.label,key));
+$('castFamily').onchange=()=>setAsset($('castFamily').value);
+$('castGenerate').onclick=()=>{const seed=Math.max(0,Math.min(2147483647,Math.floor(+$('castSeed').value)||0));state.tweaks[state.asset]=varyCast(ASSETS[state.asset].castFamily,seed);shapeUI();relook();};
+$('castPlay').onclick=()=>{experience.hero=state.asset;returnToWorld();};
 $('shapeRandom').onclick = () => { state.tweaks[state.asset] = vary(ASSETS[state.asset], Math.floor(Math.random() * 1e6)); // a new individual from one number
   shapeUI(); relook(); };
 
@@ -832,7 +875,7 @@ function brain(a, d, s) {
   return o;
 }
 function stepActors(dt) {
-  const p = walk.feet, on = walk.on, P = walk.P; let say = '';
+  const p = walk.feet, on = walk.on, P = walk.P; let say = '',socialSay='',speakerDistance=Infinity;
   for (const a of actors) {
     if (a.gone) { if (a.respawn != null && (a.respawn -= dt) <= 0 && (!on || Math.hypot(p.x - a.def.x, p.z - a.def.z) > 14)) { revive(a); if (a.def.kind === 'break' || a.def.kind === 'carry') for (const o of actors) if (o.def.owner === a.id && o.def.kind !== 'gem' && o.gone) { o.gone = false; o.hid = true; o.x = o.def.x; o.z = o.def.z; o.y = o.by = o.def.y; } } continue; } // what was beaten comes back once you are well away
     a.safe = Math.max(0, (a.safe || 0) - dt);
@@ -842,6 +885,7 @@ function stepActors(dt) {
       if (a.hid) continue;
       if (a.pop != null) { a.pop += dt; a.vy -= 22 * dt; a.y += a.vy * dt; if (a.y <= a.by) { a.y = a.by; a.pop = null; } poseActor(a); if (a.pop != null && a.pop < 0.25) continue; }
       if (on && dist < (d.kind === 'coin' ? 1.0 : 0.85) && dy > -1.4 && dy < 1.2) {
+        playerActing.face='happy';playerActing.faceTime=1.8;socialEvent={id:socialEvent.id+1,name:'happy'};
         vanish(a); burst(a.x, a.y + 0.7, a.z, d.kind === 'heart' ? [1, 0.4, 0.5] : d.kind === 'coin' ? [1, 0.9, 0.3] : [0.5, 0.95, 1], 5, 2);
         if (d.kind === 'gem') { game.gems++; beep(game.gems === game.total ? 'win' : 'gem'); } else if (d.kind === 'coin') { game.coins++; beep('coin'); } else { game.health = Math.min(3, game.health + 1); beep('heart'); }
       }
@@ -909,6 +953,22 @@ function stepActors(dt) {
       else if (near) { wantYaw = Math.atan2(dx, dz); if (dist < 2.7 && d.say) say = d.say; } // people stop and turn to you
       else if (d.roam) [wantYaw, speed] = wander(a, d, dt, 1.1);
     }
+    let social=null,partner=null;
+    if(a.fig&&!a.fig.R.beast&&!enemy&&!d.post&&(d.social||state.style==='ww')){
+      a.social ||= makeSocial(a.id+1,d.personality||['sunny','thoughtful','shy'][a.id%3]);
+      if(!near)partner=actors.find(e=>e!==a&&!e.gone&&e.def.kind==='npc'&&!e.def.post&&!fights(e)&&e.fig&&!e.fig.R.beast&&Math.abs(e.y-a.y)<.6&&Math.hypot(e.x-a.x,e.z-a.z)<4.5);
+      social=stepSocial(a.social,dt,{visible:on,distance:Math.abs(dy)<2.5?dist:99,jumping:!P.ground&&P.vy>1,danger:a.fear,event:socialEvent,partner:partner?partner.id+1:null});
+      if(!a.fear){if(social.stop)speed=0;if(social.target==='player'&&on)wantYaw=Math.atan2(dx,dz);else if(social.target==='partner'&&partner)wantYaw=Math.atan2(partner.x-a.x,partner.z-a.z);}
+      a.socialMode=social.mode;
+      if(on&&dist<2.7&&Math.abs(dy)<1.5&&dist<speakerDistance){
+        speakerDistance=dist;
+        const line=social.mode==='greet'?(d.personality==='shy'?'Oh, hello!':'Hello! Good to see you.')
+          :social.mode==='notice-jump'?'Quite a jump!'
+          :social.mode==='respond'?({worried:'Something on your mind? I am listening.',surprised:'Oh! Let us take a breath.',happy:'That is the spirit!',amused:'You made me smile.',curious:'Hmm. What are you thinking?'}[social.emotion]||d.say)
+          :social.mode==='listen'?'Go on. I am listening.':d.say;
+        socialSay=line?`${d.personName||playLabel(ASSETS[d.name])}: ${line}`:'';
+      }
+    }
     a.B = B;
     if (ASSETS[d.name]?.still) speed = 0; // rooted things turn to face you but stay put
     if (!B || !B.fixed) a.yaw += clampN(wrapA(wantYaw - a.yaw), -(B?.turn ?? 4) * dt, (B?.turn ?? 4) * dt);
@@ -920,7 +980,10 @@ function stepActors(dt) {
     if (a.fig) { // people talk and watch you; each enemy plays what its behaviour says
       const f = a.fig, c = Math.cos(a.yaw), sn = Math.sin(a.yaw), close = near && dist < 2.7;
       f.clip = B ? B.clip : a.fear ? (speed ? 'run' : 'scared') : speed ? 'walk' : d.post && !(close && d.say && d.post === 'guard') ? d.post : close && d.say ? 'talk' : 'idle';
-      f.inp = { speed, look: near ? new THREE.Vector3(dx * c - dz * sn, dy + 1.0, dx * sn + dz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
+      f.emotion=a.fear?'scared':social?.emotion||null;f.speaking=social?social.speaking:null;
+      if(social&&!a.fear&&!speed)f.clip=social.clip;
+      const lx=social?.target==='partner'&&partner?partner.x-a.x:dx,lz=social?.target==='partner'&&partner?partner.z-a.z:dz,ly=social?.target==='partner'&&partner?partner.y-a.y:dy;
+      f.inp = { speed, look: near || (social?.target==='player'&&on) || (social?.target==='partner'&&partner) ? new THREE.Vector3(lx * c - lz * sn, ly + 1.0, lx * sn + lz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
     }
     if (B && on && !B.gone && foe) { // touching: land on it from above to beat it, unless it is armoured or spiked; anything else hurts
       const top = a.y + (a.lift || 0), ey = p.y - top, rad = (B.rad ?? 0.55) * (d.s || 1) * (a.size || 1) + 0.3, tall = a.tall * (a.size || 1);
@@ -942,6 +1005,7 @@ function stepActors(dt) {
   for (const f of group.userData.figs || []) if (f.ent == null) { const dx = p.x - f.x, dz = p.z - f.z, c = Math.cos(f.ry), sn = Math.sin(f.ry); f.inp = { look: on && Math.hypot(dx, dz) < 5 ? new THREE.Vector3(dx * c - dz * sn, p.y + 1.0 - f.y, dx * sn + dz * c) : null }; }
   if (on) {
     $('stat').textContent = `◆ ${game.gems}/${game.total}   ● ${game.coins}   ${'♥'.repeat(game.health)}${'♡'.repeat(3 - game.health)}${game.total && game.gems === game.total ? '   All gems found!' : ''}`;
+    say=socialSay||say;
     $('say').style.display = say ? '' : 'none'; if (say) $('say').textContent = say;
   }
 }
@@ -979,6 +1043,9 @@ function stepWalk(dt) {
   for (const e of P.events) { beep(e); if (e === 'pound') for (const a of actors) if (!a.gone && POUNDED.has(a.def.kind) && Math.hypot(a.x - p.x, a.z - p.z) < 2.2 && Math.abs(a.y + (a.lift || 0) - p.y) < 0.9) a.pounded = Math.hypot(a.x - p.x, a.z - p.z) < 1.4 ? 2 : 1; } // a ground pound flattens what is right under it and shakes what is near
   if (P.floor && state.slots[P.floor.object.userData.slot]?.material === 'lava') { beep('hurt'); game.health = 3; return spawn(); } // lava sends you back to the start
   if (p.y < -25 || Math.abs(p.x) > worldHalf + 5 || Math.abs(p.z) > worldHalf + 5) return spawn();
+  playerActing.faceTime=Math.max(0,playerActing.faceTime-dt);
+  playerActing.remaining=Math.max(0,playerActing.remaining-dt);
+  if(inp.mag>.08 || inp.act || P.punchT>0 || !P.ground || P.attack || walk.carry || P.hurt>0 || P.crouch || P.swim || P.ladder) playerActing.remaining=0;
   const speed = Math.abs(P.fVel), A = P.action, flip = A === 'backflip' || A === 'side' || A === 'triple' || A === 'pound';
   walk.moving += ((P.ground ? Math.min(1, speed / 2) : 1) - walk.moving) * Math.min(1, dt * 10); if (P.ground) walk.phase += speed * dt * 2.2; else walk.phase = 1.3;
   // the body plays the clip that goes with what the movement code is doing; flips, leans and crouches are all in the clips (anim.js)
@@ -990,10 +1057,13 @@ function stepWalk(dt) {
     walk.idleT = (walk.idleT || 0) + dt; const n = Math.floor(walk.idleT / 9), into = walk.idleT - n * 9 - 6;
     if (walk.idleT > 36) clip = 'sit'; else if (into > 0 && into < FIDGETS[n % 3][1]) clip = FIDGETS[n % 3][0];
   } else walk.idleT = 0;
+  if(playerActing.remaining>0)clip=EMOTIONS[playerActing.name].clip;
   const again = P.events.includes('punch');
   for (const fig of avatar.userData.figs || []) {
     const st = fig.st, was = st.clip, chosen = playerClip(fig.R, clip, speed > 0.25), airborne = !P.ground && !P.ledge && !P.swim && !P.ladder;
-    play(st, chosen, again, fig.R.clips);
+    const acting=playerActing.remaining>0;
+    play(st, chosen, again || (acting && fig.actingSerial!==playerActing.serial), fig.R.clips);fig.actingSerial=playerActing.serial;
+    fig.emotion=acting?playerActing.name:playerActing.faceTime>0?playerActing.face:null;
     if (st.clip !== was && !fig.R.beast) {
       if (clip === 'pickup') st.t = 0.12; else if (clip === 'throw') st.t = 0.24;
       else if (airborne && !walk.carry) st.t = A === 'jump' ? 0.14 : A === 'backflip' ? 0.1 : A === 'fall' ? 0 : 0.06;
@@ -1093,6 +1163,8 @@ for (const [label, catalog] of [['People', CHARACTERS], ['Creatures', MONSTERS]]
 fill($('playWorld'), Object.entries(WORLDS).map(([name, world]) => [name, playLabel(world)]));
 function syncPlayUI() {
   $('playerSelect').value = heroName();
+  const canAct=![...(avatar.userData.figs||[])].some(f=>f.R.beast);
+  $('expressEmotion').disabled=!canAct;$('expressEmotion').textContent=canAct?'Express this feeling':'Gestures are available for people';
   const world = ASSETS[state.asset].world ? state.asset : experience.world;
   $('playWorld').value = world;
   $('menuSeedRow').hidden = !ASSETS[world].seeded;
@@ -1111,6 +1183,12 @@ function setMenu(open) {
   if (open && !$('gameMenu').open) { if (document.pointerLockElement) document.exitPointerLock?.(); syncPlayUI(); $('gameMenu').showModal(); }
   else if (!open && $('gameMenu').open) $('gameMenu').close();
 }
+function expressEmotion(name) {
+  if(!EMOTIONS[name])return;
+  playerActing.name=name;playerActing.remaining=EMOTIONS[name].duration;playerActing.serial++;
+  if(name==='neutral')playerActing.remaining=0;
+  socialEvent={id:socialEvent.id+1,name};setMenu(false);
+}
 function choosePlayer(name) {
   if (!PLAYABLE[name]) return;
   experience.hero = name; clearInput();
@@ -1119,6 +1197,7 @@ function choosePlayer(name) {
 }
 function startWorld(name) {
   if (!WORLDS[name]) return;
+  playerActing.remaining=playerActing.faceTime=0;emotionWorldResume=null;
   experience.world = name; experience.resume = null; experience.mode = 'play';
   document.body.classList.remove('deep-dive'); setMenu(false);
   setAsset(name); resize(); setWalk(true); syncPlayUI(); updatePlayLink();
@@ -1135,7 +1214,19 @@ function returnToWorld() {
   experience.mode = 'play'; experience.world = target;
   document.body.classList.remove('deep-dive');
   if (state.asset !== target) setAsset(target);
-  resize(); setWalk(true, { resume }); experience.resume = null; syncPlayUI(); updatePlayLink();
+  resize(); setWalk(true, { resume });
+  if(emotionWorldResume?.asset===target&&emotionWorldResume.seed===state.wseed){
+    const saved=emotionWorldResume;Object.assign(game,saved.game);
+    actors.forEach((a,i)=>{const old=saved.actors[i];if(!old||old.def.name!==a.def.name||old.def.kind!==a.def.kind)return;
+      const {meshes,fig,tags,def,shot,...values}=old;Object.assign(a,values);a.B=null;
+      if(fig&&a.fig){a.fig.st=fig.st;a.fig.expression=fig.expression;a.fig.emotion=fig.emotion;a.fig.speaking=fig.speaking;}
+      a.meshes.forEach((m,j)=>m.visible=saved.visibility[i][j]??true);poseActor(a);
+    });
+    walk.carry=saved.carry==null?null:actors[saved.carry];group.updateMatrixWorld(true);
+    walk.P.floor=cast(walk.feet.x,walk.feet.y+.7,walk.feet.z,DOWN,1.5);walk.P.ledge=null;
+    stepFigures(group,0);
+  }
+  emotionWorldResume=null;experience.resume = null; syncPlayUI(); updatePlayLink();
 }
 $('playerSelect').onchange = (e) => choosePlayer(e.target.value);
 $('openMenu').onclick = () => setMenu(true);
@@ -1152,10 +1243,37 @@ $('playWorld').onchange = (e) => startWorld(e.target.value);
 $('playNewWorld').onclick = () => { setWorld(1 + Math.floor(Math.random() * 99999)); syncPlayUI(); updatePlayLink(); setMenu(false); };
 $('deepDive').onclick = openDeepDive;
 $('returnWorld').onclick = returnToWorld;
+for(const [name,m] of Object.entries(EMOTIONS)){
+ $('playEmotion').add(new Option(m.label,name));$('previewEmotion').add(new Option(m.label,name));
+}
+$('expressEmotion').onclick=()=>expressEmotion($('playEmotion').value);
+function previewEmotion(name=$('previewEmotion').value,replay=false){
+ if(!EMOTIONS[name])return;
+ $('previewEmotion').value=name;
+ const body=$('emotionBody').checked;
+ for(const f of group.userData.figs||[]){if(f.R.beast)continue;f.emotion=name;f.emotionStrength=+$('emotionStrength').value;f.previewGaze=[+$('emotionGaze').value,0];f.speaking=$('emotionSpeech').checked;}
+ if(ASSETS[state.asset].character){const next=body?EMOTIONS[name].clip:'idle',changed=state.clip!==next;state.clip=next;$('clip').value=next;$('animate').checked=true;for(const f of group.userData.figs||[]){f.clip=next;f.bind=false;if(changed||replay)play(f.st,next,true,f.R.clips);}}
+ $('emotionStatus').textContent=state.style==='ww'?'Face and body preview. Try a subtle feeling, then the full performance.':'Body preview. Choose the Wind Waker look for animated facial expressions.';
+}
+function openEmotionStudy(){
+ if(ASSETS[state.asset].world)emotionWorldResume={asset:state.asset,seed:state.wseed,game:{...game,flags:{...game.flags}},actors:actors.map(a=>({...a})),visibility:actors.map(a=>a.meshes.map(m=>m.visible)),carry:walk.carry?.id??null};
+ const name=PLAYABLE[heroName()]?.build.o?.eye!=null?heroName():'mariner';
+ openDeepDive();setAsset(name);setStyle('ww');
+ camera.position.set(0,1.05,3.1);controls.target.set(0,.95,0);controls.update();
+ $('spin').checked=false;$('animate').checked=true;$('emotionStudy').open=true;
+ previewEmotion();$('emotionStudy').scrollIntoView({block:'start'});
+}
+$('emotionMenu').onclick=openEmotionStudy;
+function openCastStudy(){const name=CAST[heroName()]?heroName():'wayfarer';openEmotionStudy();setAsset(name);$('emotionStudy').open=false;$('shape').scrollIntoView({block:'start'});}
+$('castMenu').onclick=openCastStudy;
+$('previewEmotion').onchange=()=>previewEmotion(undefined,true);$('emotionReplay').onclick=()=>previewEmotion(undefined,true);
+for(const id of ['emotionStrength','emotionGaze','emotionBody','emotionSpeech'])$(id).oninput=()=>previewEmotion();
+$('emotionAuto').onclick=()=>{$('previewEmotion').value='neutral';$('emotionStrength').value='1';$('emotionGaze').value='0';$('emotionSpeech').checked=false;$('emotionStatus').textContent='Automatic: expression follows the current animation.';for(const f of group.userData.figs||[]){f.emotion=null;f.previewGaze=null;f.speaking=null;f.emotionStrength=1;}state.clip='idle';$('clip').value='idle';for(const f of group.userData.figs||[]){f.clip='idle';play(f.st,'idle',true,f.R.clips);}};
+
 let beforeWaker = 'sm64';
 function openWakerStudy() { openDeepDive(); $('wakerStudy').open = true; if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); $('wakerStudy').scrollIntoView({ block: 'start' }); }
 $('wakerMenu').onclick = openWakerStudy;
-$('wakerCoast').onclick = () => { experience.hero = 'mariner'; startWorld('waker_coast'); };
+$('wakerCoast').onclick = () => { experience.hero = 'wayfarer'; startWorld('waker_coast'); };
 $('wakerApply').onclick = () => { if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); };
 $('wakerCompare').onclick = () => setStyle(state.style === 'ww' ? beforeWaker : 'ww');
 $('wakerPalette').onchange = (e) => { setWakerPalette(e.target.value); drawWakerRamp($('wakerRamp')); if (state.style === 'ww') renderer.setClearColor(WAKER.background); };
@@ -1201,6 +1319,7 @@ resize(); if (!ASSETS[LINK.get('asset')]) setAsset('village');
 beforeWaker = state.style === 'ww' ? 'sm64' : state.style;
 if (LINK.get('style') && STYLES[LINK.get('style')]) setStyle(LINK.get('style'));
 if (ASSETS[state.asset].world) experience.world = state.asset;
+else if (ASSETS[state.asset].castFamily && state.style === 'ww') experience.world = 'waker_coast';
 if (LINK.has('study')) { $('wakerStudy').open = true; setStyle('ww'); }
 if (LINK.has('study') || LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
 else { experience.world = state.asset; setWalk(true); syncPlayUI(); }
@@ -1221,7 +1340,7 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+window.__texgen = { CAST, varyCast, openCastStudy, openEmotionStudy, previewEmotion, EMOTIONS, playerActing, expressEmotion, stepFigures, WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {
