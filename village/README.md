@@ -130,3 +130,17 @@ speech recognition, which is not a model in this page.
 
 `node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.
+
+## A day adds up
+
+The day's event needs three things to be ready, each one islander's job, made up by the language model to suit the event and their trades (`planner.needs`). They are listed under the event in the corner: ○ not started, … being seen to, ✓ ready.
+
+- The first job is started on without anyone asking. The other two wait until somebody says something.
+- That somebody is you. An errand is sent first to whoever has not started ("tell Bram the ropes must be ready before the launch"), and delivering it sets them to work. So does saying it yourself: one of the offered lines is "Shouldn't you be seeing to …?", and any words of your own about getting ready, starting or hurrying do the same. The conversation shows "Bram will see to the ropes, thanks to you".
+- A job is ready once they have been at it for half an hour of village time. When the event starts, whatever is not ready is not ready.
+- The gathering knows: people there praise what was ready, grumble about what was not and whose job it was, and say so when it was you who got someone going. Every conversation that day knows how things stand, and each islander knows the plain truth of their own job.
+- Tomorrow remembers: the next day's talk carries yesterday's result, each islander their own part in it, and whoever you got going remembers that you did.
+
+## Frame rate comes first
+
+A language-model answer asked for all at once holds the page still until it is whole: measured, one frame in 5.5 seconds. So every request is written a word at a time, and between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background (about 56 frames a second while writing, where it was 0.2). Requests still run strictly one after another, conversations first. On the loading screen, before you are in the world, the model runs at full speed.

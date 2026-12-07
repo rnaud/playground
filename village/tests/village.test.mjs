@@ -92,3 +92,11 @@ test('a request becomes the action in the visitor\'s own words', async () => {
   assert.equal(asAction('What are you making?'), null);
   assert.equal(asAction('I am a sailor from the north.'), null);
 });
+
+test('actions lose the padding a small model adds', async () => {
+  const { tidyAction } = await import('../planner.js');
+  assert.equal(tidyAction('tightens ropes firmly quickly'), 'tightens ropes');
+  assert.equal(tidyAction('kneads dough vigorously now'), 'kneads dough');
+  assert.equal(tidyAction('points ahead keenly towards'), 'points ahead');
+  assert.equal(tidyAction('paints a boat'), 'paints a boat');
+});
