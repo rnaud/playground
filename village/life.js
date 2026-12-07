@@ -52,7 +52,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
   for (let n = 0; n < 3 && !p[slot]; n++) {
     try {
       const out = await thinker().next(p, { day: clock.day, time: forEvent ? `${partOfDay(today.event.hour)} (${hhmm(today.event.hour)})` : `${partOfDay(clock.hour)} (${hhmm(clock.hour)})`, late: !forEvent && clock.hour >= 20, today: eventLine(), join, done: p.history.slice(-5).join('; '), around: n ? '' : around, seed: hash(`${p.id}/${clock.day}/${p.log.length}/${n}/${Math.random()}`) });
-      const act = out.entry.action, stale = !join && (!/\s/.test(act) || / and /.test(act) || p.log.some((e) => e.action === act) || people.some((o) => o !== p && (forEvent ? o.joining?.action === act : o.entry?.action === act)) || (!join && out.entry.place !== 'home' && people.filter((o) => o !== p && o.entry?.place === out.entry.place).length >= 4)); // one bare word, two things at once, a repeat, copying a neighbour, or crowding where four already are: ask again
+      const act = out.entry.action, stale = !join && (!/\s/.test(act) || /^(knows?|thinks?|hopes?|wants?|feels?|is|are|starts?|begins?|prepar\w+|explor\w+|observ\w+|adjusts?|gestures?|walks?|strides?|steps?|knocks?)\b/.test(act) || / and /.test(act) || p.log.some((e) => e.action === act) || people.some((o) => o !== p && (forEvent ? o.joining?.action === act : o.entry?.action === act)) || (!join && out.entry.place !== 'home' && people.filter((o) => o !== p && o.entry?.place === out.entry.place).length >= 4)); // one bare word, two things at once, a repeat, copying a neighbour, or crowding where four already are: ask again
       if (join) { out.entry.event = true; const taken = people.map((o) => o.joining?.action), mine = GATHER.filter((w) => !taken.includes(w)); out.entry.action = mine[hash(p.id + clock.day) % mine.length]; } // at the gathering each does one of the things people do at one, no two the same; the thought is the model's
       mind.log.push({ who: p.id, ok: true, kept: !stale || n === 2, seconds: +out.seconds.toFixed(1), entry: out.entry }); if ((!stale || n === 2) && (forEvent || !asleep(p))) p[slot] = out.entry; // an answer that comes back after bedtime is dropped
     } catch (e) { mind.log.push({ who: p.id, ok: false, error: String(e.message || e) }); }
@@ -74,7 +74,7 @@ function propFor(p, a, entry, ry) {
   const reach = 0.3 + mesh.userData.depth; // within arm's length
   mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, event: today.event, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [] }])) })); } catch (e) { /* storage full or off */ } };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, event: today.event, quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [] }])) })); } catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -157,14 +157,15 @@ function act(p, a, dt, ctx) {
 }
 
 // ---- voices and conversation
-const voice = { on: true, note: '', engine: null }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
+const voice = { on: true, note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
 const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
-async function speak(p, text, volume = 1) {
+async function speak(p, text, volume = 1) { // never two voices at once: a line outside a conversation waits for the one before it, and is dropped if you have started talking to someone
   if (!voice.on) return;
+  const before = voice.tail; let free; voice.tail = new Promise((r) => { free = r; }); await before; if (talk.open) { free(); return; }
   try { await voice.engine.say(text, { voice: p.voice, speed: p.rate, volume, onStart: heard(p) }); }
   catch (e) { voice.note = `No voice: ${e.message}`; status(); }
-  if (p.speaking) p.speaking = false;
+  free(); if (p.speaking) p.speaking = false;
 }
 // ---- your part in it: someone always has word for you to carry to a neighbour. Delivering it is a conversation like any other, and the one you told gives you the next.
 const quest = { from: null, to: null, ask: '', done: 0, asking: false };
@@ -174,7 +175,7 @@ async function askErrand(p) {
   if (quest.asking || quest.ask || !p.entry) return ''; quest.asking = true; let ask = '';
   const others = people.filter((o) => o !== p && o !== quest.from && o.entry && !asleep(o)), to = others[Math.floor(Math.random() * others.length)];
   try { if (to) ask = await thinker().errand(p, to, { doing: `${p.entry.action} at ${PLACES[p.entry.place].label}`, theirs: `${to.entry.action} at ${PLACES[to.entry.place].label}`, today: eventLine(), seed: hash(`${p.id}/${to.id}/${Math.random()}`) }); } catch (e) { console.warn(e); }
-  quest.asking = false; if (ask && !quest.ask) { quest.from = p; quest.to = to; quest.ask = ask; showQuest(); return ask; } return '';
+  quest.asking = false; if (ask && !quest.ask) { quest.from = p; quest.to = to; quest.ask = ask; showQuest(); save(); return ask; } return '';
 }
 // ---- villagers talk to each other: when two are at work side by side and you are near enough to hear, the model writes them a short exchange and they turn to one another and say it
 const gossip = { on: null, next: 0, log: [] }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -238,7 +239,10 @@ function openTalk(p) {
   if (quest.ask && quest.to === p) { // you have word for them: that is how this talk begins
     const from = quest.from, ask = quest.ask; quest.ask = ''; quest.done++; quest.told = p; showQuest();
     from.memory = [...(from.memory || []), `The visitor carried your message to ${p.name}.`].slice(-3); p.memory = [...(p.memory || []), `The visitor brought you word from ${from.name}.`].slice(-3); save();
-    turn(`${from.name} sent me to find you. ${from.name} said: "${ask}"`);
+    turn(`${from.name} sent me to find you. ${from.name} said: "${ask}"`).then(async () => { // once they have answered, they have word of their own for you to carry, said here in the conversation
+      const mine = await askErrand(p); await talk.speech; if (!mine || !talk.open || talk.who !== p) return;
+      line('them', mine); talk.fresh++; if (voice.on) { const s = voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }); s.push(mine); s.end().then(() => { if (p.speaking) p.speaking = false; }); }
+    });
   } else turn(null); // they speak first, and offer you things to say
 }
 function closeTalk() {
@@ -249,7 +253,7 @@ function closeTalk() {
     thinker().recall(p, lines).then((note) => { if (note.length > 12) { p.memory = [...(p.memory || []), note].slice(-3); save(); } }).catch(() => {});
   }
   if (p) { p.then = null; p.gesture = null; p.mood = null; }
-  if (p && quest.told === p && !quest.ask) { quest.told = null; askErrand(p).then((ask) => { if (ask && !talk.open) { p.bubble = { text: ask, until: performance.now() + 12000 }; speak(p, ask); } }); } // as you leave they call after you with word of their own to carry
+  if (p && quest.told === p) quest.told = null;
 }
 const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) : null; };
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
@@ -264,10 +268,10 @@ async function turn(text) {
     if (talk.who === p && talk.open) { if (!row) { row = el('p'); row.append(el('b', null, p.name), document.createTextNode('')); $('lifeTalkLog').insertBefore(row, waiting); } row.lastChild.textContent += ' ' + piece; $('lifeTalkLog').scrollTop = 1e6; }
     spoken?.push(piece);
   };
-  const onSay = (say) => { waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; spoken?.end().then(() => { if (p.speaking) p.speaking = false; }); };
+  const onSay = (say) => { waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; talk.speech = spoken ? spoken.end().then(() => { if (p.speaking) p.speaking = false; }) : Promise.resolve(); };
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
-      reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}: ${p.entry.action}. On your mind: "${p.entry.thought}"${p.overheard ? ' ' + p.overheard : ''}`,
+      reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
         time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
@@ -338,7 +342,7 @@ function tick(now) {
   $('lifeNight').style.opacity = (dark * 0.55).toFixed(3); $('lifeClock').textContent = `Day ${clock.day} · ${hhmm(clock.hour)}`;
   for (const p of people) { // how far each is from you; walk up and they say what is on their mind, once
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
-    if (p.near < 2.7 && p.state === 'act' && p.entry && p.heard !== p.entry && !talk.open && !gossip.on && !people.some((o) => o.greet)) { p.heard = p.entry; speak(p, p.entry.thought); }
+    // nobody speaks to you because you walk past: only when you talk to them (E), or to each other
   }
   const by = talk.open ? null : nearest(); if (by !== tick.by) { tick.by = by; $('lifeTalkHint').replaceChildren(...(by ? [el('kbd', null, 'E'), `Talk to ${by.name}`] : [])); $('lifeTalkHint').hidden = !by; }
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
@@ -366,7 +370,8 @@ async function prepare() {
   for (const [i, p] of people.entries()) { gate.set('day', `${i} of ${people.length} villagers`, 0.1 + 0.8 * i / people.length); await decide(p); if (p.coming) begin(p, p.coming); } // everyone's morning, so that you walk into a village already at work
   adopt(); const f = T.walk.feet, host = people.filter((p) => p.actor && p.entry).sort((a, b) => Math.hypot(a.actor.x - f.x, a.actor.z - f.z) - Math.hypot(b.actor.x - f.x, b.actor.z - f.z))[0] || people[0];
   if (today.event) try { today.greeter = { p: host, line: await thinker().hail(host, eventLine()) }; } catch (e) { console.warn(e); }
-  if (today.greeter) { const g = today.greeter, ask = await askErrand(g.p); if (ask) { g.ask = ask; g.to = quest.to; quest.ask = ''; quest.from = quest.to = null; showQuest(); } } // the one who meets you also has word for you to carry
+  const kept = saved?.model === mind.model && saved.quest; if (kept) { quest.done = kept.done || 0; const from = people.find((p) => p.id === kept.from), to = people.find((p) => p.id === kept.to); if (from && to && kept.ask) { quest.from = from; quest.to = to; quest.ask = kept.ask; } showQuest(); } // the errand you were on is still yours
+  if (today.greeter && !quest.ask) { const g = today.greeter, ask = await askErrand(g.p); if (ask) { g.ask = ask; g.to = quest.to; quest.ask = ''; quest.from = quest.to = null; showQuest(); } } // the one who meets you also has word for you to carry
   await Promise.all(people.map((p) => p.entry?.propping)); gate.set('day', 'ready', 1);
   await voiceIn; await settled(); if (motions.error) throw new Error(`The motion model did not load: ${motions.error.message}`);
   for (const words of Object.values(BODY)) if (!CLIPS[clipName(words)]) throw new Error(`The motion model could not animate “${words}”.`);

@@ -36,7 +36,7 @@ that is one bare word, repeats something from today or copies a neighbour elsewh
 evening they are sent home; they sleep through the night and decide afresh after dawn. Each decision takes under a second.
 Only the day number and each islander's last few doings are kept in `localStorage`.
 
-**Conversations.** Each turn is two requests. First the spoken reply, as plain text and streamed: every sentence is shown
+**Conversations.** Nobody speaks to you because you walk past: an islander talks when you talk to them (E), and islanders talk to each other. The reply is prompted as one side of a conversation, not a self-portrait: the islander is told to talk with the visitor, to answer in a few words, and each turn to turn it back a different way (a question about you, your opinion, an invitation, a tease, a bit of news); a first greeting asks who you are instead of saying what they are doing. Sentences that come back as stage directions or in the third person (`narrated`) are dropped before they are shown or spoken, and a turn with nothing left is asked again. What you might say next is written in a request of its own, as the visitor, because asked of the scene's "director" it came back as narration or in the islander's voice; and only words that ask for something can change what the islander does next. Each turn is three requests. First the spoken reply, as plain text and streamed: every sentence is shown
 and handed to the voice the moment the model has written it, so they start speaking in well under a second. The islander is
 told they are a person who lives here (never an assistant) and that they gladly do what a visitor asks. Then one request
 stages the rest: their mood, what their body does, whether you asked for something (and if so where they go and what they
@@ -94,7 +94,7 @@ At the event's hour each islander does one of the things people do at a gatherin
 
 ## Errands
 
-There is always word for you to carry. The islander who meets you asks you to find a neighbour and tell them something (`planner.errand`); it is shown in the corner bar and the neighbour's tag is starred. Walking up and pressing E delivers it as the first thing you say; they answer, often go and act on it, remember that you brought it, and as you leave call after you with word of their own for someone else.
+There is always word for you to carry. The islander who meets you asks you to find a neighbour and tell them something (`planner.errand`); it is shown in the corner bar and the neighbour's tag is starred. Walking up and pressing E delivers it as the first thing you say; they answer, often go and act on it, remember that you brought it, and then, still in the conversation, give you word of their own for someone else. The errand you are on is saved with the day.
 
 ## Motions
 
@@ -113,8 +113,8 @@ is playing, to judge how well the motion matches.
 [KittenTTS](https://github.com/KittenML/KittenTTS) nano 0.8 (15 M parameters, 25 MB int8 ONNX, Apache-2.0) runs in a worker
 on ONNX Runtime Web; each islander has one of its eight voices and their own pace. The steps follow KittenTTS's own Python:
 eSpeak phonemes (phonemizer.js), the model's symbol table, the voice's style row chosen by the line's length, and the same
-5000-sample trim. A sentence is synthesised about four times faster than it plays. Islanders say what is on their mind when
-you walk up, and speak every conversation reply. The runtimes are vendored in `vendor/ort` (MIT) and `vendor/phonemizer`
+5000-sample trim. A sentence is synthesised about four times faster than it plays. Only one voice is ever heard at a time: lines outside a conversation queue behind one another, and are dropped when you start talking to someone.
+Islanders speak every conversation reply. The runtimes are vendored in `vendor/ort` (MIT) and `vendor/phonemizer`
 (Apache-2.0, containing eSpeak NG, GPL-3.0-or-later). Voices are on at every start; the Voices box mutes for that visit.
 
 Talking back: E beside someone (or Enter, or click the hint) opens the conversation. Speak, where shown, uses the browser's own

@@ -69,3 +69,14 @@ test('where a thing is done follows from the action: the villager\'s own trade f
   assert.equal(placeFor('collects flowers', who('bram')), 'flowers');
   assert.equal(placeFor('yawns widely', who('pip')), null);
 });
+
+test('stage directions are told apart from words said out loud', async () => {
+  const { narrated } = await import('../planner.js');
+  assert.ok(narrated('Bram steps up with a steady stride, hammer in hand.', 'Bram'));
+  assert.ok(narrated('Bram nods gently, a warm smile on his face.', 'Bram'));
+  assert.ok(narrated('She looks up, a smile on her face.', 'Mira'));
+  assert.ok(narrated('smiling brightly', 'Mira'));
+  assert.ok(!narrated('Greetings, traveler.', 'Bram'));
+  assert.ok(!narrated('Bram, what about the jetty?', 'Bram'));
+  assert.ok(!narrated('They say a storm is coming.', 'Bram'));
+});
