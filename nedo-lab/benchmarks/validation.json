@@ -1,0 +1,27 @@
+{
+  "passed": [
+    "gpu initialization",
+    "pause",
+    "single step",
+    "resolution change",
+    "three game deliveries via keyboard",
+    "benchmark both scenes",
+    "mobile layout",
+    "no WebGPU fallback",
+    "touch grip and directional movement",
+    "300 Hz preset switch",
+    "benchmark JSON download",
+    "clearing benchmark on scene switch",
+    "homepage card and preview"
+  ],
+  "errors": [],
+  "environment": {
+    "hardware": "Apple M5 Pro, 24 GB",
+    "browser": "Chrome 158 headless, hardware WebGPU Metal, FP16",
+    "date": "2026-12-07"
+  },
+  "limits": [
+    "Narrow viewport emulation, not physical mobile hardware",
+    "Not a convergence, intersection-free, or cross-device correctness proof"
+  ]
+}

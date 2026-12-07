@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#e9e9e0" />
+    <meta
+      name="description"
+      content="A local NeDO WebGPU experiment: animated robot, neural cloth, and a soft-body delivery game."
+    />
+    <link rel="icon" href="data:," />
+    <title>Soft Machines · NeDO Lab</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="back" href="../">↖ PLAYGROUND</a
+      ><a
+        class="source"
+        href="https://zhoujingyu.com/nedo/"
+        target="_blank"
+        rel="noopener"
+        >NeDO research ↗</a
+      >
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">EXPERIMENT 012 / NEURAL PHYSICS</p>
+          <h1>Soft machines<span>.</span></h1>
+          <p class="deck">
+            A little robot. A learned solver. A surprisingly material world.
+          </p>
+        </div>
+        <div class="badge">
+          <span class="status-dot"></span
+          ><span id="backend">STARTING WEBGPU</span>
+        </div>
+      </div>
+      <nav aria-label="Experiments">
+        <button data-scene="lab" aria-pressed="true">
+          <span>01</span> Motion lab</button
+        ><button data-scene="game" aria-pressed="false">
+          <span>02</span> Jelly delivery</button
+        ><span class="nav-note"
+          >Real NeDO inference · local weights · no server</span
+        >
+      </nav>
+      <div class="workspace">
+        <section class="stage" aria-label="Interactive simulation">
+          <canvas
+            id="scene"
+            aria-label="Robot with simulated material. Drag to rotate the view; scroll to zoom."
+          ></canvas>
+          <div class="stage-heading">
+            <span class="pill" id="scene-label"
+              >KINEMATIC ROBOT + NEURAL CLOTH</span
+            >
+            <h2 id="scene-title">A wave, with a little lag.</h2>
+          </div>
+          <div id="loading" role="status">
+            <div class="loader"></div>
+            <strong id="load-title">Waking up the soft machine…</strong
+            ><span id="load-detail"
+              >Loading the trained network and compiling GPU kernels.</span
+            ><button id="retry" hidden>Try again</button>
+          </div>
+          <div class="stage-footer">
+            <span id="hint">Drag to orbit · scroll to zoom</span
+            ><button id="view">Reset view ↗</button>
+          </div>
+          <div id="mobile-controls" hidden aria-label="Touch game controls">
+            <button data-move="x-" aria-label="Move left">←</button
+            ><button data-move="z-" aria-label="Move away">↑</button
+            ><button data-move="x+" aria-label="Move right">→</button
+            ><button data-move="y+">Lift</button
+            ><button id="mobile-grip">Grip / drop</button
+            ><button data-move="z+" aria-label="Move nearer">↓</button
+            ><button data-move="y-">Lower</button>
+          </div>
+          <div id="game-hud" hidden>
+            <span id="score">00 / 03</span>
+            <p id="mission">Carry the parcel to the green ring.</p>
+          </div>
+        </section>
+        <aside>
+          <div class="section-label">
+            THE EXPERIMENT <span id="scene-number">01</span>
+          </div>
+          <h3 id="panel-title">Motion meets material.</h3>
+          <p id="description">
+            The robot follows an authored wave. A cloth pennant follows the
+            robot’s hand through a spring attachment; NeDO solves every fold.
+          </p>
+          <div class="playback">
+            <button id="pause" disabled>Pause</button
+            ><button id="step" disabled>Step</button
+            ><button id="reset" disabled>Reset ↺</button>
+          </div>
+          <div id="lab-controls">
+            <label for="motion"
+              >Hand motion <output id="motion-value">Wave</output></label
+            ><select id="motion">
+              <option value="wave">Wave</option>
+              <option value="circle">Circle</option>
+              <option value="hold">Hold still</option></select
+            ><label for="density">Cloth resolution</label
+            ><select id="density">
+              <option value="1">375 vertices · quick study</option>
+              <option value="2">897 vertices · finer folds</option>
+            </select>
+          </div>
+          <div id="game-controls" hidden>
+            <div class="keys">
+              <kbd>W</kbd><span><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span>
+            </div>
+            <p class="controls-caption">
+              Move across the table. <kbd>↑</kbd> / <kbd>↓</kbd> raise and
+              lower. <kbd>Space</kbd> grips or releases.
+            </p>
+            <div class="touch-controls">
+              <button data-move="z-" aria-label="Move away">↑</button
+              ><button data-move="y+" aria-label="Lift parcel">Lift</button
+              ><button data-move="x-" aria-label="Move left">←</button
+              ><button data-move="z+" aria-label="Move nearer">↓</button
+              ><button data-move="x+" aria-label="Move right">→</button
+              ><button data-move="y-" aria-label="Lower parcel">Lower</button>
+            </div>
+            <button id="grip" class="primary">Release parcel</button>
+          </div>
+          <label for="iterations"
+            >Solver iterations <output id="iteration-value">5</output></label
+          ><input
+            id="iterations"
+            type="range"
+            min="5"
+            max="20"
+            step="5"
+            value="5"
+          />
+          <div class="range-ends">
+            <span>Faster</span><span>More convergence</span>
+          </div>
+          <label for="physics-rate">Physics rate</label
+          ><select id="physics-rate">
+            <option value="120">120 Hz · game experiment</option>
+            <option value="300">300 Hz · research demo rate</option>
+          </select>
+          <label for="damping">Material damping</label
+          ><select id="damping">
+            <option value="off">Off</option>
+            <option value="low" selected>Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+          <div class="note">
+            <span class="tiny-dot"></span>
+            <p id="scope">
+              Robot = kinematic rigid parts. Cloth = NeDO. This is one-way
+              coupling, not a rigid-body dynamics solver.
+            </p>
+          </div>
+        </aside>
+      </div>
+      <section class="telemetry" aria-label="Live performance">
+        <div>
+          <span>DISPLAY</span><strong id="fps">—<small> fps</small></strong>
+        </div>
+        <div>
+          <span>SIM / WALL TIME</span
+          ><strong id="speed">—<small> ×</small></strong>
+        </div>
+        <div>
+          <span>SOLVER BATCH / STEP</span
+          ><strong id="cost">—<small> ms</small></strong>
+        </div>
+        <div>
+          <span>SIMULATED TIME</span
+          ><strong id="sim-time">0.00<small> s</small></strong>
+        </div>
+        <div class="health">
+          <span>CONTACT DIAGNOSTICS</span
+          ><strong id="contacts">Waiting for GPU</strong>
+        </div>
+      </section>
+      <section class="below">
+        <article>
+          <p class="eyebrow">WHAT AM I LOOKING AT?</p>
+          <h3>Physics with a learned optimizer.</h3>
+          <p>
+            NeDO receives physical energy gradients and predicts an optimization
+            step. Elasticity, inertia and contact still come from physics. The
+            pretrained network runs again at every solver iteration.
+          </p>
+          <p>
+            The extracted runtime includes the authors’ self-contact and DAT
+            kernels. Diagnostics count candidate contacts, not intersections;
+            this custom demo does not establish a global penetration-free
+            guarantee.
+          </p>
+          <a href="README.md">Implementation &amp; feasibility notes ↗</a>
+        </article>
+        <article class="benchmark">
+          <p class="eyebrow">CAN IT FIT IN A GAME?</p>
+          <h3>Measure the budget.</h3>
+          <p>
+            A 60 fps game has 16.7 ms for everything. Choose 120 physics steps/s
+            for this experiment or the original demo’s 300 steps/s. Watch the
+            simulation ratio: 1× means it keeps pace with real time.
+          </p>
+          <button id="benchmark" disabled>
+            Run 5 / 10 / 20 iteration benchmark ↗
+          </button>
+          <p id="bench-status" role="status">
+            Resets this scene. Measures completed solver work, including CPU
+            submission and GPU queue wait. Rendering is excluded.
+          </p>
+          <div id="bench-results"></div>
+          <button id="export" hidden>Download benchmark JSON ↓</button>
+        </article>
+      </section>
+      <footer>
+        <span>Built on NeDO by Zhou, Zhou, Cao, Macklin &amp; Chen.</span
+        ><a href="THIRD_PARTY.md">Source &amp; attribution ↗</a
+        ><span id="mesh-info">114K parameters / WebGPU</span>
+      </footer>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

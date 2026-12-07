@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-07T13:33:51.922Z",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "adapter": "apple metal-3",
+  "precision": "f16",
+  "scene": "lab",
+  "vertices": 375,
+  "tetrahedra": 0,
+  "timestep": 0.008333333333333333,
+  "method": "Queue-completed wall time, no rendering; 20 batches of 5 steps after 10 warm-up steps; grip disabled; not GPU timestamp time.",
+  "results": [
+    {
+      "iterations": 5,
+      "steps": 100,
+      "batchSize": 5,
+      "meanStepMs": 3.070999999046326,
+      "p50StepMs": 3.1199999809265138,
+      "p95StepMs": 5.37999997138977,
+      "msPer60HzFrame": 6.141999998092652,
+      "realtimeCapacity": 2.7135569312670733
+    },
+    {
+      "iterations": 10,
+      "steps": 100,
+      "batchSize": 5,
+      "meanStepMs": 2.875000000000001,
+      "p50StepMs": 2.9,
+      "p95StepMs": 3.0800000190734864,
+      "msPer60HzFrame": 5.750000000000002,
+      "realtimeCapacity": 2.8985507246376803
+    },
+    {
+      "iterations": 20,
+      "steps": 100,
+      "batchSize": 5,
+      "meanStepMs": 5.422999999523163,
+      "p50StepMs": 5.459999990463257,
+      "p95StepMs": 6.2,
+      "msPer60HzFrame": 10.845999999046326,
+      "realtimeCapacity": 1.5366648228039965
+    }
+  ]
+}

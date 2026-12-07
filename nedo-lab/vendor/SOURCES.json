@@ -1,0 +1,27 @@
+{
+  "retrieved": "2026-12-07",
+  "researchRepository": "https://github.com/zhojyu/nedo",
+  "researchCommit": "df8f8945dabcc45cb35e5b664cddb71f00b40c61",
+  "files": [
+    {
+      "local": "runtime.js",
+      "source": "https://zhoujingyu.com/_astro/SimulationExamples.astro_astro_type_script_index_0_lang.B5PVLeq7.js",
+      "sourceSha256": "9cdb8500db14e0c4ec0dcfbc27f8662825262373c648d4be7545cc1475e47a92"
+    },
+    {
+      "local": "solver.js",
+      "source": "https://zhoujingyu.com/_astro/solver.BYezQ_kR.js",
+      "sourceSha256": "3cacb8894873b9afdd3ba807c9b96d472f3bf6e70b7d714b04fe7d18eb362cdc"
+    },
+    {
+      "local": "../assets/weights.nedo",
+      "source": "https://zhoujingyu.com/_astro/weights_9d.CqYBvygX.nedo",
+      "sourceSha256": "65a502f432d8cf0c7b6e808d8eae5678dfa7688401ccf8ab3d35186d16562f09"
+    },
+    {
+      "local": "../assets/ball.nedo",
+      "source": "https://zhoujingyu.com/_astro/ball_2k.DQdM6wzc.nedo",
+      "sourceSha256": "e528e4415fa4266cbe7506d6f5224f318d4c1e2f4c86b2f7e7ecbe4c88f2ef18"
+    }
+  ]
+}
