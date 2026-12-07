@@ -57,7 +57,7 @@ export function layOut(spec) {
   const out = [], singles = spec.layers.map((l) => l.count === 'one'); let top = 0;
   spec.layers.forEach((l, i) => {
     let j = i - 1; while (j >= 0 && !singles[j]) j--; if (j < 0) { j = i + 1; while (j < spec.layers.length && !singles[j]) j++; }
-    const on = spec.layers[j] || { w: l.w * 4, d: l.d * 4 }, ground = l.rests === 'on the ground', up = ground ? 0 : top, side = ground ? 1 : -1; // beside what is there, or within its edges
+    const on = spec.layers[j] || { w: l.w * 4, d: l.d * 4 }, ground = l.rests === 'on the ground', up = ground ? 0 : top, side = ground && l.count !== 'four' ? 1 : -1; // beside what is there, or within its edges (four of anything are legs, and go under the corners)
     const x = Math.max(0, on.w / 2 + side * l.w / 2), z = Math.max(0, on.d / 2 + side * l.d / 2);
     const spots = l.count === 'four' ? [[x, z], [-x, z], [x, -z], [-x, -z]] : l.count === 'pair' ? [[x, 0], [-x, 0]] : l.count === 'back' ? [[0, -z]] : [[0, 0]];
     for (const [px, pz] of spots) out.push({ ...l, x: px, z: pz, up });
@@ -77,20 +77,44 @@ function shapeOf(p) {
   if (p.shape === 'wheel') return new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2).scale(w, h, d);
   return new THREE.TorusGeometry(0.5, 0.12, 6, 14).rotateX(Math.PI / 2).scale(w / 1.24, h / 0.24, d / 1.24); // a ring lying flat
 }
-/** A mesh for a tidied object, in metres, standing on y = 0. It is lit the way the island is painted: each flat face is either in the sun or in shade, baked into its colour, so it needs no lights. sun: the direction the light comes from. */
-export function buildObject(spec, { sun = [0.5, 0.8, 0.35] } = {}) {
-  const light = new THREE.Vector3(...sun).normalize(), pos = [], col = [], n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), base = new THREE.Color();
+// Which of texgen's procedural textures each colour wears. The texture gives the surface (boards, weave, stone), the palette gives the colour.
+export const SKINS = { wood: 'planks', darkwood: 'woodgrain', straw: 'thatch', rope: 'weave', stone: 'cobble', darkstone: 'rock', clay: 'pottery', iron: 'metal', gold: 'metal', glass: 'ice', cloth: 'cloth', leaf: 'leaves', red: 'ww_plaster', blue: 'ww_plaster', green: 'ww_plaster', yellow: 'ww_plaster', white: 'ww_plaster', black: 'ww_plaster' };
+const DETAIL = 200 / 255; // a texture's average brightness, so that texture times colour comes out as the colour
+/** Textures for the palette, made with texgen's generator (its generate function) the first time each is needed. Each is kept as light and dark only, so one texture serves every colour that wears it. Needs a page (canvas). */
+export function makeSkins(generate) {
+  const made = new Map();
+  return (color) => {
+    const kind = SKINS[color]; if (!kind) return null;
+    if (!made.has(kind)) {
+      const r = generate({ material: kind, style: 'ww', flat: true, grain: 0, dither: 0, speckle: 0 }), px = new Uint8ClampedArray(r.data.length); let mean = 0;
+      for (let i = 0; i < r.data.length; i += 4) mean += r.data[i] * 0.3 + r.data[i + 1] * 0.59 + r.data[i + 2] * 0.11; mean /= r.data.length / 4;
+      for (let i = 0; i < r.data.length; i += 4) { const v = Math.max(0.5, Math.min(1.25, (r.data[i] * 0.3 + r.data[i + 1] * 0.59 + r.data[i + 2] * 0.11) / (mean || 1))) * 200; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+      const canvas = document.createElement('canvas'); canvas.width = r.width; canvas.height = r.height; canvas.getContext('2d').putImageData(new ImageData(px, r.width, r.height), 0, 0);
+      const t = new THREE.CanvasTexture(canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; made.set(kind, t);
+    }
+    return made.get(kind);
+  };
+}
+
+/** A mesh for a tidied object, in metres, standing on y = 0. It is lit the way the island is painted: each flat face is either in the sun or in shade, baked into its colour, so it needs no lights. sun: the direction the light comes from. skins: from makeSkins, to wear texgen's textures; without it the pieces are flat colour. */
+export function buildObject(spec, { sun = [0.5, 0.8, 0.35], skins = null } = {}) {
+  const light = new THREE.Vector3(...sun).normalize(), by = new Map(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), base = new THREE.Color(), TILE = 0.7; // metres a texture covers
   for (const p of layOut(spec)) {
+    if (!by.has(p.color)) by.set(p.color, { pos: [], col: [], uv: [] });
+    const { pos, col, uv } = by.get(p.color), worn = skins?.(p.color) ? 1 / DETAIL : 1;
     const g = shapeOf(p).toNonIndexed().translate(p.x / 100, (p.up + p.h / 2) / 100, p.z / 100), at = g.attributes.position;
     for (let i = 0; i < at.count; i += 3) {
       a.fromBufferAttribute(at, i); b.fromBufferAttribute(at, i + 1); c.fromBufferAttribute(at, i + 2); n.copy(b).sub(a).cross(c.clone().sub(a)).normalize();
-      const lit = n.dot(light); base.setHex(COLORS[p.color]).multiplyScalar(lit > 0.25 ? 1 : lit > -0.3 ? 0.8 : 0.62); if (lit <= 0.25) base.b = Math.min(1, base.b * 1.08); // shade leans a little blue, as on the island
-      for (const v of [a, b, c]) { pos.push(v.x, v.y, v.z); col.push(base.r, base.g, base.b); }
+      const lit = n.dot(light); base.setHex(COLORS[p.color]).multiplyScalar((lit > 0.25 ? 1 : lit > -0.3 ? 0.8 : 0.62) * worn); if (lit <= 0.25) base.b *= 1.08; // shade leans a little blue, as on the island
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z); // the texture is laid flat onto whichever way the face looks, at one scale everywhere
+      for (const v of [a, b, c]) { pos.push(v.x, v.y, v.z); col.push(base.r, base.g, base.b); if (ay >= ax && ay >= az) uv.push(v.x / TILE, v.z / TILE); else if (ax >= az) uv.push(v.z / TILE, v.y / TILE); else uv.push(v.x / TILE, v.y / TILE); }
     }
     g.dispose();
   }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeBoundingBox();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })), box = geo.boundingBox, tall = box.max.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+  const pos = [], col = [], uv = [], materials = [], geo = new THREE.BufferGeometry();
+  for (const [color, part] of by) { geo.addGroup(pos.length / 3, part.pos.length / 3, materials.length); materials.push(new THREE.MeshBasicMaterial({ vertexColors: true, map: skins?.(color) || null, name: color })); pos.push(...part.pos); col.push(...part.col); uv.push(...part.uv); }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeBoundingBox();
+  const mesh = new THREE.Mesh(geo, materials), box = geo.boundingBox, tall = box.max.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
   const fit = Math.min(1, 2.4 / Math.max(tall, 0.01), 2 / Math.max(wide, 0.01)); mesh.scale.setScalar(fit); // nothing taller than a doorway or wider than a cart
   mesh.name = `made:${spec.object}`; mesh.userData = { spec, triangles: pos.length / 9, size: [wide * fit, tall * fit] };
   return mesh;

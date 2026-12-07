@@ -12,7 +12,8 @@ import { sprongEngine, retarget, makeClip } from '../texgen/sprong.js';
 import { PLACES, VILLAGERS, route, zoneOf } from './coast.js';
 import { MODELS, DEFAULT_MODEL, makePlanner, hasWebGPU } from './planner.js';
 import { makeVoice } from './voice.js';
-import { objectMessages, OBJECT_SCHEMA, tidyObject, buildObject } from './maker.js';
+import { objectMessages, OBJECT_SCHEMA, tidyObject, buildObject, makeSkins } from './maker.js';
+import { generate } from '../texgen/texgen.js';
 
 const $ = (id) => document.getElementById(id), T = window.__texgen, Q = new URLSearchParams(location.search);
 const DAWN = 6, DUSK = 22, HOUR = 36; // seconds of real time per village hour by day; the night goes by eight times faster
@@ -49,7 +50,7 @@ const MAKER = 'Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC';
 const made = { log: [], things: new Map(), planner: null };
 const builder = () => (made.planner ||= makePlanner({ model: MAKER, onStatus: (text, f) => gate.set('maker', f < 1 ? `${Math.round(f * 100)}%` : 'ready', f) }));
 async function makeObject(words, { by = null, seed = 1 } = {}) {
-  const out = await (by || builder()).json(objectMessages(words), OBJECT_SCHEMA, { seed, temperature: 0.3 }), spec = tidyObject(out.value), mesh = buildObject(spec);
+  const out = await (by || builder()).json(objectMessages(words), OBJECT_SCHEMA, { seed, temperature: 0.3 }), spec = tidyObject(out.value), mesh = buildObject(spec, { skins: (made.skins ||= makeSkins(generate)) });
   made.log.push({ words, object: spec.object, parts: spec.layers.length, seconds: +out.seconds.toFixed(1), tokens: out.tokens }); return mesh;
 }
 /** Ask for an object by its words; the same words give the same object. Resolves to a mesh, or null when the model's answer could not be built. */

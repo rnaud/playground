@@ -73,14 +73,17 @@ export function tidyTurn(raw, name = '') {
 }
 
 /** load() fetches the model; next(villager, …) decides what they do now; chat(villager, …) is one conversation turn. onStatus(text, fraction) reports the download. */
+// One request at a time across every model on the page: an engine holds a single conversation state, and two WebLLM engines answering at once trip over each other's grammar objects.
+let turns = Promise.resolve(), loads = Promise.resolve();
+const inLoad = (fn) => { const run = loads.then(fn, fn); loads = run.catch(() => {}); return run; };
+const inTurn = (fn) => { const run = turns.then(fn, fn); turns = run.catch(() => {}); return run; };
 export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {}) {
-  let engine = null, loading = null, line = Promise.resolve();
-  const inTurn = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; }; // one request at a time: the engine holds a single conversation state
-  const load = () => (loading ||= (async () => {
+  let engine = null, loading = null;
+  const load = () => (loading ||= inLoad(async () => {
     if (!hasWebGPU()) throw new Error('This browser has no WebGPU, which the language model needs.');
     const webllm = await import('./vendor/web-llm/index.js');
     engine = await webllm.CreateMLCEngine(model, { initProgressCallback: (p) => onStatus(p.text, p.progress) });
-  })().catch((e) => { loading = null; throw e; }));
+  }).catch((e) => { loading = null; throw e; }));
   const next = (v, o) => inTurn(() => decide(v, o)), chat = (v, o) => inTurn(() => answer(v, o));
   /** What this villager does now. time: the time of day in words; done: what they have done so far today; around: what the others are doing right now; late: the day is ending. */
   async function decide(v, { day = 1, time = '', done = '', around = '', late = false, seed = 1 } = {}) {

@@ -53,7 +53,10 @@ Pick another with the menu (the page reloads and waits for it), or `?model=<WebL
 build it and replies, held to a schema, with 2 to 7 layers from the ground up: shape (box, cylinder, sphere, cone, pyramid,
 ring, log, wheel), colour from a fixed palette, size in centimetres, how many (one, a pair at the edges, four at the corners,
 one along the back) and whether it rests on the layer before or on the ground. `maker.js` works out the positions and
-builds one mesh, each flat face coloured as sunlit or shaded. The prop stands in front of the islander while they work and
+builds one mesh, each flat face coloured as sunlit or shaded. Each palette colour wears one of texgen's procedural
+textures (wood is planks, stone is cobble, clay is pottery, rope is weave…), generated once with texgen's own `generate`
+and reduced to light and dark so the palette sets the colour. All requests to the two language models take turns in one
+queue: two WebLLM engines answering at once break each other. The prop stands in front of the islander while they work and
 is cleared away when they move on; the same words always give the same object. Two formats were tried on a dozen prompts
 with both LFM2.5 and Qwen-Coder: asking for x/z coordinates gave heaps of unrelated pieces from both; stacked layers hold
 together, and Qwen-Coder's were the more recognisable. They are still toy-block sketches (a crate, a stool and a post read
