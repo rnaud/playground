@@ -97,13 +97,35 @@
     #touchControls { bottom: calc(12px + env(safe-area-inset-bottom)); }
     #say { bottom: 100px; }
   }
+  .study-panel { padding: 12px; border: 1px solid #3e776e; border-radius: 9px; margin: 12px 0; background: #142c2c; }
+  .study-panel summary { cursor: pointer; font-weight: 650; color: #b9ede1; }
+  .study-panel p { font-size: 12px; line-height: 1.55; color: #c0d1d4; }
+  .study-panel a { color: #9ee8d5; }
+  .study-panel canvas { width: 100%; height: 28px; border-radius: 4px; }
+  .study-panel label { gap: 7px; }
+  .study-panel .check { display: flex; font-size: 12px; }
+  .study-panel .check input { width: auto; }
 </style>
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "./characters.js": "./characters.js?v=20261206-sm64-run", "./anim.js": "./anim.js?v=20261206-sm64-run" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "./core.js": "./core.js?v=20261206-ww", "./texgen.js": "./texgen.js?v=20261206-ww", "./characters.js": "./characters.js?v=20261206-sm64-run", "./anim.js": "./anim.js?v=20261206-sm64-run" } }</script>
 </head>
 <body>
 <aside id="workshop" aria-label="Deep dive workshop">
   <a class="back" href="../">&larr; Playground</a>
   <div class="workshop-heading"><h1>Deep dive</h1><button id="returnWorld" class="return-world">Back to world</button></div>
+  <details id="wakerStudy" class="study-panel">
+    <summary>Wind Waker · graphics study</summary>
+    <p>Painted surfaces, coloured shadows and a controllable light ramp on our existing models. An interpretation of the GameCube look.</p>
+    <div class="row"><button id="wakerApply">Try the look</button><button id="wakerCompare">Compare original</button></div>
+    <small id="wakerStatus" aria-live="polite">Original look active</small>
+    <label class="wide">Palette <select id="wakerPalette"><option value="day">Clear day</option><option value="sunset">Sunset</option><option value="night">Moonlight</option></select></label>
+    <label>Sun direction <input id="wakerSun" type="range" min="0" max="360" step="1" value="135"><output>135°</output></label>
+    <label>Shadow cutoff <input id="wakerThreshold" type="range" min="0.1" max="0.85" step="0.01" value="0.5"><output>0.5</output></label>
+    <label>Edge softness <input id="wakerSoftness" type="range" min="0.005" max="0.2" step="0.005" value="0.035"><output>0.035</output></label>
+    <canvas id="wakerRamp" width="256" height="28" role="img" aria-label="Chosen shadow-to-light colour ramp"></canvas>
+    <label class="check"><input id="wakerLighting" type="checkbox" checked><span>Lighting on · off reveals base textures</span></label>
+    <p>Characters use the light ramp; scenery keeps gentler shading. Water uses two scrolling patterns with distortion. No outlines or bloom are added.</p>
+    <p><a href="studies/wind-waker/" target="_blank" rel="noopener">Source findings &amp; texture study ↗</a></p>
+  </details>
   <label class="wide">Look <select id="style"></select></label>
   <label class="wide">Object <select id="asset"></select></label>
   <div id="shape" style="display:none">
@@ -154,10 +176,10 @@
   <h2 id="menuTitle">Explore Texgen</h2>
   <label>World<select id="playWorld"></select></label>
   <div id="menuSeedRow" hidden><span id="menuSeed"></span><button id="playNewWorld">New world</button></div>
-  <div class="menu-actions"><button id="resumePlay" class="primary">Resume exploring</button><button id="tView">Switch to first person</button><button id="deepDive">Deep dive · workshop &amp; exports</button></div>
+  <div class="menu-actions"><button id="resumePlay" class="primary">Resume exploring</button><button id="tView">Switch to first person</button><button id="deepDive">Deep dive · workshop &amp; exports</button><button id="wakerMenu">Wind Waker · graphics study</button></div>
   <details><summary>How to play</summary><p>Touch: drag the left side to move, the right side to look. Hold Crouch and tap Jump for a backflip, or a long jump while running. Act attacks, picks up and throws.</p><p>Keyboard: WASD moves, drag to look, Space jumps, Shift crouches, E acts. V changes view. Escape opens this menu.</p><p>Jump again on landing for double and triple jumps. Reverse while running, then jump for a side flip.</p></details>
   <p><a href="../">Back to Playground</a></p>
 </dialog>
-<script type="module" src="./app.js?v=20261206-sm64-run"></script>
+<script type="module" src="./app.js?v=20261206-ww"></script>
 </body>
 </html>

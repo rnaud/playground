@@ -1,7 +1,7 @@
 # Texgen — N64 textures, characters and worlds
 
 Procedural N64-style textures, props, articulated characters, monsters, animations and playable worlds. A self-contained Three.js workbench plus a dependency-free texture generator and batch CLI.
-Nothing here is derived from a ROM; the style numbers come from the measurements in [ANALYSIS.md](ANALYSIS.md).
+Textures and models are procedural; style measurements are documented in [ANALYSIS.md](ANALYSIS.md). The hero running-animation study includes retargeted original SM64 animation data (see [ANIMATION.md](ANIMATION.md)). The [Wind Waker exploration](WIND_WAKER.md) studies original GameCube assets locally and publishes original procedural textures and a browser shader approximation.
 
 ## Run
 
@@ -18,6 +18,12 @@ Characters share the controller and keep their own proportions and animation voc
 Share a world and character with `#asset=village&hero=bat`, a seeded world with `#asset=gen_meadow&wseed=27&hero=hero`, or open the workbench directly with `#asset=hero&dive&clip=run`.
 
 The browser uses the bundled Three.js r187 files in `vendor/`; no npm install, build step, CDN or Jumpman checkout is needed. The CLI requires Node.js 22.2 or newer (`node:zlib.crc32`).
+
+## Wind Waker exploration
+
+**Menu → Wind Waker · graphics study** opens controls inside Deep dive. Compare looks, adjust the sun and toon edge, try three palettes, or disable light to inspect the base texture. Back to world keeps the chosen look. [Visual study](studies/wind-waker/) includes matched comparisons, measured source findings and limitations. Share `#asset=village&study` or play directly with `#asset=village&style=ww`.
+
+    node texgen/cli.mjs --style ww --material grass,brick,woodgrain,leaves,water --out /tmp/ww-textures --sheet
 
 ## Batch, no browser
 

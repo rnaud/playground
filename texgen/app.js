@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WAKER, setWakerPalette, updateWakerLight, drawWakerRamp, softenFigureNormals } from './wind-waker.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { generate, resolve, MATERIALS, STYLES, FORMATS, OVERLAYS, CATEGORIES, tmemBytes } from './texgen.js';
@@ -40,8 +41,14 @@ const VERT = `attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying
 #ifdef USE_BLEND
 attribute float mixk; varying float vMix;
 #endif
+#ifdef WAKER
+varying float vToonLight;
+#endif
 uniform float lit; uniform float twoSided; uniform vec3 ambient; uniform vec3 sun; uniform vec3 lightDir;
 void main(){ vUv = uv; vCol = color;
+#ifdef WAKER
+  vToonLight = max(dot(normalize(normalMatrix * normal), lightDir), 0.0);
+#endif
   if (lit > 0.5) { // lit at run time per vertex, the way the games light characters (and Mario 64 lights everything)
     float d = dot(normalize(normalMatrix * normal), lightDir); vCol = ambient + (sun - ambient) * (twoSided > 0.5 ? abs(d) : max(d, 0.0));
   }
@@ -52,6 +59,10 @@ void main(){ vUv = uv; vCol = color;
 }`;
 const FRAG = `uniform sampler2D map; uniform sampler2D nmap; uniform vec2 size; uniform int mode; uniform vec3 tint; uniform float cut; uniform vec3 fogColor; uniform vec2 fogRange;
 uniform float time; uniform float glow; uniform float shine; uniform float bump; uniform float lamp; uniform float dual; uniform vec2 scroll; uniform vec2 scroll2; uniform float vi;
+#ifdef WAKER
+varying float vToonLight;
+uniform vec3 wwShade; uniform vec3 wwLight; uniform float wwKind; uniform float wwThreshold; uniform float wwSoftness; uniform float wwEnabled;
+#endif
 float bayer(vec2 p){ float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return m[int(mod(p.x, 4.0)) + int(mod(p.y, 4.0)) * 4] / 16.0; }
 varying vec2 vUv; varying vec3 vCol; varying vec3 vPos;
 #ifdef USE_BLEND
@@ -67,12 +78,33 @@ vec4 threePoint(sampler2D m, vec2 sz, vec2 uv){ // the N64's cheap bilinear: ble
 vec4 samp(vec2 uv){ return mode == 0 ? threePoint(map, size, uv) : texture2D(map, uv); }
 void main(){
   vec2 uv = vUv + scroll * time; // scrolling texture: water, lava, waterfalls
+#ifdef WAKER
+  if (wwKind > 2.5) uv += 0.025 * vec2(sin(vUv.y * 12.566 + time * 0.5), sin(vUv.x * 12.566 - time * 0.4));
+#endif
   vec4 c = samp(uv);
   if (dual > 0.5) c = mix(c, samp(vUv + scroll2 * time + vec2(0.37, 0.61)), 0.5); // second copy sliding another way
   if (c.a < cut) discard;
   c.rgb *= tint;
 #ifdef USE_BLEND
   c.rgb = mix(c.rgb, (mode == 0 ? threePoint(map2, size2, vUv) : texture2D(map2, vUv)).rgb * tint2, clamp(vMix, 0.0, 1.0)); // second ground texture, faded in per vertex
+#endif
+#ifdef WAKER
+  // Colour-channel light sampled through an authored ramp was a GX material
+  // operation. This shader uses an analytic ramp with derivative antialiasing.
+  float edge = max(wwSoftness, fwidth(vToonLight));
+  float band = smoothstep(wwThreshold - edge, wwThreshold + edge, vToonLight);
+  float level = wwKind > 1.5 ? band : 0.4 + 0.6 * vToonLight;
+  vec3 lighting = mix(wwShade, wwLight, level);
+  if (wwKind < 0.5) lighting = mix(wwShade, wwLight, 0.85);
+  if (wwKind > 2.5) lighting = mix(wwShade, wwLight, 0.85);
+  lighting = mix(vec3(1.0), lighting, wwEnabled);
+  vec3 painted = c.rgb * mix(lighting, vec3(1.0), wwKind < 0.5 ? 0.0 : glow);
+  float haze = clamp((-vPos.z - fogRange.x) / (fogRange.y - fogRange.x), 0.0, 1.0);
+  gl_FragColor = vec4(mix(painted, fogColor, haze), 1.0);
+#ifdef AUDIT
+  if (!gl_FrontFacing) gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0);
+#endif
+  return;
 #endif
   vec3 dp1 = dFdx(vPos), dp2 = dFdy(vPos), fn = normalize(cross(dp1, dp2)), n = fn, v = normalize(-vPos);
   vec3 L = normalize((viewMatrix * vec4(-0.5, 0.8, 0.35, 0.0)).xyz), light = vCol;
@@ -113,9 +145,10 @@ function setWrap(texture, meta) {
   const rep = state.display.wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
   texture.wrapS = meta.tile ? rep : THREE.ClampToEdgeWrapping; texture.wrapT = meta.tileV ? rep : THREE.ClampToEdgeWrapping;
 }
-function makeMaterial(t, double, t2, sky, lit) {
+function makeMaterial(t, double, t2, sky, lit, figure = false) {
   const d = state.display, m = t.result.meta;
   t.texture.magFilter = t.texture.minFilter = d.filter === 'linear' ? THREE.LinearFilter : THREE.NearestFilter;
+  if (state.style === 'ww') { t.texture.generateMipmaps = true; t.texture.minFilter = THREE.LinearMipmapLinearFilter; t.texture.magFilter = THREE.LinearFilter; t.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); }
   setWrap(t.texture, m); setWrap(t.ntexture, m);
   t.ntexture.magFilter = t.ntexture.minFilter = d.filter === 'nearest' ? THREE.NearestFilter : THREE.LinearFilter;
   t.texture.needsUpdate = t.ntexture.needsUpdate = true;
@@ -130,21 +163,26 @@ function makeMaterial(t, double, t2, sky, lit) {
   if (AUDIT && !double && !sky) opt.defines = { AUDIT: 1 };
   if (t2) { // second texture blended in by vertex weight
     t2.texture.magFilter = t2.texture.minFilter = t.texture.magFilter; setWrap(t2.texture, t2.result.meta); t2.texture.needsUpdate = true;
-    opt.defines = { USE_BLEND: 1 }; Object.assign(uniforms, { map2: { value: t2.texture }, size2: { value: new THREE.Vector2(t2.result.width, t2.result.height) }, tint2: { value: new THREE.Vector3(...t2.result.meta.tint) } });
+    opt.defines = { ...opt.defines, USE_BLEND: 1 }; Object.assign(uniforms, { map2: { value: t2.texture }, size2: { value: new THREE.Vector2(t2.result.width, t2.result.height) }, tint2: { value: new THREE.Vector3(...t2.result.meta.tint) } });
+  }
+  if (state.style === 'ww') {
+    (opt.defines ||= {}).WAKER = 1;
+    Object.assign(uniforms, { wwShade: WAKER.shade, wwLight: WAKER.light, wwKind: { value: sky ? 0 : t.kind === 'water' ? 3 : figure ? 2 : 1 }, wwThreshold: WAKER.threshold, wwSoftness: WAKER.softness, wwEnabled: WAKER.enabled, lightDir: WAKER.direction, fogColor: WAKER.sky, vi: { value: 0 }, bump: { value: 0 } });
+    if (t2) { t2.texture.generateMipmaps = true; t2.texture.magFilter = THREE.LinearFilter; t2.texture.minFilter = THREE.LinearMipmapLinearFilter; t2.texture.anisotropy = t.texture.anisotropy; t2.texture.needsUpdate = true; }
   }
   if (sky) Object.assign(opt, { depthWrite: false, depthTest: false });
   const made = new THREE.ShaderMaterial(opt);
-  if (t.shut) { const c = t.shut.texture; c.magFilter = c.minFilter = t.texture.magFilter; setWrap(c, m); c.needsUpdate = true; made.userData.lids = [t.texture, c]; made.userData.mouth = t.kind === 'mouth'; }
+  if (t.shut) { const c = t.shut.texture; c.magFilter = t.texture.magFilter; c.minFilter = t.texture.minFilter; c.generateMipmaps = t.texture.generateMipmaps; c.anisotropy = t.texture.anisotropy; setWrap(c, m); c.needsUpdate = true; made.userData.lids = [t.texture, c]; made.userData.mouth = t.kind === 'mouth'; }
   return made;
 }
 
 /** Generate a texture and wrap it for the viewer. With normal-map lighting on, the painted light is left out. */
 function makeTex(spec, t = { canvas: document.createElement('canvas'), ncanvas: document.createElement('canvas') }) {
-  const r = generate({ ...spec, style: state.style, flat: BUMP.value > 0 });
+  const r = generate({ ...spec, style: state.style, flat: BUMP.value > 0 || state.style === 'ww', ...(state.style === 'ww' ? { grain: 0, dither: 0, speckle: 0 } : {}) });
   t.result = r; t.kind = spec.material; t.canvas.width = r.width; t.canvas.height = r.height;
   t.canvas.getContext('2d').putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
   if (t.texture) t.texture.dispose();
-  t.texture = new THREE.CanvasTexture(t.canvas); t.texture.generateMipmaps = false; t.texture.colorSpace = THREE.NoColorSpace;
+  t.texture = new THREE.CanvasTexture(t.canvas); t.texture.generateMipmaps = state.style === 'ww'; t.texture.colorSpace = THREE.NoColorSpace;
   t.ncanvas.width = r.width; t.ncanvas.height = r.height; t.ncanvas.getContext('2d').putImageData(new ImageData(r.normal, r.width, r.height), 0, 0);
   if (t.ntexture) t.ntexture.dispose();
   t.ntexture = new THREE.CanvasTexture(t.ncanvas); t.ntexture.generateMipmaps = false; t.ntexture.colorSpace = THREE.NoColorSpace;
@@ -168,6 +206,7 @@ function addMeshes(parts, target, texOf, shade, allLit = false) {
       const g = p.baked ? p.geometry : bake(p.geometry, shade, bb.min.y, bb.max.y);
       const fig = p.shadow ? null : p.char != null ? parts.chars[p.char] : parts.rig ? (parts.fig ||= { rig: parts.rig, s: 1 }) : null;
       if (fig) { // a figure with a skeleton: each piece is kept in its bone's own frame and placed by the bone every frame (anim.js)
+        if (state.style === 'ww' && !(fig.rig.nodes || state.asset === 'robot')) softenFigureNormals(g);
         fig.R ||= makeRig(fig.rig, fig.s); fig.st ||= makeState('idle', fig.R); fig.meshes ||= []; fig.base ||= new THREE.Matrix4(); (target.userData.figs ||= new Set()).add(fig);
         const bone = p.bone || fig.R.root, og = fig.R.o[bone], P = g.attributes.position, bl = p.blend || (p.bone ? null : fig.R.blend); let w = p.fixed ? Float32Array.from(p.fixed) : null;
         if (bl) { w = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const x = Math.max(0, Math.min(1, (P.getY(i) - bl[0]) / (bl[1] - bl[0]))); w[i] = 1 - x * x * (3 - 2 * x); } } // how much each vertex stays with the bone above
@@ -175,7 +214,7 @@ function addMeshes(parts, target, texOf, shade, allLit = false) {
         g.translate(-og.x, -og.y, -og.z); p.rigged = { bone, fig, w };
       }
       if (p.pivot && !p.pos) { const o = p.joint || p.pivot; g.translate(-o[0], -o[1], -o[2]); p.pos = p.pivot; if (p.joint) p.off = p.joint.map((v, i) => v - p.pivot[i]); } // a prop viewed on its own
-      mesh = new THREE.Mesh(g, mats[key] || (mats[key] = makeMaterial(texOf(p.slot), !!p.double, p.slot2 != null ? texOf(p.slot2) : null, p.sky, lit)));
+      mesh = new THREE.Mesh(g, mats[key + (fig ? 'f' : '')] || (mats[key + (fig ? 'f' : '')] = makeMaterial(texOf(p.slot), !!p.double, p.slot2 != null ? texOf(p.slot2) : null, p.sky, lit, !!fig)));
     }
     if (p.pos) mesh.position.set(...p.pos);
     mesh.rotation.order = 'YXZ'; mesh.rotation.y = p.ry || 0;
@@ -321,7 +360,7 @@ function drawSwatches() {
   }
   const m = r.meta, bytes = tmemBytes(r.width, r.height, m.format);
   const an = m.anim, beh = [an.scroll && (an.scroll2 ? 'two scrolling layers' : 'scrolls'), an.glow && 'glows (ignores shading)', an.shine && 'shiny'].filter(Boolean).join(', ');
-  $('info').textContent = (beh ? `In game: ${beh}. ` : '') + `${r.width}×${r.height} ${m.format.toUpperCase()}${m.colors ? `, ${m.colors} colours` : ''}: ${bytes} bytes of the N64's 4096-byte texture memory${bytes > 4096 ? ' (too big for real hardware)' : ''}.`;
+  $('info').textContent = state.style === 'ww' ? `${r.width}×${r.height} ${m.format.toUpperCase()}. Generated study texture; runtime toon light is previewed separately.${beh ? ' ' + beh + '.' : ''}` : (beh ? `In game: ${beh}. ` : '') + `${r.width}×${r.height} ${m.format.toUpperCase()}${m.colors ? `, ${m.colors} colours` : ''}: ${bytes} bytes of the N64's 4096-byte texture memory${bytes > 4096 ? ' (too big for real hardware)' : ''}.`;
 }
 
 function refresh(what = 'slot') {
@@ -385,6 +424,7 @@ $('shapeRandom').onclick = () => { state.tweaks[state.asset] = vary(ASSETS[state
 
 function syncUI() {
   const p = resolve({ ...state.slots[state.slot], style: state.style });
+  $('wakerStatus').textContent = state.style === 'ww' ? 'Wind Waker study active' : 'Original look active';
   $('style').value = state.style; $('asset').value = state.asset; $('material').value = p.material; $('seed').value = p.seed;
   $('overlay').value = p.overlay; $('w').value = p.w; $('h').value = p.h; $('format').value = p.format; $('rot').checked = !!p.rot;
   for (const [k] of SLIDERS) { const el = $('p_' + k); el.value = p[k]; el.nextElementSibling.textContent = +(+p[k]).toFixed(3); }
@@ -409,17 +449,23 @@ function setAsset(name) {
   if (walk.on) setWalk(false);
   $('explore').style.display = a.world ? '' : 'none'; $('worldSeed').style.display = a.seeded ? '' : 'none';
   if (a.seeded) { a.seed = state.wseed; $('wseed').value = a.seed; } // a generated world is built, and its textures listed, for this number
-  if (a.world) { state.style = a.style; const st = STYLES[a.style]; state.display = { filter: st.filter, wrap: st.wrap, shade: st.shade }; $('spin').checked = false; }
-  group.rotation.y = 0; renderer.setClearColor(a.sky ?? SKY);
+  if (a.world) { state.style = state.style === 'ww' ? 'ww' : a.style; const st = STYLES[state.style]; state.display = { filter: st.filter, wrap: st.wrap, shade: st.shade }; $('spin').checked = false; }
+  group.rotation.y = 0; renderer.setClearColor(state.style === 'ww' ? WAKER.sky.value : a.sky ?? SKY);
   const [pos, target] = a.view || [[5, 3.6, 6.5], [0, 1.1, 0]]; camera.position.set(...pos); controls.target.set(...target);
   state.slots = (a.slots ? restyle(a, state.tweaks[name]) : []).map((sp) => ({ seed: state.slots[0]?.seed || 1, ...(typeof sp === 'string' ? { material: sp } : sp) }));
   refresh('all'); syncUI(); shapeUI();
   syncPlayUI();
 }
 function setStyle(name) {
+  if (name === 'ww' && state.style !== 'ww') beforeWaker = state.style;
   state.style = name; const st = STYLES[name];
   state.display = { filter: st.filter, wrap: st.wrap, shade: st.shade };
-  state.slots = state.slots.map((s) => ({ material: s.material, seed: s.seed, rot: s.rot, overlay: s.overlay, overlayAmount: s.overlayAmount })); // drop overrides so the look's numbers apply
+  const authored = ASSETS[state.asset].slots ? restyle(ASSETS[state.asset], state.tweaks[state.asset]) : [];
+  state.slots = state.slots.map((s, i) => ({ ...(typeof authored[i] === 'object' ? authored[i] : {}), material: s.material, seed: s.seed, rot: s.rot, overlay: s.overlay, overlayAmount: s.overlayAmount })); // keep authored face/clothing colours while resetting texture edits
+  if (name === 'ww') { $('lowres').checked = false; VI.value = 0; $('bump').checked = false; BUMP.value = LAMP.value = 0; }
+  $('bump').disabled = name === 'ww';
+  renderer.setClearColor(name === 'ww' ? WAKER.sky.value : ASSETS[state.asset].sky ?? SKY);
+  resize();
   refresh('all'); syncUI();
 }
 const set = (k, v) => { state.slots[state.slot][k] = v; refresh(); syncUI(); };
@@ -1025,6 +1071,7 @@ function syncPlayUI() {
 function updatePlayLink() {
   if (experience.mode !== 'play') return;
   const q = new URLSearchParams({ asset: experience.world, hero: heroName() });
+  if (state.style === 'ww') q.set('style', 'ww');
   if (ASSETS[experience.world].seeded) q.set('wseed', state.wseed);
   history.replaceState(null, '', `#${q}`);
 }
@@ -1074,6 +1121,16 @@ $('playWorld').onchange = (e) => startWorld(e.target.value);
 $('playNewWorld').onclick = () => { setWorld(1 + Math.floor(Math.random() * 99999)); syncPlayUI(); updatePlayLink(); setMenu(false); };
 $('deepDive').onclick = openDeepDive;
 $('returnWorld').onclick = returnToWorld;
+let beforeWaker = 'sm64';
+function openWakerStudy() { openDeepDive(); $('wakerStudy').open = true; if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); $('wakerStudy').scrollIntoView({ block: 'start' }); }
+$('wakerMenu').onclick = openWakerStudy;
+$('wakerApply').onclick = () => { if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); };
+$('wakerCompare').onclick = () => setStyle(state.style === 'ww' ? beforeWaker : 'ww');
+$('wakerPalette').onchange = (e) => { setWakerPalette(e.target.value); drawWakerRamp($('wakerRamp')); if (state.style === 'ww') renderer.setClearColor(WAKER.sky.value); };
+for (const [id, key] of [['wakerThreshold', 'threshold'], ['wakerSoftness', 'softness']]) $(id).oninput = (e) => { WAKER[key].value = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; drawWakerRamp($('wakerRamp')); };
+$('wakerSun').oninput = (e) => { WAKER.azimuth = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + '°'; };
+$('wakerLighting').onchange = (e) => { WAKER.enabled.value = e.target.checked ? 1 : 0; };
+drawWakerRamp($('wakerRamp'));
 $('tView').onclick = () => { walk.third = !walk.third; syncPlayUI(); setMenu(false); };
 
 // ---- loop
@@ -1081,7 +1138,7 @@ function resize() {
   const el = renderer.domElement.parentElement, w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight), low = $('lowres').checked;
   renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
   renderer.setSize(low ? 320 : w, low ? Math.round((320 * h) / w) : h, false);
-  VI.value = low ? 1 : 0; renderer.domElement.classList.toggle('soft', low); // the console's video chip blurs the picture on the way out
+  VI.value = low ? 1 : 0; renderer.domElement.classList.toggle('soft', low || state.style === 'ww'); // VI output and the painted study use smooth canvas scaling
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -1098,7 +1155,7 @@ renderer.setAnimationLoop((now) => {
   animate(group, LINK.has('phase') ? 1 : playing * (ASSETS[state.asset].character ? 1 : 0.5), LINK.has('phase') ? +LINK.get('phase') : TIME.value * (ASSETS[state.asset].character ? 7 : 3)); // creatures on show move on the spot; in worlds they sway
   if (!ASSETS[state.asset].world) for (const fig of group.userData.figs || []) { fig.clip = state.clip; fig.loop = true; fig.bind = !playing && !LINK.has('ct'); fig.inp = LINK.has('ct') ? { at: +LINK.get('ct') } : { show: true }; } // a figure on show plays the chosen animation on the spot
   stepFigures(group, playing ? dt : 0);
-  camera.updateMatrixWorld(); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse);
+  camera.updateMatrixWorld(); updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse);
   renderer.render(scene, camera);
 });
 
@@ -1107,8 +1164,11 @@ resize(); if (!ASSETS[LINK.get('asset')]) setAsset('village');
 // deep link: index.html#asset=hero&yaw=0.5&still opens that object, turned, without spinning
 { const q = new URLSearchParams(location.hash.slice(1)), n = q.get('asset'); if (n && ASSETS[n]) { if (q.has('vary')) state.tweaks[n] = vary(ASSETS[n], +q.get('vary')); for (const kv of (q.get('shape') || '').split(',')) { const [k, val] = kv.split(':'); if (k && val != null) (state.tweaks[n] ||= {})[k] = /color/i.test(k) ? unhex('#' + val) : val !== '' && Number.isFinite(+val) ? +val : val; } $('asset').value = n; setAsset(n); if (q.has('still')) $('spin').checked = false; if (q.has('rest')) $('animate').checked = false; if (q.has('t')) TIME.value = +q.get('t'); if (clipsOnShow()[q.get('clip')]) { state.clip = q.get('clip'); $('clip').value = state.clip; } group.rotation.y = +(q.get('yaw') || 0);
     if (q.has('sheet')) setTimeout(() => sheet(+(q.get('sheet') || 3), +(q.get('yaw') || 0.6)), 300); if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); controls.update(); } } } // cam=x,y,z,tx,ty,tz places the camera; rest stops the walk
+beforeWaker = state.style;
+if (LINK.get('style') && STYLES[LINK.get('style')]) setStyle(LINK.get('style'));
 if (ASSETS[state.asset].world) experience.world = state.asset;
-if (LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
+if (LINK.has('study')) { $('wakerStudy').open = true; setStyle('ww'); }
+if (LINK.has('study') || LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
 else { experience.world = state.asset; setWalk(true); syncPlayUI(); }
 /** Six moments of a clip that between them show all of it. */
 function sampleTimes(clip) { const c = clipsOnShow()[clip], g = c.gait, span = clip === 'run' && [...(group.userData.figs || [])][0]?.R.originalRun ? 0.5 : c.dur || (g ? Math.abs(g.stride) / (g.v * g.duty) : 1.5); return [0, 1, 2, 3, 4, 5].map((i) => (c.dur ? 0.06 + (i / 5) * 0.9 : i / 6) * span); }
@@ -1122,12 +1182,12 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   names.forEach((n, i) => {
     setPose(n, sampleTimes(n)[which]); group.updateMatrixWorld(true); box.makeEmpty(); for (const m of group.children) if (!m.userData.shadow) box.expandByObject(m); box.expandByPoint(c.set(0, 0, 0)); box.getCenter(c);
     const r = Math.max(H * 0.75, box.getSize(new THREE.Vector3()).length() / 2) * 2.5; camera.position.set(c.x + Math.sin(yaw) * r, c.y + r * 0.28, c.z + Math.cos(yaw) * r); camera.lookAt(c); camera.updateMatrixWorld();
-    LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera);
+    updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera);
     const q = Math.min(src.width, src.height), cx = (i % cols) * cell, cy = Math.floor(i / cols) * (cell + 16); x.drawImage(src, (src.width - q) / 2, (src.height - q) / 2, q, q, cx, cy, cell, cell); x.fillStyle = '#fff'; x.fillText(C[n].label.replace(/ \(.*/, ''), cx + cell / 2, cy + cell + 11);
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+window.__texgen = { WAKER, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {
@@ -1138,7 +1198,7 @@ window.__texgen = { experience, choosePlayer, startWorld, openDeepDive, returnTo
     for (const clip of clips) for (const t of sampleTimes(clip)) for (let yi = 0; yi < 8; yi++) for (const el of [-0.7, 0.1, 0.9]) {
       const yaw = (yi / 8) * Math.PI * 2; group.rotation.y = 0; setPose(clip, t);
       camera.position.set(c.x + Math.sin(yaw) * Math.cos(el) * r * 2.6, c.y + Math.sin(el) * r * 2.6, c.z + Math.cos(yaw) * Math.cos(el) * r * 2.6); controls.target.copy(c); camera.lookAt(c); camera.updateMatrixWorld();
-      LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 240 && px[i + 1] < 15 && px[i + 2] > 240) n++;
       total += n; if (n) shown++; views.push([n, `asset=${name}&audit&still&clip=${clip}&ct=${t.toFixed(2)}&cam=${camera.position.toArray().map((v) => v.toFixed(2)).join(',')},${c.toArray().map((v) => v.toFixed(2)).join(',')}`]);
     }

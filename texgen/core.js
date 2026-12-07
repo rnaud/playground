@@ -413,13 +413,13 @@ export const FORMATS = {
   ci8: '256-colour palette',
   i4: '16 greys, tinted by the material colour',
   i8: '256 greys, tinted by the material colour',
-  rgba32: '32-bit colour (rare on the N64)',
+  rgba32: '32-bit colour (RGBA8)',
 };
 
 export const DEFAULTS = { scale: 1, vary: 1, gap: 1, bright: 1, hue: 0, rot: false, cutout: true, colorA: null, colorB: null, colorC: null, overlay: 'none', overlayAmount: 0.5, colorD: null };
 
 export function resolve(opts = {}) {
-  const st = STYLES[opts.style || 'sm64'], mat = MATERIALS[opts.material || 'brick'];
+  const st = STYLES[opts.style || 'sm64'], base = MATERIALS[opts.material || 'brick'], mat = base.styles?.[opts.style] || base;
   const p = { style: 'sm64', material: 'brick', seed: 1, ...DEFAULTS, ...st };
   if (mat.bevel != null) p.bevel = st.bevel * mat.bevel;
   if (mat.contrast != null) p.contrast = st.contrast * mat.contrast;
@@ -488,7 +488,7 @@ function medianCut(px, n) {
 
 /** Generate one texture. Returns { width, height, data: Uint8ClampedArray (RGBA), meta }. */
 export function generate(opts = {}) {
-  const p = resolve(opts), mat = MATERIALS[p.material];
+  const p = resolve(opts), base = MATERIALS[p.material], mat = base.styles?.[p.style] || base;
   const W = p.w, H = p.h, SS = 4, w = W * SS, h = H * SS, mn = Math.min(W, H);
   let ax = W / mn, ay = H / mn;
   if (p.rot) [ax, ay] = [ay, ax];
