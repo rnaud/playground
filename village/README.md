@@ -34,10 +34,13 @@ that is one bare word, repeats something from today or copies a neighbour elsewh
 evening they are sent home; they sleep through the night and decide afresh after dawn. Each decision takes under a second.
 Only the day number and each islander's last few doings are kept in `localStorage`.
 
-**Conversations.** Each turn is three small requests: the spoken reply as plain text (shown and spoken at once); then, written
-from the visitor's side, three things you could say back to that line (a reaction, a question, a suggestion); then what the
-body does and what the islander goes and does when the talk ends. You can always type your own line instead. When the talk ends that last part
-becomes what they are doing, at once, so asking someone up to the lookout sends them there.
+**Conversations.** Each turn is two requests. First the spoken reply, as plain text and streamed: every sentence is shown
+and handed to the voice the moment the model has written it, so they start speaking in well under a second. The islander is
+told they are a person who lives here (never an assistant) and that they gladly do what a visitor asks. Then one request
+stages the rest: their mood, what their body does, whether you asked for something (and if so where they go and what they
+do), and three things you could say back. You can always type your own line instead. When the talk ends, what you asked
+for becomes what they are doing, at once. Each islander also keeps one sentence about each of your last three talks
+(another small request when you leave) and is told it the next time you come by.
 
 Tried through this page on an Apple laptop, seven islanders each:
 
@@ -49,8 +52,10 @@ Tried through this page on an Apple laptop, seven islanders each:
 
 Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
 
-**Objects.** Each activity also names a prop, or none, from a list of 38 that texgen already knows how to build (hand cart,
-anvil, market stall, washing line, wood pile, rowing boat…). `props.js` builds the chosen one with texgen's own geometry
+**Objects.** Once an activity is decided, a small request of its own asks which object it is done with, in the model's
+own words (asked to choose from a list, a small model picks the first entry every time). `props.js` matches the answer
+to one of 38 props texgen already knows how to build (hand cart, anvil, market stall, washing line, wood pile, rowing
+boat…), or to none. `props.js` builds the chosen one with texgen's own geometry
 and procedural textures, shades each surface as sunlit or in shadow, and stands it in front of the islander while they
 work; it is cleared away when they move on.
 

@@ -15,8 +15,20 @@ export const PROPS = { 'crate': 'crate', 'barrel': 'barrel', 'well': 'well', 'si
   'flower box': 'planter', 'washing line': 'washing', 'rowing boat': 'boat', 'sacks': 'sack', 'anvil': 'anvil', 'fruit crate': 'fruitcrate', 'banner': 'banner', 'statue': 'statue', 'weapon rack': 'weaponrack', 'tent': 'tent',
   'chair': 'chair', 'fence': 'fence', 'gate': 'gate', 'sled': 'sled', 'candle stand': 'candelabra', 'painted jar': 'waker_jar', 'flowers': 'waker_flowers' };
 export const PROP_NAMES = Object.keys(PROPS);
-/** The model's word for a prop, or '' when it named nothing we have. */
-export const tidyProp = (text) => { const t = String(text || '').trim().toLowerCase(); return PROPS[t] ? t : ''; };
+// Other words for the same things. The model names the object it has in mind freely (asked to choose from the list, a small model picks the first entry every time), and its words are matched to what texgen can build.
+const ALIASES = { box: 'crate', boxes: 'crate', cask: 'barrel', keg: 'barrel', sign: 'signpost', lamp: 'lamp post', lantern: 'lamp post', stall: 'market stall', counter: 'market stall', table: 'bench', seat: 'bench', workbench: 'bench', stool: 'chair', pot: 'clay pot', cooking: 'clay pot', kettle: 'clay pot', cauldron: 'clay pot', jar: 'tall jar', jug: 'tall jar', vase: 'painted jar',
+  fire: 'campfire', bonfire: 'campfire', hay: 'hay bale', straw: 'hay bale', cart: 'hand cart', wheelbarrow: 'hand cart', wagon: 'hand cart', wood: 'wood pile', firewood: 'wood pile', logs: 'wood pile', plank: 'wood pile', planks: 'wood pile', timber: 'wood pile', lumber: 'wood pile', stump: 'tree stump', flag: 'flagpole',
+  plants: 'flower box', plant: 'flower box', garden: 'flower box', herbs: 'flower box', flower: 'flowers', laundry: 'washing line', washing: 'washing line', clothes: 'washing line', clothesline: 'washing line', boat: 'rowing boat', rowboat: 'rowing boat', dinghy: 'rowing boat', oars: 'rowing boat', sack: 'sacks', bag: 'sacks', bags: 'sacks', grain: 'sacks', flour: 'sacks',
+  hammer: 'anvil', nail: 'wood pile', nails: 'wood pile', watering: 'flower box', can: 'flower box', flowerpot: 'flower box', net: 'rowing boat', nets: 'rowing boat', rope: 'rowing boat', drum: 'barrel', drums: 'barrel', forge: 'anvil', fruit: 'fruit crate', apples: 'fruit crate', vegetables: 'fruit crate', basket: 'fruit crate', weapons: 'weapon rack', sword: 'weapon rack', spear: 'weapon rack', rack: 'weapon rack', candle: 'candle stand', candles: 'candle stand', bucket: 'well', water: 'well', treasure: 'chest', trunk: 'chest' };
+/** The prop we have for what the model named ("a wooden boat" gives 'rowing boat'), or '' when it named nothing we can build. */
+export const tidyProp = (text) => {
+  const t = String(text || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\b(a|an|the|some|of|small|big|old|wooden|large|little)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!t || /^(nothing|none|no)\b/.test(t)) return '';
+  if (PROPS[t]) return t; const words = t.split(' ');
+  for (const name of PROP_NAMES) if (t.includes(name)) return name;
+  for (const w of words) if (ALIASES[w]) return ALIASES[w];
+  for (const w of words) { const name = PROP_NAMES.find((n) => n.split(' ').includes(w)); if (name) return name; }
+  return '';
+};
 
 const textures = new Map();
 /** One of texgen's textures as a three.js texture, made the first time it is asked for. spec: a material name, or a material with its own settings. */

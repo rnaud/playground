@@ -67,9 +67,11 @@ async function speak({ text, voice = 'Leo', speed = 1 }) {
   return audio;
 }
 
-if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') self.onmessage = async ({ data }) => {
+let queue = Promise.resolve(); // one request at a time, in the order asked: sentences of a line are sent one by one and must come back in order
+if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') self.onmessage = ({ data }) => { queue = queue.then(() => handle(data)); };
+async function handle(data) {
   try {
     if (data.type === 'load') { await load((got, total) => self.postMessage({ type: 'progress', got, total })); self.postMessage({ type: 'done', id: data.id, voices: Object.keys(config.voice_aliases || voices) }); }
     else if (data.type === 'speak') { await load(); const started = performance.now(), audio = await speak(data); self.postMessage({ type: 'done', id: data.id, audio, rate: 24000, ms: performance.now() - started }, [audio.buffer]); }
   } catch (e) { self.postMessage({ type: 'error', id: data.id, message: String(e?.message || e) }); }
-};
+}

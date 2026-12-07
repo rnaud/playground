@@ -14,7 +14,7 @@ test('every villager has a home, a voice and the facts the language model is tol
 
 test('an activity from the model is cleaned, and refused when it names no real place or action', () => {
   const e = tidyEntry(JSON.parse(jsonIn('<think>\n\n</think>\nSure!\n' + JSON.stringify({ place: 'jetty', action: 'Pulls a rope, hard.', thought: ' Heave! ', mood: 'giddy', hours: 9, prop: 'Barrel' }))));
-  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3, prop: 'barrel' });
+  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3 });
   assert.throws(() => tidyEntry({ place: 'moon', action: 'flies', thought: '', mood: 'happy', hours: 1 })); assert.throws(() => tidyEntry({ place: 'home', action: '', thought: '', mood: 'happy', hours: 1 }));
 });
 
@@ -34,8 +34,10 @@ test('a spoken reply loses thinking, name tags, stage directions and quotes, and
 });
 
 test('a conversation turn is cleaned: reaction, three distinct options, and a change of plan only to a real place', () => {
-  const t = tidyTurn({ say: 'Mira: "Come to the feast!"', does: 'Claps Hands.', options: ['"I will come."', 'i will come.', 'What is on the menu?', 'Let us dance', 'extra'], then: { place: 'meadow', action: 'Dances happily', thought: 'A feast needs dancing.' } }, 'Mira');
-  assert.equal(t.say, 'Come to the feast!'); assert.equal(t.does, 'claps hands'); assert.equal(t.options.length, 3); assert.deepEqual(t.then, { place: 'meadow', action: 'dances happily', thought: 'A feast needs dancing.', mood: 'neutral' }); assert.equal(tidyTurn({ say: 'Ha!', mood: 'amused' }).mood, 'amused'); assert.equal(tidyTurn({ say: 'Ha!', mood: 'giddy' }).mood, 'neutral');
+  const t = tidyTurn({ say: 'Mira: "Come to the feast!"', does: 'Claps Hands.', options: ['"I will come."', 'i will come.', 'What is on the menu?', 'Let us dance', 'extra'], asked: 'yes', then: { place: 'meadow', action: 'Dances happily', thought: 'A feast needs dancing.' } }, 'Mira');
+  assert.equal(t.say, 'Come to the feast!'); assert.equal(t.does, 'claps hands'); assert.equal(t.options.length, 3); assert.deepEqual(t.then, { place: 'meadow', action: 'dances happily', thought: 'A feast needs dancing.', mood: 'neutral' });
+  const here = tidyTurn({ say: 'Gladly.', asked: 'yes', then: { place: 'here', action: 'waters the plants', thought: 'They were thirsty.' } }).then; assert.deepEqual([here.place, here.action], [null, 'waters the plants']); // asked for, done right here
+  assert.equal(tidyTurn({ say: 'Fine day.', asked: 'no', then: { place: 'jetty', action: 'rows a boat', thought: '', prop: 'nothing' } }).then, null); // nothing was asked: they carry on assert.equal(tidyTurn({ say: 'Ha!', mood: 'amused' }).mood, 'amused'); assert.equal(tidyTurn({ say: 'Ha!', mood: 'giddy' }).mood, 'neutral');
   assert.equal(tidyTurn({ say: 'Hm.', does: '', options: [], then: { place: 'stay', action: 'sits', thought: '' } }).then, null);
   assert.equal(tidyTurn({ say: 'Hm.', then: { place: 'moon', action: 'flies away', thought: '' } }).then, null);
 });
@@ -55,4 +57,5 @@ test('every prop the model may pick is one texgen can build', async () => {
   const { PROPS, PROP_NAMES, tidyProp } = await import('../props.js'), { ASSETS } = await import('../../texgen/assets.js');
   assert.ok(PROP_NAMES.length >= 30); for (const [word, name] of Object.entries(PROPS)) { assert.ok(ASSETS[name], `${word} -> ${name}`); assert.ok(ASSETS[name].build(1).length > 0); }
   assert.equal(tidyProp(' Hand Cart '), 'hand cart'); assert.equal(tidyProp('nothing'), ''); assert.equal(tidyProp('a spaceship'), '');
+  assert.equal(tidyProp('a wooden boat'), 'rowing boat'); assert.equal(tidyProp('Firewood.'), 'wood pile'); assert.equal(tidyProp('cooking pot'), 'clay pot'); assert.equal(tidyProp('the plants'), 'flower box');
 });

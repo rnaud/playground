@@ -41,7 +41,7 @@ async function decide(p) {
 }
 /** Begin an activity now: it lasts the hours the model gave it. Its motion is asked for here, as they set off. */
 function begin(p, e) {
-  p.entry = { ...e, hour: clock.hour, until: clock.hour + (e.hours || 1.5) }; p.coming = null; p.reroute = true; wantMotion(e.action);
+  p.entry = { ...e, hour: clock.hour, until: clock.hour + (e.hours || 1.5) }; p.coming = null; p.reroute = true; wantMotion(e.action); const entry = p.entry; thinker().prop(p, e.action, e.place).then((word) => { entry.prop = word; }).catch(() => {}); // the thing they work at is chosen next, on its own
   p.history.push(`${e.action} at ${PLACES[e.place].label}`); if (p.history.length > 8) p.history.shift(); p.log.push(p.entry); save(); paint();
 }
 /** Stand this villager's prop on the ground in front of them, once they are at their work; clear it away when they move on. The prop is one of texgen's own, picked by the language model along with the activity (props.js). */
@@ -49,9 +49,9 @@ function propFor(p, a, entry, ry) {
   if (p.thing && p.thing.entry !== entry) { p.thing.mesh?.removeFromParent(); p.thing = null; }
   if (!entry?.prop || p.thing) return;
   const mesh = buildProp(entry.prop); p.thing = { entry, mesh }; if (!mesh) return;
-  const reach = 0.6 + mesh.userData.depth; mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
+  const reach = 0.3 + mesh.userData.depth; // within arm's length mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5) }])) })); } catch (e) { /* storage full or off */ } };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [] }])) })); } catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -122,11 +122,12 @@ function act(p, a, dt, ctx) {
 }
 
 // ---- voices and conversation
-const voice = { on: true, note: '', engine: null }, talk = { open: false, who: null, busy: false, logs: new Map() };
+const voice = { on: true, note: '', engine: null }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
+const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
 async function speak(p, text) {
   if (!voice.on) return;
-  try { await voice.engine.say(text, { voice: p.voice, speed: p.rate, onStart: (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); } }); }
+  try { await voice.engine.say(text, { voice: p.voice, speed: p.rate, onStart: heard(p) }); }
   catch (e) { voice.note = `No voice: ${e.message}`; status(); }
   if (p.speaking) p.speaking = false;
 }
@@ -134,7 +135,7 @@ function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voi
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
-  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []);
+  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0;
   $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
   $('lifeTalkInput').value = ''; $('lifeTalkInput').focus(); voice.engine.unlock(); voice.engine.stop();
@@ -142,25 +143,31 @@ function openTalk(p) {
 }
 function closeTalk() {
   const p = talk.who; talk.open = false; $('lifeTalk').classList.remove('open'); document.body.classList.remove('talking'); $('lifeTalkInput').blur(); T.renderer.domElement.focus?.();
-  if (p?.then && !asleep(p)) { begin(p, { ...p.then, hours: 1.5, fromTalk: true }); p.heard = p.entry; } // what was said changes what they do: they go and do it now
+  if (p?.then && !asleep(p)) { begin(p, { ...p.then, place: p.then.place || p.entry?.place || 'home', hours: 1.5, fromTalk: true }); p.heard = p.entry; } // what was said changes what they do: they go and do it now
+  if (p && talk.said) { // they keep one sentence about this talk, for the next time you come by
+    const lines = talk.logs.get(p.id).slice(-(talk.fresh + talk.said));
+    thinker().recall(p, lines).then((note) => { if (note.length > 12) { p.memory = [...(p.memory || []), note].slice(-3); save(); } }).catch(() => {});
+  }
   if (p) { p.then = null; p.gesture = null; p.mood = null; }
 }
 const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) : null; };
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
 async function turn(text) {
   const p = talk.who; if (talk.busy || !p) return;
-  talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) line('you', text, 'you');
+  talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) { line('you', text, 'you'); talk.said++; }
   const waiting = el('p', 'wait', `${p.name} is thinking…`); $('lifeTalkLog').append(waiting); $('lifeTalkLog').scrollTop = 1e6;
   let reply = null, said = false;
-  const onSay = (say) => { // their words are shown and spoken at once; the reaction and your options follow
-    said = true; waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say });
-    if (talk.who === p && talk.open) { const row = el('p'); row.append(el('b', null, p.name), document.createTextNode(' ' + say)); $('lifeTalkLog').insertBefore(row, waiting); $('lifeTalkLog').scrollTop = 1e6; }
-    speak(p, say);
+  let row = null; const spoken = voice.on ? voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }) : null;
+  const onSentence = (piece) => { // each sentence is shown and sent to the voice as soon as the model has written it
+    said = true; waiting.textContent = '…';
+    if (talk.who === p && talk.open) { if (!row) { row = el('p'); row.append(el('b', null, p.name), document.createTextNode('')); $('lifeTalkLog').insertBefore(row, waiting); } row.lastChild.textContent += ' ' + piece; $('lifeTalkLog').scrollTop = 1e6; }
+    spoken?.push(piece);
   };
+  const onSay = (say) => { waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; spoken?.end().then(() => { if (p.speaking) p.speaking = false; }); };
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
       reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}: ${p.entry.action}. On your mind: "${p.entry.thought}"`,
-        time: partOfDay(clock.hour), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), history, text, onSay });
+        time: partOfDay(clock.hour), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
   waiting.remove(); talk.busy = false; mind.lastTurn = reply;
@@ -168,7 +175,7 @@ async function turn(text) {
   if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + 5000); } // their reaction is animated now, from the words the model just chose
   p.mood = reply.mood; if (reply.then) p.then = reply.then;
   if (talk.who !== p || !talk.open) return;
-  $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} at ${PLACES[reply.then.place].label}`)); $('lifeTalkLog').scrollTop = 1e6;
+  $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} ${reply.then.place ? `at ${PLACES[reply.then.place].label}` : 'right here'}`)); $('lifeTalkLog').scrollTop = 1e6;
   for (const option of reply.options) { const b = el('button', null, option); b.onclick = () => turn(option); $('lifeTalkOptions').append(b); }
 }
 
@@ -240,7 +247,7 @@ async function prepare() {
   const voiceIn = voice.engine.load().then(() => gate.set('voice', 'ready', 1));
   await thinker().load(); gate.set('mind', 'ready', 1); localStorage.setItem(STORE + ':model', mind.model);
   let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* unreadable: write new days */ }
-  if (saved && saved.model === mind.model) { clock.day = saved.day || 1; for (const p of people) p.history = saved.people?.[p.id]?.history || []; } // the day count and what each did last carry over
+  if (saved && saved.model === mind.model) { clock.day = saved.day || 1; for (const p of people) { p.history = saved.people?.[p.id]?.history || []; p.memory = saved.people?.[p.id]?.memory || []; } } // the day count and what each did last carry over
   await voiceIn; await settled(); if (motions.error) throw new Error(`The motion model did not load: ${motions.error.message}`);
   for (const words of Object.values(BODY)) if (!CLIPS[clipName(words)]) throw new Error(`The motion model could not animate “${words}”.`);
   gate.set('moves', `${motions.made} made`, 1);

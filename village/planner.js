@@ -19,24 +19,24 @@ const PLACE_IDS = Object.keys(PLACES);
 export const MOODS = ['neutral', 'happy', 'amused', 'curious', 'surprised', 'worried', 'sad', 'angry', 'scared', 'shy', 'sleepy', 'proud'];
 const tidyMood = (m) => (MOODS.includes(m) ? m : 'neutral');
 
-const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, prop: { type: 'string', enum: [...PROP_NAMES, 'nothing'] } },
-  required: ['place', 'action', 'thought', 'mood', 'hours', 'prop'] };
+const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, },
+  required: ['place', 'action', 'thought', 'mood', 'hours'] };
 const DECIDE = `You decide the next thing one villager does, on a small island with a harbour. Reply with JSON only:
 - "place": where they go now, one of ${PLACE_IDS.join(', ')}. Usually somewhere other than where they just were; it can be where a neighbour is, to join them.
 - "action": what their body does there, 2 to 5 words starting with a verb, something a mime could act out. Pick what fits their work, their mood and the place. No names, no speech. Never something they have already done today, and not what a neighbour is doing unless they go to join them.
 - "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream.
 - "mood": how they feel, one of ${MOODS.join(', ')}.
-- "hours": how long they stay at it, 1 to 3.
-- "prop": the one object beside them that the action is done with or at, from this list: ${PROP_NAMES.join(', ')}. Or "nothing" when none of them fits or the action is done with the body alone.`;
+- "hours": how long they stay at it, 1 to 3.`;
 
 // Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
 const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
 function someMoves(seed, n = 7) { const all = MOVES.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
 
 const line = { type: 'string', maxLength: 90 };
-const OPTIONS = { type: 'object', properties: { react: line, ask: line, suggest: line }, required: ['react', 'ask', 'suggest'] };
-const STAGE = { type: 'object', properties: { mood: { type: 'string', enum: MOODS }, does: { type: 'string', maxLength: 40 },
-  then: { type: 'object', properties: { place: { type: 'string', enum: [...PLACE_IDS, 'stay'] }, action: { type: 'string', maxLength: 40 }, thought: { type: 'string', maxLength: 90 } }, required: ['place', 'action', 'thought'] } }, required: ['mood', 'does', 'then'] };
+// After the islander has spoken, one request stages the rest of the turn: how they feel, what their body does, whether the visitor asked for something (and then what they go and do), and three things the visitor might say back.
+const AFTER = { type: 'object', properties: { mood: { type: 'string', enum: MOODS }, does: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, asked: { type: 'string', enum: ['yes', 'no'] }, place: { type: 'string', enum: [...PLACE_IDS, 'here'] }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, thought: { type: 'string', maxLength: 90 },
+  react: { type: 'string', maxLength: 80 }, ask: { type: 'string', maxLength: 80 }, suggest: { type: 'string', maxLength: 80 } }, required: ['mood', 'does', 'asked', 'place', 'action', 'thought', 'react', 'ask', 'suggest'] };
+const PROP = { type: 'object', properties: { prop: { type: 'string', maxLength: 20 } }, required: ['prop'] };
 
 export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.gpu;
 
@@ -47,7 +47,7 @@ export const tidyAction = (text) => String(text || '').split(/[,;]/)[0].replace(
 export function tidyEntry(raw) {
   const action = tidyAction(raw?.action);
   if (!raw || !PLACES[raw.place] || !/^[a-z]{3,}/.test(action)) throw new Error('The activity could not be used.');
-  return { place: raw.place, action, thought: String(raw.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw.mood), hours: Math.max(1, Math.min(3, Math.round(+raw.hours) || 1)), prop: tidyProp(raw.prop) };
+  return { place: raw.place, action, thought: String(raw.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw.mood), hours: Math.max(1, Math.min(3, Math.round(+raw.hours) || 1)) };
 }
 
 /** The JSON object in a reply, without a thinking block or stray words round it. */
@@ -65,8 +65,9 @@ export function tidyReply(text, name = '') {
 /** A conversation turn made safe to act on: say (spoken), does (a body movement, or null), options (up to three different things you could say back), then ({ place, action, thought } to go and do afterwards, or null to carry on). */
 export function tidyTurn(raw, name = '') {
   const say = tidyReply(raw?.say ?? '', name), does = tidyAction(raw?.does), options = [];
-  for (const o of Array.isArray(raw?.options) ? raw.options : []) { const t = String(o || '').replace(/^["“'\-\s]+|["”'\s]+$/g, '').replace(/\s+/g, ' ').slice(0, 80); if (t.length > 1 && !options.some((x) => x.toLowerCase() === t.toLowerCase())) options.push(t); }
-  const t = raw?.then, action = tidyAction(t?.action), then = t && t.place !== 'stay' && PLACES[t.place] && /^[a-z]{3,}/.test(action) ? { place: t.place, action, thought: String(t.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw?.mood) } : null;
+  for (const o of Array.isArray(raw?.options) ? raw.options : []) { const t = String(o || '').replace(/^["“'\-\s]+|["”'\s]+$/g, '').replace(/\s+/g, ' ').slice(0, 80); if (/\S\s+\S/.test(t) && !options.some((x) => x.toLowerCase() === t.toLowerCase())) options.push(t); }
+  const t = raw?.then, action = tidyAction(t?.action), here = !t || t.place === 'here' || t.place === 'stay';
+  const then = t && raw?.asked === 'yes' && (here || PLACES[t.place]) && /^[a-z]{3,}/.test(action) ? { place: here ? null : t.place, action, thought: String(t.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw?.mood) } : null; // only what the visitor asked for changes their plans; place null: right where they are
   return { say, mood: tidyMood(raw?.mood), does: /^[a-z]{3,}/.test(does) ? does : null, options: options.slice(0, 3), then };
 }
 
@@ -106,32 +107,53 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
-  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', history = [], text = null, onSay = () => {} }) {
+  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', memory = '', history = [], text = null, onSentence = () => {}, onSay = () => {} }) {
     await load();
     const who = `${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}; their dream is ${v.dream}. Neighbours: ${neighbours}. It is ${time}.`, tail = /^Qwen3/.test(model) ? ' /no_think' : '';
-    const heard = text ?? '(The visitor walks up to you and waits. Greet them and say what you are doing.)';
-    const spoken = await engine.chat.completions.create({ temperature: 0.8, top_p: 0.9, max_tokens: 90, messages: [
-      { role: 'system', content: `You are ${who} ${doing} A visitor is talking with you. Reply as ${v.name}, speaking in the first person, with one or two short friendly sentences that answer what the visitor just said.` },
+    const heard = text == null ? '(The visitor walks up to you and waits. Greet them and say what you are doing.)' : `The visitor says to you: "${text}"\nYour spoken answer to them:`;
+    // Their words come first, as plain text, and are handed on a sentence at a time while the model is still writing, so the voice can start early.
+    const stream = await engine.chat.completions.create({ stream: true, temperature: 0.8, top_p: 0.9, max_tokens: 80, messages: [
+      { role: 'system', content: `You are ${who} ${doing} You are a real person who lives here, with a body, a home, tools and a day's work: never an assistant, and you never mention a role, a task or helping. A visitor to the island is talking with you.${memory ? ` You have met this visitor before. What you remember: ${memory}` : ''}
+When the visitor asks you to do something, go somewhere or try an idea, you are glad to: say yes in your own way and that you will go and do it now. You can do anything a villager could do. You only refuse something cruel.
+When the visitor asks a question, answer it from your own life and opinions, making up small details freely.
+Reply as ${v.name}, in the first person, with one or two short sentences in ${v.name}'s own voice, spoken straight to the visitor about what they just said. Only the words you say out loud: no narration, no "I say", no describing the scene or what you do. Never ask how you can help.` },
       ...history.slice(-6).map((h) => ({ role: h.who === 'you' ? 'user' : 'assistant', content: h.text })), { role: 'user', content: heard + tail }] });
-    const say = tidyReply(spoken.choices[0].message.content, v.name); onSay(say);
-    const json = async (schema, system, user, max_tokens) => JSON.parse(jsonIn((await engine.chat.completions.create({ temperature: 0.8, top_p: 0.95, max_tokens, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [{ role: 'system', content: system }, { role: 'user', content: user + tail }] })).choices[0].message.content));
+    let all = '', sent = 0, count = 0;
+    const flush = (last) => { for (;;) { const m = /[.!?…]+["”’']?(\s+|$)/.exec(all.slice(sent)); if (!m || (!last && sent + m.index + m[0].length >= all.length)) break; const piece = tidyReply(all.slice(sent, sent + m.index + m[0].length), v.name); sent += m.index + m[0].length; if (piece && count < 3) { count++; onSentence(piece); } }
+      if (last && sent < all.length) { const piece = tidyReply(all.slice(sent), v.name); sent = all.length; if (piece && count < 3 && /[a-z]{3,}/i.test(piece)) { count++; onSentence(piece); } } };
+    for await (const chunk of stream) { all += chunk.choices[0]?.delta?.content || ''; if (!/<think>/.test(all) || /<\/think>/.test(all)) { if (/<\/think>/.test(all)) { all = all.replace(/<think>[\s\S]*?<\/think>/, ''); } flush(false); } }
+    flush(true); const say = tidyReply(all, v.name); onSay(say);
     const talk = [...history.slice(-3).map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`), ...(text == null ? [] : [`Visitor: ${text}`]), `${v.name}: ${say}`].join('\n');
-    let options = [], staged = {};
-    try { // the visitor's side: three ways to answer the line just spoken
-      const o = await json(OPTIONS, `You are a visitor on a small island, in a conversation with ${v.name}, ${v.role}. Write three different things you could say next. Each one answers ${v.name}'s last line directly and picks up something ${v.name} just mentioned. Reply with JSON only:
-"react": a warm reaction to what ${v.name} just said.
-"ask": a question about one detail ${v.name} just mentioned.
-"suggest": you proposing something the two of you could do about it.
-Each is one short sentence in your own voice, speaking to ${v.name}.`, `${talk}\n\nYour three possible replies to ${v.name}'s last line:`, 160);
-      options = [o.react, o.ask, o.suggest];
-    } catch (e) { /* no suggestions this turn: the visitor can still write their own */ }
-    try {
-      staged = await json(STAGE, `You stage a short scene between a visitor and ${who} ${doing} Reply with JSON only:
+    let after = {};
+    try { // one more request stages everything else
+      after = JSON.parse(jsonIn((await engine.chat.completions.create({ temperature: 0.7, top_p: 0.95, max_tokens: 260, response_format: { type: 'json_object', schema: JSON.stringify(AFTER) }, messages: [{ role: 'system', content: `You direct a short scene on a small island between a visitor and ${v.name}, ${v.role}. Read the scene, then reply with JSON only:
 "mood": how ${v.name} feels saying the last line, one of ${MOODS.join(', ')}.
-"does": the one thing ${v.name}'s body does while saying the last line, 2 to 4 words starting with a verb, that a mime could act out and that fits the mood of the line.
-"then": what ${v.name} goes and does when the talk ends. If the visitor asked ${v.name} to do something or go somewhere, it is that. "place" is one of ${PLACE_IDS.join(', ')}, or "stay" to carry on as before. "action" is a body movement of 2 to 4 words starting with a verb. "thought" is one short sentence ${v.name} might say about it.`, talk, 140);
-    } catch (e) { /* no reaction this turn */ }
-    return tidyTurn({ say, mood: staged.mood, does: staged.does, options, then: staged.then }, v.name);
+"does": what ${v.name}'s body does while saying the last line: 2 to 4 plain words starting with a verb, a small gesture that a mime could act out and that fits these very words and the mood.
+"asked": "yes" only if the visitor's last line asks ${v.name} to do something, to go somewhere, or proposes a plan (for example "water your plants", "come to the jetty", "let's dance"). "no" for a greeting, a question or a remark.
+"place": where ${v.name} does what was asked: one of ${PLACE_IDS.join(', ')}; or "here" if it can be done on the spot or nothing was asked.
+"action": the body movement for what was asked, 2 to 4 plain words starting with a verb, like "waters the plants" or "rows a boat". If nothing was asked, what ${v.name} carries on doing.
+"thought": one short sentence ${v.name} might say while doing it.
+"react", "ask", "suggest": three different things the VISITOR could say next to ${v.name}, each one short spoken sentence in the visitor's own words (said to ${v.name}, never a description of anyone) that answers ${v.name}'s last line: a warm reaction; a question about a detail ${v.name} just mentioned; a proposal of something to do together.` },
+        { role: 'user', content: `${talk}\n\n${text == null ? 'The visitor has not said anything yet.' : `The visitor's last line: "${text}"`}${tail}` }] })).choices[0].message.content));
+    } catch (e) { /* no staging this turn: the words stand on their own, and the visitor can still write a reply */ }
+    const question = text != null && /\?\s*$/.test(text) && !/^\s*(can|could|will|would|shall|let'?s|why don'?t|how about|please)\b/i.test(text); // a plain question is not a request, whatever the staging says
+    return tidyTurn({ say, mood: after.mood, does: after.does, asked: text == null || question ? 'no' : after.asked, options: [after.react, after.ask, after.suggest], then: { place: after.place, action: after.action, thought: after.thought } }, v.name);
   }
-  return { model, load, next, chat, json, text, get ready() { return !!engine; } };
+  /** Which of texgen's props suits an action, or '' for none: a small request of its own, so that choosing it does not blur the choice of the action. */
+  const prop = (v, action, place) => inTurn(async () => {
+    await load();
+    const out = await engine.chat.completions.create({ temperature: 0.3, max_tokens: 24, response_format: { type: 'json_object', schema: JSON.stringify(PROP) }, messages: [
+      { role: 'system', content: `A villager is about to do something. Name the one object, standing on the ground beside them, that they would use or work at for it, in one or two plain words. If the action needs only their own body, answer "nothing". Reply with JSON only: {"prop": ...}` },
+      { role: 'user', content: `${v.name}, ${v.role}, is about to: ${action}${place ? ` (at ${PLACES[place]?.label || place})` : ''}. Which object?` }] });
+    return tidyProp(JSON.parse(jsonIn(out.choices[0].message.content)).prop);
+  });
+  /** One sentence to remember a conversation by, for the next time this visitor comes. */
+  const recall = (v, lines) => inTurn(async () => {
+    await load();
+    const out = await engine.chat.completions.create({ temperature: 0.3, max_tokens: 50, messages: [
+      { role: 'system', content: `Sum up this short talk in one sentence for ${v.name}'s memory: what the visitor said or asked for, and what ${v.name} answered or promised. Past tense. Begin with "The visitor" and call ${v.name} "I".` },
+      { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
+    return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
+  });
+  return { model, load, next, chat, prop, recall, json, text, get ready() { return !!engine; } };
 }
