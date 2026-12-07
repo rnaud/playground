@@ -62,7 +62,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
 /** Begin an activity now: it lasts the hours the model gave it. Its motion is asked for here, as they set off. */
 function begin(p, e) {
   p.entry = { ...e, hour: clock.hour, until: clock.hour + (e.hours || 1.5) }; p.coming = null; p.reroute = true; wantMotion(e.action); const entry = p.entry; entry.propping = e.event ? Promise.resolve() : thinker().prop(p, e.action, e.place).then((word) => { entry.prop = word; }).catch(() => {});
-  if (!e.event) p.bubble = { text: e.thought, until: performance.now() + 7000 }; // (not all seven at once when the gathering starts) // setting off: what is on their mind shows over their head for a moment // the thing they work at is chosen next, on its own
+  if (!e.event) p.bubble = { text: brief(e.thought, 90), until: performance.now() + 7000 }; // (not all seven at once when the gathering starts) // setting off: what is on their mind shows over their head for a moment // the thing they work at is chosen next, on its own
   if (e.back) p.coming = { ...e.back, hours: Math.max(0.5, (e.back.until || 0) - clock.hour - e.hours), thought: `Back with it. ${e.back.thought}` }; // an errand for a neighbour: then back to what they were at
   p.history.push(`${e.action} at ${PLACES[e.place].label}`); if (p.history.length > 8) p.history.shift(); p.log.push(p.entry); save(); paint();
 }
@@ -124,13 +124,13 @@ function script(p, a, dt, ctx) {
 function act(p, a, dt, ctx) {
   if (!clock.started) return { speed: 0, clip: moving(p, BODY.stand) };
   if (talk.open && talk.who === p) { // in conversation: face you; the body does what the model said it does with this line, then listens
-    const reacting = p.gesture && performance.now() < p.gestureUntil, words = reacting && CLIPS[clipName(p.gesture)] ? p.gesture : p.speaking ? BODY.talk : BODY.listen;
+    const reacting = p.gesture && performance.now() < p.gestureUntil, words = p.perform && CLIPS[clipName(p.perform)] ? p.perform : reacting && CLIPS[clipName(p.gesture)] ? p.gesture : p.speaking ? BODY.talk : BODY.listen;
     return { speed: 0, yaw: Math.atan2(ctx.dx, ctx.dz), clip: moving(p, words), speaking: !!p.speaking };
   }
   if (p.greet) { // the one who meets you as you arrive: walks up, waves, tells you the news of the day, then goes back to work
     const g = p.greet, yaw = Math.atan2(ctx.dx, ctx.dz), now = performance.now(); g.t += dt; p.state = 'greet';
     if (!g.said && ctx.dist > 2.4 && g.t < 20) return { speed: Math.min(2.2, Math.max(0.5, motions.stride * (a.fig?.R.L || 0.8))), yaw, clip: moving(p, BODY.walk) };
-    if (!g.said) { g.said = true; g.until = now + 14000; p.bubble = { text: g.line, until: g.until }; if (g.ask) { quest.from = p; quest.to = g.to; quest.ask = g.ask; showQuest(); } speak(p, g.line).then(() => { if (voice.on) p.bubble.until = g.until = Math.max(now + 5000, performance.now() + 1200); }); }
+    if (!g.said) { g.said = true; g.until = now + 90000; if (g.ask) { quest.from = p; quest.to = g.to; quest.ask = g.ask; showQuest(); save(); } sayOut(p, g.line).then(() => { g.until = performance.now() + 700; }); } // the welcome, the news and the errand, a sentence at a time
     if (now < g.until && !talk.open) return { speed: 0, yaw, clip: moving(p, p.speaking ? BODY.talk : CLIPS[clipName(WAVE)] ? WAVE : BODY.listen), speaking: !!p.speaking };
     p.greet = null; p.reroute = true;
   }
@@ -153,11 +153,11 @@ function act(p, a, dt, ctx) {
   p.detour = null; p.way = []; p.state = night ? 'sleep' : 'act'; propFor(p, a, night ? null : entry, to.ry);
   if (night) return { speed: 0, yaw: to.ry, clip: moving(p, BODY.sleep) };
   const g = gossip.on; if (g?.ready && (g.a === p || g.b === p)) { const o = (g.a === p ? g.b : g.a).actor; if (o) return { speed: 0, yaw: Math.atan2(o.x - a.x, o.z - a.z), clip: moving(p, p.speaking ? BODY.talk : BODY.listen), speaking: !!p.speaking }; } // turned to a neighbour, mid-conversation
-  return { speed: 0, yaw: to.ry, clip: moving(p, entry.action), say: `${p.name}: ${entry.thought}`, speaking: !!p.speaking };
+  return { speed: 0, yaw: to.ry, clip: moving(p, entry.action), speaking: !!p.speaking };
 }
 
 // ---- voices and conversation
-const voice = { on: true, note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
+const voice = { on: true, overheard: localStorage.getItem(STORE + ':overheard') === '1', note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
 const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
 async function speak(p, text, volume = 1) { // never two voices at once: a line outside a conversation waits for the one before it, and is dropped if you have started talking to someone
@@ -212,12 +212,12 @@ async function chatter(first, x, y) {
     const kind = opener(a, b), doing = (p) => `${p.entry.action} at ${PLACES[p.entry.place].label}${p.entry.prop ? `, with a ${p.entry.prop}` : ''}`, seed = hash(`${a.id}/${b.id}/${clock.day}/${Math.random()}`);
     const write = (n) => { const p = n % 2 ? b : a, o = n % 2 ? a : b; return thinker().aside(p, { to: o, doing: doing(p), theirs: doing(o), today: eventLine(), time: partOfDay(clock.hour), opener: kind.say, said: said.slice(), seed: seed + n * 7 }); }; // each line is written by its speaker, answering the last
     let next = write(0);
-    for (let n = 0; n < 4; n++) {
+    const turns = 3 + (seed & 1); // three or four lines, then back to work
+    for (let n = 0; n < turns; n++) {
       const p = n % 2 ? b : a, text = await next; if (!text || !still()) break;
-      said.push({ who: p.name, text }); g.ready = true; if (n < 3) next = write(n + 1); // the answer is written while this line is being said
+      said.push({ who: p.name, text }); g.ready = true; if (n < turns - 1) next = write(n + 1); // the answer is written while this line is being said
       const volume = Math.max(0.12, Math.min(1, 1.15 - Math.min(a.near ?? 22, b.near ?? 22) / 18)); // quieter from further off
-      p.bubble = { text, until: performance.now() + 15000 };
-      await Promise.all([speak(p, text, volume), wait(voice.on ? 1200 : 1800 + text.length * 45)]); p.bubble.until = performance.now() + 500; await wait(300);
+      await sayOut(p, text, volume, voice.overheard); await wait(300); // heard only if you have asked to hear them: otherwise a bubble and a moving mouth
     }
     gossip.log.push({ a: a.name, b: b.name, about: kind.about, said });
     if (said.length >= 2) {
@@ -226,13 +226,23 @@ async function chatter(first, x, y) {
       if (kind.then && still() && !/\b(no|not now|can't|cannot|busy|later|too much)\b/i.test(said[1].text)) kind.then(); // unless they said no, what was agreed is done
     }
   } catch (e) { console.warn(e); }
-  a.chatted = b.chatted = performance.now() + 75000; gossip.next = performance.now() + 9000; if (gossip.on === g) gossip.on = null;
+  a.chatted = b.chatted = performance.now() + 75000; gossip.next = performance.now() + 25000 + Math.random() * 30000; if (gossip.on === g) gossip.on = null;
+}
+/** Say a line where it is said, a sentence at a time: the bubble over the speaker only ever holds the sentence being said. aloud false: no voice, only the bubble and a moving mouth. */
+const brief = (t, n = 110) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t);
+async function sayOut(p, text, volume = 1, aloud = true) {
+  for (const piece of String(text).match(/[^.!?…]+[.!?…]*/g) || [text]) {
+    const t = piece.trim(); if (!t) continue; if (talk.open) break;
+    p.bubble = { text: brief(t), until: performance.now() + 20000 };
+    if (aloud && voice.on) await Promise.all([speak(p, t, volume), wait(900)]); else { p.speaking = true; await wait(1100 + t.length * 55); p.speaking = false; }
+  }
+  if (p.bubble) p.bubble.until = performance.now() + 600;
 }
 function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voice.engine.stop(); } // voices are on at every start; the box mutes for this visit only
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
-  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0;
+  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.limit = 4 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
   $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkMood').textContent = ''; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
   $('lifeTalkInput').value = ''; $('lifeTalkInput').focus(); voice.engine.unlock(); voice.engine.stop();
@@ -246,22 +256,22 @@ function openTalk(p) {
   } else turn(null); // they speak first, and offer you things to say
 }
 function closeTalk() {
-  const p = talk.who; talk.open = false; $('lifeTalk').classList.remove('open'); document.body.classList.remove('talking'); $('lifeTalkInput').blur(); T.renderer.domElement.focus?.();
+  if (!talk.open) return; const p = talk.who; talk.open = false; talk.closedAt = performance.now(); $('lifeTalk').classList.remove('open'); document.body.classList.remove('talking'); $('lifeTalkInput').blur(); T.renderer.domElement.focus?.();
   if (p?.then && !asleep(p)) { begin(p, { ...p.then, place: p.then.place || p.entry?.place || 'home', hours: 1.5, fromTalk: true }); p.heard = p.entry; } // what was said changes what they do: they go and do it now
   if (p && talk.said) { // they keep one sentence about this talk, for the next time you come by
     const lines = talk.logs.get(p.id).slice(-(talk.fresh + talk.said));
     thinker().recall(p, lines).then((note) => { if (note.length > 12) { p.memory = [...(p.memory || []), note].slice(-3); save(); } }).catch(() => {});
   }
-  if (p) { p.then = null; p.gesture = null; p.mood = null; }
+  if (p) { p.then = null; p.gesture = null; p.mood = null; p.perform = null; }
   if (p && quest.told === p) quest.told = null;
 }
 const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) : null; };
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
 async function turn(text) {
-  const p = talk.who; if (talk.busy || !p) return;
+  const p = talk.who; if (talk.busy || talk.ending || !p) return;
   talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) { line('you', text, 'you'); talk.said++; }
   const waiting = el('p', 'wait', `${p.name} is thinking…`); $('lifeTalkLog').append(waiting); $('lifeTalkLog').scrollTop = 1e6;
-  let reply = null, said = false;
+  let reply = null, said = false; const bye = text != null && /\b(bye|goodbye|farewell|see you|i must go|i have to go|i should go|take care|so long)\b/i.test(text);
   let row = null; const spoken = voice.on ? voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }) : null;
   const onSentence = (piece) => { // each sentence is shown and sent to the voice as soon as the model has written it
     said = true; waiting.textContent = '…';
@@ -272,17 +282,27 @@ async function turn(text) {
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
       reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
-        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, onSentence, onSay });
+        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
   waiting.remove(); talk.busy = false; mind.lastTurn = reply;
   if (!reply) { if (!said) $('lifeTalkLog').append(el('p', 'wait', `${p.name} did not answer (the language model failed). Try again.`)); return; } // no stand-in words: a line is the model's or it is not said
   if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + 5000); } // their reaction is animated now, from the words the model just chose
-  p.mood = reply.mood; if (reply.then) p.then = reply.then;
+  p.mood = reply.mood;
+  if (reply.then) { // you asked for something: they do it. Here and now if it can be done on the spot, with the change of movement shown; otherwise the talk ends and they set off
+    p.then = reply.then; const here = !reply.then.place || reply.then.place === p.entry?.place, words = reply.then.action;
+    if (talk.who === p && talk.open) {
+      const row = el('p', 'acts', here ? `${p.name} ${words} (making the movement…)` : `${p.name} sets off for ${PLACES[reply.then.place].label}: ${words}`); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6;
+      if (here) { p.perform = words; wantMotion(words, { first: true }); const seen = setInterval(() => { if (CLIPS[clipName(words)]) { row.textContent = `▶ ${p.name} ${words}`; clearInterval(seen); } else if (p.perform !== words) clearInterval(seen); }, 300); }
+      else reply.over = true;
+    }
+  }
   if (talk.who !== p || !talk.open) return;
+  if (reply.over) { talk.ending = true; $('lifeTalkOptions').textContent = ''; await talk.speech; await wait(900); if (talk.open && talk.who === p) closeTalk(); return; } // a conversation ends: they said goodbye, or had to get back to work
   $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} ${reply.then.place ? `at ${PLACES[reply.then.place].label}` : 'right here'}`)); $('lifeTalkLog').scrollTop = 1e6;
   $('lifeTalkMood').textContent = reply.mood === 'neutral' ? '' : reply.mood;
-  reply.options.forEach((option, i) => { const b = el('button'); b.append(el('kbd', null, String(i + 1)), option); b.onclick = () => { turn(option); $('lifeTalkInput').focus(); }; $('lifeTalkOptions').append(b); }); // keys 1 to 3 pick one while the text field is empty
+  const offered = reply.options.slice(0, talk.said >= 1 ? 2 : 3); if (talk.said >= 1) offered.push('Goodbye.'); // from your second line on, one of the answers is to take your leave
+  offered.forEach((option, i) => { const b = el('button'); b.append(el('kbd', null, String(i + 1)), option); b.onclick = () => { turn(option); $('lifeTalkInput').focus(); }; $('lifeTalkOptions').append(b); }); // keys 1 to 3 pick one while the text field is empty
 }
 
 // ---- what you see: the panel, the names over heads, the night
@@ -346,7 +366,7 @@ function tick(now) {
   }
   const by = talk.open ? null : nearest(); if (by !== tick.by) { tick.by = by; $('lifeTalkHint').replaceChildren(...(by ? [el('kbd', null, 'E'), `Talk to ${by.name}`] : [])); $('lifeTalkHint').hidden = !by; }
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
-  for (const p of people) if (p.greet && (asleep(p) || now - p.greet.at > 40000 || (!p.greet.said && p.near > 14))) { p.greet = null; p.reroute = true; } // you walked off, or it has gone on long enough: back to work
+  for (const p of people) if (p.greet && (asleep(p) || now - p.greet.at > 60000 || (!p.greet.said && p.near > 14))) { p.greet = null; p.reroute = true; } // you walked off, or it has gone on long enough: back to work
   mingle(now); placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
 
@@ -395,7 +415,7 @@ function arrive() {
       const x = f.x + Math.sin(base + turn) * 5, z = f.z + Math.cos(base + turn) * 5, y = groundAt(x, z, (h) => Math.abs(h - f.y) < 0.5);
       if (y != null) { a.x = x; a.z = z; a.y = y; a.yaw = base + turn + Math.PI; break; }
     }
-    g.p.greet = { line: g.ask ? `${g.line} ${g.ask}` : g.line, ask: g.ask, to: g.to, t: 0, said: false, at: performance.now() };
+    g.p.greet = { line: (g.line.match(/[^.!?…]+[.!?…]*/g) || [g.line]).slice(0, 2).join('').trim() + (g.ask ? ` ${g.ask}` : ''), ask: g.ask, to: g.to, t: 0, said: false, at: performance.now() };
   }
 }
 $('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); clock.started = true; $('lifeGate').remove(); paint(); status(); }; // the click is also what lets the browser play sound
@@ -409,6 +429,7 @@ for (const b of document.querySelectorAll('#lifeSpeed button')) b.onclick = () =
 $('lifeView').onclick = () => { const above = T.walk.on; T.setWalk(!above); if (above) { T.camera.position.set(6, 36, 54); T.controls.target.set(0, 2, 8); T.controls.update(); } $('lifeView').textContent = above ? 'Walk around again' : 'Watch from above'; };
 for (const [button, pane] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) $(button).onclick = () => { const open = $(pane).hidden; for (const [b, q] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) { $(q).hidden = !(open && q === pane); $(b).setAttribute('aria-expanded', String(open && q === pane)); } }; // one pane at a time, so the corner stays small
 $('lifeVoice').checked = voice.on; $('lifeVoice').onchange = () => setVoice($('lifeVoice').checked);
+$('lifeOverheard').checked = voice.overheard; $('lifeOverheard').onchange = () => { voice.overheard = $('lifeOverheard').checked; localStorage.setItem(STORE + ':overheard', voice.overheard ? '1' : '0'); };
 $('lifePrompts').checked = debug.prompts; document.body.classList.toggle('show-prompts', debug.prompts); $('lifePrompts').onchange = () => { debug.prompts = $('lifePrompts').checked; document.body.classList.toggle('show-prompts', debug.prompts); localStorage.setItem(STORE + ':prompts', debug.prompts ? '1' : '0'); paint(); };
 addEventListener('keydown', (e) => { // E (or Enter) beside someone starts a conversation; away from people E is still texgen's own action key
   if ((e.code !== 'KeyE' && e.key !== 'Enter') || e.repeat || !clock.started || talk.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || (e.key === 'Enter' && document.activeElement?.tagName === 'BUTTON') || document.querySelector('dialog[open]')) return; // a button you clicked earlier must not swallow E; Enter on a focused button still presses that button
@@ -420,6 +441,8 @@ for (const type of ['keydown', 'keyup', 'keypress']) $('lifeTalkInput').addEvent
   if (e.key === 'Enter') sayTo($('lifeTalkInput').value);
   else if (/^[1-3]$/.test(e.key) && !$('lifeTalkInput').value) { const b = $('lifeTalkOptions').children[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } } // a number picks an offered answer, unless you are typing
 });
+T.walk.quiet = () => talk.open || performance.now() < (talk.closedAt || 0) + 600; // texgen opens its menu when the pointer lock is lost (which is what Esc does first in a browser): not while a conversation has the screen
+document.addEventListener('pointerlockchange', () => { if (talk.open && !talk.unlocking && !document.pointerLockElement) closeTalk(); }); // Esc with the pointer locked never reaches the page as a key: losing the lock is the signal
 addEventListener('keydown', (e) => { // Esc in a conversation leaves the conversation and does nothing else (outside one it is still texgen's menu key). Caught first, wherever the focus is.
   if (e.key !== 'Escape' || !talk.open) return; e.preventDefault(); e.stopImmediatePropagation(); closeTalk();
 }, true);

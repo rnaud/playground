@@ -364,7 +364,7 @@ function stepFace(fig,dt) {
   if(!fig.expression)return;
   const look=fig.inp?.look,head=fig.st.lookY||0;
   const gaze=fig.previewGaze || (look&&look.z>0?[clampN((Math.atan2(look.x,look.z)-head)*1.5,-1,1),clampN((look.y-fig.R.o.head.y)/Math.max(.5,Math.hypot(look.x,look.z)),-1,1)]:[0,0]);
-  stepExpression(fig.expression,fig.bind?'neutral':fig.emotion||emotionForClip(fig.st.clip),dt,{gaze,speaking:!fig.bind&&(fig.speaking??fig.talk),strength:fig.emotionStrength??1,speechTime:fig.st.t});
+  stepExpression(fig.expression,fig.bind?'neutral':fig.emotion||emotionForClip(fig.st.clip),dt,{gaze,speaking:!fig.bind&&(fig.speaking??fig.talk),strength:fig.emotionStrength??1,speechTime:fig.speaking!=null?fig.expression.time%2.5:fig.st.t});
 }
 const TALKS = new Set(['talk', 'converse', 'laugh', 'emote_amused', 'cheer', 'yawn', 'scared', 'angry']);
 function stepFigures(target, dt) {
@@ -1270,7 +1270,7 @@ $('gameMenu').addEventListener('close', clearInput);
 let pointerWasLocked = false;
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === cv;
-  if (pointerWasLocked && !locked && walk.on && experience.mode === 'play') setMenu(true);
+  if (pointerWasLocked && !locked && walk.on && experience.mode === 'play' && !walk.quiet?.()) setMenu(true); // walk.quiet: a page built on this one (village/) is handling Escape itself
   pointerWasLocked = locked;
 });
 $('playWorld').onchange = (e) => startWorld(e.target.value);

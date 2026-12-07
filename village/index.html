@@ -50,6 +50,7 @@
   #lifeTalkWho { font-size: 16px; } #lifeTalkMood { font-style: normal; font-size: 12px; color: #ffd98a; margin-left: 8px; } #lifeTalkMood:empty { display: none; }
   #lifeTalkLog { max-height: min(22dvh, 170px); overflow: auto; margin-top: 6px; }
   #lifeTalkLog p { margin: 4px 0; } #lifeTalkLog p.you { color: #bcd0ff; } #lifeTalkLog p.wait { color: #8f98ae; font-style: italic; } #lifeTalkLog p.does { color: #9fe6b0; font: 11px/1.4 ui-monospace, monospace; margin: 0 0 4px; }
+  #lifeTalkLog p.acts { color: #8fe0a4; font-style: italic; }
   body:not(.show-prompts) #lifeTalkLog p.does { display: none; }
   #lifeTalkOptions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; } #lifeTalkOptions:empty { display: none; }
   #lifeTalkOptions button { text-align: left; padding: 7px 10px; width: 100%; display: flex; gap: 8px; align-items: baseline; } #lifeTalkOptions button:hover { background: #3a4670; }
@@ -89,6 +90,7 @@
     <div id="lifePeoplePane" class="pane" hidden><div id="lifePeople"></div></div>
     <div id="lifeSettings" class="pane" hidden>
       <label class="check"><input id="lifeVoice" type="checkbox" checked> Voices</label>
+      <label class="check"><input id="lifeOverheard" type="checkbox"> Hear villagers talk to each other</label>
       <label class="check"><input id="lifePrompts" type="checkbox"> Show what the models were asked for (debug)</label>
       <div class="row"><button id="lifeView">Watch from above</button><button id="lifeWrite">Everyone: do something new</button></div>
       <label class="field">Language model <select id="lifeModel" aria-label="Language model"></select></label>
@@ -112,7 +114,7 @@
 <script>
 // Classic script on purpose: the import map has to be in the page before the first module is asked for.
 (async () => {
-  const VERSION = '20261207-zr'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
+  const VERSION = '20261207-zw'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
   const page = new DOMParser().parseFromString(await (await fetch('index.html', { cache: 'no-cache' })).text(), 'text/html'); // texgen's page (the base is ../texgen/)
   const map = page.head.querySelector('script[type="importmap"]'), imports = JSON.parse(map.textContent);
   for (const name of ['life', 'coast', 'planner', 'voice', 'props']) imports.imports[`../village/${name}.js`] = `../village/${name}.js?v=${VERSION}`;

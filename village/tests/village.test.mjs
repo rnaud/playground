@@ -80,3 +80,15 @@ test('stage directions are told apart from words said out loud', async () => {
   assert.ok(!narrated('Bram, what about the jetty?', 'Bram'));
   assert.ok(!narrated('They say a storm is coming.', 'Bram'));
 });
+
+test('a request becomes the action in the visitor\'s own words', async () => {
+  const { asAction } = await import('../planner.js');
+  assert.equal(asAction('Can you dance for me?'), 'dances');
+  assert.equal(asAction('water your plants please'), 'waters the plants');
+  assert.equal(asAction("Let's sing together!"), 'sings');
+  assert.equal(asAction('Pip, do a cartwheel'), 'does a cartwheel');
+  assert.equal(asAction('Could you please catch a fish'), 'catches a fish');
+  assert.equal(asAction('Can you come to the jetty with me?'), null);
+  assert.equal(asAction('What are you making?'), null);
+  assert.equal(asAction('I am a sailor from the north.'), null);
+});
