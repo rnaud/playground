@@ -18,14 +18,15 @@ const PLACE_IDS = Object.keys(PLACES);
 export const MOODS = ['neutral', 'happy', 'amused', 'curious', 'surprised', 'worried', 'sad', 'angry', 'scared', 'shy', 'sleepy', 'proud'];
 const tidyMood = (m) => (MOODS.includes(m) ? m : 'neutral');
 
-const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 } },
-  required: ['place', 'action', 'thought', 'mood', 'hours'] };
+const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, prop: { type: 'string', maxLength: 24 } },
+  required: ['place', 'action', 'thought', 'mood', 'hours', 'prop'] };
 const DECIDE = `You decide the next thing one villager does, on a small island with a harbour. Reply with JSON only:
 - "place": where they go now, one of ${PLACE_IDS.join(', ')}. Usually somewhere other than where they just were; it can be where a neighbour is, to join them.
 - "action": what their body does there, 2 to 5 words starting with a verb, something a mime could act out. Pick what fits their work, their mood and the place. No names, no speech. Never something they have already done today, and not what a neighbour is doing unless they go to join them.
 - "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream.
 - "mood": how they feel, one of ${MOODS.join(', ')}.
-- "hours": how long they stay at it, 1 to 3.`;
+- "hours": how long they stay at it, 1 to 3.
+- "prop": the one object the action is done with or at, standing beside them, named in 1 to 3 words; "nothing" for an action done with the body alone.`;
 
 // Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
 const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
@@ -41,11 +42,14 @@ export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.g
 /** A body movement as the motion model likes it: a few plain lower-case words. */
 export const tidyAction = (text) => String(text || '').split(/[,;]/)[0].replace(/["“”.!*]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40);
 
+/** The object an activity calls for, as plain words ("a workbench"), or '' for none. */
+export const tidyProp = (text) => { const t = String(text || '').replace(/["“”.!*]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 24); return !/[a-z]{3,}/.test(t) || /^(nothing|none|no |n\/a)/.test(t) ? '' : t; };
+
 /** One activity made safe to act on: a real place, a short plain action, a mood the face can show, 1 to 3 hours. Throws if it cannot be used. */
 export function tidyEntry(raw) {
   const action = tidyAction(raw?.action);
   if (!raw || !PLACES[raw.place] || !/^[a-z]{3,}/.test(action)) throw new Error('The activity could not be used.');
-  return { place: raw.place, action, thought: String(raw.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw.mood), hours: Math.max(1, Math.min(3, Math.round(+raw.hours) || 1)) };
+  return { place: raw.place, action, thought: String(raw.thought || '').replace(/\s+/g, ' ').trim().slice(0, 110), mood: tidyMood(raw.mood), hours: Math.max(1, Math.min(3, Math.round(+raw.hours) || 1)), prop: tidyProp(raw.prop) };
 }
 
 /** The JSON object in a reply, without a thinking block or stray words round it. */
@@ -86,6 +90,12 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
     const entry = tidyEntry(JSON.parse(jsonIn(out.choices[0].message.content))); if (late) entry.place = 'home';
     return { entry, seconds: (performance.now() - started) / 1000 };
   }
+  /** One reply held to a JSON schema, for other makers that share this model (maker.js builds objects with it). Returns the parsed reply and how long it took. */
+  const json = (messages, schema, { seed = 1, temperature = 0.5, max_tokens = 700 } = {}) => inTurn(async () => {
+    await load();
+    const started = performance.now(), out = await engine.chat.completions.create({ messages, temperature, top_p: 0.95, max_tokens, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(schema) } });
+    return { value: JSON.parse(jsonIn(out.choices[0].message.content)), seconds: (performance.now() - started) / 1000, tokens: out.usage?.completion_tokens || 0 };
+  });
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
@@ -116,5 +126,5 @@ Each is one short sentence in your own voice, speaking to ${v.name}.`, `${talk}\
     } catch (e) { /* no reaction this turn */ }
     return tidyTurn({ say, mood: staged.mood, does: staged.does, options, then: staged.then }, v.name);
   }
-  return { model, load, next, chat, get ready() { return !!engine; } };
+  return { model, load, next, chat, json, get ready() { return !!engine; } };
 }

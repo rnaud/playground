@@ -14,7 +14,7 @@ test('every villager has a home, a voice and the facts the language model is tol
 
 test('an activity from the model is cleaned, and refused when it names no real place or action', () => {
   const e = tidyEntry(JSON.parse(jsonIn('<think>\n\n</think>\nSure!\n' + JSON.stringify({ place: 'jetty', action: 'Pulls a rope, hard.', thought: ' Heave! ', mood: 'giddy', hours: 9 }))));
-  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3 });
+  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3, prop: '' });
   assert.throws(() => tidyEntry({ place: 'moon', action: 'flies', thought: '', mood: 'happy', hours: 1 })); assert.throws(() => tidyEntry({ place: 'home', action: '', thought: '', mood: 'happy', hours: 1 }));
 });
 
@@ -38,4 +38,15 @@ test('a conversation turn is cleaned: reaction, three distinct options, and a ch
   assert.equal(t.say, 'Come to the feast!'); assert.equal(t.does, 'claps hands'); assert.equal(t.options.length, 3); assert.deepEqual(t.then, { place: 'meadow', action: 'dances happily', thought: 'A feast needs dancing.', mood: 'neutral' }); assert.equal(tidyTurn({ say: 'Ha!', mood: 'amused' }).mood, 'amused'); assert.equal(tidyTurn({ say: 'Ha!', mood: 'giddy' }).mood, 'neutral');
   assert.equal(tidyTurn({ say: 'Hm.', does: '', options: [], then: { place: 'stay', action: 'sits', thought: '' } }).then, null);
   assert.equal(tidyTurn({ say: 'Hm.', then: { place: 'moon', action: 'flies away', thought: '' } }).then, null);
+});
+
+test('an object from the model is a stack of layers the builder can place', async () => {
+  const { tidyObject, layOut, buildObject, OBJECT_SCHEMA, objectMessages } = await import('../maker.js');
+  const spec = tidyObject({ object: 'Small Table.', layers: [{ name: 'leg', shape: 'box', color: 'darkwood', w: 6, h: 60, d: 6, count: 'four', rests: 'on top' }, { name: 'top', shape: 'box', color: 'mauve', w: 84, h: 5, d: 580, count: 'one', rests: 'on top' }, { shape: 'blob' }, { name: 'wheel', shape: 'wheel', color: 'iron', w: 6, h: 40, d: 40, count: 'pair', rests: 'on the ground' }] });
+  assert.equal(spec.object, 'small table'); assert.equal(spec.layers.length, 3); assert.equal(spec.layers[1].color, 'wood'); assert.equal(spec.layers[1].d, 200);
+  const at = layOut(spec), legs = at.filter((p) => p.name === 'leg'), top = at.find((p) => p.name === 'top'), wheels = at.filter((p) => p.name === 'wheel');
+  assert.equal(legs.length, 4); assert.deepEqual(legs.map((p) => [p.x, p.z, p.up])[0], [39, 97, 0]); assert.equal(top.up, 60); // legs under the corners of the top, the top on the legs
+  assert.deepEqual(wheels.map((p) => [p.x, p.up]), [[45, 0], [-45, 0]]); // wheels stand on the ground, outside the top's edges
+  const mesh = buildObject(spec); assert.ok(mesh.userData.triangles > 40); assert.ok(mesh.userData.size[1] <= 2.4 && mesh.userData.size[0] <= 2.01);
+  assert.throws(() => tidyObject({ layers: [{ shape: 'box' }] })); assert.ok(objectMessages('a barrel').at(-1).content.includes('a barrel')); assert.equal(OBJECT_SCHEMA.properties.layers.maxItems, 7);
 });

@@ -4,7 +4,7 @@ Open `/village/` on the local server. The page is texgen's world player showing 
 island), with a village running on top of it. Nothing is added to the world: its seven people are the island's own cast.
 
 Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is written
-or animated by hand, so the village waits behind a loading screen until all three models are in and the
+or animated by hand, so the village waits behind a loading screen until all four models are in and the
 first few body motions exist.
 
 | Part | File | What it does |
@@ -12,6 +12,7 @@ first few body motions exist.
 | Language model | `planner.js` | Decides what each islander does next, and writes every conversation turn: their words, their reaction, your reply options, what they do next. |
 | Motion model | `../texgen/sprong.js` | Makes every motion from words with SprongMotion-14M, at the moment a body needs it, and fits it to the figure. |
 | Voice model | `voice.js`, `voice-worker.js` | Speaks every line with KittenTTS. |
+| Object model | `maker.js` | Builds the thing an islander works at (a cart, a workbench) from a few stacked pieces a second small language model lists. |
 | Scheduler | `life.js` | The plain part: the loading gate, the clock, walking people between places, the panel. |
 
 `coast.js` names the places on the island, who the islanders are (name, role, nature, dream, voice: the facts the language
@@ -47,6 +48,16 @@ Tried through this page on an Apple laptop, seven islanders each:
 | Gemma 3 1B | 7 to 17 s | Slower; days often start at noon and stay in one place. |
 
 Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
+
+**Objects.** Each activity also names a prop, or none. Qwen2.5-Coder 0.5B (276 MB, a second WebLLM model) is asked to
+build it and replies, held to a schema, with 2 to 7 layers from the ground up: shape (box, cylinder, sphere, cone, pyramid,
+ring, log, wheel), colour from a fixed palette, size in centimetres, how many (one, a pair at the edges, four at the corners,
+one along the back) and whether it rests on the layer before or on the ground. `maker.js` works out the positions and
+builds one mesh, each flat face coloured as sunlit or shaded. The prop stands in front of the islander while they work and
+is cleared away when they move on; the same words always give the same object. Two formats were tried on a dozen prompts
+with both LFM2.5 and Qwen-Coder: asking for x/z coordinates gave heaps of unrelated pieces from both; stacked layers hold
+together, and Qwen-Coder's were the more recognisable. They are still toy-block sketches (a crate, a stool and a post read
+well; a boat or a broom often does not), made in 2 to 7 seconds each.
 
 **Moods.** Every activity and every conversation line also carries a mood from the twelve faces of texgen's expression
 engine (happy, curious, worried, proud…). The face shows it, and the mouth moves whenever that islander's voice is playing.
