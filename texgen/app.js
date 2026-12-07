@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WAKER, setWakerPalette, updateWakerLight, drawWakerRamp, softenFigureNormals } from './wind-waker.js';
+import { WAKER_SHADOW, renderWakerShadows } from './waker-shadows.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { generate, resolve, MATERIALS, STYLES, FORMATS, OVERLAYS, CATEGORIES, tmemBytes } from './texgen.js';
@@ -42,11 +43,14 @@ const VERT = `attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying
 attribute float mixk; varying float vMix;
 #endif
 #ifdef WAKER
+uniform mat4 wwShadowMatrix;
 varying float vToonLight;
+varying vec4 vWakerShadow;
 #endif
 uniform float lit; uniform float twoSided; uniform vec3 ambient; uniform vec3 sun; uniform vec3 lightDir;
 void main(){ vUv = uv; vCol = color;
 #ifdef WAKER
+  vWakerShadow = wwShadowMatrix * modelMatrix * vec4(position, 1.0);
   vToonLight = max(dot(normalize(normalMatrix * normal), lightDir), 0.0);
 #endif
   if (lit > 0.5) { // lit at run time per vertex, the way the games light characters (and Mario 64 lights everything)
@@ -61,6 +65,8 @@ const FRAG = `uniform sampler2D map; uniform sampler2D nmap; uniform vec2 size; 
 uniform float time; uniform float glow; uniform float shine; uniform float bump; uniform float lamp; uniform float dual; uniform vec2 scroll; uniform vec2 scroll2; uniform float vi;
 #ifdef WAKER
 varying float vToonLight;
+varying vec4 vWakerShadow;
+uniform sampler2D wwShadowMap; uniform float wwShadowTexel; uniform float wwShadowBias; uniform float wwShadowOn; uniform float wwShadowReady;
 uniform vec3 wwShade; uniform vec3 wwLight; uniform float wwKind; uniform float wwThreshold; uniform float wwSoftness; uniform float wwEnabled;
 #endif
 float bayer(vec2 p){ float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return m[int(mod(p.x, 4.0)) + int(mod(p.y, 4.0)) * 4] / 16.0; }
@@ -93,12 +99,35 @@ void main(){
   // operation. This shader uses an analytic ramp with derivative antialiasing.
   float edge = max(wwSoftness, fwidth(vToonLight));
   float band = smoothstep(wwThreshold - edge, wwThreshold + edge, vToonLight);
-  float level = wwKind > 1.5 ? band : 0.4 + 0.6 * vToonLight;
-  vec3 lighting = mix(wwShade, wwLight, level);
+  // All solid surfaces use two constant light bands. Cast shadows select the
+  // same shadow colour, rather than stacking another black multiplier on it.
+  float visibility = 1.0;
+  vec3 sc = vWakerShadow.xyz / vWakerShadow.w;
+  if (wwShadowOn > 0.5 && wwShadowReady > 0.5 && all(greaterThan(sc, vec3(0.0))) && all(lessThan(sc, vec3(1.0)))) {
+    vec2 pixel = sc.xy / wwShadowTexel - 0.5, f = fract(pixel), p = (floor(pixel) + 0.5) * wwShadowTexel;
+    float depth = sc.z - wwShadowBias * (1.0 + 2.0 * (1.0 - vToonLight));
+    float a = step(depth, texture2D(wwShadowMap, p).r);
+    float b = step(depth, texture2D(wwShadowMap, p + vec2(wwShadowTexel, 0.0)).r);
+    float d = step(depth, texture2D(wwShadowMap, p + vec2(0.0, wwShadowTexel)).r);
+    float e = step(depth, texture2D(wwShadowMap, p + vec2(wwShadowTexel)).r);
+    visibility = mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
+    // Fade the finite shadow coverage at the perimeter, never a hard box.
+    float border = min(min(sc.x, 1.0-sc.x), min(sc.y, 1.0-sc.y));
+    visibility = mix(1.0, visibility, smoothstep(0.0, 0.04, border));
+  }
+  float level = min(band, visibility);
+  vec3 shade = wwKind < 1.5 ? mix(wwShade, wwLight, 0.18) : wwShade;
+  vec3 lighting = mix(shade, wwLight, level);
   if (wwKind < 0.5) lighting = mix(wwShade, wwLight, 0.85);
   if (wwKind > 2.5) lighting = mix(wwShade, wwLight, 0.85);
   lighting = mix(vec3(1.0), lighting, wwEnabled);
   vec3 painted = c.rgb * mix(lighting, vec3(1.0), wwKind < 0.5 ? 0.0 : glow);
+  if (wwKind < 0.5) {
+    vec3 ray = normalize((vec4(vPos, 0.0) * viewMatrix).xyz);
+    float horizon = pow(1.0 - abs(ray.y), 3.0);
+    painted = mix(fogColor * 0.88, mix(fogColor, wwLight, 0.28), horizon);
+    painted = mix(painted, wwLight, c.r * 0.88);
+  }
   float haze = clamp((-vPos.z - fogRange.x) / (fogRange.y - fogRange.x), 0.0, 1.0);
   gl_FragColor = vec4(mix(painted, fogColor, haze), 1.0);
 #ifdef AUDIT
@@ -167,7 +196,8 @@ function makeMaterial(t, double, t2, sky, lit, figure = false) {
   }
   if (state.style === 'ww') {
     (opt.defines ||= {}).WAKER = 1;
-    Object.assign(uniforms, { wwShade: WAKER.shade, wwLight: WAKER.light, wwKind: { value: sky ? 0 : t.kind === 'water' ? 3 : figure ? 2 : 1 }, wwThreshold: WAKER.threshold, wwSoftness: WAKER.softness, wwEnabled: WAKER.enabled, lightDir: WAKER.direction, fogColor: WAKER.sky, vi: { value: 0 }, bump: { value: 0 } });
+    if (figure && uniforms.glow.value < 0.9) uniforms.glow.value = 0;
+    Object.assign(uniforms, { wwShadowMatrix: WAKER_SHADOW.matrix, wwShadowMap: WAKER_SHADOW.map, wwShadowTexel: WAKER_SHADOW.texel, wwShadowBias: WAKER_SHADOW.bias, wwShadowOn: WAKER_SHADOW.enabled, wwShadowReady: WAKER_SHADOW.ready, wwShade: WAKER.shade, wwLight: WAKER.light, wwKind: { value: sky ? 0 : t.kind === 'water' ? 3 : figure ? 2 : 1 }, wwThreshold: WAKER.threshold, wwSoftness: WAKER.softness, wwEnabled: WAKER.enabled, lightDir: WAKER.direction, fogColor: WAKER.sky, vi: { value: 0 }, bump: { value: 0 } });
     if (t2) { t2.texture.generateMipmaps = true; t2.texture.magFilter = THREE.LinearFilter; t2.texture.minFilter = THREE.LinearMipmapLinearFilter; t2.texture.anisotropy = t.texture.anisotropy; t2.texture.needsUpdate = true; }
   }
   if (sky) Object.assign(opt, { depthWrite: false, depthTest: false });
@@ -178,7 +208,8 @@ function makeMaterial(t, double, t2, sky, lit, figure = false) {
 
 /** Generate a texture and wrap it for the viewer. With normal-map lighting on, the painted light is left out. */
 function makeTex(spec, t = { canvas: document.createElement('canvas'), ncanvas: document.createElement('canvas') }) {
-  const r = generate({ ...spec, style: state.style, flat: BUMP.value > 0 || state.style === 'ww', ...(state.style === 'ww' ? { grain: 0, dither: 0, speckle: 0 } : {}) });
+  const skyMask = state.style === 'ww' && ['skyline', 'clouds'].includes(spec.material);
+  const r = generate({ ...spec, ...(skyMask ? { colorA: [0,0,0], colorB: [1,1,1], colorC: null, w: 512, h: 256, contrast: 0 } : {}), style: state.style, flat: BUMP.value > 0 || state.style === 'ww', ...(state.style === 'ww' ? { grain: 0, dither: 0, speckle: 0 } : {}) });
   t.result = r; t.kind = spec.material; t.canvas.width = r.width; t.canvas.height = r.height;
   t.canvas.getContext('2d').putImageData(new ImageData(r.data, r.width, r.height), 0, 0);
   if (t.texture) t.texture.dispose();
@@ -450,7 +481,7 @@ function setAsset(name) {
   $('explore').style.display = a.world ? '' : 'none'; $('worldSeed').style.display = a.seeded ? '' : 'none';
   if (a.seeded) { a.seed = state.wseed; $('wseed').value = a.seed; } // a generated world is built, and its textures listed, for this number
   if (a.world) { state.style = state.style === 'ww' ? 'ww' : a.style; const st = STYLES[state.style]; state.display = { filter: st.filter, wrap: st.wrap, shade: st.shade }; $('spin').checked = false; }
-  group.rotation.y = 0; renderer.setClearColor(state.style === 'ww' ? WAKER.sky.value : a.sky ?? SKY);
+  group.rotation.y = 0; renderer.setClearColor(state.style === 'ww' ? WAKER.background : a.sky ?? SKY);
   const [pos, target] = a.view || [[5, 3.6, 6.5], [0, 1.1, 0]]; camera.position.set(...pos); controls.target.set(...target);
   state.slots = (a.slots ? restyle(a, state.tweaks[name]) : []).map((sp) => ({ seed: state.slots[0]?.seed || 1, ...(typeof sp === 'string' ? { material: sp } : sp) }));
   refresh('all'); syncUI(); shapeUI();
@@ -464,7 +495,7 @@ function setStyle(name) {
   state.slots = state.slots.map((s, i) => ({ ...(typeof authored[i] === 'object' ? authored[i] : {}), material: s.material, seed: s.seed, rot: s.rot, overlay: s.overlay, overlayAmount: s.overlayAmount })); // keep authored face/clothing colours while resetting texture edits
   if (name === 'ww') { $('lowres').checked = false; VI.value = 0; $('bump').checked = false; BUMP.value = LAMP.value = 0; }
   $('bump').disabled = name === 'ww';
-  renderer.setClearColor(name === 'ww' ? WAKER.sky.value : ASSETS[state.asset].sky ?? SKY);
+  renderer.setClearColor(name === 'ww' ? WAKER.background : ASSETS[state.asset].sky ?? SKY);
   resize();
   refresh('all'); syncUI();
 }
@@ -569,7 +600,7 @@ function spawn() {
 function setWalk(on, { capture = false, resume = null } = {}) {
   walk.on = on; controls.enabled = !on; clearInput();
   $('explore').textContent = on ? 'Stop exploring (Esc)' : 'Explore on foot'; $('hud').style.display = on ? '' : 'none'; document.body.classList.toggle('walking', on);
-  if (on && !$('lowres').checked) { $('lowres').checked = true; resize(); } // exploring shows the picture the console would output
+  if (on && state.style !== 'ww' && !$('lowres').checked) { $('lowres').checked = true; resize(); } // exploring shows the picture the console would output
   LAMP.value = on && BUMP.value ? 1 : 0; avatar.visible = avatarShadow.visible = on; if (on) buildAvatar(); walk.stick = [0, 0]; $('stat').style.display = on ? '' : 'none'; if (!on) $('say').style.display = 'none';
   camera.fov = on ? 62 : 45; camera.near = on ? 0.05 : 0.1; camera.updateProjectionMatrix();
   if (on) { $('spin').checked = false; group.rotation.y = 0; group.updateMatrixWorld(true); document.activeElement?.blur(); if (resume) { walk.feet.copy(resume.feet); walk.P = resume.P; walk.focus.copy(resume.focus); walk.yaw = resume.yaw; walk.pitch = resume.pitch; } else spawn(); if (capture) lock(); }
@@ -1126,9 +1157,10 @@ function openWakerStudy() { openDeepDive(); $('wakerStudy').open = true; if (sta
 $('wakerMenu').onclick = openWakerStudy;
 $('wakerApply').onclick = () => { if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); };
 $('wakerCompare').onclick = () => setStyle(state.style === 'ww' ? beforeWaker : 'ww');
-$('wakerPalette').onchange = (e) => { setWakerPalette(e.target.value); drawWakerRamp($('wakerRamp')); if (state.style === 'ww') renderer.setClearColor(WAKER.sky.value); };
+$('wakerPalette').onchange = (e) => { setWakerPalette(e.target.value); drawWakerRamp($('wakerRamp')); if (state.style === 'ww') renderer.setClearColor(WAKER.background); };
 for (const [id, key] of [['wakerThreshold', 'threshold'], ['wakerSoftness', 'softness']]) $(id).oninput = (e) => { WAKER[key].value = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; drawWakerRamp($('wakerRamp')); };
 $('wakerSun').oninput = (e) => { WAKER.azimuth = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + '°'; };
+$('wakerShadows').onchange = (e) => { WAKER_SHADOW.enabled.value = e.target.checked ? 1 : 0; };
 $('wakerLighting').onchange = (e) => { WAKER.enabled.value = e.target.checked ? 1 : 0; };
 drawWakerRamp($('wakerRamp'));
 $('tView').onclick = () => { walk.third = !walk.third; syncPlayUI(); setMenu(false); };
@@ -1136,7 +1168,7 @@ $('tView').onclick = () => { walk.third = !walk.third; syncPlayUI(); setMenu(fal
 // ---- loop
 function resize() {
   const el = renderer.domElement.parentElement, w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight), low = $('lowres').checked;
-  renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(low ? 1 : state.style === 'ww' ? Math.min(2, renderer.capabilities.maxTextureSize / Math.max(w,h)) : Math.min(devicePixelRatio, 2));
   renderer.setSize(low ? 320 : w, low ? Math.round((320 * h) / w) : h, false);
   VI.value = low ? 1 : 0; renderer.domElement.classList.toggle('soft', low || state.style === 'ww'); // VI output and the painted study use smooth canvas scaling
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -1156,6 +1188,7 @@ renderer.setAnimationLoop((now) => {
   if (!ASSETS[state.asset].world) for (const fig of group.userData.figs || []) { fig.clip = state.clip; fig.loop = true; fig.bind = !playing && !LINK.has('ct'); fig.inp = LINK.has('ct') ? { at: +LINK.get('ct') } : { show: true }; } // a figure on show plays the chosen animation on the spot
   stepFigures(group, playing ? dt : 0);
   camera.updateMatrixWorld(); updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse);
+  if (state.style === 'ww') renderWakerShadows(renderer, scene, walk.on ? walk.feet : controls.target, walk.on ? 28 : ASSETS[state.asset].world ? 80 : 4);
   renderer.render(scene, camera);
 });
 
@@ -1182,12 +1215,12 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   names.forEach((n, i) => {
     setPose(n, sampleTimes(n)[which]); group.updateMatrixWorld(true); box.makeEmpty(); for (const m of group.children) if (!m.userData.shadow) box.expandByObject(m); box.expandByPoint(c.set(0, 0, 0)); box.getCenter(c);
     const r = Math.max(H * 0.75, box.getSize(new THREE.Vector3()).length() / 2) * 2.5; camera.position.set(c.x + Math.sin(yaw) * r, c.y + r * 0.28, c.z + Math.cos(yaw) * r); camera.lookAt(c); camera.updateMatrixWorld();
-    updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera);
+    updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); if (state.style === 'ww') renderWakerShadows(renderer, scene, c, ASSETS[state.asset].world ? 80 : 4); renderer.render(scene, camera);
     const q = Math.min(src.width, src.height), cx = (i % cols) * cell, cy = Math.floor(i / cols) * (cell + 16); x.drawImage(src, (src.width - q) / 2, (src.height - q) / 2, q, q, cx, cy, cell, cell); x.fillStyle = '#fff'; x.fillText(C[n].label.replace(/ \(.*/, ''), cx + cell / 2, cy + cell + 11);
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { WAKER, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+window.__texgen = { WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {
@@ -1198,7 +1231,7 @@ window.__texgen = { WAKER, openWakerStudy, updateWakerLight, experience, chooseP
     for (const clip of clips) for (const t of sampleTimes(clip)) for (let yi = 0; yi < 8; yi++) for (const el of [-0.7, 0.1, 0.9]) {
       const yaw = (yi / 8) * Math.PI * 2; group.rotation.y = 0; setPose(clip, t);
       camera.position.set(c.x + Math.sin(yaw) * Math.cos(el) * r * 2.6, c.y + Math.sin(el) * r * 2.6, c.z + Math.cos(yaw) * Math.cos(el) * r * 2.6); controls.target.copy(c); camera.lookAt(c); camera.updateMatrixWorld();
-      updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); if (state.style === 'ww') renderWakerShadows(renderer, scene, c, ASSETS[state.asset].world ? 80 : 4); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 240 && px[i + 1] < 15 && px[i + 2] > 240) n++;
       total += n; if (n) shown++; views.push([n, `asset=${name}&audit&still&clip=${clip}&ct=${t.toFixed(2)}&cam=${camera.position.toArray().map((v) => v.toFixed(2)).join(',')},${c.toArray().map((v) => v.toFixed(2)).join(',')}`]);
     }

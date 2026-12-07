@@ -1,15 +1,15 @@
 // Original procedural textures for the Wind Waker study, not extracted game art.
 import { MATERIALS, STYLES, hash, worley, fbm, util } from './core.js';
 const { fract, sstep, cnt, mod } = util, TAU = Math.PI * 2;
-STYLES.ww = { label: 'Wind Waker study (painted colour + toon light)', w: 64, h: 64, format: 'rgba32', lum: 0.62, contrast: 0.3, sat: 1.08, bevel: 0, grain: 0, speckle: 0, hueShift: 5, dither: 0, wrap: 'repeat', filter: 'linear', shade: 0.12 };
+STYLES.ww = { label: 'Wind Waker study (painted colour + toon light)', w: 64, h: 64, format: 'rgba32', lum: 0.54, contrast: 0.18, sat: 1.0, bevel: 0, grain: 0, speckle: 0, hueShift: 5, dither: 0, wrap: 'repeat', filter: 'linear', shade: 0.12 };
 
-const grass = { A: [91, 0.67, 0.78], B: [104, 0.65, 0.54], make(c) {
+const grass = { A: [87, 0.67, 0.76], B: [104, 0.65, 0.55], make(c) {
   const nx = cnt(4, c.sx), ny = cnt(4, c.sy);
   return (u, v, o) => {
     const x = u * nx, y = v * ny, ix = Math.floor(x), iy = Math.floor(y), a = fract(x), b = fract(y), pick = hash(ix, iy, c.seed);
     const blade = pick > 0.6 && b > 0.35 && b < 0.7 && Math.abs(a - 0.5 - (b - 0.5) * 0.3) < (0.7 - b) * 0.21;
-    o.h = 0.5; o.t = 0.58 + (fbm(u, v, 2, 2, 1, c.seed) - 0.5) * 0.12;
-    o.m = blade ? 0.8 : sstep(0.58, 0.7, fbm(u, v, 2, 2, 1, c.seed + 7)) * 0.23;
+    o.h = 0.5; o.t = 0.5;
+    o.m = blade ? 0.8 : sstep(0.60, 0.62, fbm(u, v, 2, 2, 1, c.seed + 7)) * 0.10;
   };
 } };
 const stone = { A: [42, 0.19, 0.77], B: [218, 0.24, 0.45], make(c) {
@@ -43,3 +43,24 @@ const water = { A: [205, 0.88, 0.66], B: [176, 0.12, 0.98], contrast: 0.12, anim
 for (const [names, recipe] of [[['grass'], grass], [['blocks', 'brick', 'cobble', 'flagstone'], stone], [['planks', 'woodgrain', 'bark'], wood], [['leaves'], leaves], [['water'], water]]) {
   for (const name of names) MATERIALS[name].styles = { ...MATERIALS[name].styles, ww: { ...MATERIALS[name], ...recipe } };
 }
+
+// Quiet albedo: light bands belong to the renderer, not noisy painted relief.
+const rock = { A: [221, 0.17, 0.64], B: [230, 0.29, 0.37], lum: 1, make(c) {
+  const W={}, nx=cnt(2,c.sx), ny=cnt(3,c.sy);
+  return (u,v,o)=>{worley(u,v,nx,ny,c.seed,0.85,W);o.h=.5;o.t=.5+(W.id-.5)*.12;o.m=(1-sstep(.012,.035,W.f2-W.f1))*.82;};
+}};
+const earth = { A: [35,.42,.62], B: [31,.48,.48], lum:1, make(c) {
+  return (u,v,o)=>{o.h=.5;o.t=.5;const a=fbm(u,v,2,2,1,c.seed);o.m=sstep(.57,.61,a)*.2;};
+}};
+const sky = { A:[0,0,0], B:[0,0,1], lum:1, contrast:0, anim:{glow:1}, make(c) {
+  return (u,v,o)=>{
+    const x=fract(u*4),row=Math.floor(u*4),y=v-.34-(hash(row,0,c.seed)-.5)*.24;
+    const d=Math.min(Math.hypot((x-.36)/.18,y/.045),Math.hypot((x-.51)/.16,(y+.018)/.065),Math.hypot((x-.64)/.15,y/.038));
+    o.h=.5;o.t=.5;o.m=(1-sstep(.99,1.01,d))*sstep(.04,.033,y);o.k=0;
+  };
+}};
+for (const [names, recipe] of [[['rock'],rock],[['dirt','mud'],earth],[['sand'],{...earth,A:[43,.30,.90],B:[37,.39,.76]}],[['skyline','clouds'],sky]]) {
+  for(const name of names) if(MATERIALS[name]) MATERIALS[name].styles={...MATERIALS[name].styles,ww:{...MATERIALS[name],...recipe}};
+}
+// Remove per-material boosts inherited from the older recipes.
+for(const name of ['grass','leaves','woodgrain','bark','planks','brick','blocks','cobble','flagstone']) Object.assign(MATERIALS[name].styles.ww,{lum:1,grain:0,speckle:0});

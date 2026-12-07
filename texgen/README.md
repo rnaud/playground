@@ -21,7 +21,7 @@ The browser uses the bundled Three.js r187 files in `vendor/`; no npm install, b
 
 ## Wind Waker exploration
 
-**Menu → Wind Waker · graphics study** opens controls inside Deep dive. Compare looks, adjust the sun and toon edge, try three palettes, or disable light to inspect the base texture. Back to world keeps the chosen look. [Visual study](studies/wind-waker/) includes matched comparisons, measured source findings and limitations. Share `#asset=village&study` or play directly with `#asset=village&style=ww`.
+**Menu → Wind Waker · graphics study** opens controls inside Deep dive. Compare looks, adjust the two-band cel light, toggle directional cast shadows, try three palettes, or disable light to inspect the base texture. The study retains full-resolution rendering when you return to gameplay. Back to world keeps the chosen look. [Visual study](studies/wind-waker/) includes matched comparisons, measured source findings and limitations. Share `#asset=village&study` or play directly with `#asset=village&style=ww`.
 
     node texgen/cli.mjs --style ww --material grass,brick,woodgrain,leaves,water --out /tmp/ww-textures --sheet
 

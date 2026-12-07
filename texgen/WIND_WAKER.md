@@ -39,7 +39,7 @@ Lighting is not just a fixed white directional light. Environment code sets acto
 
 The decoded Outset sheet contains broad painted stone cracks, architectural atlases with bands and trim, large foliage shapes, an opaque ground patch, and several separate intensity/alpha shoreline masks. Small expressive marks sit inside larger quiet colour regions. Link's face, pupils, brows and equipment use different textures and material arrangements. These observations favour deliberate shapes, silhouette, expression and material-specific rules over simply reducing the number of light bands.
 
-Our replacement recipes cover grass, masonry, wood, leaves and water. Other materials still use the existing procedural patterns with the study's reduced grain and contrast; they have not all been re-authored. Texgen's existing low-poly character proportions, rigid pieces, terrain shapes and facial construction remain visibly different from Wind Waker. This experiment tests whether the rendering direction fits them.
+Our replacement recipes cover grass, masonry, rock, dirt, sand, wood, leaves, water and a cloud mask. Other materials still use the existing procedural patterns with the study's reduced grain and contrast; they have not all been re-authored. Texgen's existing low-poly character proportions, rigid pieces, terrain shapes and facial construction remain visibly different from Wind Waker. This experiment tests whether the rendering direction fits them.
 
 ## Water is a separate pipeline
 
@@ -49,10 +49,10 @@ Our water uses original procedural cellular foam, two scrolling samples, and a s
 
 ## Prototype decisions and limits
 
-- Runtime toon light on characters; gentler continuous light on the environment; palette-tinted backdrops and a separate water path. Organic figure normals are smoothed within individual parts so UV seams do not become light seams.
+- Two constant light bands on both characters and scenery, with slightly lighter environment shadows; palette-driven backdrops and a separate water path. Organic figure normals are smoothed within individual parts so UV seams do not become light seams.
 - Three chosen environment palettes, a world-space sun, shared fog colour, adjustable cutoff/softness, and a base-texture switch. Palette RGB values are art direction choices, not sampled original lighting registers.
 - Generated RGBA8 64×64 textures are a convenient browser default, not a claim about GameCube storage. The source sample includes CMPR, indexed and intensity formats.
-- Trilinear mip filtering, up to 4× anisotropy, and a derivative-width floor at toon boundaries reduce texture and lighting shimmer. No screen-space noise or temporal dithering. This is not a guarantee against all aliasing: geometry silhouettes and alpha-cut foliage still need separate treatment; no temporal antialiasing is implemented.
+- Trilinear mip filtering, up to 4× anisotropy, and a derivative-width floor at toon boundaries reduce texture and lighting shimmer. A 2048² directional depth map adds coloured cast shadows, with bilinear comparison filtering, a slope-dependent bias and a texel-snapped light-space origin. Coverage is local (28-unit half-width in play, 80 for world inspection) with a faded boundary; this is a browser approximation, not the original GX shadow system. Gameplay retains the study’s full resolution, with rendering up to 2× CSS dimensions, instead of silently enabling the N64 320-pixel output mode. No screen-space noise or temporal dithering. This is not a guarantee against all aliasing: geometry silhouettes and alpha-cut foliage still need separate treatment; no temporal antialiasing is implemented.
 - No PBR highlights, normal-map relief, generic black outlines, or Wii U HD lighting additions in this study path. N64 look/filter options remain available for the original styles.
 - GLB export contains the static geometry and base textures. This custom browser lighting/water shader is not baked or exported as a portable material. PNG/CLI exports contain only generated texture art.
 - Style changes rebuild the scene as other workbench changes do; player position can resume from Deep dive, but scene actors and collectible state are rebuilt. This is a graphics study, not a saved-game editor.
@@ -97,3 +97,17 @@ node texgen/tests/wind-waker-browser.mjs webkit /tmp/ww-webkit
 ```
 
 Set `PLAYWRIGHT_MODULE` to the installed Playwright module path when it is not available as a package.
+
+## Cel-shading iteration — 7 December
+
+The first prototype used a toon ramp on figures but left scenery on continuous diffuse light, omitted directional cast shadows, and accidentally re-enabled the N64 low-resolution output when returning to gameplay. Those gaps weakened the look considerably. This revision addresses all three, removes partial emissive bypasses from non-emissive face materials, cleans up terrain albedo, and aligns sky/fog colour handling. Existing geometry and animated rigs remain unchanged.
+
+The new `tests/waker-cel-browser.mjs` checks actual rendered pixels on a white sphere for **both** figure and scenery materials. In Chrome and WebKit, approximately 94% of surface pixels occupy the two constant bands; the remaining pixels form the narrow filtered transition. It also verifies that cast-shadow toggling changes the rendered image, reconstructs the same world-space light after camera rotation, and confirms the shadow matrix remains unchanged for a 0.0001-unit translation inside the same shadow texel.
+
+A 60-frame controller run/jump sequence is rendered and captured in both engines. No WebGL errors occurred. Mobile-emulated WebKit also passes the existing 27-character/ten-world experience audit. These checks reduce regressions; they do not establish a perfect perceptual match or prove zero aliasing under every camera and device. The original game's silhouettes, facial materials, two-dimensional toonEX lighting and authored scenery remain distinct from this prototype.
+
+```sh
+# Default server port for this additional audit is 8767.
+node texgen/tests/waker-cel-browser.mjs chromium /tmp/ww-cel-chrome
+node texgen/tests/waker-cel-browser.mjs webkit /tmp/ww-cel-webkit
+```

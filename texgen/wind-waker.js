@@ -2,24 +2,27 @@
 // This is not a GX/TEV emulator, and these colours are chosen, not disc measurements.
 import * as T from 'three';
 export const WAKER_PALETTES = {
-  day: { shade: [0.48, 0.63, 0.72], light: [1.0, 1.0, 0.88], sky: [0.35, 0.73, 0.85] },
+  day: { shade: [0.43, 0.52, 0.64], light: [1.0, 0.98, 0.88], sky: [0.30, 0.67, 0.83] },
   sunset: { shade: [0.52, 0.39, 0.63], light: [1.0, 0.78, 0.48], sky: [0.87, 0.58, 0.48] },
   night: { shade: [0.19, 0.28, 0.49], light: [0.56, 0.75, 0.81], sky: [0.09, 0.19, 0.36] },
 };
 export const WAKER = {
-  shade: { value: new T.Vector3() }, light: { value: new T.Vector3() }, sky: { value: new T.Color() },
+  shade: { value: new T.Vector3() }, light: { value: new T.Vector3() }, sky: { value: new T.Color() }, background: new T.Color(),
   direction: { value: new T.Vector3() }, threshold: { value: 0.5 }, softness: { value: 0.035 }, enabled: { value: 1 },
   palette: 'day', azimuth: 135,
 };
 export function setWakerPalette(name) {
   const p = WAKER_PALETTES[name]; if (!p) return;
-  WAKER.palette = name; WAKER.shade.value.fromArray(p.shade); WAKER.light.value.fromArray(p.light); WAKER.sky.value.setRGB(...p.sky);
+  WAKER.palette = name; WAKER.shade.value.fromArray(p.shade); WAKER.light.value.fromArray(p.light); WAKER.sky.value.setRGB(...p.sky); WAKER.background.setRGB(...p.sky).convertSRGBToLinear();
 }
 setWakerPalette('day');
 const sun = new T.Vector3();
-export function updateWakerLight(camera) {
+export function wakerSunDirection() {
   const a = WAKER.azimuth * Math.PI / 180;
-  sun.set(Math.cos(a), 0.65, Math.sin(a)).normalize();
+  return sun.set(Math.cos(a), 1.0, Math.sin(a)).normalize();
+}
+export function updateWakerLight(camera) {
+  wakerSunDirection();
   WAKER.direction.value.copy(sun).transformDirection(camera.matrixWorldInverse);
 }
 export function drawWakerRamp(canvas) {
