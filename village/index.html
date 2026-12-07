@@ -116,7 +116,7 @@
 <script>
 // Classic script on purpose: the import map has to be in the page before the first module is asked for.
 (async () => {
-  const VERSION = '20261207-zzm'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
+  const VERSION = '20261207-zzs'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
   const page = new DOMParser().parseFromString(await (await fetch('index.html', { cache: 'no-cache' })).text(), 'text/html'); // texgen's page (the base is ../texgen/)
   const map = page.head.querySelector('script[type="importmap"]'), imports = JSON.parse(map.textContent);
   for (const name of ['life', 'coast', 'planner', 'voice', 'props']) imports.imports[`../village/${name}.js`] = `../village/${name}.js?v=${VERSION}`;

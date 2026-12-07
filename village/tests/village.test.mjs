@@ -100,3 +100,10 @@ test('actions lose the padding a small model adds', async () => {
   assert.equal(tidyAction('points ahead keenly towards'), 'points ahead');
   assert.equal(tidyAction('paints a boat'), 'paints a boat');
 });
+
+test('a job names the thing that will stand at the gathering', async () => {
+  const { tidyProp } = await import('../props.js');
+  assert.equal(tidyProp('the fishing boats'), 'rowing boat');
+  assert.equal(tidyProp('prepares the food'), 'clay pot');
+  assert.equal(tidyProp('the lookout post'), 'flagpole');
+});

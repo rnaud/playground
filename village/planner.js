@@ -265,6 +265,14 @@ Never describe anyone, never speak as ${v.name}, never talk about ${v.name}'s wo
       { role: 'user', content: `Today in the village: ${today}. Call out to the visitor:` }] });
     return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
   });
+  /** What an islander walks over to say to the visitor at the gathering, when their job was only ready because the visitor said something. */
+  const thanks = (v, thing, title) => inTurn(async () => {
+    await load();
+    const out = await complete({ temperature: 0.8, max_tokens: 60, messages: [
+      { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}. Earlier today a visitor reminded you to see to ${thing}, your job for ${title}. You did, and it was ready in time. Now ${title} has begun and you see the visitor. Only the words you say out loud, in your own voice: two short sentences to the visitor, owning that it would not have been ready without them, with one particular detail about ${thing}. Plain words, the way you would say it over a fence: no flattery, no blessings.` },
+      { role: 'user', content: 'Say it to the visitor:' }] });
+    return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
+  });
   /** One line said by one islander to another in the middle of their work. said: the exchange so far, [{ who: name, text }]; opener: what the first line is to be about. Each line is written as its speaker, who knows what both of them are doing, so the talk stays on it. */
   const aside = (v, { to, doing = '', theirs = '', today = '', time = '', opener = '', said = [], seed = 1 } = {}) => inTurn(async () => {
     await load();
@@ -322,5 +330,5 @@ Never describe anyone, never speak as ${v.name}, never talk about ${v.name}'s wo
       { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, next, chat, event, needs, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, next, chat, event, needs, thanks, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
 }

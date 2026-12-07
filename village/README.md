@@ -141,6 +141,12 @@ The day's event needs three things to be ready, each one islander's job, made up
 - The gathering knows: people there praise what was ready, grumble about what was not and whose job it was, and say so when it was you who got someone going. Every conversation that day knows how things stand, and each islander knows the plain truth of their own job.
 - Tomorrow remembers: the next day's talk carries yesterday's result, each islander their own part in it, and whoever you got going remembers that you did.
 
+### You can see it
+
+- Where the event will happen, a white ring on the ground marks the place kept for each thing. When a job is done the thing itself stands there: a boat, a pot, a flagpole, chosen from the job's own words (`tidyProp`), or by the model, or a crate. At the gathering an empty ring is a job nobody did.
+- While someone is seeing to their job, that same object stands beside them where they work.
+- If a thing was only ready because of you, its owner thinks of what to say (`planner.thanks`) and, once the event has started and you come within a dozen metres, walks over, waves and says it.
+
 ## Frame rate comes first
 
 A language-model answer asked for all at once holds the page still until it is whole: measured, one frame in 5.5 seconds. So every request is written a word at a time, and between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background (about 56 frames a second while writing, where it was 0.2). Requests still run strictly one after another, conversations first. On the loading screen, before you are in the world, the model runs at full speed.
