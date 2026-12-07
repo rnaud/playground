@@ -3,7 +3,7 @@ export function makeVoice(onStatus = () => {}) {
   let worker = null, next = 1, ctx = null, playing = null, loaded = null; const waiting = new Map(), cache = new Map();
   const ask = (message) => new Promise((resolve, reject) => {
     if (!worker) {
-      worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./voice-worker.js' + new URL(import.meta.url).search, import.meta.url), { type: 'module' }) /* the worker carries this file's version, so both are always from the same deploy */;
       worker.onmessage = ({ data }) => { if (data.type === 'progress') return onStatus(`Fetching the voice model: ${Math.round((100 * data.got) / data.total)}%`); const w = waiting.get(data.id); if (!w) return; waiting.delete(data.id); if (data.type === 'error') w.reject(new Error(data.message)); else w.resolve(data); };
       worker.onerror = (e) => { for (const w of waiting.values()) w.reject(new Error(e.message || 'The voice worker failed to start.')); waiting.clear(); worker = null; loaded = null; };
     }
