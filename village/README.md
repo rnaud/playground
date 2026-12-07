@@ -78,9 +78,23 @@ Nothing is decided on screen at the start. Behind the loading screen the event i
 
 Over every head is the name, what they are doing in plain words (`→ the jetty` while walking, the action once there) and, for a few seconds as they set off, the thought behind it. The motion prompt and object lines stay under the debug box.
 
+## Trades and places
+
+Each islander has a `trade` in `coast.js`: seven or eight things their work consists of, each with the place it is done (Finn mends a net at the jetty, Mira kneads dough at the big cottage). It is a repertoire, not a schedule: four of them, shuffled, are offered to the model each time it decides, next to a few general movements, and it may still think of something else. The place then follows from the action (`placeFor`: the trade first, then what the words are about), because the model is vague about where things are on this island.
+
 ## Villagers talking to each other
 
-When two islanders are at work within a few steps of each other and you are near enough to hear (16 m), the model writes them three lines on a topic drawn at random (`planner.banter`: the event, a favour, news of a neighbour, the visitor…). They turn to face one another and say them in turn in their own voices, quieter the further off you stand, with each line in a bubble over the speaker; their tags read "talking with …". One exchange runs at a time, a pair rests 90 seconds afterwards, and it stops if you start a conversation or either of them moves on. Lines that come back as stage directions rather than speech are thrown away and asked for again.
+When two islanders are at work within a few steps of each other and you are within 22 m, they talk. Who speaks first is given one thing to bring up (`opener` in `life.js`): the other's work, their own, an offer of a hand, a call for help, something to fetch, the day's event, what a third islander is doing right now, or you. Each of the four lines is then written by its speaker (`planner.aside`), who knows what both are doing and with which prop and answers the line before; the next is written while the last is being said. They face one another, speak in their own voices (quieter from further off) with the line in a bubble, and their tags read "talking with …".
+
+Talk has consequences: after an offer of help one takes up the other's work beside them; after "fetch me…" the other walks off to another place and comes back; unless the answer was a no. Each remembers what the other said, so you can ask them about it.
+
+## The gathering
+
+At the event's hour each islander does one of the things people do at a gathering (clapping, dancing, raising a cup: `GATHER`, no two the same), standing in a ring around a prop the model picked for the event, each taking the free place nearest the side they came from. On the jetty, which is too narrow for a ring, they stand in a row.
+
+## Errands
+
+There is always word for you to carry. The islander who meets you asks you to find a neighbour and tell them something (`planner.errand`); it is shown in the corner bar and the neighbour's tag is starred. Walking up and pressing E delivers it as the first thing you say; they answer, often go and act on it, remember that you brought it, and as you leave call after you with word of their own for someone else.
 
 ## Motions
 

@@ -31,7 +31,7 @@ const DECIDE = `You decide the next thing one villager does, on a small island w
 
 // Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
 const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
-const GATHER = ['claps both hands', 'dances on the spot', 'raises a cup', 'waves both arms', 'sings out loud', 'eats from a bowl', 'cheers with raised fists', 'bows low', 'sways side to side', 'beats a drum', 'hands out food', 'points out to sea', 'stamps both feet', 'spins around'];
+export const GATHER = ['claps both hands', 'dances on the spot', 'raises a cup', 'waves both arms', 'sings out loud', 'eats from a bowl', 'cheers with raised fists', 'bows low', 'sways side to side', 'beats a drum', 'hands out food', 'points out to sea', 'stamps both feet', 'spins around'];
 function shuffled(list, seed) { const all = list.slice(), out = []; let x = (seed >>> 0) || 1; while (all.length) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out; }
 function someMoves(seed, n = 7, from = MOVES) { const all = from.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
 
@@ -192,6 +192,18 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
     }
     return '';
   });
+  /** What an islander asks the visitor to go and tell a neighbour: one or two spoken sentences that name the neighbour. '' when the model would not write one. */
+  const errand = (v, to, { doing = '', theirs = '', today = '', seed = 1 } = {}) => inTurn(async () => {
+    await load();
+    for (let n = 0; n < 3; n++) {
+      const out = await engine.chat.completions.create({ temperature: 0.8, top_p: 0.95, max_tokens: 60, seed: (seed + n) >>> 0, messages: [
+        { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. You are a real person with a body and a day's work: right now you are ${doing}.${today ? ` Today in the village: ${today}.` : ''} A friendly visitor is standing with you. You need word taken to your neighbour ${to.name}, ${to.role}, who is ${theirs}. You speak straight to the visitor as "you". Say one or two short sentences, beginning with the words "Could you find ${to.name} and tell", then the one particular thing ${to.name} must hear: something to do with your work or with today. Nothing else.` },
+        { role: 'user', content: `Ask the visitor to carry your message to ${to.name}:` }] });
+      const line = tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
+      if (line.length > 15 && new RegExp(`\\b${to.name}\\b`).test(line) && !/visitor|\bI say\b|["“”]/i.test(line)) return line;
+    }
+    return '';
+  });
   /** Which of texgen's props suits an action, or '' for none: a small request of its own, so that choosing it does not blur the choice of the action. */
   const prop = (v, action, place) => inTurn(async () => {
     await load();
@@ -208,5 +220,5 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
       { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, next, chat, event, hail, aside, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, next, chat, event, hail, aside, errand, prop, recall, json, text, get ready() { return !!engine; } };
 }
