@@ -136,7 +136,7 @@ const nearest = () => { let best = null; for (const p of people) if (p.actor && 
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
   talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0;
-  $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
+  $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkMood').textContent = ''; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
   $('lifeTalkInput').value = ''; $('lifeTalkInput').focus(); voice.engine.unlock(); voice.engine.stop();
   turn(null); // they speak first, and offer you things to say
@@ -176,7 +176,8 @@ async function turn(text) {
   p.mood = reply.mood; if (reply.then) p.then = reply.then;
   if (talk.who !== p || !talk.open) return;
   $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} ${reply.then.place ? `at ${PLACES[reply.then.place].label}` : 'right here'}`)); $('lifeTalkLog').scrollTop = 1e6;
-  for (const option of reply.options) { const b = el('button', null, option); b.onclick = () => turn(option); $('lifeTalkOptions').append(b); }
+  $('lifeTalkMood').textContent = reply.mood === 'neutral' ? '' : reply.mood;
+  reply.options.forEach((option, i) => { const b = el('button'); b.append(el('kbd', null, String(i + 1)), option); b.onclick = () => { turn(option); $('lifeTalkInput').focus(); }; $('lifeTalkOptions').append(b); }); // keys 1 to 3 pick one while the text field is empty
 }
 
 // ---- what you see: the panel, the names over heads, the night
@@ -229,7 +230,7 @@ function tick(now) {
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
     if (p.near < 2.7 && p.state === 'act' && p.entry && p.heard !== p.entry && !talk.open) { p.heard = p.entry; speak(p, p.entry.thought); }
   }
-  const by = talk.open ? null : nearest(); $('lifeTalkHint').textContent = by ? `Press E (or click here) to talk to ${by.name}` : ''; $('lifeTalkHint').hidden = !by;
+  const by = talk.open ? null : nearest(); if (by !== tick.by) { tick.by = by; $('lifeTalkHint').replaceChildren(...(by ? [el('kbd', null, 'E'), `Talk to ${by.name}`] : [])); $('lifeTalkHint').hidden = !by; }
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
   placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
@@ -261,20 +262,36 @@ $('lifeModel').onchange = () => { localStorage.setItem(STORE + ':model', $('life
 $('lifeWrite').onclick = () => { for (const p of people) { p.coming = null; if (p.entry) p.entry.until = clock.hour; } }; // everyone makes up their mind afresh, now
 for (const b of document.querySelectorAll('#lifeSpeed button')) b.onclick = () => { clock.speed = +b.dataset.speed; for (const o of document.querySelectorAll('#lifeSpeed button')) o.classList.toggle('on', o === b); };
 // Walk among them, or watch the whole island from above (texgen's own orbit camera).
-$('lifeView').onclick = () => { const above = T.walk.on; T.setWalk(!above); if (above) { T.camera.position.set(6, 36, 54); T.controls.target.set(0, 2, 8); T.controls.update(); } $('lifeView').textContent = above ? 'Walk' : 'From above'; };
+$('lifeView').onclick = () => { const above = T.walk.on; T.setWalk(!above); if (above) { T.camera.position.set(6, 36, 54); T.controls.target.set(0, 2, 8); T.controls.update(); } $('lifeView').textContent = above ? 'Walk around again' : 'Watch from above'; };
+for (const [button, pane] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) $(button).onclick = () => { const open = $(pane).hidden; for (const [b, q] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) { $(q).hidden = !(open && q === pane); $(b).setAttribute('aria-expanded', String(open && q === pane)); } }; // one pane at a time, so the corner stays small
 $('lifeVoice').checked = voice.on; $('lifeVoice').onchange = () => setVoice($('lifeVoice').checked);
-$('lifePrompts').checked = debug.prompts; $('lifePrompts').onchange = () => { debug.prompts = $('lifePrompts').checked; localStorage.setItem(STORE + ':prompts', debug.prompts ? '1' : '0'); paint(); };
+$('lifePrompts').checked = debug.prompts; document.body.classList.toggle('show-prompts', debug.prompts); $('lifePrompts').onchange = () => { debug.prompts = $('lifePrompts').checked; document.body.classList.toggle('show-prompts', debug.prompts); localStorage.setItem(STORE + ':prompts', debug.prompts ? '1' : '0'); paint(); };
 addEventListener('keydown', (e) => { // E (or Enter) beside someone starts a conversation; away from people E is still texgen's own action key
-  if ((e.code !== 'KeyE' && e.key !== 'Enter') || e.repeat || !clock.started || talk.open || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]')) return;
+  if ((e.code !== 'KeyE' && e.key !== 'Enter') || e.repeat || !clock.started || talk.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || (e.key === 'Enter' && document.activeElement?.tagName === 'BUTTON') || document.querySelector('dialog[open]')) return; // a button you clicked earlier must not swallow E; Enter on a focused button still presses that button
   const p = nearest(); if (p) { e.preventDefault(); e.stopImmediatePropagation(); openTalk(p); }
 }, true);
 $('lifeTalkHint').onclick = () => { const p = nearest(); if (p) openTalk(p); };
 for (const type of ['keydown', 'keyup', 'keypress']) $('lifeTalkInput').addEventListener(type, (e) => { // typing must not walk the player about
   e.stopPropagation(); if (type !== 'keydown') return;
-  if (e.key === 'Enter') sayTo($('lifeTalkInput').value); else if (e.key === 'Escape') closeTalk();
+  if (e.key === 'Enter') sayTo($('lifeTalkInput').value);
+  else if (/^[1-3]$/.test(e.key) && !$('lifeTalkInput').value) { const b = $('lifeTalkOptions').children[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } } // a number picks an offered answer, unless you are typing
 });
-$('lifeTalkClose').onclick = closeTalk;
-{ const keys = document.querySelector('#hud .keys'); if (keys) keys.textContent = keys.textContent.replace('E act', 'E talk / act'); }
+addEventListener('keydown', (e) => { // Esc in a conversation leaves the conversation and does nothing else (outside one it is still texgen's menu key). Caught first, wherever the focus is.
+  if (e.key !== 'Escape' || !talk.open) return; e.preventDefault(); e.stopImmediatePropagation(); closeTalk();
+}, true);
+$('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayTo($('lifeTalkInput').value); $('lifeTalkInput').focus(); };
+// While you talk, the camera leaves its place behind you for a shot over your shoulder that puts their face above the conversation band; it eases back when you leave.
+{ const shot = { k: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() }, p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
+  T.walk.after = (camera, dt) => {
+    const a = talk.open ? talk.who?.actor : null, me = T.avatar.position;
+    if (a) { let ux = a.x - me.x, uz = a.z - me.z; const far = Math.hypot(ux, uz) || 1; ux /= far; uz /= far; const back = 1.7 + Math.max(0, 1.6 - far), tall = a.fig?.R.H || a.tall || 1.6;
+      shot.pos.set(me.x - ux * back - uz * 1.05, me.y + 1.85, me.z - uz * back + ux * 1.05); shot.look.set(a.x - ux * 0.2, a.y + tall * 0.42, a.z - uz * 0.2); } // aimed at their chest, so the head sits in the upper half of the picture
+    shot.k += ((a ? 1 : 0) - shot.k) * Math.min(1, dt * 4.5); if (shot.k < 0.004) { shot.k = 0; return; }
+    p0.copy(camera.position); q0.copy(camera.quaternion); camera.position.copy(shot.pos); camera.lookAt(shot.look); q1.copy(camera.quaternion);
+    const k = shot.k * shot.k * (3 - 2 * shot.k); camera.position.lerpVectors(p0, shot.pos, k); camera.quaternion.slerpQuaternions(q0, q1, k); camera.updateMatrixWorld();
+  };
+}
+{ const keys = document.querySelector('#hud .keys'); if (keys) keys.textContent = keys.textContent.replace('E act', 'E talk / act').replace('Esc menu', 'Esc menu (in a conversation: leave)'); }
 { // speaking instead of typing, where the browser can listen (its own speech recognition, which may use an online service)
   const Hear = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('lifeTalkMic');
   if (!Hear) mic.hidden = true; else mic.onclick = () => { const r = new Hear(); r.lang = 'en-US'; r.interimResults = false; mic.classList.add('on'); r.onresult = (e) => sayTo(e.results[0][0].transcript); r.onend = r.onerror = () => mic.classList.remove('on'); r.start(); };

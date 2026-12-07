@@ -17,9 +17,11 @@ first few body motions exist.
 
 `coast.js` names the places on the island, who the islanders are (name, role, nature, dream, voice: the facts the language
 model is told), and the way between the meadow, the hill and the jetty. `index.html` borrows texgen's page (styles, import
-map, markup) at load time. Texgen carries two small hooks for this: an actor with a `script` function is told where to go,
+map, markup) at load time. Texgen carries three small hooks for this: an actor with a `script` function is told where to go,
 which clip to play and what to say (its stock gestures and lines are then switched off), and a text field marked `data-live`
-does not pause the world while you type. The visitor you walk as is texgen's own character and is not part of the village.
+does not pause the world while you type. A third lets a page frame the camera itself after the
+player has moved (`walk.after`): during a conversation the village uses it for a shot over your shoulder that puts the
+islander's face above the conversation band, and eases back when you leave. The visitor you walk as is texgen's own character and is not part of the village.
 
 ## The language model
 

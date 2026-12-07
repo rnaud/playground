@@ -1335,7 +1335,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (paused()) { renderer.render(scene, camera); return; }
   if ($('animate').checked) TIME.value += dt;
-  if (walk.on) stepWalk(dt); else { avatarShadow.visible = false; if ($('spin').checked) group.rotation.y += 0.004; controls.update(); }
+  if (walk.on) { stepWalk(dt); walk.after?.(camera, dt); /* a page built on this one may frame the shot itself (the village's conversation camera) */ } else { avatarShadow.visible = false; if ($('spin').checked) group.rotation.y += 0.004; controls.update(); }
   const playing = $('animate').checked ? 1 : 0; if (ASSETS[state.asset].world && (playing || walk.on)) stepActors(dt); stepSparks(dt);
   animate(group, LINK.has('phase') ? 1 : playing * (ASSETS[state.asset].character ? 1 : 0.5), LINK.has('phase') ? +LINK.get('phase') : TIME.value * (ASSETS[state.asset].character ? 7 : 3)); // creatures on show move on the spot; in worlds they sway
   if (!ASSETS[state.asset].world) for (const fig of group.userData.figs || []) { fig.clip = state.clip; fig.loop = true; fig.bind = !playing && !LINK.has('ct'); fig.inp = LINK.has('ct') ? { at: +LINK.get('ct') } : { show: true }; } // a figure on show plays the chosen animation on the spot
