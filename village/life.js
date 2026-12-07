@@ -54,7 +54,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
       const out = await thinker().next(p, { day: clock.day, time: forEvent ? `${partOfDay(today.event.hour)} (${hhmm(today.event.hour)})` : `${partOfDay(clock.hour)} (${hhmm(clock.hour)})`, late: !forEvent && clock.hour >= 20, today: eventLine(), join, done: p.history.slice(-5).join('; '), around: n ? '' : around, seed: hash(`${p.id}/${clock.day}/${p.log.length}/${n}/${Math.random()}`) });
       const act = out.entry.action, stale = !join && (!/\s/.test(act) || / and /.test(act) || p.log.some((e) => e.action === act) || people.some((o) => o !== p && (forEvent ? o.joining?.action === act : o.entry?.action === act)) || (!join && out.entry.place !== 'home' && people.filter((o) => o !== p && o.entry?.place === out.entry.place).length >= 4)); // one bare word, two things at once, a repeat, copying a neighbour, or crowding where four already are: ask again
       if (join) { out.entry.event = true; const taken = people.map((o) => o.joining?.action), mine = GATHER.filter((w) => !taken.includes(w)); out.entry.action = mine[hash(p.id + clock.day) % mine.length]; } // at the gathering each does one of the things people do at one, no two the same; the thought is the model's
-      mind.log.push({ who: p.id, ok: true, kept: !stale || n === 2, seconds: +out.seconds.toFixed(1), entry: out.entry }); if (!stale || n === 2) p[slot] = out.entry;
+      mind.log.push({ who: p.id, ok: true, kept: !stale || n === 2, seconds: +out.seconds.toFixed(1), entry: out.entry }); if ((!stale || n === 2) && (forEvent || !asleep(p))) p[slot] = out.entry; // an answer that comes back after bedtime is dropped
     } catch (e) { mind.log.push({ who: p.id, ok: false, error: String(e.message || e) }); }
   }
   p[flag] = false;
@@ -326,8 +326,9 @@ function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; adopt(); if (!clock.started) return;
   const night = clock.hour >= DUSK || clock.hour < DAWN;
   if (people.some((p) => p.actor)) clock.hour += (dt * clock.speed * (night ? 8 : 1)) / HOUR;
-  if (clock.hour >= 24) clock.hour -= 24;
-  if (clock.hour >= DAWN && clock.hour < DAWN + 0.2 && tick.was > DAWN + 1) { clock.day++; for (const p of people) p.log = []; save(); paint(); planDay(); } // a new day, and a new thing to do together
+  if (clock.hour >= 24) { clock.hour -= 24; tick.night = true; }
+  if (tick.night && clock.hour >= DAWN) { tick.night = false; // dawn after a midnight, however fast time is running
+    clock.day++; for (const p of people) p.log = []; save(); paint(); planDay(); } // a new day, and a new thing to do together
   tick.was = clock.hour;
   const ev = today.event; // an hour ahead everyone's part in it is worked out, one after another; when it starts they all set off together
   if (ev && today.called !== clock.day && clock.hour >= ev.hour - 1.2 && clock.hour < ev.hour + 1.5) { today.called = clock.day; (async () => { for (const p of people) await decide(p, true); })(); }
@@ -341,7 +342,7 @@ function tick(now) {
   }
   const by = talk.open ? null : nearest(); if (by !== tick.by) { tick.by = by; $('lifeTalkHint').replaceChildren(...(by ? [el('kbd', null, 'E'), `Talk to ${by.name}`] : [])); $('lifeTalkHint').hidden = !by; }
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
-  for (const p of people) if (p.greet && (now - p.greet.at > 40000 || (!p.greet.said && p.near > 14))) { p.greet = null; p.reroute = true; } // you walked off, or it has gone on long enough: back to work
+  for (const p of people) if (p.greet && (asleep(p) || now - p.greet.at > 40000 || (!p.greet.said && p.near > 14))) { p.greet = null; p.reroute = true; } // you walked off, or it has gone on long enough: back to work
   mingle(now); placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
 
