@@ -14,6 +14,7 @@ import { makePlayer, stepPlayer } from './player.js';
 import { PLAYABLE, playLabel, playerScale, playerClip, playerAnimationSpeed } from './playable.js';
 import { measure } from './measure.js';
 import { makeRig, makeState, play, update, parentRel, CLIPS, CLIP_GROUPS, PARENT } from './anim.js';
+import { sprongEngine, retarget, makeClip } from './sprong.js';
 
 const ASSETS = { ...PROPS, ...CHARACTERS, ...MONSTERS, ...WORLDS };
 const LINK = new URLSearchParams(location.hash.slice(1)), AUDIT = LINK.has('audit'); // #audit paints every inside face magenta: a hole in a model shows at once
@@ -444,8 +445,35 @@ function clipsOnShow() { return [...(group.userData.figs || [])][0]?.R.clips || 
 function fillClips() {
   const sel = $('clip'), C = clipsOnShow(); if (sel._for !== C) { sel._for = C; sel.innerHTML = ''; for (const gname of [...new Set(Object.values(C).map((c) => c.group || 'Animations'))]) { const og = document.createElement('optgroup'); og.label = gname; for (const [name, c] of Object.entries(C)) if ((c.group || 'Animations') === gname) og.append(new Option(c.label, name)); sel.append(og); } }
   if (!C[state.clip]) state.clip = C.walk ? 'walk' : C.move ? 'move' : Object.keys(C)[0]; sel.value = state.clip;
+  $('sprong').hidden = C !== CLIPS; // described motions are human: creatures keep their own few clips
 }
 $('clip').onchange = () => { state.clip = $('clip').value; $('animate').checked = true; for(const f of group.userData.figs||[]){f.emotion=null;f.speaking=null;} };
+// ---- text to motion (sprong.js, ANIMATION.md): a described action becomes one more animation in the list, for every person.
+// Deep link: #asset=woman&motion=waves+with+the+right+hand (&take=3 &seconds=4 &travel &loop).
+{ const ideas = ['waves with the right hand', 'a person walks forward', 'jumps up high', 'sits down', 'dances', 'throws a punch', 'bows', 'turns around'], say = (text) => { $('sprongStatus').textContent = text; };
+  let engine, busy = false, made = 0, last = null;
+  const show = (name) => { $('clip')._for = null; state.clip = name; fillClips(); $('animate').checked = true; for (const f of group.userData.figs || []) { f.emotion = null; f.speaking = null; play(f.st, name, true); } };
+  async function go(another) {
+    if (busy) return;
+    const prompt = $('sprongPrompt').value.trim() || $('sprongPrompt').placeholder; if (another) $('sprongSeed').value = ((+$('sprongSeed').value || 0) + 1) % 2147483648;
+    const seconds = Math.min(10, Math.max(0.5, +$('sprongSeconds').value || 4)), seed = Math.max(0, Math.floor(+$('sprongSeed').value || 0)), loop = $('sprongLoop').checked;
+    busy = true; $('sprongGo').disabled = $('sprongAgain').disabled = true; say('Loading the motion model…');
+    try {
+      engine ||= sprongEngine((p) => say(p.stage === 'download' ? `Downloading the model: ${Math.round((100 * p.got) / p.total)}%` : 'Starting the model…'));
+      await engine.load(); say('Animating…');
+      const motion = await engine.generate({ prompt, seconds, seed, loop }), name = `sprong${++made}`;
+      last = { name, motion, track: retarget(motion), label: `“${prompt}” · take ${seed}`, loop };
+      CLIPS[name] = makeClip(last.track, { label: last.label, loop, travel: $('sprongTravel').checked }); show(name);
+      say(`${motion.seconds.toFixed(1)} s of motion made in ${(motion.ms / 1000).toFixed(1)} s.${motion.unknown.length ? ` Words the model does not know: ${motion.unknown.join(', ')}.` : ''}`);
+    } catch (error) { say(`That did not work: ${error.message}`); }
+    busy = false; $('sprongGo').disabled = $('sprongAgain').disabled = false;
+  }
+  for (const idea of ideas) { const b = document.createElement('button'); b.textContent = idea; b.onclick = () => { $('sprongPrompt').value = idea; go(); }; $('sprongIdeas').append(b); }
+  $('sprongGo').onclick = () => go(); $('sprongAgain').onclick = () => go(true); $('sprongPrompt').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  $('sprongTravel').onchange = () => { if (last && CLIPS[last.name]) { CLIPS[last.name] = makeClip(last.track, { label: last.label, loop: last.loop, travel: $('sprongTravel').checked }); if (state.clip === last.name) show(last.name); } };
+  window.__sprong = { go, get last() { return last; }, figs: () => [...(group.userData.figs || [])], pose: (t) => setPose(state.clip, t), get busy() { return busy; } }; // for the console and the checks
+  if (LINK.get('motion')) setTimeout(() => { $('sprongPrompt').value = LINK.get('motion'); if (LINK.has('take')) $('sprongSeed').value = +LINK.get('take') || 0; if (LINK.has('seconds')) $('sprongSeconds').value = +LINK.get('seconds') || 4; $('sprongTravel').checked = LINK.has('travel'); $('sprongLoop').checked = LINK.has('loop'); if (!$('sprong').hidden) go(); }, 0);
+}
 const fill = (sel, entries) => { sel.innerHTML = ''; for (const [v, l] of entries) sel.add(new Option(l, v)); };
 fill($('style'), Object.entries(STYLES).map(([k, v]) => [k, v.label]));
 for (const [label, set] of [['Objects', PROPS], ['Characters', CHARACTERS], ['Monsters', MONSTERS], ['Test worlds', WORLDS]]) { const g = document.createElement('optgroup'); g.label = label; for (const [k, v] of Object.entries(set)) g.append(new Option(v.label, k)); $('asset').append(g); }
@@ -1306,6 +1334,7 @@ renderer.setAnimationLoop((now) => {
   animate(group, LINK.has('phase') ? 1 : playing * (ASSETS[state.asset].character ? 1 : 0.5), LINK.has('phase') ? +LINK.get('phase') : TIME.value * (ASSETS[state.asset].character ? 7 : 3)); // creatures on show move on the spot; in worlds they sway
   if (!ASSETS[state.asset].world) for (const fig of group.userData.figs || []) { fig.clip = state.clip; fig.loop = true; fig.bind = !playing && !LINK.has('ct'); fig.inp = LINK.has('ct') ? { at: +LINK.get('ct') } : { show: true }; } // a figure on show plays the chosen animation on the spot
   stepFigures(group, playing ? dt : 0);
+  followShow();
   camera.updateMatrixWorld(); updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse);
   if (state.style === 'ww') renderWakerShadows(renderer, scene, walk.on ? walk.feet : controls.target, walk.on ? 28 : ASSETS[state.asset].world ? 80 : 4);
   renderer.render(scene, camera);
@@ -1323,6 +1352,16 @@ else if (ASSETS[state.asset].castFamily && state.style === 'ww') experience.worl
 if (LINK.has('study')) { $('wakerStudy').open = true; setStyle('ww'); }
 if (LINK.has('study') || LINK.has('dive') || LINK.has('cam') || LINK.has('audit') || !ASSETS[state.asset].world) openDeepDive();
 else { experience.world = state.asset; setWalk(true); syncPlayUI(); }
+/** A described motion that covers ground would walk out of the picture: the shadow stays under the figure and the camera goes along with it. */
+const _went = new THREE.Vector3(), _goes = new THREE.Vector3(), _origin = new THREE.Vector3();
+function followShow() {
+  const fig = [...(group.userData.figs || [])][0], on = fig && !fig.R.beast && !fig.bind && !ASSETS[state.asset].world && fig.R.clips[fig.st.clip]?.sprong;
+  if (!on && !_went.lengthSq()) return;
+  if (on) { const e = fig.st.M.root.elements; _goes.set(e[12], 0, e[14]).applyMatrix4(fig.base); _goes.y = 0; } else _goes.set(0, 0, 0);
+  for (const m of group.children) if (m.userData.shadow) m.position.copy(_goes);
+  group.updateMatrixWorld(); group.localToWorld(_goes).sub(group.getWorldPosition(_origin)); _goes.y = 0;
+  camera.position.add(_goes).sub(_went); controls.target.add(_goes).sub(_went); _went.copy(_goes);
+}
 /** Six moments of a clip that between them show all of it. */
 function sampleTimes(clip) { const c = clipsOnShow()[clip], g = c.gait, span = clip === 'run' && [...(group.userData.figs || [])][0]?.R.originalRun ? 0.5 : c.dur || (g ? Math.abs(g.stride) / (g.v * g.duty) : 1.5); return [0, 1, 2, 3, 4, 5].map((i) => (c.dur ? 0.06 + (i / 5) * 0.9 : i / 6) * span); }
 /** Show the figure on screen at one moment of a clip, exactly as the clip gives it. */
@@ -1340,7 +1379,19 @@ function sheet(which = 3, yaw = 0.6, cell = 170, cols = 9) {
   });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { CAST, varyCast, openCastStudy, openEmotionStudy, previewEmotion, EMOTIONS, playerActing, expressEmotion, stepFigures, WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+/** Film strips: each named clip as a row of n moments from start to end, seen from one fixed place, so travel, height and floor contact can be compared along the row. */
+function strip(clips = [state.clip], n = 8, yaw = 0.6, cell = 150) {
+  const C = clipsOnShow(), cv = document.createElement('canvas'), x = cv.getContext('2d'), src = renderer.domElement, keep = [camera.position.clone(), controls.target.clone(), camera.aspect, group.rotation.y];
+  cv.width = n * cell; cv.height = clips.length * (cell + 16); cv.id = 'sheet'; cv.style.cssText = 'position:fixed;left:0;top:0;z-index:50;max-width:100vw;max-height:100vh;background:#223;cursor:pointer'; cv.onclick = () => cv.remove(); cv.title = 'Click to close';
+  const H = [...(group.userData.figs || [])][0]?.R.H || 1.5, c = new THREE.Vector3(0, H * 0.5, 0), r = H * 2.3; group.rotation.y = 0; x.font = '11px sans-serif'; x.fillStyle = '#fff';
+  clips.forEach((name, row) => { const span = C[name].dur || 4; for (let i = 0; i < n; i++) {
+    setPose(name, (i / (n - 1)) * span * 0.98); group.updateMatrixWorld(true); camera.position.set(c.x + Math.sin(yaw) * r, c.y + r * 0.2, c.z + Math.cos(yaw) * r); camera.lookAt(c); camera.updateMatrixWorld();
+    updateWakerLight(camera); LIGHT_SUN.value.copy(SUN_WORLD).transformDirection(camera.matrixWorldInverse); if (state.style === 'ww') renderWakerShadows(renderer, scene, c, 4); renderer.render(scene, camera);
+    const q = Math.min(src.width, src.height); x.drawImage(src, (src.width - q) / 2, (src.height - q) / 2, q, q, i * cell, row * (cell + 16), cell, cell); }
+    x.fillText(C[name].label, 6, row * (cell + 16) + cell + 11); });
+  camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); group.rotation.y = keep[3]; controls.update(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
+}
+window.__texgen = { strip, CAST, varyCast, openCastStudy, openEmotionStudy, previewEmotion, EMOTIONS, playerActing, expressEmotion, stepFigures, WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {

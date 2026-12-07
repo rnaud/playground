@@ -33,6 +33,37 @@ Verification: `node --test texgen/tests/*.test.mjs`; `tests/motion-browser.mjs` 
 frames of running, stopping, a real jump and a reversal side flip; `tests/experience-browser.mjs webkit` checks
 mobile layouts, touch jumping and all 27 playable characters. See the [motion audit](audits/hero-motion/).
 
+## Animate from text
+
+Under **Animation**, *Animate from text* turns a described action ("waves with the right hand", "sits down", "jumps up
+high") into one more clip in the list, for every person. It runs in the browser: [SprongMotion-14M](https://huggingface.co/SegerEnd/SprongMotion-14M)
+by Seger Endendijk (Apache-2.0) in its WebAssembly runtime, in a worker (`sprong-worker.js`). The 128 KB runtime is
+vendored in `vendor/sprongmotion/`; the 33 MB model is fetched from Hugging Face on first use, checked against its
+published SHA-256 and kept in the browser's cache. A 4 s clip takes about half a second.
+Deep link: `#asset=woman&motion=waves+with+the+right+hand` (`&take=3`, `&seconds=4`, `&travel`, `&loop`).
+
+The model gives 22 joint positions at 20 fps on its own skeleton. `sprong.js` does not play that skeleton. Each frame
+is read as a pose in the terms above (hips and chest turned, hands in arm lengths from the shoulder, feet in leg lengths
+from where they stand, toe pitch, knee and elbow directions), and the usual solver fits it to the figure. So the same
+clip works on the agent, the ogre and the round hero, hands stay out of bellies, skirts drape and soles stay on the floor.
+
+- "Standing" is the model's own stance at ease, measured from its output (`STAND`), not its zero pose, whose head and
+  toe bones point forward. A figure in that stance stands as it was built.
+- The model's left is the figure's +x side (`R` in `anim.js`): both face +z.
+- Height off the ground is scaled by body height, not leg length, or a short-legged toon would hop a few centimetres.
+  A frame is airborne only once a toe pointed straight down would clear the floor.
+- **Cover ground** moves the figure as the motion travels (the pose key `x` was added for this); the viewer's shadow
+  and camera follow. Off, it stays over the spot but still turns. **Seamless loop** asks the model for a cycle.
+
+What it does not do: the head only nods and tilts (one head joint gives no turn of the face), fingers do not move,
+creatures are left out, and on a very round toon a hand raised beside the head is pushed forward of it. The model
+itself misses sometimes: try another take or other words, one action per prompt.
+
+Checks: `tests/sprong.test.mjs` (a synthetic skeleton through the retargeter and solver); in the console,
+`__texgen.strip([clip names], 8)` draws film strips of clips from a fixed camera and `__sprong.last` holds the last
+motion. Measured on 14 generated clips across the 24 people: no sole under the floor, and planted feet slide about
+0.1 to 0.2 % of body height a frame while walking.
+
 ## What the games have, and what we had
 
 Counted from the models' own animation lists (the models themselves are not in this repository):
@@ -68,7 +99,7 @@ After a study of procedural motion (a gait clock, foot placement, two-bone IK, s
 - **Held things** stay upright in a hand that carries them, and that hand gestures less; a one-handed gesture is
   mirrored to the free hand.
 
-## The clips (65)
+## The clips (65, plus any you describe)
 
 - **Moving:** idle, walk, run, tiptoe, walk backwards, sidestep, lurch, chase, push, carry overhead, hold overhead, turn on the spot, yawn, stretch, crouch, crawl, skid.
 - **Jumping:** jump, double jump, triple jump, backflip, side flip, long jump, fall, land, ground pound, wall kick, ledge hang, climb up, dive, belly slide, slide kick.

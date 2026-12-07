@@ -54,14 +54,14 @@ export function makeRig(j, s = 1) {
 }
 
 // ---- poses. Lengths are in leg lengths (hips, feet), arm lengths (hands) or heights (root); angles in radians.
-//  rx ry rz: the whole body turned (about the feet, or about mid-body as `mid` goes to 1); y z: lifted, moved forward
+//  rx ry rz: the whole body turned (about the feet, or about mid-body as `mid` goes to 1); x y z: moved to its +x side, lifted, moved forward
 //  hx hy hz, hrx hry hrz: hips moved and turned; cx cy cz: chest turned on the hips; nx ny nz: head turned on the chest
 //  per side S: aSx aSy aSz the hand, from the shoulder in the chest's frame (x out to the side, y up, z forward), with weight aSw
 //  (0 keeps the figure's own arm pose, swung forward by aSs), elbow towards aSpx aSpy aSpz; fSx fSy fSz the foot from where it
 //  stands (x out, y up, z forward), toe down by fSp, turned out by fSw, knee out by fSk
 //  gr 1: on the ground (nothing may go under the floor), 2: resting on it wherever the pose leaves the body (a roll), 0: in the air; stow: held things put away
 //  sq squash; grip 1: a held prop is aimed by gx gy gz (in the chest's frame) instead of staying upright; look: how much the head may follow a target
-const DEF = { rx: 0, ry: 0, rz: 0, y: 0, z: 0, mid: 0, hx: 0, hy: 0, hz: 0, hrx: 0, hry: 0, hrz: 0, cx: 0, cy: 0, cz: 0, nx: 0, ny: 0, nz: 0, sq: 1, grip: 0, gx: 0, gy: 0, gz: 0, look: 1, gr: 1, stow: 0, use: 0 };
+const DEF = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0, mid: 0, hx: 0, hy: 0, hz: 0, hrx: 0, hry: 0, hrz: 0, cx: 0, cy: 0, cz: 0, nx: 0, ny: 0, nz: 0, sq: 1, grip: 0, gx: 0, gy: 0, gz: 0, look: 1, gr: 1, stow: 0, use: 0 };
 for (const [S] of SIDES) Object.assign(DEF, { [`a${S}x`]: 0.2, [`a${S}y`]: -0.9, [`a${S}z`]: 0.1, [`a${S}w`]: 0, [`a${S}s`]: 0, [`a${S}px`]: 0.5, [`a${S}py`]: -0.3, [`a${S}pz`]: -1, [`f${S}x`]: 0, [`f${S}y`]: 0, [`f${S}z`]: 0, [`f${S}p`]: 0, [`f${S}w`]: 0, [`f${S}k`]: 0 });
 const KEYS = Object.keys(DEF);
 const arm = (p, S, x, y, z, w = 1, px, py, pz) => { p[`a${S}x`] = x; p[`a${S}y`] = y; p[`a${S}z`] = z; p[`a${S}w`] = w; if (px != null) { p[`a${S}px`] = px; p[`a${S}py`] = py; p[`a${S}pz`] = pz; } };
@@ -224,7 +224,7 @@ export function makeState(clip = 'idle', R) {
 export function play(st, name, again = false, clips = CLIPS) { if (!clips[name] || (st.clip === name && !again)) return; st.runExitWeight = st.runWeight || 0; st.from = st.last && (st.last.nodes ? { gr: st.last.gr, nodes: Object.fromEntries(Object.entries(st.last.nodes).map(([k, v]) => [k, { ...v }])) } : { ...st.last }); if (st.from && !st.from.nodes) for (const key of ['rx', 'ry', 'rz']) st.from[key] -= TAU * Math.round(st.from[key] / TAU); /* a finished flip is upright again: the next clip must not fade back through a whole turn */ st.fade = st.from ? 0 : 1; st.clip = name; st.t = 0; st.done = false; }
 
 /** The same pose with left and right exchanged. */
-function mirror(p) { const q = { ...p }; for (const key of KEYS) { const m = /^([af])([RL])(.*)$/.exec(key); if (m) q[key] = p[m[1] + (m[2] === 'R' ? 'L' : 'R') + m[3]]; } for (const key of ['ry', 'rz', 'hx', 'hry', 'hrz', 'cy', 'cz', 'ny', 'nz']) q[key] = -p[key]; return q; }
+function mirror(p) { const q = { ...p }; for (const key of KEYS) { const m = /^([af])([RL])(.*)$/.exec(key); if (m) q[key] = p[m[1] + (m[2] === 'R' ? 'L' : 'R') + m[3]]; } for (const key of ['ry', 'rz', 'x', 'hx', 'hry', 'hrz', 'cy', 'cz', 'ny', 'nz']) q[key] = -p[key]; return q; }
 /** The pose of a clip at a time, with nothing added: what the audit and the collision check look at. */
 export function poseOf(R, name, t, ph, show = true, climb) {
   const clip = CLIPS[name] || CLIPS.idle, g = gaitFor(R, clip), p = { ...DEF }, tt = clip.dur ? min(t, clip.dur) : t;
@@ -280,7 +280,7 @@ function solve(R, P, st, ease) {
   const sq = P.sq, sw = 1 / sqrt(max(0.3, sq)); st.sq = sq; st.ground = ground; st.rest = P.gr > 1.5; st.stowed = P.stow > 0.5; st.scale = [sw, sq, sw];
   let hips, chest, head, Qh, Qc, Qhd, map, legs, floor, qhi0;
   for (let pass = 0; pass < (R.toon ? 2 : 1); pass++) {
-    map = (x) => x.sub(piv).applyQuaternion(Qr).add(piv).add(V(0, lift, P.z * H)); floor = 0; // the floor is where the figure stands, however it is turned
+    map = (x) => x.sub(piv).applyQuaternion(Qr).add(piv).add(V(P.x * H, lift, P.z * H)); floor = 0; // the floor is where the figure stands, however it is turned
     hips = map(o.hips.clone().add(V(P.hx * L, P.hy * L, P.hz * L))); Qh = Qr.clone().multiply(euler(P.hrx, P.hry, P.hrz));
     chest = o.chest.clone().sub(o.hips).applyQuaternion(Qh).add(hips); Qc = Qh.clone().multiply(euler(P.cx, P.cy, P.cz));
     head = o.head.clone().sub(o.chest).applyQuaternion(Qc).add(chest); Qhd = Qc.clone().multiply(euler(R.toon ? max(P.nx, -0.6) : P.nx, P.ny, P.nz)); // a big head with no neck only tips back so far

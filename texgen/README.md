@@ -83,6 +83,7 @@ polygons, stretched textures, dark tinted vertex colours, bowls with a landmark)
 ## Characters and live worlds
 
 - `anim.js` is the skeleton, the 65 procedural animations and the solver (see [ANIMATION.md](ANIMATION.md)).
+- `sprong.js` and `sprong-worker.js` turn a described action into a clip with SprongMotion-14M, in the browser (ANIMATION.md, Animate from text).
 - `characters.js` builds figures with the two recipes the games use (see [CHARACTERS.md](CHARACTERS.md)): `toon` for Mario 64 style and `folk` for Ocarina style.
 - **Character shape sliders:** pick a character and change height, head size, build, belly, limb lengths, hands, feet, slouch, arm pose, stance and hair; the model is rebuilt from the new measurements.
 - **Swappable features:** hair style, length and colour, facial hair, eyes, mouth, nose, ears, skin tone, outfit and its colours, and a "Random character" button.
