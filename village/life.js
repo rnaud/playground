@@ -242,7 +242,7 @@ function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voi
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
-  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.limit = 5 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
+  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.busy = false; talk.limit = 5 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
   if (p.actor) T.walk.P.facing = Math.atan2(p.actor.x - T.walk.feet.x, p.actor.z - T.walk.feet.z); // you turn to them
   $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkMood').textContent = ''; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
@@ -270,8 +270,12 @@ const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) :
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
 async function turn(text) {
   const p = talk.who; if (talk.busy || talk.ending || !p) return;
-  talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) { line('you', text, 'you'); talk.said++; }
+  talk.busy = true; const id = talk.turnId = (talk.turnId || 0) + 1; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; // the input is yours again as soon as they start to speak (below); a line sent then makes this turn the old one
+  if (text != null) { const mine = el('p', 'you'); mine.append(el('b', null, 'You'), document.createTextNode(' ' + text)); $('lifeTalkLog').append(mine); talk.said++; }
   const waiting = el('p', 'wait', `${p.name} is thinking…`); $('lifeTalkLog').append(waiting); $('lifeTalkLog').scrollTop = 1e6;
+  await talk.settled; if (id !== talk.turnId || talk.who !== p || !talk.open) { waiting.remove(); return; } // their line before this one may still be being written: it has to be in the record first
+  const log = talk.logs.get(p.id), history = log.slice(); if (text != null) log.push({ who: 'you', text });
+  let settle; talk.settled = new Promise((r) => { settle = r; }); const current = () => id === talk.turnId && talk.open && talk.who === p;
   let reply = null, said = false; const bye = text != null && /\b(bye|goodbye|farewell|see you|i must go|i have to go|i should go|take care|so long)\b/i.test(text);
   let row = null, real = null;
   // Your own line is said first, in your voice, while the model is already writing the answer; their voice follows when you have finished.
@@ -279,18 +283,19 @@ async function turn(text) {
   const ready = mine.then(() => { real = voice.on && talk.open && talk.who === p ? voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }) : null; });
   const spoken = voice.on ? { push: (t) => ready.then(() => real?.push(t)), end: () => ready.then(() => real?.end()) } : null;
   const onSentence = (piece) => { // each sentence is shown and sent to the voice as soon as the model has written it
-    said = true; waiting.textContent = '…';
+    said = true; waiting.textContent = '…'; if (current()) talk.busy = false; // they have started speaking: you may answer, or cut in
     if (talk.who === p && talk.open) { if (!row) { row = el('p'); row.append(el('b', null, p.name), document.createTextNode('')); $('lifeTalkLog').insertBefore(row, waiting); } row.lastChild.textContent += ' ' + piece; $('lifeTalkLog').scrollTop = 1e6; }
     spoken?.push(piece);
   };
-  const onSay = (say) => { waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; talk.speech = spoken ? spoken.end().then(() => { if (p.speaking) p.speaking = false; }) : Promise.resolve(); };
+  const onSay = (say) => { settle(); waiting.textContent = current() ? 'Thinking of what you might say…' : ''; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; talk.speech = spoken ? spoken.end().then(() => { if (p.speaking) p.speaking = false; }) : Promise.resolve(); };
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
       reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
-        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
+        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', stale: () => !current(), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
-  waiting.remove(); talk.busy = false; mind.lastTurn = reply;
+  settle(); waiting.remove(); if (!current()) return; // you have already said something else, or left: nothing more of this turn is shown
+  talk.busy = false; mind.lastTurn = reply;
   if (!reply) { if (!said) $('lifeTalkLog').append(el('p', 'wait', `${p.name} did not answer (the language model failed). Try again.`)); return; } // no stand-in words: a line is the model's or it is not said
   if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + 5000); } // their reaction is animated now, from the words the model just chose
   p.mood = reply.mood;

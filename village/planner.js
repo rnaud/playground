@@ -151,7 +151,7 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
-  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, busy = '', onSentence = () => {}, onSay = () => {} }) {
+  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, busy = '', stale = () => false, onSentence = () => {}, onSay = () => {} }) {
     await load();
     const tail = /^Qwen3/.test(model) ? ' /no_think' : '', turnNo = history.filter((h) => h.who === 'you').length + (text == null ? 0 : 1);
     const known = !!memory || history.length > 0;
@@ -182,10 +182,11 @@ Only the words that come out of your mouth: two short sentences at most. No narr
       { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. You are talking with a visitor. Only the words that come out of your mouth: one short sentence, in your own voice, no narration.` },
       ...past, { role: 'user', content: text == null ? 'Hello!' : text }, { role: 'assistant', content: said.join(' ') }, { role: 'user', content: `(${ask})${tail}` }] });
       const line = (String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').match(/[^.!?…]+[.!?…]+/g) || []).map((x) => x.trim()).find(ok); if (line) emit(line); } catch (e) { /* the reply stands as it is */ } };
-    if (wrap) await more(`You have chatted long enough and your work is waiting. Tell the visitor you must get back to work now, and say goodbye.`, (x) => x.length > 8);
+    if (stale()) { /* the visitor has already spoken again: say no more */ } else if (wrap) await more(`You have chatted long enough and your work is waiting. Tell the visitor you must get back to work now, and say goodbye.`, (x) => x.length > 8);
     else if (!leave && said.length < 3 && !/\?/.test(said.join(' ')) && (text == null || turnNo % 2 === 1)) await more('Now ask the visitor one short question: about themselves, or about what they just said. Only the question.', (x) => /\?$/.test(x) && x.length > 8);
     const say = said.join(' '); onSay(say);
     const talk = [...history.slice(-3).map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`), ...(text == null ? [] : [`Visitor: ${text}`]), `${v.name}: ${say}`].join('\n');
+    if (stale()) return { ...tidyTurn({ say, options: [] }, v.name), over: false }; // nothing is staged for a turn that has been overtaken
     let after = {}, next = {};
     const remark = text != null && ((/\?\s*$/.test(text) && !/^\s*(can|could|will|would|shall|let'?s|why don'?t|how about|please)\b/i.test(text)) || /^\s*(tell|say|what|who|why|how|where|when|which|do you|did|is|are|hello|hi|hey|thanks?|thank you|yes|no|i am|i'm|my)\b/i.test(text)); // a question or a remark is not a request, whatever the staging says
     const request = text != null && !remark && !leave && /\b(can you|could you|will you|would you|please|let'?s|let us|shall we|why don'?t|how about|you should|want you to|come|go|bring|show me|help|follow|take|make|try|give|fetch|water|build|dance|sing|sit|row|fish|cook|clean|pick|carry|meet|join|race|play|paint|sweep|dig|climb|mend|fix|do|show|jump|spin|wave|clap|bow|kneel|run|walk|throw|kick|stretch|hop|skip|lie down|sleep|eat|drink|draw|hammer|saw|chop|push|pull|lift|stand|turn around|cartwheel|juggle|march|salute|pray|cheer|laugh|cry)\b/i.test(text); // only words that ask for something can change what they do next
@@ -200,7 +201,7 @@ Only the words that come out of your mouth: two short sentences at most. No narr
 "thought": one short sentence ${v.name} might say while doing it.` : ''}` },
         { role: 'user', content: `${talk}\n\n${text == null ? 'The visitor has not said anything yet.' : `The visitor's last line: "${text}"`}${tail}` }] })).choices[0].message.content));
     } catch (e) { /* no staging this turn: the words stand on their own */ }
-    if (!leave && !wrap) try { // and one, written as the visitor, offers things to say back (not when the talk is ending)
+    if (!leave && !wrap && !stale()) try { // and one, written as the visitor, offers things to say back (not when the talk is ending)
       next = JSON.parse(jsonIn((await engine.chat.completions.create({ temperature: 0.8, top_p: 0.95, max_tokens: 110, response_format: { type: 'json_object', schema: JSON.stringify(REPLIES) }, messages: [{ role: 'system', content: `You are a friendly, curious visitor who has just come ashore on a small island, in the middle of a conversation with ${v.name}, ${v.role}. Write three different short things you could say to ${v.name} next. You speak as yourself ("I") straight to ${v.name} ("you"); each is one short spoken sentence. Reply with JSON only:
 "warm": your own answer to what ${v.name} just said or asked you.
 "ask": your question about one detail ${v.name} just mentioned.
