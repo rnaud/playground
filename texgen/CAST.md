@@ -8,7 +8,7 @@ The [visual study](studies/wind-waker/#cast) compares our eight original familie
 
 Wind Waker does not use a universal “small person with a big head.” The relationships between masses matter more than a single head multiplier. A narrow waist below a broad chest, a wide pelvis below small shoulders, and a large forward head above a compact body describe different people even with all colours removed.
 
-The references are official character illustrations reproduced in the [Grandma gallery](https://zeldawiki.wiki/wiki/Grandma), [pirate crew gallery](https://zeldawiki.wiki/wiki/Tetra%27s_Pirate_Crew), and [Outset character sheet](https://pbs.twimg.com/media/FQOWBTnWYAId5YC.jpg), alongside the original Link resources inspected for the rendering study. The HD Grandma render is used for shape, not its added lighting. The initial pass used qualitative silhouette observations. The torso correction below adds direct neutral-pose geometry and joint measurements from six extracted body models. The generated recipes remain original interpretations. No Nintendo model, texture, or reference image is included in the generator or the published comparison.
+The references are official character illustrations reproduced in the [Grandma gallery](https://zeldawiki.wiki/wiki/Grandma), [pirate crew gallery](https://zeldawiki.wiki/wiki/Tetra%27s_Pirate_Crew), and [Outset character sheet](https://pbs.twimg.com/media/FQOWBTnWYAId5YC.jpg), alongside the original Link resources inspected for the rendering study. The HD Grandma render is used for shape, not its added lighting. The initial pass used qualitative silhouette observations. The torso correction below adds direct neutral-pose geometry and joint measurements from six extracted body models. The generated recipes remain original interpretations. No Nintendo model or texture is included in the generator. The study publishes labeled, texture-free renders of original geometry for direct comparison.
 
 | Reference contrast | Shape relationship | Generator consequence |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The first pass exposed the right controls but still imposed an older torso const
 
 The follow-up decoded the original neutral-pose geometry for Link (`Link/bdl/cl.bdl`, 2,874 triangles), Grandma (`Ba/bdlm/ba.bdl`, 785), the shared large-pirate body (`P1/bdl/p1.bdl`, 582), Rose's body (`Ob/bdl/ob.bdl`, 534), Mesa/Abe's shared body (`Ym/bdlm/ym.bdl`, 730), and Sturgeon (`Aj/bdlm/aj.bdl`, 839). Detached heads are absent from the shared body archives; these are body comparisons, not total-height comparisons. Their T-pose arms were excluded by choosing slices below the armpits. Clothing and attached details remain in the slices.
 
-`analysis/wind_waker_bodies.py` reconstructs the INF1 joint hierarchy, JNT1 neutral transforms, DRW1 rigid/envelope matrices, EVP1 inverse binds, VTX1 positions and SHP1 GX primitives. It rejects non-unit joint scales instead of pretending to implement J3D segment-scale compensation; every inspected joint has unit scale. The local front/side renders were reviewed against the reference art. No original mesh or rendered original-body sheet is published.
+`analysis/wind_waker_bodies.py` reconstructs the INF1 joint hierarchy, JNT1 neutral transforms, DRW1 rigid/envelope matrices, EVP1 inverse binds, VTX1 positions and SHP1 GX primitives. It rejects non-unit joint scales instead of pretending to implement J3D segment-scale compensation; every inspected joint has unit scale. The local front/side renders were reviewed against the reference art. No original mesh is published. The direct reference sheet contains only rendered front and side views of Link, Grandma and the large-pirate body.
 
 In five of these bodies, the original waist pivot lies **20–30% of the way from the thigh root to the shoulder**, versus the first generated recipe's visible waist at roughly 38–40%. Measurements: Link 30.1%, Grandma 20.2%, large pirate 23.0%, Rose 23.0%, Mesa/Abe 25.9%. Sturgeon is the more compressed exception at 11.8%. This is a joint relationship, not a universal anatomical definition of a waist.
 
@@ -76,6 +76,20 @@ python3 texgen/analysis/wind_waker_bodies.py /path/Link/bdl/cl.bdl /tmp/link-bod
 ```
 
 The existing `dtk` extraction instructions in [WIND_WAKER.md](WIND_WAKER.md) apply to `Ba.arc`, `P1.arc`, `Ob.arc`, `Ym.arc` and `Aj.arc` as well. Format references: [noclip J3DLoader](https://github.com/magcius/noclip.website/blob/2cebac2a5d1d7c44535397a14f51e764ca823767/src/Common/JSYSTEM/J3D/J3DLoader.ts); [original Grandma actor](https://github.com/zeldaret/tww/blob/ebb9a6cca231f82e3f9addea9b058f2d1b68b88e/src/d/actor/d_a_npc_ba1.cpp); [shared large-pirate actor](https://github.com/zeldaret/tww/blob/ebb9a6cca231f82e3f9addea9b058f2d1b68b88e/src/d/actor/d_a_npc_p1.cpp).
+
+## Shoulder and joint correction
+
+The [direct reference comparison](studies/wind-waker/index.html#originals) pairs original neutral geometry with our generated front/side views. Height is normalized per row, poses differ (T-pose versus lowered arms), and the headless pirate source is compared with a neck-cropped generated body. It is a shape study, not a recreation of original lighting or textures.
+
+Remaining differences are visible: Wayfarer has a flatter head in profile and wider ears; Harbor grandmother has a boxier head, stronger back lean and larger exposed feet; Shipwright lacks the original pirate chest projection and carefully shaped shoulder/forearm contours. Those differences remain art work rather than being hidden by the shading comparison.
+
+Original decoded vertex records include chest/shoulder envelopes: Link has 72 chest/right-shoulder and 64 chest/left-shoulder records; Grandma has 17 backbone/right-shoulder records, and the large pirate 31 right and 30 left. These are decoded vertex records, not unique welded-vertex counts. They confirm that the original attachment blends across joints.
+
+Our coastal shoulder balls were removed. The upper sleeve now blends from a chest-anchored root into the upper arm, and the torso shoulder ring covers that root. The sleeve and torso remain separate surfaces; this repairs separation without claiming to reproduce Nintendo's tailored topology.
+
+The V/W wrist and ankle artifacts came from four-sided trim intersecting six-sided limbs, compounded by mismatched shoe rings and overlapping knee caps. Bands now partition one loft into adjacent materials with identical seam positions and normals. Knee and boot boundaries share matching six-sided rings, attached to the parent joint during bending. Toe flare rotates below the ankle while the ankle ring stays aligned.
+
+`tests/joints.test.mjs` checks six matching vertices at each elbow, cuff, knee, ankle-trim and boot seam, then verifies they stay coincident during run, jump, happy, scared and greeting clips. It covers eight families and the two coastal aliases, both default and seeded proportions. Flat-color and final-light captures, raised-arm poses and real controller run/jump sequences supplement the numerical checks. All 34 unit tests and the mobile WebKit cast audit passed for this revision.
 
 ## A cast that responds
 

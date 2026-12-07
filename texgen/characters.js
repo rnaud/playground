@@ -61,6 +61,15 @@ function handOf(hb, hl, wr, s, curl) {
 }
 /** Mark the vertices of a tube that sit on its joint ring: they stay with the bone above while the rest turns (see CHARACTERS.md). */
 const ringOf = (g, on) => { const p = g.attributes.position, f = new Uint8Array(p.count); for (let i = 0; i < p.count; i++) f[i] = on(p.getX(i), p.getY(i), p.getZ(i)) ? 1 : 0; return f; };
+/** Split a coloured band out of a surface, preserving its shared positions/normals.
+ * An overlaid tube with a different polygon count cuts through the limb as V/W edges. */
+function surfaceBand(g, boundary=.5) {
+  const sets=[[],[]],uv=g.attributes.uv;
+  for(let i=0;i<uv.count;i+=3)sets[(uv.getY(i)+uv.getY(i+1)+uv.getY(i+2))/3<boundary?0:1].push(i,i+1,i+2);
+  return sets.map(ids=>{const out=new THREE.BufferGeometry();for(const [key,a] of Object.entries(g.attributes)){const data=ids.flatMap(i=>Array.from(a.array.slice(i*a.itemSize,(i+1)*a.itemSize)));out.setAttribute(key,new THREE.Float32BufferAttribute(data,a.itemSize));}return out;});
+}
+const lastRing = g => Uint8Array.from({length:g.attributes.uv.count},(_,i)=>g.attributes.uv.getY(i)>.999?1:0);
+
 /** An arm the way Ocarina skins one: two tubes that share the ring at the joint, tilted half way round the bend, so the
  *  elbow has no gap and needs no caps. up: rings above the joint (y from -l1 to 0), lo: rings below it (y from -l2 to 0), jr: radius at the joint. */
 function bent(up, lo, jr, n, l1, bend) {
@@ -280,7 +289,7 @@ function folk(o0) {
         ring(waistY-F(.008),waistW*.98,waistD*.98,waistZ),ring(waistY,waistW,waistD,waistZ),
         ring(y(.65),cw*.5,cd*.5+bust,lz(y(.65))+cd*.035+bust),
         ring(y(.89),Math.max(cw*.48,shX+ua0*.65),cd*.46,sz),
-        ring(shY+ua0*.55,shX*.65+F(.01),cd*.35,sz),ring(shY+ua0*.55+F(.035),F(.042),F(.04),sz),ring(shY+ua0*.55+F(.045),.01,.01,sz)
+        ring(shY+ua0*.55,Math.max(shX+ua0*.75,cw*.5),Math.max(cd*.40,ua0*1.15),sz),ring(shY+ua0*.55+F(.035),F(.042),F(.04),sz),ring(shY+ua0*.55+F(.045),.01,.01,sz)
       ],o.section);
       const lower=parts.find(p=>p.slot===S.legs);lower.geometry.dispose();
       if(o.skirt!=null){
@@ -308,23 +317,44 @@ function folk(o0) {
       const A = { lean: 0.14, bend: 0.3, fwd: sl * 0.2, ...o.arms, ...(s > 0 ? o.armR : o.armL) }, lean = A.lean + o.pose[0], bend = Math.min(2.1, Math.max(0, A.bend + o.pose[1])); // past about 120 degrees the shared elbow ring would fold through itself
       const sh = [s * shX, shY - ua * 0.45, sz], arm = { bone: 'arm' + SD(s) }, hg = (g, lower) => hang(g, sh, s * lean, A.fwd, lower ? l1 : 0, bend, -s * (A.turn || 0)); // turn: the whole arm twisted about its own length, so a bent forearm crosses the body
       arms[s] = { ...arm, hg, l1, l2 }; armJoints(rig, SD(s), sh, s * lean, A.fwd, l1, l2, bend, -s * (A.turn || 0));
-      // arm: two 4-sided tubes sharing the elbow ring; shoulder closed, wrist open under the cuff
-      const [upper, fore, ring] = bent([[-l1 * 0.2, ua * (o.puff ? 1.6 : 1.2)], [ua * 0.3, ua * 1.0], [ua * 0.9, 0.01]], [[-l2 * 1.03, 0.01], [-l2, fa * 0.7], [-l2 * 0.4, fa * 1.12]], (ua + fa) * 0.47, limbSides, l1, bend); // closed at the wrist too, inside the hand
-      parts.push({ ...arm, slot: S.body, double: true, geometry: hg(upper) });
-      if(o.coastal) parts.push({...arm,slot:S.body,geometry:at(ball(ua*1.07,ua*.85,ua*1.07,8,4),...sh)}); // round the shoulder without changing the elbow ring
-      const low = { bone: 'fore' + SD(s) }, hand = { bone: 'hand' + SD(s) };
-      parts.push({ ...low, fixed: ring, slot: o.sleeves === false ? S.skin : S.body, double: true, geometry: hg(fore) }); // drawn from both sides, as the upper arm is: a tightly folded elbow shows no inside
-      parts.push({ ...low, slot: 7, geometry: hg(open(loft([[-l2 * 1.02, fa * 0.84], [-l2 * 0.84, fa * 0.93]], 4)), true) }); // cuff
+      // Arm tubes share the elbow ring; the coastal shoulder root blends into the chest.
+      const loRings=o.coastal?[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.84,fa*.812],[-l2*.4,fa*1.12]]:[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.4,fa*1.12]];
+      const [upper, fore, ring] = bent([[-l1 * 0.2, ua * (o.puff ? 1.6 : 1.2)], [ua * 0.3, ua], [ua * 0.9, 0.01]],loRings,(ua+fa)*.47,limbSides,l1,bend);
+      const shoulderWeights=o.coastal?Float32Array.from({length:upper.attributes.position.count},(_,i)=>{const u=Math.max(0,Math.min(1,(upper.attributes.position.getY(i)+l1*.32)/(l1*.32+ua*.3)));return u*u*(3-2*u);}):null;
+      parts.push({ ...arm, fixed:shoulderWeights, slot:S.body, double:true, geometry:hg(upper) });
+      const low={bone:'fore'+SD(s)},hand={bone:'hand'+SD(s)};
+      if(o.coastal){
+        const [cuff,sleeve]=surfaceBand(fore);fore.dispose();
+        parts.push({...low,fixed:lastRing(sleeve),slot:o.sleeves===false?S.skin:S.body,double:true,geometry:hg(sleeve)});
+        parts.push({...low,slot:7,double:true,geometry:hg(cuff)});
+      }else{
+        parts.push({...low,fixed:ring,slot:o.sleeves===false?S.skin:S.body,double:true,geometry:hg(fore)});
+        parts.push({...low,slot:7,geometry:hg(open(loft([[-l2*1.02,fa*.84],[-l2*.84,fa*.93]],4)),true)});
+      }
       const [palm, thumb] = handOf(hb, hl, fa, s, (s > 0 ? o.curlR : o.curlL) ?? o.curl ?? 0.5);
       parts.push({ ...hand, slot: S.hands, geometry: hg(at(palm, 0, -l2, 0), true) }, { ...hand, slot: S.hands, geometry: hg(at(thumb, 0, -l2, 0), true) });
       rig.grip[SD(s)] = hung([0, -l1 - (l2 + hl * 0.42) * Math.cos(bend), (l2 + hl * 0.42) * Math.sin(bend)], sh, s * lean, A.fwd, -s * (A.turn || 0)); // the middle of the palm: where a held thing sits
       const stride = o.skirt != null ? Math.min(1, Math.atan2(F(o.hem[1]) * 0.36 - F(o.shin), Math.max(0.01, hipY - Math.max(F(o.skirt), ankY))) / 0.5) : 1; // under a skirt the legs take steps short enough to stay inside the hem
       const lx = s * (o.skirt != null ? Math.min(F(o.legX), F(o.hem[0]) * 0.3 - F(o.shin) * 0.5) : F(o.legX)), leg = { bone: 'thigh' + SD(s) }, kn = kneeY - hipY, an = ankY - hipY; rig.hip[SD(s)] = [lx, hipY, 0]; rig.kn[SD(s)] = [lx, kneeY, 0]; rig.an[SD(s)] = [lx, ankY, 0]; rig.stride = stride;
-      parts.push({ ...leg, slot: o.skirt != null ? S.skin : S.legs, geometry: at(loft([[kn - knR * 0.7, 0.01], [kn, knR], [kn * 0.45, thR], [-F(0.02), thR * 1.1], [F(0.01), 0.01]], limbSides), lx, hipY, 0) }); // thigh, down to the shared knee ring and closed below it: the cap is the kneecap when the leg folds
-      const shinG = loft([[an - F(0.012), 0.01], [an, shR * 0.72], [kn - (kn - an) * 0.35, shR * 1.15, shR * 1.2, -shR * 0.25], [kn, knR], [kn + knR * 0.6, 0.01]], limbSides), calf = { bone: 'shin' + SD(s) };
-      parts.push({ ...calf, fixed: ringOf(shinG, (x, yy) => yy > kn - 1e-5), slot: o.skirt != null || o.socks ? S.skin : S.legs, geometry: at(shinG, lx, hipY, 0) }); // shin with a calf
-      parts.push({ ...calf, slot: 7, geometry: at(open(loft([[an - F(0.005), shR * 0.97], [an + F(0.035), shR * 0.9]], 4)), lx, hipY, 0) }); // boot top
-      parts.push({ bone: 'foot' + SD(s), slot: S.feet, geometry: at(loft([[0, 0.01, 0.01, fl * 0.22], [0.004, fw * 0.5, fl * 0.5, fl * 0.22], [fh * 1.1, fw * 0.46, fl * 0.42, fl * 0.16], [ankY * 1.05, shR * 0.85, shR * 0.9, 0], [ankY * 1.12, 0.01, 0.01, 0]], 5).rotateY(s * 0.2), lx, 0, 0) }); // shoe: a 5-sided wedge, blunt toe
+      if(o.coastal){
+        // Thigh and calf meet at the SAME knee ring; no intersecting end caps.
+        parts.push({...leg,slot:o.skirt!=null?S.skin:S.legs,double:true,geometry:at(loft([[kn,knR],[kn*.45,thR],[-F(.02),thR*1.1],[F(.01),.01]],limbSides),lx,hipY,0)});
+        const calfY=kn-(kn-an)*.35,bandY=Math.min(an+F(.035),an+(calfY-an)*.45),u=(bandY-an)/(calfY-an);
+        const shin=loft([[an-F(.012),.01],[an,shR*.72],[bandY,shR*(.72+(.43*u)),shR*(.72+(.66*u)),-shR*.25*u],[calfY,shR*1.15,shR*1.2,-shR*.25],[kn,knR]],limbSides);
+        const [trim,calf]=surfaceBand(shin);shin.dispose();
+        parts.push({bone:'shin'+SD(s),fixed:lastRing(calf),slot:o.skirt!=null||o.socks?S.skin:S.legs,double:true,geometry:at(calf,lx,hipY,0)});
+        parts.push({bone:'shin'+SD(s),slot:7,double:true,geometry:at(trim,lx,hipY,0)});
+        // The boot has an open ankle ring weighted to the shin, matching its
+        // radius and angular phase. Turn the toe, never the attachment ring.
+        const shoe=loft([[0,.01,.01,fl*.22],[.004,fw*.5,fl*.5,fl*.22],[fh*1.1,fw*.46,fl*.42,fl*.16],[ankY,shR*.72,shR*.72,0]],limbSides,(j,x,y,z)=>{const a=s*.2*Math.max(0,1-y/ankY),c=Math.cos(a),sn=Math.sin(a);return[x*c+z*sn,y,z*c-x*sn];});
+        parts.push({bone:'foot'+SD(s),fixed:lastRing(shoe),slot:S.feet,double:true,geometry:at(shoe,lx,0,0)});
+      }else{
+        parts.push({ ...leg, slot: o.skirt != null ? S.skin : S.legs, geometry: at(loft([[kn - knR * 0.7, 0.01], [kn, knR], [kn * 0.45, thR], [-F(0.02), thR * 1.1], [F(0.01), 0.01]], limbSides), lx, hipY, 0) });
+        const shinG=loft([[an-F(.012),.01],[an,shR*.72],[kn-(kn-an)*.35,shR*1.15,shR*1.2,-shR*.25],[kn,knR],[kn+knR*.6,.01]],limbSides),calf={bone:'shin'+SD(s)};
+        parts.push({...calf,fixed:ringOf(shinG,(x,yy)=>yy>kn-1e-5),slot:o.skirt!=null||o.socks?S.skin:S.legs,geometry:at(shinG,lx,hipY,0)});
+        parts.push({...calf,slot:7,geometry:at(open(loft([[an-F(.005),shR*.97],[an+F(.035),shR*.9]],4)),lx,hipY,0)});
+        parts.push({bone:'foot'+SD(s),slot:S.feet,geometry:at(loft([[0,.01,.01,fl*.22],[.004,fw*.5,fl*.5,fl*.22],[fh*1.1,fw*.46,fl*.42,fl*.16],[ankY*1.05,shR*.85,shR*.9,0],[ankY*1.12,.01,.01,0]],5).rotateY(s*.2),lx,0,0)});
+      }
     }
     if (o.extras) o.extras(parts, { H, F, hs, hw, hd, hc, hz, sz, shX, shY, hipY, neckY, head, arms, cw, cd, pw, pd, y, rig }, seed);
     for (const g of hatFor(hat, hw, hs, hd)) parts.push({ ...head, slot: o.hatSlot, geometry: at(g, 0, hc, hz) });
