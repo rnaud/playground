@@ -48,15 +48,26 @@ export function tidyPlan(raw) {
 /** The JSON object in a reply, without a thinking block or stray words round it. */
 export const jsonIn = (text) => { const t = String(text).replace(/<think>[\s\S]*?(<\/think>|$)/g, ''), a = t.indexOf('{'), b = t.lastIndexOf('}'); return a >= 0 && b > a ? t.slice(a, b + 1) : t; };
 
+/** A spoken reply from what the model wrote: no thinking block, name tag, stage directions or quotes, and it ends on a whole sentence. */
+export function tidyReply(text, name = '') {
+  let t = String(text).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/\*[^*]*\*|\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (name) t = t.replace(new RegExp(`^${name}\\s*:\\s*`, 'i'), '');
+  t = t.replace(/^["“']+|["”']+$/g, '').trim();
+  if (t.length > 220) { const cut = t.slice(0, 220), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? ')); t = end > 40 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…'; }
+  return t || 'Hm.';
+}
+
 /** load() fetches the model; plan(villager, { day, yesterday }) writes one day. onStatus(text, fraction) reports the download. */
 export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {}) {
-  let engine = null, loading = null;
+  let engine = null, loading = null, line = Promise.resolve();
+  const inTurn = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; }; // one request at a time: the engine holds a single conversation state
   const load = () => (loading ||= (async () => {
     if (!hasWebGPU()) throw new Error('This browser has no WebGPU, which the language model needs.');
     const webllm = await import('./vendor/web-llm/index.js');
     engine = await webllm.CreateMLCEngine(model, { initProgressCallback: (p) => onStatus(p.text, p.progress) });
   })().catch((e) => { loading = null; throw e; }));
-  async function plan(v, { day = 1, yesterday = null } = {}) {
+  const plan = (v, o) => inTurn(() => writePlan(v, o)), chat = (v, o) => inTurn(() => answer(v, o));
+  async function writePlan(v, { day = 1, yesterday = null } = {}) {
     await load();
     const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. This is day ${day}.${yesterday ? ` Yesterday they: ${yesterday}.` : ''} Write today's entries.${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
     const request = { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], temperature: 0.9, top_p: 0.95, max_tokens: 800, seed: (day * 7919 + v.name.length * 104729) >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(SCHEMA) } };
@@ -66,7 +77,15 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
     const text = out.choices[0].message.content, entries = tidyPlan(JSON.parse(jsonIn(text)));
     return { entries, seconds: (performance.now() - started) / 1000, tokens: out.usage?.completion_tokens ?? null, raw: text };
   }
-  return { model, load, plan, get ready() { return !!engine; } };
+  /** What this villager says back. doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them. */
+  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', history = [], text }) {
+    await load();
+    const system = `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. Your dream is ${v.dream}. Your neighbours are ${neighbours}. It is ${time}. ${doing} A visitor walks up and talks to you. Reply as ${v.name}, speaking in the first person, with one or two short friendly sentences.`;
+    const messages = [{ role: 'system', content: system }, ...history.slice(-6).map((h) => ({ role: h.who === 'you' ? 'user' : 'assistant', content: h.text })), { role: 'user', content: text + (/^Qwen3/.test(model) ? ' /no_think' : '') }];
+    const out = await engine.chat.completions.create({ messages, temperature: 0.7, top_p: 0.9, max_tokens: 90 });
+    return tidyReply(out.choices[0].message.content, v.name);
+  }
+  return { model, load, plan, chat, get ready() { return !!engine; } };
 }
 
 /** Days written by hand: what the village does before (or without) the model. */

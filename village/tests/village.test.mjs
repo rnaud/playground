@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(name, context, next) { return next(name === 'three' ? new URL('../../texgen/vendor/three.module.js', import.meta.url).href : name, context); } });
 const { PLACES, VILLAGERS, route, zoneOf } = await import('../coast.js');
-const { tidyPlan, jsonIn, WRITTEN, writtenPlan, MODELS, DEFAULT_MODEL } = await import('../planner.js');
+const { tidyReply, tidyPlan, jsonIn, WRITTEN, writtenPlan, MODELS, DEFAULT_MODEL } = await import('../planner.js');
 
 test('every villager has a hand-written day that only uses real places, in order', () => {
   for (const v of VILLAGERS) {
@@ -32,4 +32,10 @@ test('routes join the meadow, the hill and the jetty both ways', () => {
   assert.deepEqual(route('high', 'dock'), [...down, ...route('low', 'dock')]);
   assert.equal(route('dock', 'high').length, 5); assert.ok(route('ramp', 'low').length >= 1);
   assert.ok(MODELS[DEFAULT_MODEL]);
+});
+
+test('a spoken reply loses thinking, name tags, stage directions and quotes, and stops on a sentence', () => {
+  assert.equal(tidyReply('<think>hmm</think>Mira: "Hello there! *waves* Lovely day."', 'Mira'), 'Hello there! Lovely day.');
+  const long = tidyReply('One sentence here. '.repeat(30)); assert.ok(long.length <= 220 && long.endsWith('.'));
+  assert.equal(tidyReply('  '), 'Hm.');
 });

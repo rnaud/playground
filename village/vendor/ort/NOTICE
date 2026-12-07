@@ -1,0 +1,4 @@
+ONNX Runtime Web 1.31.1 (onnxruntime-web), https://github.com/microsoft/onnxruntime
+Copyright (c) Microsoft Corporation. MIT License: https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+ort.wasm.min.mjs (source-map comment removed), ort-wasm-simd-threaded.mjs and ort-wasm-simd-threaded.wasm are the published dist files.

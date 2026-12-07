@@ -10,6 +10,7 @@ Three parts, each doing only what it is good at:
 | Language model | `planner.js` | Writes one villager's day: 6 to 8 entries of hour, place, action, thought. |
 | Scheduler | `life.js` | Keeps the clock, walks each villager to where their plan says, shows names and the panel. |
 | Motion model | `../texgen/sprong.js` | Turns each action's words into a motion with SprongMotion-14M and fits it to the figure. |
+| Voice model | `voice.js`, `voice-worker.js` | Speaks a villager's line with KittenTTS when you walk up or talk with them. |
 
 `coast.js` names the places on the island, who the villagers are, and the way between the meadow, the hill and the jetty.
 `index.html` borrows texgen's page (styles, import map, markup) at load time, so texgen itself carries nothing of the village
@@ -42,7 +43,21 @@ result is shared by everyone who does it. The 33 MB motion model loads when the 
 take under half a minute in all. Until an action's motion is ready the villager uses a built-in gesture. `?nomotion` skips
 the motion model.
 
+## Talking with them
+
+Walk up to someone who is not on their way somewhere and press Enter. Type a line (or press Speak, where the browser has
+speech recognition; that part is the browser's own service, not a model in this page). With the language model loaded they
+answer in character, knowing who they are, what they are doing right now and who their neighbours are; replies take well
+under a second. Without it they can only say what is on their mind.
+
+Tick **Voices** and their lines are spoken. [KittenTTS](https://github.com/KittenML/KittenTTS) nano 0.8 (15 M parameters,
+25 MB int8 ONNX, Apache-2.0) runs in a worker on ONNX Runtime Web; each villager has one of its eight voices and their own
+pace. The steps follow KittenTTS's own Python: eSpeak phonemes (phonemizer.js), the model's symbol table, the voice's style
+row chosen by the line's length, and the same 5000-sample trim. A sentence is synthesised about four times faster than it
+plays. The model comes from Hugging Face on first use and is cached; the runtimes are vendored in `vendor/ort`
+(MIT) and `vendor/phonemizer` (Apache-2.0, containing eSpeak NG, GPL-3.0-or-later).
+
 ## Checks
 
-`node --test village/tests/*.test.mjs` covers the hand-written days, the reply clean-up and the routes.
+`node --test village/tests/*.test.mjs` covers the hand-written days, the reply clean-up and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.

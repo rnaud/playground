@@ -1,0 +1,3 @@
+phonemizer 1.2.1 by Xenova, https://github.com/xenova/phonemizer.js (Apache-2.0, see LICENSE).
+It contains eSpeak NG compiled to WebAssembly, https://github.com/espeak-ng/espeak-ng (GPL-3.0-or-later).
+phonemizer.js is the published dist file, unchanged.
