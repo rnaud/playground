@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Village life · object models compared</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 20px; background: #f4f1ea; color: #23252b; font: 14px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } p { margin: 0 0 16px; max-width: 70ch; color: #555; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+  figure img { display: block; width: 100%; } figcaption { padding: 6px 10px 8px; }
+  figcaption b { display: block; } figcaption span { display: flex; justify-content: space-between; color: #666; font-size: 12px; }
+</style>
+<h1>Object models compared</h1>
+<p id="note">The same 30 prompts, the same format (stacked layers) and the same seed, answered by each model and built by <code>maker.js</code>. Left: Qwen2.5-Coder 0.5B. Right: LFM2.5 1.2B. None of these prompts is among the worked examples the models are shown.</p>
+<div id="grid"></div>
+<script type="importmap">{ "imports": { "three": "../texgen/vendor/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildObject, makeSkins } from './maker.js';
+import { generate } from '../texgen/texgen.js';
+// The results of the last run, kept by the village page in this browser (run it again from the village's console: see the README).
+const data = JSON.parse(localStorage.getItem('village-objects-compare') || 'null'), skins = makeSkins(generate);
+if (!data) { document.getElementById('note').textContent = 'No comparison has been run in this browser yet.'; throw new Error('no data'); }
+const W = 340, canvas = document.createElement('canvas'); canvas.width = W * 2; canvas.height = W;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.setClearColor(0x8fc7dd); renderer.autoClear = false; renderer.setScissorTest(true);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(1.4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fb86a }));
+const unpack = (o) => o && { object: o.o, layers: o.l.map(([name, shape, color, w, h, d, count, rests]) => ({ name, shape, color, w, h, d, count, rests })) };
+document.getElementById('note').append(` Time for all 30: Qwen-Coder ${data.seconds.qwen} s, LFM ${data.seconds.lfm} s.`);
+data.words.forEach((words, i) => {
+  renderer.setViewport(0, 0, W * 2, W); renderer.setScissor(0, 0, W * 2, W); renderer.clear();
+  const sides = [unpack(data.qwen[i]), unpack(data.lfm[i])];
+  sides.forEach((spec, k) => {
+    if (!spec) return;
+    const scene = new THREE.Scene(), mesh = buildObject(spec, { skins }), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50), [wide, tall] = mesh.userData.size, far = Math.max(3.2, Math.max(wide, tall) * 2.4);
+    scene.add(ground, mesh); cam.position.set(far * 0.55, tall * 0.5 + far * 0.38, far * 0.72); cam.lookAt(0, tall * 0.45, 0);
+    renderer.setViewport(k * W, 0, W, W); renderer.setScissor(k * W, 0, W, W); renderer.render(scene, cam);
+  });
+  const fig = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), b = document.createElement('b'), row = document.createElement('span');
+  img.src = canvas.toDataURL('image/jpeg', 0.9); img.alt = words; b.textContent = words;
+  for (const [label, spec] of [['Qwen-Coder', sides[0]], ['LFM', sides[1]]]) { const s = document.createElement('i'); s.textContent = spec ? `${label}: ${spec.layers.map((l) => l.name).join(', ')}` : `${label}: failed`; s.style.cssText = 'font-style:normal;max-width:48%'; row.append(s); }
+  cap.append(b, row); fig.append(img, cap); document.getElementById('grid').append(fig);
+});
+</script>
