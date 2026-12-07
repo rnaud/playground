@@ -13,8 +13,8 @@ test('every villager has a home, a voice and the facts the language model is tol
 });
 
 test('an activity from the model is cleaned, and refused when it names no real place or action', () => {
-  const e = tidyEntry(JSON.parse(jsonIn('<think>\n\n</think>\nSure!\n' + JSON.stringify({ place: 'jetty', action: 'Pulls a rope, hard.', thought: ' Heave! ', mood: 'giddy', hours: 9 }))));
-  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3, prop: '' });
+  const e = tidyEntry(JSON.parse(jsonIn('<think>\n\n</think>\nSure!\n' + JSON.stringify({ place: 'jetty', action: 'Pulls a rope, hard.', thought: ' Heave! ', mood: 'giddy', hours: 9, prop: 'Barrel' }))));
+  assert.deepEqual(e, { place: 'jetty', action: 'pulls a rope', thought: 'Heave!', mood: 'neutral', hours: 3, prop: 'barrel' });
   assert.throws(() => tidyEntry({ place: 'moon', action: 'flies', thought: '', mood: 'happy', hours: 1 })); assert.throws(() => tidyEntry({ place: 'home', action: '', thought: '', mood: 'happy', hours: 1 }));
 });
 
@@ -49,4 +49,10 @@ test('an object from the model is a stack of layers the builder can place', asyn
   assert.deepEqual(wheels.map((p) => [p.x, p.up]), [[45, 0], [-45, 0]]); // wheels stand on the ground, outside the top's edges
   const mesh = buildObject(spec); assert.ok(mesh.userData.triangles > 40); assert.ok(mesh.userData.size[1] <= 2.4 && mesh.userData.size[0] <= 2.01);
   assert.throws(() => tidyObject({ layers: [{ shape: 'box' }] })); assert.ok(objectMessages('a barrel').at(-1).content.includes('a barrel')); assert.equal(OBJECT_SCHEMA.properties.layers.maxItems, 7);
+});
+
+test('every prop the model may pick is one texgen can build', async () => {
+  const { PROPS, PROP_NAMES, tidyProp } = await import('../props.js'), { ASSETS } = await import('../../texgen/assets.js');
+  assert.ok(PROP_NAMES.length >= 30); for (const [word, name] of Object.entries(PROPS)) { assert.ok(ASSETS[name], `${word} -> ${name}`); assert.ok(ASSETS[name].build(1).length > 0); }
+  assert.equal(tidyProp(' Hand Cart '), 'hand cart'); assert.equal(tidyProp('nothing'), ''); assert.equal(tidyProp('a spaceship'), '');
 });

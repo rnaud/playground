@@ -3,6 +3,7 @@
 // The model only writes: who goes where at what hour, doing what, thinking what. The output is held to a JSON
 // schema while it is generated, then checked again here, because a model this small still wanders.
 import { PLACES } from './coast.js';
+import { PROP_NAMES, tidyProp } from './props.js';
 
 export const MODELS = {
   'LFM2.5-1.2B-Instruct-q4f16_1-MLC': 'LFM2.5 1.2B',
@@ -18,7 +19,7 @@ const PLACE_IDS = Object.keys(PLACES);
 export const MOODS = ['neutral', 'happy', 'amused', 'curious', 'surprised', 'worried', 'sad', 'angry', 'scared', 'shy', 'sleepy', 'proud'];
 const tidyMood = (m) => (MOODS.includes(m) ? m : 'neutral');
 
-const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, prop: { type: 'string', maxLength: 24 } },
+const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,4}$' }, thought: { type: 'string', maxLength: 90 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, prop: { type: 'string', enum: [...PROP_NAMES, 'nothing'] } },
   required: ['place', 'action', 'thought', 'mood', 'hours', 'prop'] };
 const DECIDE = `You decide the next thing one villager does, on a small island with a harbour. Reply with JSON only:
 - "place": where they go now, one of ${PLACE_IDS.join(', ')}. Usually somewhere other than where they just were; it can be where a neighbour is, to join them.
@@ -26,7 +27,7 @@ const DECIDE = `You decide the next thing one villager does, on a small island w
 - "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream.
 - "mood": how they feel, one of ${MOODS.join(', ')}.
 - "hours": how long they stay at it, 1 to 3.
-- "prop": the one object the action is done with or at, standing beside them, named in 1 to 3 words; "nothing" for an action done with the body alone.`;
+- "prop": the one object beside them that the action is done with or at, from this list: ${PROP_NAMES.join(', ')}. Or "nothing" when none of them fits or the action is done with the body alone.`;
 
 // Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
 const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
@@ -41,9 +42,6 @@ export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.g
 
 /** A body movement as the motion model likes it: a few plain lower-case words. */
 export const tidyAction = (text) => String(text || '').split(/[,;]/)[0].replace(/["“”.!*]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40);
-
-/** The object an activity calls for, as plain words ("a workbench"), or '' for none. */
-export const tidyProp = (text) => { const t = String(text || '').replace(/["“”.!*]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 24); return !/[a-z]{3,}/.test(t) || /^(nothing|none|no |n\/a)/.test(t) ? '' : t; };
 
 /** One activity made safe to act on: a real place, a short plain action, a mood the face can show, 1 to 3 hours. Throws if it cannot be used. */
 export function tidyEntry(raw) {

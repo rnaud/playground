@@ -12,7 +12,7 @@
   #status { font-weight: 600; color: #23252b; }
 </style>
 <h1>Object models compared</h1>
-<p>The same 30 prompts and the same seed for every column. "layers" is the village's stacked-layer format, held to a schema and built by <code>maker.js</code>; "three.js" is plain three.js code the model writes, run as it is. None of the prompts is among the worked examples. Results are kept in this browser; add a column with <code>?run=&lt;WebLLM model id&gt;&amp;format=layers|code</code>.</p>
+<p>The same 30 prompts and the same seed for every column. "layers" is the village's stacked-layer format, held to a schema and built by <code>maker.js</code>; "three.js" is plain three.js code the model writes, run as it is. None of the prompts is among the worked examples. Results are kept in this browser; add a column with <code>?run=&lt;WebLLM model id&gt;&amp;format=layers|code|svg</code>. "SVG" is a flat side-view picture the model draws.</p>
 <p id="status"></p>
 <table><thead><tr id="head"><th></th></tr></thead><tbody id="rows"></tbody></table>
 <script type="importmap">{ "imports": { "three": "../texgen/vendor/three.module.js" } }</script>
@@ -54,6 +54,13 @@ function fromCode(code) {
   group.userData = { size: [Math.max(size.x, size.z), box.max.y], low: box.min.y, meshes }; return group;
 }
 
+// ---- the SVG format: the model draws the prop from the side as a flat picture
+const SVG_SYSTEM = `You draw one small prop for a seaside village as a simple flat-colour SVG picture, seen from the side. Reply with one <svg> element only: no explanation, no markdown.
+Use viewBox="0 0 200 200", with the ground at y = 180. Build the prop from 3 to 12 basic shapes (rect, circle, ellipse, polygon, line, path) with fill colours. No text, no gradients, no scripts. Fill most of the picture.`;
+const SVG_SHOTS = [['a small table', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect x="30" y="80" width="140" height="12" fill="#a9744a"/><rect x="40" y="92" width="10" height="88" fill="#6f4a30"/><rect x="150" y="92" width="10" height="88" fill="#6f4a30"/></svg>']];
+const svgMessages = (words) => [{ role: 'system', content: SVG_SYSTEM }, ...SVG_SHOTS.flatMap(([ask, svg]) => [{ role: 'user', content: `Draw: ${ask}` }, { role: 'assistant', content: svg }]), { role: 'user', content: `Draw: ${words}` }];
+const svgIn = (text) => { const m = /<svg[\s\S]*<\/svg>/i.exec(text); if (!m) throw new Error('no svg'); return m[0].includes('xmlns') ? m[0] : m[0].replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'); };
+
 // ---- running one model over the prompts
 async function run(model, format) {
   const { makePlanner } = await import('./planner.js'), label = model.replace(/-Instruct|-q4f\d+_1-MLC/g, '').replace(/-(\d)/, ' $1').replace(/-(\d)/, ' $1'), key = `${label}/${format}`;
@@ -63,6 +70,7 @@ async function run(model, format) {
     status(`${label} · ${format}: ${i + 1} of ${WORDS.length} (${words})`);
     try {
       if (format === 'layers') items.push(tidyObject((await planner.json(objectMessages(words), OBJECT_SCHEMA, { seed: 7, temperature: 0.3 })).value));
+      else if (format === 'svg') items.push({ svg: svgIn((await planner.text(svgMessages(words), { seed: 7, temperature: 0.3, max_tokens: 900 })).value) });
       else items.push({ code: bare((await planner.text(codeMessages(words), { seed: 7, temperature: 0.3, max_tokens: 900 })).value) });
     } catch (e) { items.push(null); }
   }
@@ -78,11 +86,12 @@ function draw() {
   const order = ['LFM2.5 1.2B/layers', 'Qwen2.5-Coder 0.5B/layers'], keys = [...order.filter((k) => runs[k]), ...Object.keys(runs).filter((k) => !order.includes(k)).sort()];
   const head = document.getElementById('head'), rows = document.getElementById('rows'); head.replaceChildren(document.createElement('th')); rows.replaceChildren();
   const tally = {};
-  for (const k of keys) { const th = document.createElement('th'), b = document.createElement('b'); b.textContent = runs[k].label; th.append(b, `${runs[k].format === 'code' ? 'three.js' : 'layers'} · ${runs[k].seconds} s`); th.id = `h-${k}`; head.append(th); tally[k] = 0; }
+  for (const k of keys) { const th = document.createElement('th'), b = document.createElement('b'); b.textContent = runs[k].label; th.append(b, `${{ code: 'three.js', svg: 'SVG' }[runs[k].format] || 'layers'} · ${runs[k].seconds} s`); th.id = `h-${k}`; head.append(th); tally[k] = 0; }
   WORDS.forEach((words, i) => {
     const tr = document.createElement('tr'), th = document.createElement('th'); th.textContent = words; tr.append(th);
     for (const k of keys) {
       const td = document.createElement('td'), item = runs[k].items[i]; tr.append(td);
+      if (item?.svg) { const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(item.svg); img.alt = `${words}, ${runs[k].label}`; img.title = item.svg; img.style.background = '#cfe6ee'; img.onerror = () => { td.className = 'failed'; td.textContent = 'svg did not parse'; }; td.append(img); continue; } // as an image, so nothing in it can run
       try {
         if (!item) throw new Error('no reply');
         const thing = item.code != null ? fromCode(item.code) : buildObject(item, { skins }), [wide, tall] = thing.userData.size, far = Math.max(3.2, Math.max(wide, tall) * 2.4), low = thing.userData.low || 0;
@@ -97,6 +106,6 @@ function draw() {
   window.__tally = tally;
 }
 
-if (Q.get('run')) await run(Q.get('run'), Q.get('format') === 'code' ? 'code' : 'layers');
+if (Q.get('run')) await run(Q.get('run'), ['code', 'svg'].includes(Q.get('format')) ? Q.get('format') : 'layers');
 if (Object.keys(runs).length) draw(); else status('No comparison has been run in this browser yet.');
 </script>
