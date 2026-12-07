@@ -111,3 +111,24 @@ A 60-frame controller run/jump sequence is rendered and captured in both engines
 node texgen/tests/waker-cel-browser.mjs chromium /tmp/ww-cel-chrome
 node texgen/tests/waker-cel-browser.mjs webkit /tmp/ww-cel-webkit
 ```
+
+## Authored-world iteration — 7 December
+
+[Gullwind Coast](index.html#asset=waker_coast&style=ww&hero=mariner) adds an original island composition rather than applying the material study to another N64 layout. Curved shore contours surround a harbour and three-cottage clearing. A visible lookout anchors the upper shelf, reached by a continuous graded path. The main route is about 62 world units from arrival to lookout; the side paths lead to cottages and the beach ramp leads to the jetty.
+
+- `waker-models.js` supplies seven reusable props: broad-crowned tree, curved palm, cottage with swept eaves, tapered lookout, sailboat, lathed jar and flower clump. Cottage gables follow the same curved profile as the roof; a triangular gable would intersect the roof halfway down the slope.
+- `waker-art.js` contains nine original UV-space vector compositions. Three-colour masks use hand-placed paths and polygons, with quiet fields around grass, rock strata, tiles, timber grain, leaves and decorative wind motifs. They work through the existing synchronous browser and CLI generator. `node texgen/analysis/waker_art_sheet.mjs` rebuilds the public source-art atlas.
+- Mariner and Islander introduce distinct proportions, simple clothing blocks and almond-shaped eyes with working eyelid swaps. They use the articulated Texgen rig, including knees and elbows. All 29 characters remain available from the in-world picker.
+- Sea foam uses sparse curved strokes; a dedicated thin shoreline ribbon traces the island. The world retains the two-band lighting, directional cast shadows and mipmapped full-resolution display from the prior iteration.
+
+The first visual pass exposed overly busy ocean cells and walls protruding through the curved cottage roofs. A second corrected these and softened cliff marks. A third connected the cottage paths, closed path corners, added grass edges and grouped flower planting, and checked views from normal player height. The cottage detour caught a jar blocking the approach; it was moved beside the house. Raising the upper path slightly above the plateau removed coplanar flicker. The visual study publishes the final island, arrival and character views alongside the source-art atlas.
+
+Validation: all 23 Node tests pass; 525 original N64 texture outputs are byte-identical to `3b0d49a` at seed 27. Chrome and mobile-emulated WebKit traverse the ascent, descent, cottage detour, beach and jetty through the real movement controller, with no position warps between checkpoints. Both check a jump and an airborne character swap; WebKit also checks the touch Jump button. The full WebKit experience audit passes all 29 characters, eleven worlds, touch input, responsive layouts, same-page Deep dive and PNG export. No shader errors were observed.
+
+```sh
+# Serve the repository on port 8768, or set TEXGEN_URL.
+node texgen/tests/waker-coast-browser.mjs chromium /tmp/coast-chrome
+node texgen/tests/waker-coast-browser.mjs webkit /tmp/coast-webkit
+```
+
+This is a small original exploration, not a reconstruction of Outset Island or Nintendo's characters. Buildings are exterior props and the moored sailboat is scenery. Facial acting, wind-driven scenery animation, material-specific GX lighting and the original ocean system remain differences. Browser checks do not replace a physical iPhone test or prove that first-time players will find the route unaided.

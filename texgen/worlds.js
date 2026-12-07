@@ -9,6 +9,7 @@ import { family, AUTO } from './props4.js';
 import { CHARACTERS, restyle, vary } from './characters.js';
 import { MONSTERS } from './monsters.js';
 import { hash, util, MATERIALS, OVERLAYS } from './texgen.js';
+import { COAST_DEF } from './waker-world.js';
 import { BIOMES, buildOutdoor, buildIndoor } from './worldgen.js';
 
 const { sstep } = util;
@@ -48,7 +49,7 @@ function world(def) {
         for (const p of ps) { p.geometry.computeBoundingBox(); bb.union(p.geometry.boundingBox); }
         const ci = ps.rig ? chars.push({ rig: ps.rig, s, x, y, z, ry, ent: id }) - 1 : null; // a figure with a skeleton is posed bone by bone at run time (anim.js)
         for (const p of ps) {
-          const g = p.geometry, spec = over[p.slot] ?? slots[p.slot], part = { geometry: g, slot: tex(spec), double: !!(p.double || g.userData.double), baked: true };
+          const g = p.geometry, spec = over[p.slot] ?? slots[p.slot], part = { geometry: g, slot: tex(spec), double: !!(p.double || g.userData.double), baked: true, nonsolid: !!p.nonsolid };
           g.scale(s, s, s);
           if (ent) part.ent = id;
           if (ci != null) { bake(g, shade, bb.min.y * s, bb.max.y * s); parts.push(Object.assign(part, { char: ci, bone: p.bone, fixed: p.fixed, blend: p.blend && p.blend.map((v) => v * s), lit: true, nonsolid: true })); continue; }
@@ -284,6 +285,7 @@ const subdivide = (pts, n = 4) => pts.flatMap((p, i) => (i === pts.length - 1 ? 
 const pathTo = (pts, r0, r1) => (x, z) => { let d = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2))); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); } return 1 - sstep(r0, r1, d); };
 
 export const WORLDS = {
+  waker_coast: world(COAST_DEF),
   village: world({
     label: 'Village green', style: 'sm64', sky: 0x7db4e8, fog: [90, 260], lighting: 'camera', view: [[40, 48, 82], [0, 3, 0]], spawn: [-2, 6, 0.3],
     light: { sun: [1, 1, 0.96], shade: [0.42, 0.44, 0.58] },

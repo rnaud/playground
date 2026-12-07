@@ -1155,6 +1155,7 @@ $('returnWorld').onclick = returnToWorld;
 let beforeWaker = 'sm64';
 function openWakerStudy() { openDeepDive(); $('wakerStudy').open = true; if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); $('wakerStudy').scrollIntoView({ block: 'start' }); }
 $('wakerMenu').onclick = openWakerStudy;
+$('wakerCoast').onclick = () => { experience.hero = 'mariner'; startWorld('waker_coast'); };
 $('wakerApply').onclick = () => { if (state.style !== 'ww') beforeWaker = state.style; setStyle('ww'); };
 $('wakerCompare').onclick = () => setStyle(state.style === 'ww' ? beforeWaker : 'ww');
 $('wakerPalette').onchange = (e) => { setWakerPalette(e.target.value); drawWakerRamp($('wakerRamp')); if (state.style === 'ww') renderer.setClearColor(WAKER.background); };
@@ -1197,7 +1198,7 @@ resize(); if (!ASSETS[LINK.get('asset')]) setAsset('village');
 // deep link: index.html#asset=hero&yaw=0.5&still opens that object, turned, without spinning
 { const q = new URLSearchParams(location.hash.slice(1)), n = q.get('asset'); if (n && ASSETS[n]) { if (q.has('vary')) state.tweaks[n] = vary(ASSETS[n], +q.get('vary')); for (const kv of (q.get('shape') || '').split(',')) { const [k, val] = kv.split(':'); if (k && val != null) (state.tweaks[n] ||= {})[k] = /color/i.test(k) ? unhex('#' + val) : val !== '' && Number.isFinite(+val) ? +val : val; } $('asset').value = n; setAsset(n); if (q.has('still')) $('spin').checked = false; if (q.has('rest')) $('animate').checked = false; if (q.has('t')) TIME.value = +q.get('t'); if (clipsOnShow()[q.get('clip')]) { state.clip = q.get('clip'); $('clip').value = state.clip; } group.rotation.y = +(q.get('yaw') || 0);
     if (q.has('sheet')) setTimeout(() => sheet(+(q.get('sheet') || 3), +(q.get('yaw') || 0.6)), 300); if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); controls.update(); } } } // cam=x,y,z,tx,ty,tz places the camera; rest stops the walk
-beforeWaker = state.style;
+beforeWaker = state.style === 'ww' ? 'sm64' : state.style;
 if (LINK.get('style') && STYLES[LINK.get('style')]) setStyle(LINK.get('style'));
 if (ASSETS[state.asset].world) experience.world = state.asset;
 if (LINK.has('study')) { $('wakerStudy').open = true; setStyle('ww'); }

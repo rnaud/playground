@@ -7,7 +7,7 @@ Textures and models are procedural; style measurements are documented in [ANALYS
 
     python3 -m http.server 8765     # from the Playground root; open http://localhost:8765/texgen/
 
-The demo opens directly in **Village Green**, ready to explore. The **Character** picker swaps between all 27 people and creatures without restarting the world or losing collectibles. **Menu** selects any of the ten worlds, generates another seeded layout, switches camera view, or opens **Deep dive**.
+The demo opens directly in **Village Green**, ready to explore. The **Character** picker swaps between all 29 people and creatures without restarting the world or losing collectibles. **Menu** selects any of the eleven worlds, generates another seeded layout, switches camera view, or opens **Deep dive**.
 
 **Deep dive** keeps the full workbench on the same page: pick a look (Mario 64, Mario Kart 64, Banjo-Kazooie, Ocarina of Time, GoldenEye), object and material; sliders regenerate live. Export a texture/normal PNG, model GLB, or material zip. **Back to world** resumes exploration; inspecting a different asset rebuilds scene contents on return.
 
@@ -20,6 +20,8 @@ Share a world and character with `#asset=village&hero=bat`, a seeded world with 
 The browser uses the bundled Three.js r187 files in `vendor/`; no npm install, build step, CDN or Jumpman checkout is needed. The CLI requires Node.js 22.2 or newer (`node:zlib.crc32`).
 
 ## Wind Waker exploration
+
+**[Gullwind Coast](index.html#asset=waker_coast&style=ww&hero=mariner)** is an original coastal island with a dedicated model kit, nine drawn texture motifs, two coastal characters and a graded route from village to lookout and harbour. Enter it from the world picker or the study’s **Explore Gullwind Coast** button.
 
 **Menu → Wind Waker · graphics study** opens controls inside Deep dive. Compare looks, adjust the two-band cel light, toggle directional cast shadows, try three palettes, or disable light to inspect the base texture. The study retains full-resolution rendering when you return to gameplay. Back to world keeps the chosen look. [Visual study](studies/wind-waker/) includes matched comparisons, measured source findings and limitations. Share `#asset=village&study` or play directly with `#asset=village&style=ww`.
 
@@ -41,7 +43,7 @@ formats, the tint to multiply in.
 - `texgen.js`: entry point (core plus all materials).
 - `assets.js`: 17 props built from closed boxes, cylinders and blobs with baked vertex lighting.
 - `app.js`, `index.html`: viewer (three-point filter shader, 320x240 option) and exports.
-- `worlds.js`: five authored test worlds (village, castle ruins, snow peak, lava foundry, depot) and five seeded world types assembled from the props, to judge the pieces together. Pick them under Object > Test worlds; each of a world's textures stays editable and the scene exports as one GLB.
+- `worlds.js`: six authored test worlds (Gullwind Coast, village, castle ruins, snow peak, lava foundry, depot) and five seeded world types assembled from the props, to judge the pieces together. Pick them under Object > Test worlds; each of a world's textures stays editable and the scene exports as one GLB.
 - `cli.mjs`: batch PNG output.
 - `analysis/`: the scripts behind ANALYSIS.md (need Python with numpy and Pillow).
 - `vendor/`: three.js r187 (MIT).
@@ -123,4 +125,4 @@ The [hero movement audit](audits/hero-motion/) includes synchronized before/afte
 
 With the site served on port 8766, run `node texgen/tests/experience-browser.mjs chromium` and `node texgen/tests/experience-browser.mjs webkit`. These require Playwright, Chrome and the Playwright WebKit browser. Set `PLAYWRIGHT_MODULE` to an installed module entry point if needed, and `TEXGEN_URL` to another server. An optional second argument selects the screenshot directory.
 
-The suite covers all 27 characters walking/jumping, midair swaps, preserved position/collectibles, stable GPU resources after repeated swaps, all ten worlds, a fast touch tap, simultaneous movement/jump and cancellation (Chromium), same-page Deep dive, PNG export, share-link reload, and 320×568 / 390×664 / 844×390 layouts. Verified with Chrome and WebKit 26.5 using an iPhone profile on macOS; physical iPhone hardware and older iOS versions have not been tested.
+The suite covers all 29 characters walking/jumping, midair swaps, preserved position/collectibles, stable GPU resources after repeated swaps, all eleven worlds, a fast touch tap, simultaneous movement/jump and cancellation (Chromium), same-page Deep dive, PNG export, share-link reload, and 320×568 / 390×664 / 844×390 layouts. Verified with Chrome and WebKit 26.5 using an iPhone profile on macOS; physical iPhone hardware and older iOS versions have not been tested.

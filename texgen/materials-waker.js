@@ -32,12 +32,13 @@ const leaves = { A: [105, 0.66, 0.62], B: [147, 0.62, 0.38], make(c) {
   const W = {}, nx = cnt(3, c.sx), ny = cnt(3, c.sy);
   return (u, v, o) => { worley(u, v, nx, ny, c.seed, 0.8, W); o.h = 0.5; o.t = 0.55 + W.id * 0.17; o.m = (1 - sstep(0.025, 0.08, W.f2 - W.f1)) * 0.5; };
 } };
-const water = { A: [205, 0.88, 0.66], B: [176, 0.12, 0.98], contrast: 0.12, anim: { scroll: [0.018, 0.012], scroll2: [-0.012, 0.008] }, make(c) {
-  const W = {}, nx = cnt(3, c.sx), ny = cnt(3, c.sy);
-  return (u, v, o) => {
-    const bend = Math.sin(v * TAU * 2) * 0.035;
-    worley(u + bend, v + Math.sin(u * TAU * 2) * 0.035, nx, ny, c.seed, 0.8, W);
-    o.h = 0.5; o.t = 0.62; o.m = 1 - sstep(0.025, 0.08, W.f2 - W.f1);
+// Sparse, drawn wave gestures leave the deep blue sea as the dominant shape.
+const water = { A: [204, 0.90, 0.67], B: [178, 0.10, 0.96], contrast: 0, anim: { scroll: [0.018, 0.012], scroll2: [-0.012, 0.008] }, make(c) {
+  const arcs=[[.25,.24,.23,.065],[.75,.68,.17,.055],[.08,.85,.10,.035]];
+  return (u,v,o)=>{
+    let foam=0;
+    for(const [x,y,rx,ry] of arcs){const dx=(u-x)/rx;if(Math.abs(dx)<1){const line=y+ry*(1-dx*dx),width=.009*(1-dx*dx);foam=Math.max(foam,1-sstep(width,width+.008,Math.abs(v-line)));}}
+    o.h=.5;o.t=.5;o.m=foam;
   };
 } };
 for (const [names, recipe] of [[['grass'], grass], [['blocks', 'brick', 'cobble', 'flagstone'], stone], [['planks', 'woodgrain', 'bark'], wood], [['leaves'], leaves], [['water'], water]]) {
@@ -54,7 +55,7 @@ const earth = { A: [35,.42,.62], B: [31,.48,.48], lum:1, make(c) {
 }};
 const sky = { A:[0,0,0], B:[0,0,1], lum:1, contrast:0, anim:{glow:1}, make(c) {
   return (u,v,o)=>{
-    const x=fract(u*4),row=Math.floor(u*4),y=v-.34-(hash(row,0,c.seed)-.5)*.24;
+    const x=fract(u*2),row=Math.floor(u*2),y=v-.56-(hash(row,0,c.seed)-.5)*.10;
     const d=Math.min(Math.hypot((x-.36)/.18,y/.045),Math.hypot((x-.51)/.16,(y+.018)/.065),Math.hypot((x-.64)/.15,y/.038));
     o.h=.5;o.t=.5;o.m=(1-sstep(.99,1.01,d))*sstep(.04,.033,y);o.k=0;
   };

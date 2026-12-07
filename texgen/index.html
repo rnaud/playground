@@ -106,7 +106,7 @@
   .study-panel .check { display: flex; font-size: 12px; }
   .study-panel .check input { width: auto; }
 </style>
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "./wind-waker.js": "./wind-waker.js?v=20261207-cel", "./waker-shadows.js": "./waker-shadows.js?v=20261207-cel", "./materials-waker.js": "./materials-waker.js?v=20261207-cel", "./core.js": "./core.js?v=20261207-cel", "./texgen.js": "./texgen.js?v=20261207-cel", "./characters.js": "./characters.js?v=20261206-sm64-run", "./anim.js": "./anim.js?v=20261206-sm64-run" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/", "./wind-waker.js": "./wind-waker.js?v=20261207-world", "./waker-shadows.js": "./waker-shadows.js?v=20261207-world", "./materials-waker.js": "./materials-waker.js?v=20261207-world", "./worlds.js": "./worlds.js?v=20261207-world", "./core.js": "./core.js?v=20261207-world", "./texgen.js": "./texgen.js?v=20261207-world", "./characters.js": "./characters.js?v=20261207-world", "./anim.js": "./anim.js?v=20261206-sm64-run" } }</script>
 </head>
 <body>
 <aside id="workshop" aria-label="Deep dive workshop">
@@ -114,7 +114,8 @@
   <div class="workshop-heading"><h1>Deep dive</h1><button id="returnWorld" class="return-world">Back to world</button></div>
   <details id="wakerStudy" class="study-panel">
     <summary>Wind Waker · graphics study</summary>
-    <p>Painted surfaces, coloured shadows and a controllable light ramp on our existing models. An interpretation of the GameCube look.</p>
+    <p>Explore an authored coastal island with sweeping roofs, curved palms, painted motifs and two coastal characters. Tune the cel light here in Deep dive.</p>
+    <p><button id="wakerCoast">Explore Gullwind Coast</button></p>
     <div class="row"><button id="wakerApply">Try the look</button><button id="wakerCompare">Compare original</button></div>
     <small id="wakerStatus" aria-live="polite">Original look active</small>
     <label class="wide">Palette <select id="wakerPalette"><option value="day">Clear day</option><option value="sunset">Sunset</option><option value="night">Moonlight</option></select></label>
@@ -181,6 +182,6 @@
   <details><summary>How to play</summary><p>Touch: drag the left side to move, the right side to look. Hold Crouch and tap Jump for a backflip, or a long jump while running. Act attacks, picks up and throws.</p><p>Keyboard: WASD moves, drag to look, Space jumps, Shift crouches, E acts. V changes view. Escape opens this menu.</p><p>Jump again on landing for double and triple jumps. Reverse while running, then jump for a side flip.</p></details>
   <p><a href="../">Back to Playground</a></p>
 </dialog>
-<script type="module" src="./app.js?v=20261207-cel"></script>
+<script type="module" src="./app.js?v=20261207-world"></script>
 </body>
 </html>

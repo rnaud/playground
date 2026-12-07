@@ -390,6 +390,14 @@ const REAL = { real: true, fit: 8, hatSlot: 9, heldSlot: 10, h: 1.78, neck: 0.86
 /** The 12 texture slots of a realistic person: body, legs, skin, face, hair, shoes, hands, trim, fitting, hat, held thing (dark), held thing (light). */
 const person = (main, second, boots, skin = [0.9, 0.72, 0.56]) => ({ slots: [wear(main), wear(second), tint('skin', skin), { material: 'realface', seed: 1, w: 32, h: 64, colorA: skin, colorC: [0.16, 0.1, 0.05] }, tint('hair', [0.2, 0.12, 0.06]), flat(boots), tint('hand', skin), flat(boots), { material: 'fitting', colorA: [0.75, 0.7, 0.5] }, flat(main.map((x) => x * 0.8)), flat([0.13, 0.13, 0.15]), flat([0.8, 0.8, 0.76])] });
 export const CHARACTERS = {
+  mariner: { label: 'Mariner (coastal storybook)', character: true,
+    slots: [flat([.16,.48,.58]),flat([.91,.83,.63]),tint('skin',SKIN),{material:'faceskin',colorA:SKIN},flat([.29,.16,.09]),flat([.39,.23,.12]),tint('skin',SKIN),flat([.83,.35,.19]),{material:'eye',kind:3,colorA:SKIN,colorC:[.12,.23,.25]},{material:'mouth',kind:0,colorA:SKIN}],
+    build: toon({h:1.5,head:.36,headW:1.17,headD:.78,chin:.65,leg:.30,w:.34,thick:.72,fist:.65,eye:8,hair:'short',nose:false,ears:true,pants:true,stance:1.05,arms:{lean:.2,bend:.5,fwd:.05},
+      extras(parts,d){parts.push({slot:7,geometry:open(loft([[d.neck-.08,d.sw*.31,d.sw*.29],[d.neck+.01,d.sw*.27,d.sw*.26],[d.neck+.045,d.sw*.23,d.sw*.22]],8))});}
+    }) },
+  islander: {label:'Islander (coastal storybook)',character:true,
+    slots:[flat([.83,.62,.28]),flat([.18,.41,.43]),tint('skin',[.83,.59,.39]),{material:'faceskin',colorA:[.83,.59,.39]},flat([.25,.2,.14]),flat([.31,.18,.1]),tint('skin',[.83,.59,.39]),flat([.87,.8,.6]),{material:'eye',kind:3,colorA:[.83,.59,.39],colorC:[.1,.16,.17]},{material:'mouth',kind:0,colorA:[.83,.59,.39]}],
+    build:toon({h:1.7,head:.30,headW:1.22,headD:.85,chin:.8,leg:.25,w:.6,belly:.7,thick:.85,fist:.65,eye:8,hair:'short',nose:false,pants:true,stance:1.05,arms:{lean:.2,bend:.5,fwd:.06}})},
   hero: { label: 'Hero (Mario 64 recipe)', character: true, slots: [flat([0.05, 0.55, 0.75]), flat([0.16, 0.18, 0.62]), tint('skin', SKIN), face(3), tint('hair', [0.45, 0.25, 0.1]), flat([0.45, 0.2, 0.08]), flat([1, 1, 1]), flat([1, 0.78, 0.05])],
     build: toon({ originalRun: true, h: 1.2, head: 0.47, leg: 0.19, w: 0.38, hair: 'tuft', pants: true, stance: 1.25, arms: { lean: 0.55, bend: 0.9, fwd: 0.2 },
       extras(parts, d) { // scarf: a ring at the neck with a tail behind, and thick eyebrows as real geometry
