@@ -35,23 +35,31 @@ const open = (g) => { g.userData.double = true; return g; };
 /** Squashed ball: n sides, m bands. */
 const ball = (rx, ry = rx, rz = rx, n = 6, m = 4) => loft(Array.from({ length: m + 1 }, (_, j) => { const f = Math.PI * (j / m - 0.5); return [ry * Math.sin(f), rx * Math.cos(f), rz * Math.cos(f)]; }), n);
 /** Head: narrow jaw, wide cheeks, round cranium. chin 1 = round, 0.6 = pointed. */
-const skull = (hw, hs, hd, chin = 1, n = 8, lite = false, pick) => loft((lite ? [[-0.5, 0, 0.1], [-0.35, 0.22 + 0.2 * chin, 0.08], [-0.08, 0.47, 0.03], [0.2, 0.5, -0.02], [0.42, 0.3, -0.05], [0.5, 0, -0.05]] // Ocarina heads: 8 sides, 5 bands, about 64 triangles
-  : [[-0.5, 0, 0.1], [-0.44, 0.22 * chin, 0.1], [-0.28, 0.28 + 0.18 * chin, 0.07], [-0.08, 0.47, 0.03], [0.12, 0.5, 0], [0.3, 0.46, -0.04], [0.43, 0.29, -0.05], [0.5, 0, -0.05]]).map(([y, r, z]) => (r ? [y * hs, r * hw, r * hd, z * hd] : [y * hs, 0.01, 0.01, z * hd])), n, null, pick);
+const HEAD_PROFILES = {
+  child:[[-.5,0,0,.08],[-.44,.26,.28,.06],[-.28,.43,.40,.03],[-.08,.50,.48,0],[.12,.49,.51,-.015],[.30,.43,.48,-.025],[.43,.28,.33,-.03],[.5,0,0,-.03]],
+  round:[[-.5,0,0,.04],[-.44,.30,.32,.04],[-.28,.47,.46,.03],[-.08,.51,.50,0],[.12,.50,.51,-.01],[.30,.43,.46,-.02],[.43,.29,.30,-.03],[.5,0,0,-.03]],
+};
+const skull = (hw, hs, hd, chin = 1, n = 8, lite = false, pick, profile) => {
+  const rings=HEAD_PROFILES[profile];
+  if(rings)return loft(rings.map(([y,rx,rz,z])=>rx?[y*hs,rx*hw,rz*hd,z*hd]:[y*hs,.01,.01,z*hd]),n,null,pick);
+  return loft((lite ? [[-.5,0,.1],[-.35,.22+.2*chin,.08],[-.08,.47,.03],[.2,.5,-.02],[.42,.3,-.05],[.5,0,-.05]]
+    : [[-.5,0,.1],[-.44,.22*chin,.1],[-.28,.28+.18*chin,.07],[-.08,.47,.03],[.12,.5,0],[.3,.46,-.04],[.43,.29,-.05],[.5,0,-.05]]).map(([y,r,z])=>r?[y*hs,r*hw,r*hd,z*hd]:[y*hs,.01,.01,z*hd]),n,null,pick);
+};
 /** A head the way the games texture one: plain skin, with the two front panels at eye height carrying the eye texture (one eye,
  *  mirrored) and the two below carrying the mouth. Returns [skin, eyes, mouth] geometries. */
-function faceParts(hw, hs, hd, chin, lite) {
-  const eyeB = lite ? [2] : [3, 4], mouthB = lite ? [1] : [1, 2], front = (i) => i === 3 || i === 4, is = (bands) => (j, i) => bands.includes(j) && front(i);
+function faceParts(hw, hs, hd, chin, lite, profile) {
+  const n=profile?16:8, eyeB=lite?[2]:[3,4],mouthB=lite?[1]:[1,2],front=i=>i>=n*3/8&&i<n*5/8,is=bands=>(j,i)=>bands.includes(j)&&front(i), sk=pick=>skull(hw,hs,hd,chin,n,lite,pick,profile);
   const span = (g, flip) => { g.computeBoundingBox(); const b = g.boundingBox, p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const u = (p.getX(i) - b.min.x) / (b.max.x - b.min.x); uv.setXY(i, flip ? 1 - u : u, (p.getY(i) - b.min.y) / (b.max.y - b.min.y)); } return g; };
-  const eyes = [3, 4].map((side) => span(skull(hw, hs, hd, chin, 8, lite, (j, i) => eyeB.includes(j) && i === side), side === 4));
-  return [pin(skull(hw, hs, hd, chin, 8, lite, (j, i) => !is(eyeB)(j, i) && !is(mouthB)(j, i))), eyes, span(skull(hw, hs, hd, chin, 8, lite, is(mouthB)))];
+  const eyes=[0,1].map(side=>span(sk((j,i)=>eyeB.includes(j)&&front(i)&&(i<n/2?0:1)===side),side===1));
+  return [pin(sk((j,i)=>!is(eyeB)(j,i)&&!is(mouthB)(j,i))),eyes,span(sk(is(mouthB)))];
 }
 /** A hand the way Ocarina builds one, hanging from the wrist at the origin: a flat slab (palm, then the four fingers as one block
  *  bent at the knuckles towards the palm) and a thumb wedge off the front edge. About 33 triangles. The texture's top half is plain
  *  skin, its bottom half draws the fingers. hb breadth, hl length, wr wrist radius, s which side (the palm faces the body), curl in radians. */
-function handOf(hb, hl, wr, s, curl) {
+function handOf(hb, hl, wr, s, curl, rounded=false) {
   const ky = -hl * 0.45, c = Math.cos(curl), sn = Math.sin(curl) * -s, dims = [[0, 0], [hb * 0.07, hb * 0.4], [hb * 0.15, hb * 0.5], [Math.min(wr * 0.55, hb * 0.16), Math.min(wr * 0.8, hb * 0.4)], [0, 0]]; // [half thickness, half breadth] at each ring
-  const g = loft([[-hl * 1.03, 0.01], [-hl, 1], [ky, 1], [0, 1], [hl * 0.06, 0.01]], 4, (j, x, y, z) => { // from the fingertips up to the wrist
-    const [t, b] = dims[j], px = (x - z) * t, pz = (x + z) * b, dy = y - ky; // the loft's diamond turned into a box
+  const g = loft([[-hl * 1.03, 0.01], [-hl, 1], [ky, 1], [0, 1], [hl * 0.06, 0.01]], rounded?8:4, (j, x, y, z) => { // from the fingertips up to the wrist
+    const [t, b] = dims[j], px = (rounded?x:x-z) * t, pz = (rounded?z:x+z) * b, dy = y - ky; // the loft's diamond turned into a box
     return j > 1 ? [px, y, pz] : [px * c - dy * sn, ky + px * sn + dy * c, pz]; // past the knuckles, turned about the knuckle line
   });
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const k = Math.round(uv.getX(i) * 4), r = Math.round(uv.getY(i) * 4); uv.setXY(i, [0.02, 0.02, 0.98, 0.98, 0.02][k], [0.02, 0.02, 0.5, 0.98, 0.98][r]); }
@@ -99,16 +107,46 @@ const spike = (r, len, n = 4) => open(cyl(0.004, r, len, n, 1, 1).translate(0, l
 
 const S = { body: 0, legs: 1, skin: 2, face: 3, hair: 4, feet: 5, hands: 6 }; // slot numbers shared by every figure
 
+/** A scalp sampled from the same cranium as the face, with an authored hairline.
+ * The lower edge follows the temples instead of cutting a staircase of triangles. */
+function coastalScalp(hw,hs,hd,profile) {
+  const source=skull(hw,hs,hd,1,16,false,undefined,profile),P=[],N=[],U=[];
+  const line=profile==='child'?[-.20,-.20,-.20,-.17,-.22,-.12,.27,.16,.30,.16,.25,-.15,-.25,-.25,-.20,-.20,-.20]:null;
+  const distance=p=>{
+    const angle=Math.atan2(p.x/hw,p.z/hd),x=Math.sin(angle),z=Math.cos(angle),u=(angle/TAU+.5)*16,k=Math.min(15,Math.floor(u)),t=u-k;
+    const low=line?line[k]*(1-t)+line[k+1]*t:(z>0?.34-.14*Math.abs(x)-.55*Math.max(0,(Math.abs(x)-.7)/.3)+.04*x:-.30);
+    return p.y/hs-low;
+  };
+  // Clip the actual head triangles. Independently lofting a curved hairline
+  // cuts across the cranium's triangles and exposes skin through the scalp.
+  for(let i=0;i<source.attributes.position.count;i+=3){
+    const tri=[0,1,2].map(j=>({p:new THREE.Vector3().fromBufferAttribute(source.attributes.position,i+j),n:new THREE.Vector3().fromBufferAttribute(source.attributes.normal,i+j),uv:new THREE.Vector2().fromBufferAttribute(source.attributes.uv,i+j)})),poly=[];
+    for(let j=0;j<3;j++){
+      const a=tri[j],b=tri[(j+1)%3],da=distance(a.p),db=distance(b.p);
+      if(da>=0)poly.push(a);
+      if((da<0&&db>0)||(da>0&&db<0)){const t=da/(da-db);poly.push({p:a.p.clone().lerp(b.p,t),n:a.n.clone().lerp(b.n,t).normalize(),uv:a.uv.clone().lerp(b.uv,t)});}
+    }
+    for(let j=1;j<poly.length-1;j++)for(const v of [poly[0],poly[j],poly[j+1]]){P.push(...v.p.clone().multiplyScalar(1.04).toArray());N.push(...v.n.toArray());U.push(...v.uv.toArray());}
+  }
+  source.dispose();const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));return g;
+}
+
 /** Hair and headgear on a head centred on the origin. Returns geometries for the hair slot. */
-function hairFor(style, hw, hs, hd, chin, lite, len = 1) {
-  const sk = () => skull(hw, hs, hd, chin, 8, lite), out = [];
+function hairFor(style, hw, hs, hd, chin, lite, len = 1, profile) {
+  const sk = () => skull(hw, hs, hd, chin, profile?16:8, lite, undefined, profile), out = [];
   if (!style) return out;
   const cap = (keep, grow = 1.07) => out.push(shell(sk(), keep, grow));
   const bangs = () => out.push(place(ball(hw * 0.47, hs * 0.14, hd * 0.2, 5, 2), 0, hs * 0.31, hd * 0.36, 0, 0.35)); // a fringe over the brow
   if (style === 'cap') { cap((x, y) => y > 0.22, 1.1); out.push(place(ball(hw * 0.4, hs * 0.04, hd * 0.34, 6, 2), 0, hs * 0.2, hd * 0.52, 0, 0.12)); }
   else if (style === 'tuft') { cap((x, y, z) => y > 0.5 || (z < -0.25 && y > -0.35)); for (const [x, z, rx] of [[0, 0.3, 0.9], [-0.2, 0.2, 0.6], [0.2, 0.15, 0.5], [0, -0.1, -0.4]]) out.push(place(spike(hs * 0.13, hs * 0.34 * len), x * hw, hs * 0.4, z * hd, -x * 1.6, rx)); }
   else if (style === 'spikes') { cap((x, y, z) => y > 0.45 || (z < -0.2 && y > -0.3)); for (const [x, y, rz, rx] of [[0, 0.45, 0, -0.5], [-0.3, 0.3, 0.7, -0.9], [0.3, 0.3, -0.7, -0.9], [0, 0.1, 0, -1.4], [-0.25, -0.05, 0.5, -1.6], [0.25, -0.05, -0.5, -1.6]]) out.push(place(spike(hs * 0.16, hs * 0.42 * len), x * hw, y * hs, -hd * 0.3, rz, rx)); }
+  else if(style==='short'&&profile==='child')out.push(coastalScalp(hw,hs,hd,profile));
   else if (style === 'short') { cap((x, y, z) => y > 0.3 || (z < 0.15 && y > -0.2 - 0.25 * (len - 1)), 1.08); bangs(); }
+  else if(style==='bun'&&profile==='round') {
+    // A swept scalp follows the broad cranium. No box-shaped side locks.
+    out.push(coastalScalp(hw,hs,hd,profile));
+    out.push(place(ball(hs*.19*len,hs*.19*len,hs*.19*len,12,6),-hw*.12,hs*.43,-hd*.40));
+  }
   else if (style === 'long' || style === 'bun') {
     cap((x, y, z) => y > 0.4 || (z < -0.15 && y > -0.4) || (Math.abs(x) > 0.75 && y > -0.1 && z < 0.15), 1.09); bangs();
     for (const s of [-1, 1]) { const ll = style === 'bun' ? 0.12 : 0.3 + 0.4 * len; out.push(place(loft([[-hs * (ll + 0.06), 0.01], [-hs * ll, hw * 0.05, hd * 0.12], [-hs * 0.15, hw * 0.09, hd * 0.3], [hs * 0.25, hw * 0.08, hd * 0.3], [hs * 0.33, 0.01]], 4), s * hw * 0.5, 0, -hd * 0.08)); } // locks beside the face
@@ -156,7 +194,7 @@ function features(parts, head, f, { hw, hs, hd, hc, hz = 0 }, big) {
   else if (f.nose === 'long') put(S.face, pin(place(spike(hs * 0.075, hs * 0.42, 4), 0, 0, 0, 0, 1.75)), 0, -hs * 0.05, hd * 0.48);
   for (const s of [-1, 1]) {
     if (f.ears === 'round') put(S.face, pin(big ? ball(hs * 0.05, hs * 0.11, hs * 0.09, 5, 3) : ball(hs * 0.035, hs * 0.1, hs * 0.07, 4, 2)), s * hw * (big ? 0.5 : 0.47), -hs * 0.07, -hd * 0.03);
-    else if (f.ears === 'point') put(S.face, pin(place(spike(hs * 0.07, hs * 0.42, 3), 0, 0, 0, -s * 1.15, -0.5)), s * hw * 0.47, -hs * 0.06, -hd * 0.03);
+    else if (f.ears === 'point') put(S.face, pin(place(spike(hs * 0.07, hs * (f.earLength??.42), 3), 0, 0, 0, -s * 1.15, -0.5)), s * hw * 0.47, -hs * 0.06, -hd * 0.03);
   }
   const my = big ? -0.27 : -0.15; // just under the nose, above the mouth
   if (f.facial === 'moustache' || f.facial === 'beard' || f.facial === 'long') put(S.hair, ball(hw * 0.3, hs * 0.055, hd * 0.09, 5, 2), 0, hs * my, hd * 0.5);
@@ -227,8 +265,8 @@ function toon(o) {
 /** Coastal bodies use flatter front/back planes and an authored low waist.
  * A section exponent below one gives a rounded rectangle, rather than an ellipse.
  * Closed shirt/pelvis shells used to cross here and produce an inflated midsection. */
-function coastalLoft(rings, section=.72) {
-  return loft(rings,12,(j,x,y,z)=>{const [,rx,rz=rx,cz=0]=rings[j];if(rx<.0105)return[x,y,z];const shape=v=>Math.sign(v)*Math.pow(Math.abs(v),section);return[rx*shape(x/rx),y,cz+rz*shape((z-cz)/rz)];});
+function coastalLoft(rings, section=.72, slope=0) {
+  return loft(rings,12,(j,x,y,z)=>{const [,rx,rz=rx,cz=0]=rings[j];if(rx<.0105)return[x,y,z];const shape=v=>Math.sign(v)*Math.pow(Math.abs(v),section);return[rx*shape(x/rx),y-(j===rings.length-3?1:j===rings.length-4?.45:0)*slope*Math.pow(Math.abs(x/rx),2),cz+rz*shape((z-cz)/rz)];});
 }
 
 /** Slider values applied to an Ocarina figure's measurements. Taller keeps the head and girth (lankier); a bigger head pushes the shoulders, hips and knees down. */
@@ -264,7 +302,7 @@ function folk(o0) {
     const neckY = F(o.neck), shY = F(o.shoulderY), shX = F(o.shoulderX) * v(4), ankY = F(0.07), kneeY = Math.max(F(o.kneeY), ankY + F(0.04)), hipY = Math.max(F(o.hipY), kneeY + F(0.05)); // however short the legs, knee stays above ankle and hip above knee
     const [cw, cd] = o.chest.map(F), [ww, wd] = o.waist.map(F), [pw, pd] = o.hips.map(F);
     const hs = H - neckY + F(0.01), hw = F(o.headW), hd = F(o.headD), sl = o.slouch, belly = o.belly * F(0.05), bust = (o.bust || 0) * F(0.02), chin = o.chin || 0.72;
-    const T = shY - hipY, y = (f) => hipY + T * f, lz = (yy) => { const f = Math.max(0, (yy - hipY) / T); return sl * F(0.07) * f * f; }, sz = lz(shY), hz = sz + sl * F(0.05) + F(0.012), hc = neckY + hs * 0.5 - F(0.012) - sl * F(0.012);
+    const T = shY - hipY, y = (f) => hipY + T * f, lz = (yy) => { const f = Math.max(0, (yy - hipY) / T); return sl * F(0.07) * f * f; }, sz = lz(shY), hz = sz + sl * F(0.05) + F(0.012) + F(o.headOffset||0), hc = neckY + hs * 0.5 - F(0.012) - sl * F(0.012);
     const head = { bone: 'head', blend: [neckY - F(0.06), neckY - F(0.005)] }, ua0 = F(o.arm[0]) / 2; // hair and beard that hang below the neck stay with the chest when the head turns
     const rig = { H, real: !!o.real, hips: [0, hipY, 0], chest: [0, y(0.45), lz(y(0.45))], head: [0, neckY, hz], blend: [y(0.28), y(0.62)], sh: {}, el: {}, wr: {}, pole: {}, hip: {}, kn: {}, an: {}, grip: {}, carry: {}, thick: cd / 2, seatH: F(o.thigh) * 0.55 + F(0.02), heelH: F(o.shin) / 2, faceZ: hz + hd * 0.5, handR: F(o.hand[0]) * 0.5, foot: F(o.foot[0]), sole: [F(o.foot[0]) * 0.72, F(o.foot[0]) * 0.28], legR: F(o.shin) / 2, thighR: F(o.thigh) / 2, armR: F(o.arm[1]) / 2, propLow: {},
       solids: [['chest', [0, (hipY + shY) / 2, lz(y(0.5)) + belly * 0.4], [Math.max(cw, ww, pw) / 2, (shY - hipY) * 0.62, Math.max(cd, wd, pd) / 2 + bust + belly * 0.5]], ['head', [0, hc, hz], [hw * 0.55, hs * 0.55, hd * 0.55]]] };
@@ -282,15 +320,17 @@ function folk(o0) {
     else parts.push({ slot: S.legs, geometry: loft([[hipY - F(0.062), 0.01], [hipY - F(0.055), Math.max(pw * 0.5, F(o.legX) + F(o.thigh) * 0.74), Math.max(pd * 0.5, F(o.thigh) * 0.76)], [hipY - F(0.01), Math.max(pw * 0.5, F(o.legX) + F(o.thigh) * 0.74), Math.max(pd * 0.5, F(o.thigh) * 0.76)], [y(0.1), pw * 0.53 + belly * 0.14, pd * 0.54 + belly * 0.2, belly * 0.2], [y(0.3), ww * 0.54 + belly * 0.4, wd * 0.56 + belly * 0.5, belly * 0.7], [y(0.33), 0.01, 0.01, belly * 0.7]], 6) });
     if(o.coastal){
       // Replace only the trunk and lower garment. Both meet at one waist ring.
-      const waistY=y(o.waistAt),waistZ=lz(waistY)+belly*.45,waistW=ww*.5+belly*.20,waistD=wd*.5+belly*.35;
+      const waistY=y(o.waistAt),waistZ=lz(waistY)+belly*.45+F(o.waistForward||0),waistW=ww*.5+belly*.20,waistD=wd*.5+belly*.35;
       const ring=(yy,w,d,z=0)=>[yy,w,d,z];
       parts[0].geometry.dispose();
       parts[0].geometry=coastalLoft([
         ring(waistY-F(.008),waistW*.98,waistD*.98,waistZ),ring(waistY,waistW,waistD,waistZ),
-        ring(y(.65),cw*.5,cd*.5+bust,lz(y(.65))+cd*.035+bust),
-        ring(y(.89),Math.max(cw*.48,shX+ua0*.65),cd*.46,sz),
-        ring(shY+ua0*.55,Math.max(shX+ua0*.75,cw*.5),Math.max(cd*.40,ua0*1.15),sz),ring(shY+ua0*.55+F(.035),F(.042),F(.04),sz),ring(shY+ua0*.55+F(.045),.01,.01,sz)
-      ],o.section);
+        ...(o.chestForward?[ring(y(.45),cw*.42,cd*.49,lz(y(.45))+F(o.chestForward))]:[]),
+        ring(y(.65),cw*.5,cd*.5+bust,lz(y(.65))+cd*.035+bust+F(o.chestForward||0)),
+        ...(o.chestForward?[ring(y(.78),cw*.49,cd*.47,lz(y(.78))+F(o.chestForward)*.6)]:[]),
+        ring(y(.89),Math.max(cw*.48,shX+ua0*.65),cd*(o.shoulderSlope?.44:.46),sz-F(o.shoulderBack||0)*.2),
+        ring(shY+ua0*.55,Math.max(shX+ua0*(o.shoulderSlope?.95:.75),cw*.5),Math.max(cd*(o.shoulderSlope?.32:.40),ua0*1.15),sz-F(o.shoulderBack||0)),ring(shY+ua0*.55+F(.035),F(.042),F(.04),sz),ring(shY+ua0*.55+F(.045),.01,.01,sz)
+      ],o.section,F(o.shoulderSlope||0));
       const lower=parts.find(p=>p.slot===S.legs);lower.geometry.dispose();
       if(o.skirt!=null){
         const hem=F(o.skirt),[hx,hdp]=o.hem.map(F),hipW=pw*.5,hipD=pd*.5;
@@ -307,10 +347,11 @@ function folk(o0) {
         }
       }
     }
-    if (o.eye != null) { const [skin, eyes, mouth] = faceParts(hw, hs, hd, chin, !o.coastal); parts.push({ ...head, slot: S.face, geometry: at(skin, 0, hc, hz) }, { ...head, slot: o.eye + 1, geometry: at(mouth, 0, hc, hz) }); for (const e of eyes) parts.push({ ...head, slot: o.eye, geometry: at(e, 0, hc, hz) }); }
+    if (o.eye != null) { const [skin, eyes, mouth] = faceParts(hw, hs, hd, chin, !o.coastal, o.headShape); parts.push({ ...head, slot: S.face, geometry: at(skin, 0, hc, hz) }, { ...head, slot: o.eye + 1, geometry: at(mouth, 0, hc, hz) }); for (const e of eyes) parts.push({ ...head, slot: o.eye, geometry: at(e, 0, hc, hz) }); }
     else parts.push({ ...head, slot: S.face, geometry: at(faceUV(skull(hw, hs, hd, chin, 8, true), hw, hs), 0, hc, hz) });
     features(parts, head, o, { hw, hs, hd, hc, hz }, false);
-    for (const q of hairFor(o.hair, hw, hs, hd, chin, !o.coastal, o.hairLen)) parts.push({ ...head, slot: S.hair, geometry: at(q, 0, hc, hz) });
+    for (const q of hairFor(o.hair, hw, hs, hd, chin, !o.coastal, o.hairLen, o.headShape)) parts.push({ ...head, slot: S.hair, geometry: at(q, 0, hc, hz) });
+    if(o.headTilt)for(const p of parts)if(p.bone==='head')p.geometry.translate(0,-hc,-hz).rotateX(o.headTilt).translate(0,hc,hz);
     const [uaT, faT] = o.arm.map(F), ua = uaT / 2, fa = faT / 2, [l1, l2] = o.armLen.map(F), [hb, hl] = o.hand.map(F);
     const thR = F(o.thigh) / 2, knR = F(o.knee) / 2, shR = F(o.shin) / 2, [fl, fw] = o.foot.map(F), fh = F(0.032), arms = [];
     for (const s of [-1, 1]) {
@@ -318,8 +359,8 @@ function folk(o0) {
       const sh = [s * shX, shY - ua * 0.45, sz], arm = { bone: 'arm' + SD(s) }, hg = (g, lower) => hang(g, sh, s * lean, A.fwd, lower ? l1 : 0, bend, -s * (A.turn || 0)); // turn: the whole arm twisted about its own length, so a bent forearm crosses the body
       arms[s] = { ...arm, hg, l1, l2 }; armJoints(rig, SD(s), sh, s * lean, A.fwd, l1, l2, bend, -s * (A.turn || 0));
       // Arm tubes share the elbow ring; the coastal shoulder root blends into the chest.
-      const loRings=o.coastal?[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.84,fa*.812],[-l2*.4,fa*1.12]]:[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.4,fa*1.12]];
-      const [upper, fore, ring] = bent([[-l1 * 0.2, ua * (o.puff ? 1.6 : 1.2)], [ua * 0.3, ua], [ua * 0.9, 0.01]],loRings,(ua+fa)*.47,limbSides,l1,bend);
+      const loRings=o.forearmShape?[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.84,fa*.865,fa*.783],[-l2*.55,fa*1.164,fa*.934]]:o.coastal?[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.84,fa*.812],[-l2*.4,fa*1.12]]:[[-l2*1.03,.01],[-l2,fa*.7],[-l2*.4,fa*1.12]];
+      const [upper, fore, ring] = bent([[-l1 * 0.2, ua * (o.puff ? 1.6 : 1.2)], [ua * 0.3, ua], [ua * (o.shoulderSlope?.45:.9), 0.01]],loRings,(ua+fa)*.47,limbSides,l1,bend);
       const shoulderWeights=o.coastal?Float32Array.from({length:upper.attributes.position.count},(_,i)=>{const u=Math.max(0,Math.min(1,(upper.attributes.position.getY(i)+l1*.32)/(l1*.32+ua*.3)));return u*u*(3-2*u);}):null;
       parts.push({ ...arm, fixed:shoulderWeights, slot:S.body, double:true, geometry:hg(upper) });
       const low={bone:'fore'+SD(s)},hand={bone:'hand'+SD(s)};
@@ -331,7 +372,7 @@ function folk(o0) {
         parts.push({...low,fixed:ring,slot:o.sleeves===false?S.skin:S.body,double:true,geometry:hg(fore)});
         parts.push({...low,slot:7,geometry:hg(open(loft([[-l2*1.02,fa*.84],[-l2*.84,fa*.93]],4)),true)});
       }
-      const [palm, thumb] = handOf(hb, hl, fa, s, (s > 0 ? o.curlR : o.curlL) ?? o.curl ?? 0.5);
+      const [palm, thumb] = handOf(hb, hl, fa, s, (s > 0 ? o.curlR : o.curlL) ?? o.curl ?? 0.5, o.coastal);
       parts.push({ ...hand, slot: S.hands, geometry: hg(at(palm, 0, -l2, 0), true) }, { ...hand, slot: S.hands, geometry: hg(at(thumb, 0, -l2, 0), true) });
       rig.grip[SD(s)] = hung([0, -l1 - (l2 + hl * 0.42) * Math.cos(bend), (l2 + hl * 0.42) * Math.sin(bend)], sh, s * lean, A.fwd, -s * (A.turn || 0)); // the middle of the palm: where a held thing sits
       const stride = o.skirt != null ? Math.min(1, Math.atan2(F(o.hem[1]) * 0.36 - F(o.shin), Math.max(0.01, hipY - Math.max(F(o.skirt), ankY))) / 0.5) : 1; // under a skirt the legs take steps short enough to stay inside the hem

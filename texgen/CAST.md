@@ -33,7 +33,7 @@ The values below are **our recipe targets**, in fractions of standing height bef
 | Family | Height | Head share | Shoulder span | Hip width | Hip height | Upper/lower arm length |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Wayfarer | 1.42 | .37 | .23 | .235 | .29 | .13 / .12 |
-| Harbor grandmother | 1.30 | .39 | .28 | .34 | .34 | .12 / .115 |
+| Harbor grandmother | 1.30 | .43 | .28 | .35 | .32 | .12 / .115 |
 | Shipwright | 2.05 | .21 | .41 | .28 | .28 | .17 / .16 |
 | Dockhand | 1.65 | .31 | .32 | .35 | .28 | .135 / .13 |
 | Reed keeper | 2.15 | .18 | .15 | .16 | .48 | .20 / .18 |
@@ -81,7 +81,7 @@ The existing `dtk` extraction instructions in [WIND_WAKER.md](WIND_WAKER.md) app
 
 The [direct reference comparison](studies/wind-waker/index.html#originals) pairs original neutral geometry with our generated front/side views. Height is normalized per row, poses differ (T-pose versus lowered arms), and the headless pirate source is compared with a neck-cropped generated body. It is a shape study, not a recreation of original lighting or textures.
 
-Remaining differences are visible: Wayfarer has a flatter head in profile and wider ears; Harbor grandmother has a boxier head, stronger back lean and larger exposed feet; Shipwright lacks the original pirate chest projection and carefully shaped shoulder/forearm contours. Those differences remain art work rather than being hidden by the shading comparison.
+The first direct comparison identified a flat Wayfarer head and oversized ears; a boxy grandmother head, strong back lean and prominent feet; and a shipwright with a flat shoulder line, simple ribcage and generic forearms. The following shape pass addresses each of these observations. The before/after front and side sliders preserve that earlier state.
 
 Original decoded vertex records include chest/shoulder envelopes: Link has 72 chest/right-shoulder and 64 chest/left-shoulder records; Grandma has 17 backbone/right-shoulder records, and the large pirate 31 right and 30 left. These are decoded vertex records, not unique welded-vertex counts. They confirm that the original attachment blends across joints.
 
@@ -90,6 +90,18 @@ Our coastal shoulder balls were removed. The upper sleeve now blends from a ches
 The V/W wrist and ankle artifacts came from four-sided trim intersecting six-sided limbs, compounded by mismatched shoe rings and overlapping knee caps. Bands now partition one loft into adjacent materials with identical seam positions and normals. Knee and boot boundaries share matching six-sided rings, attached to the parent joint during bending. Toe flare rotates below the ankle while the ankle ring stays aligned.
 
 `tests/joints.test.mjs` checks six matching vertices at each elbow, cuff, knee, ankle-trim and boot seam, then verifies they stay coincident during run, jump, happy, scared and greeting clips. It covers eight families and the two coastal aliases, both default and seeded proportions. Flat-color and final-light captures, raised-arm poses and real controller run/jump sequences supplement the numerical checks. All 34 unit tests and the mobile WebKit cast audit passed for this revision.
+
+## Closing the character-shape gap
+
+- **Wayfarer:** a dedicated 16-sided cranium with independent cheek width and depth, a deeper profile, shorter pointed ears, a fitted hairline and shorter, rounded hands. Mariner inherits the family construction.
+- **Harbor grandmother:** a broad rounded head (width/depth targets .58/.48 of recipe height), a restrained forward offset and slight downward tilt, an upright compact dress, a longer hem and foot length reduced from .14 to .085. Hair follows the same head surface, with a swept hairline and a rear bun rather than block-shaped side locks.
+- **Shipwright:** forward chest and waist sections, additional ribcage sections, a recessed upper shoulder plane and sloped outer shoulders. Forearms broaden in their middle, flatten in depth and taper into the cuff. The chest-anchored sleeve roots and shared limb rings are retained.
+
+The original grandmother's decoded head records span about 70 units in width and 58.5 in depth over a roughly 117-unit complete model; those bounds include ears and hair. They motivate a head that dominates the dress in both views, rather than widening only the face. The large-pirate front surface reaches its maximum projection below the shoulder line, so the generator shapes the ribcage and upper shoulder plane independently. These are reference-informed generated profiles, not imported Nintendo topology.
+
+The eye/mouth patches and hair use the same cranium profile and angular divisions. An independent scalp loft was rejected during visual iteration because it cut through the cranium. The shipped scalp clips the actual head triangles against an authored hairline before expanding them slightly. Tests raycast against the face surface to guard against skin breaking through hair, including wide/shallow and narrow/deep head variants.
+
+Validation for this pass: **43 unit tests** after integrating the concurrent text-motion work, all eight families and seeded relatives in mobile WebKit, all twelve expressions and independent eye/material behavior in Chrome, front/side/raised-arm renders, and actual running/jumping with Wayfarer, Harbor grandmother, Shipwright and Market keeper. Shape tests also guard compact ear span, cranium depth, grandmother head-to-dress and foot-to-head ratios, head placement, shoulder slope and ribcage projection. The original-model comparison, cast gallery and continuous performance recording were refreshed. Physical iPhone testing remains outstanding.
 
 ## A cast that responds
 
