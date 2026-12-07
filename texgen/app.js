@@ -1015,7 +1015,7 @@ function stepActors(dt) {
       f.emotion=a.fear?'scared':social?.emotion||null;f.speaking=social?social.speaking:null;
       if(social&&!a.fear&&!speed)f.clip=social.clip;
       if (scripted && scripted.clip) f.clip = scripted.clip;
-      if (scripted && scripted.speaking != null) f.speaking = scripted.speaking;
+      if (scripted && scripted.speaking != null) f.speaking = scripted.speaking; if (scripted && scripted.emotion) f.emotion = scripted.emotion;
       const lx=social?.target==='partner'&&partner?partner.x-a.x:dx,lz=social?.target==='partner'&&partner?partner.z-a.z:dz,ly=social?.target==='partner'&&partner?partner.y-a.y:dy;
       f.inp = { speed, look: near || (social?.target==='player'&&on) || (social?.target==='partner'&&partner) ? new THREE.Vector3(lx * c - lz * sn, ly + 1.0, lx * sn + lz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
     }

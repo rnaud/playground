@@ -60,7 +60,7 @@
       <li id="gate-mind"><span>Language model · <b id="gateModel">LFM2.5 1.2B</b> · writes their days and answers you</span><i>waiting</i><progress max="1" value="0"></progress></li>
       <li id="gate-motion"><span>Motion model · SprongMotion 14M (33 MB) · every movement</span><i>waiting</i><progress max="1" value="0"></progress></li>
       <li id="gate-voice"><span>Voice model · KittenTTS nano (25 MB) · every spoken line</span><i>waiting</i><progress max="1" value="0"></progress></li>
-      <li id="gate-days"><span>Writing today for each islander</span><i>waiting</i><progress max="1" value="0"></progress></li>
+      <li id="gate-days"><span>The language model plans each islander's day: where they go, what they do, what is on their mind</span><i>waiting</i><progress max="1" value="0"></progress></li>
       <li id="gate-moves"><span>First motions: standing, walking, talking, listening, lying down</span><i>waiting</i><progress max="1" value="0"></progress></li>
     </ul>
     <p id="lifeGateError" hidden></p>
@@ -73,13 +73,13 @@
   <section id="life" aria-label="Village life">
     <div class="top"><h1>Village life</h1><span id="lifeClock">Day 1 · 07:30</span></div>
     <div class="row" id="lifeSpeed"><span>Time</span><button data-speed="0">Pause</button><button data-speed="1" class="on">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button></div>
-    <div class="row"><button id="lifeView">From above</button><label class="check"><input id="lifeVoice" type="checkbox"> Voices</label><label class="check"><input id="lifePrompts" type="checkbox"> Motion prompts</label></div>
+    <div class="row"><button id="lifeView">From above</button><label class="check"><input id="lifeVoice" type="checkbox" checked> Voices</label><label class="check"><input id="lifePrompts" type="checkbox"> Motion prompts</label></div>
     <div id="lifePeople"></div>
     <div class="row"><select id="lifeModel" aria-label="Language model"></select><button id="lifeWrite">Write new days</button></div>
     <div id="lifeStatus" aria-live="polite"></div>
     <details class="about"><summary>How this works</summary>
       <p>A small language model, running in this browser on WebGPU, writes each islander's day (where they go, what they do, what they think) and answers when you talk to them. A plain scheduler walks them there as the hours pass. Every movement is made from a few words by SprongMotion when a body needs it, from walking and standing to each action and each reaction in a conversation, a 14-million-parameter text-to-motion model, and fitted to the islander's body. Every line is spoken by KittenTTS, a 15-million-parameter speech model.</p>
-      <p>Nothing leaves this page. Walk up to anyone to hear what is on their mind, and press Enter to talk with them: pick one of the answers the model offers or write your own. What you say changes how they react and what they go and do next. The visitor you walk as is texgen's own character and is not part of this.</p>
+      <p>Nothing leaves this page. Walk up to anyone to hear what is on their mind, and press E to talk with them: pick one of the answers the model offers or write your own. What you say changes how they react and what they go and do next. The visitor you walk as is texgen's own character and is not part of this.</p>
       <p><button id="lifeReset">Start over from day 1</button></p>
     </details>
   </section>
@@ -94,7 +94,7 @@
 <script>
 // Classic script on purpose: the import map has to be in the page before the first module is asked for.
 (async () => {
-  const VERSION = '20261207-c'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
+  const VERSION = '20261207-e'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
   const page = new DOMParser().parseFromString(await (await fetch('index.html', { cache: 'no-cache' })).text(), 'text/html'); // texgen's page (the base is ../texgen/)
   const map = page.head.querySelector('script[type="importmap"]'), imports = JSON.parse(map.textContent);
   for (const name of ['life', 'coast', 'planner', 'voice']) imports.imports[`../village/${name}.js`] = `../village/${name}.js?v=${VERSION}`;

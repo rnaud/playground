@@ -15,7 +15,7 @@ import { makeVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id), T = window.__texgen, Q = new URLSearchParams(location.search);
 const DAWN = 6, DUSK = 22, HOUR = 36; // seconds of real time per village hour by day; the night goes by eight times faster
-const STORE = 'village-life-v2', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const STORE = 'village-life-v3', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clock = { day: 1, hour: 7.5, speed: 1, started: false };
 const people = VILLAGERS.map((v, i) => ({ ...v, i, gesture: null, gestureUntil: 0, then: null, plan: null, next: null, actor: null, entry: null, state: 'idle', walking: 0, detour: null, way: [], side: i % 2 ? 1 : -1, history: [], prompt: '' }));
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -85,7 +85,13 @@ function spot(p, place) {
   const P = PLACES[place], k = (p.i - (people.length - 1) / 2) * (P.spread || 0.85), side = P.ry + Math.PI / 2;
   return { x: P.at[0] + Math.sin(side) * k, z: P.at[1] + Math.cos(side) * k, ry: P.ry, zone: P.zone };
 }
+/** Told to texgen every frame for each villager: where to go, which clip, what to say. Their mouth moves whenever their voice is heard, and their face shows the mood the language model gave the moment. */
 function script(p, a, dt, ctx) {
+  const told = act(p, a, dt, ctx); told.speaking = !!p.speaking;
+  told.emotion = talk.open && talk.who === p ? p.mood || 'neutral' : p.state === 'sleep' ? 'sleepy' : p.entry?.mood || 'neutral';
+  return told;
+}
+function act(p, a, dt, ctx) {
   if (!clock.started) return { speed: 0, clip: moving(p, BODY.stand) };
   if (talk.open && talk.who === p) { // in conversation: face you; the body does what the model said it does with this line, then listens
     const reacting = p.gesture && performance.now() < p.gestureUntil, words = reacting && CLIPS[clipName(p.gesture)] ? p.gesture : p.speaking ? BODY.talk : BODY.listen;
@@ -111,7 +117,7 @@ function script(p, a, dt, ctx) {
 }
 
 // ---- voices and conversation
-const voice = { on: localStorage.getItem(STORE + ':voice') !== '0', note: '', engine: null }, talk = { open: false, who: null, busy: false, logs: new Map() };
+const voice = { on: true, note: '', engine: null }, talk = { open: false, who: null, busy: false, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
 async function speak(p, text) {
   if (!voice.on) return;
@@ -119,7 +125,7 @@ async function speak(p, text) {
   catch (e) { voice.note = `No voice: ${e.message}`; status(); }
   if (p.speaking) p.speaking = false;
 }
-function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; localStorage.setItem(STORE + ':voice', on ? '1' : '0'); if (!on) voice.engine.stop(); }
+function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voice.engine.stop(); } // voices are on at every start; the box mutes for this visit only
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
@@ -135,7 +141,7 @@ function closeTalk() {
     const at = p.plan.findIndex((e) => e.hour > clock.hour), entry = { hour: clock.hour, ...p.then, fromTalk: true };
     p.plan.splice(at < 0 ? p.plan.length : at, 0, entry); p.heard = entry; save(); paint();
   }
-  if (p) { p.then = null; p.gesture = null; }
+  if (p) { p.then = null; p.gesture = null; p.mood = null; }
 }
 const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) : null; };
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
@@ -143,21 +149,25 @@ async function turn(text) {
   const p = talk.who; if (talk.busy || !p) return;
   talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) line('you', text, 'you');
   const waiting = el('p', 'wait', `${p.name} is thinking…`); $('lifeTalkLog').append(waiting); $('lifeTalkLog').scrollTop = 1e6;
-  let reply = null;
-  for (let tries = 0; tries < 3 && !reply; tries++) {
+  let reply = null, said = false;
+  const onSay = (say) => { // their words are shown and spoken at once; the reaction and your options follow
+    said = true; waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say });
+    if (talk.who === p && talk.open) { const row = el('p'); row.append(el('b', null, p.name), document.createTextNode(' ' + say)); $('lifeTalkLog').insertBefore(row, waiting); $('lifeTalkLog').scrollTop = 1e6; }
+    speak(p, say);
+  };
+  for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
       reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}: ${p.entry.action}. On your mind: "${p.entry.thought}"`,
-        time: partOfDay(clock.hour), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), history, text });
+        time: partOfDay(clock.hour), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), history, text, onSay });
     } catch (e) { console.warn(e); }
   }
   waiting.remove(); talk.busy = false; mind.lastTurn = reply;
-  if (!reply) { $('lifeTalkLog').append(el('p', 'wait', `${p.name} did not answer (the language model failed). Try again.`)); return; } // no stand-in words: a line is the model's or it is not said
-  if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = performance.now() + 5000; } // their reaction is animated now, from the words the model just chose
-  if (reply.then) p.then = reply.then;
-  if (talk.who !== p || !talk.open) { talk.logs.get(p.id).push({ who: 'them', text: reply.say }); return; }
-  line('them', reply.say, ''); if (reply.does) $('lifeTalkLog').append(el('p', 'does', `${p.name} ${reply.does}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} at ${PLACES[reply.then.place].label}`)); $('lifeTalkLog').scrollTop = 1e6;
+  if (!reply) { if (!said) $('lifeTalkLog').append(el('p', 'wait', `${p.name} did not answer (the language model failed). Try again.`)); return; } // no stand-in words: a line is the model's or it is not said
+  if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + 5000); } // their reaction is animated now, from the words the model just chose
+  p.mood = reply.mood; if (reply.then) p.then = reply.then;
+  if (talk.who !== p || !talk.open) return;
+  $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} at ${PLACES[reply.then.place].label}`)); $('lifeTalkLog').scrollTop = 1e6;
   for (const option of reply.options) { const b = el('button', null, option); b.onclick = () => turn(option); $('lifeTalkOptions').append(b); }
-  speak(p, reply.say);
 }
 
 // ---- what you see: the panel, the names over heads, the night
@@ -171,7 +181,7 @@ function paint() {
   for (const p of people) {
     if (!p.plan) continue;
     const card = el('details', 'person'); card.open = opened.has(p.id); card.ontoggle = () => (card.open ? opened.add(p.id) : opened.delete(p.id));
-    const head = el('summary'), doing = p.state === 'sleep' || !p.entry ? 'asleep at home' : p.state === 'walk' ? `walking to ${PLACES[p.entry.place].label}` : `${p.entry.action} · ${PLACES[p.entry.place].label}`;
+    const head = el('summary'), doing = p.state === 'sleep' || !p.entry ? 'asleep at home' : p.state === 'walk' ? `walking to ${PLACES[p.entry.place].label}` : `${p.entry.action} · ${PLACES[p.entry.place].label} · ${p.entry.mood || 'neutral'}`;
     head.append(el('b', null, p.name), el('span', 'role', p.role), el('span', 'doing', doing)); if (p.entry && p.state !== 'sleep') head.append(el('q', null, p.entry.thought));
     if (debug.prompts && p.prompt) head.append(el('code', 'prompt', `motion: ${p.prompt}`));
     card.append(head); const day = el('ol', 'plan');
@@ -213,7 +223,7 @@ function tick(now) {
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
     if (p.near < 2.7 && p.state === 'act' && p.entry && p.heard !== p.entry && !talk.open) { p.heard = p.entry; speak(p, p.entry.thought); }
   }
-  const by = talk.open ? null : nearest(); $('lifeTalkHint').textContent = by ? `Press Enter (or click here) to talk to ${by.name}` : ''; $('lifeTalkHint').hidden = !by;
+  const by = talk.open ? null : nearest(); $('lifeTalkHint').textContent = by ? `Press E (or click here) to talk to ${by.name}` : ''; $('lifeTalkHint').hidden = !by;
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
   placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
@@ -254,8 +264,8 @@ for (const b of document.querySelectorAll('#lifeSpeed button')) b.onclick = () =
 $('lifeView').onclick = () => { const above = T.walk.on; T.setWalk(!above); if (above) { T.camera.position.set(6, 36, 54); T.controls.target.set(0, 2, 8); T.controls.update(); } $('lifeView').textContent = above ? 'Walk' : 'From above'; };
 $('lifeVoice').checked = voice.on; $('lifeVoice').onchange = () => setVoice($('lifeVoice').checked);
 $('lifePrompts').checked = debug.prompts; $('lifePrompts').onchange = () => { debug.prompts = $('lifePrompts').checked; localStorage.setItem(STORE + ':prompts', debug.prompts ? '1' : '0'); paint(); };
-addEventListener('keydown', (e) => { // Enter beside someone starts a conversation
-  if (e.key !== 'Enter' || !clock.started || talk.open || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]')) return;
+addEventListener('keydown', (e) => { // E (or Enter) beside someone starts a conversation; away from people E is still texgen's own action key
+  if ((e.code !== 'KeyE' && e.key !== 'Enter') || e.repeat || !clock.started || talk.open || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]')) return;
   const p = nearest(); if (p) { e.preventDefault(); e.stopImmediatePropagation(); openTalk(p); }
 }, true);
 $('lifeTalkHint').onclick = () => { const p = nearest(); if (p) openTalk(p); };
@@ -264,7 +274,7 @@ for (const type of ['keydown', 'keyup', 'keypress']) $('lifeTalkInput').addEvent
   if (e.key === 'Enter') sayTo($('lifeTalkInput').value); else if (e.key === 'Escape') closeTalk();
 });
 $('lifeTalkClose').onclick = closeTalk;
-{ const keys = document.querySelector('#hud .keys'); if (keys) keys.textContent = keys.textContent.replace('E act', 'Enter talk · E act'); }
+{ const keys = document.querySelector('#hud .keys'); if (keys) keys.textContent = keys.textContent.replace('E act', 'E talk / act'); }
 { // speaking instead of typing, where the browser can listen (its own speech recognition, which may use an online service)
   const Hear = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('lifeTalkMic');
   if (!Hear) mic.hidden = true; else mic.onclick = () => { const r = new Hear(); r.lang = 'en-US'; r.interimResults = false; mic.classList.add('on'); r.onresult = (e) => sayTo(e.results[0][0].transcript); r.onend = r.onerror = () => mic.classList.remove('on'); r.start(); };

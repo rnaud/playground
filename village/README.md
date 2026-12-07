@@ -30,9 +30,9 @@ is generated and cleaned afterwards (`tidyPlan`): unknown places dropped, hours 
 stretched to the evening, home last. A reply that cannot be used is asked for again with another seed. Each night the next
 day is written with today's doings and the islander's dream in the prompt. Days are kept in `localStorage` per model.
 
-**Conversations.** Each turn is two requests (about 2.5 s together): first the spoken reply as plain text, then a JSON
-"staging" of it: what the body does, three things you could say back (a warm one, a question, a suggestion), and what the
-islander goes and does when the talk ends. You can always type your own line instead. When the talk ends that last part
+**Conversations.** Each turn is three small requests: the spoken reply as plain text (shown and spoken at once); then, written
+from the visitor's side, three things you could say back to that line (a reaction, a question, a suggestion); then what the
+body does and what the islander goes and does when the talk ends. You can always type your own line instead. When the talk ends that last part
 becomes a new entry in their day, so asking someone up to the lookout sends them there.
 
 Tried through this page on an Apple laptop, seven islanders each:
@@ -44,6 +44,9 @@ Tried through this page on an Apple laptop, seven islanders each:
 | Gemma 3 1B | 7 to 17 s | Slower; days often start at noon and stay in one place. |
 
 Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
+
+**Moods.** Every plan entry and every conversation line also carries a mood from the twelve faces of texgen's expression
+engine (happy, curious, worried, proud…). The face shows it, and the mouth moves whenever that islander's voice is playing.
 
 ## Motions
 
@@ -64,9 +67,9 @@ on ONNX Runtime Web; each islander has one of its eight voices and their own pac
 eSpeak phonemes (phonemizer.js), the model's symbol table, the voice's style row chosen by the line's length, and the same
 5000-sample trim. A sentence is synthesised about four times faster than it plays. Islanders say what is on their mind when
 you walk up, and speak every conversation reply. The runtimes are vendored in `vendor/ort` (MIT) and `vendor/phonemizer`
-(Apache-2.0, containing eSpeak NG, GPL-3.0-or-later). The Voices box only mutes.
+(Apache-2.0, containing eSpeak NG, GPL-3.0-or-later). Voices are on at every start; the Voices box mutes for that visit.
 
-Talking back: Enter beside someone (or click the hint) opens the conversation. Speak, where shown, uses the browser's own
+Talking back: E beside someone (or Enter, or click the hint) opens the conversation. Speak, where shown, uses the browser's own
 speech recognition, which is not a model in this page.
 
 ## Checks
