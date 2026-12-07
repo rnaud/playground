@@ -59,3 +59,13 @@ test('every prop the model may pick is one texgen can build', async () => {
   assert.equal(tidyProp(' Hand Cart '), 'hand cart'); assert.equal(tidyProp('nothing'), ''); assert.equal(tidyProp('a spaceship'), '');
   assert.equal(tidyProp('a wooden boat'), 'rowing boat'); assert.equal(tidyProp('Firewood.'), 'wood pile'); assert.equal(tidyProp('cooking pot'), 'clay pot'); assert.equal(tidyProp('the plants'), 'flower box');
 });
+
+test('where a thing is done follows from the action: the villager\'s own trade first, then what the words are about', async () => {
+  const { placeFor } = await import('../planner.js'), { VILLAGERS, PLACES } = await import('../coast.js'), who = (id) => VILLAGERS.find((v) => v.id === id);
+  for (const v of VILLAGERS) { assert.ok(v.trade.length >= 6, `${v.name} has a trade`); for (const [words, place] of v.trade) { assert.ok(PLACES[place], `${words}: ${place}`); assert.equal(placeFor(words, v), place); } }
+  assert.equal(placeFor('sweeps floor', who('mira')), 'cottage');
+  assert.equal(placeFor('mends the nets', who('kit')), 'jetty');
+  assert.equal(placeFor('adjusts telescope', who('rowan')), 'lookout');
+  assert.equal(placeFor('collects flowers', who('bram')), 'flowers');
+  assert.equal(placeFor('yawns widely', who('pip')), null);
+});

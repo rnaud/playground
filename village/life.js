@@ -44,7 +44,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
   for (let n = 0; n < 3 && !p[slot]; n++) {
     try {
       const out = await thinker().next(p, { day: clock.day, time: forEvent ? `${partOfDay(today.event.hour)} (${hhmm(today.event.hour)})` : `${partOfDay(clock.hour)} (${hhmm(clock.hour)})`, late: !forEvent && clock.hour >= 20, today: eventLine(), join, done: p.history.slice(-5).join('; '), around: n ? '' : around, seed: hash(`${p.id}/${clock.day}/${p.log.length}/${n}/${Math.random()}`) });
-      const act = out.entry.action, stale = !/\s/.test(act) || / and /.test(act) || p.log.some((e) => e.action === act) || people.some((o) => o !== p && (forEvent ? o.joining?.action === act : o.entry?.action === act)) || (!join && out.entry.place !== 'home' && people.filter((o) => o !== p && o.entry?.place === out.entry.place).length >= 2); // one bare word, two things at once, a repeat, copying a neighbour, or crowding where two already are: ask again
+      const act = out.entry.action, stale = !/\s/.test(act) || / and /.test(act) || p.log.some((e) => e.action === act) || people.some((o) => o !== p && (forEvent ? o.joining?.action === act : o.entry?.action === act)) || (!join && out.entry.place !== 'home' && people.filter((o) => o !== p && o.entry?.place === out.entry.place).length >= 4); // one bare word, two things at once, a repeat, copying a neighbour, or crowding where four already are: ask again
       if (join) out.entry.event = true;
       mind.log.push({ who: p.id, ok: true, kept: !stale || n === 2, seconds: +out.seconds.toFixed(1), entry: out.entry }); if (!stale || n === 2) p[slot] = out.entry;
     } catch (e) { mind.log.push({ who: p.id, ok: false, error: String(e.message || e) }); }
@@ -55,6 +55,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
 function begin(p, e) {
   p.entry = { ...e, hour: clock.hour, until: clock.hour + (e.hours || 1.5) }; p.coming = null; p.reroute = true; wantMotion(e.action); const entry = p.entry; entry.propping = thinker().prop(p, e.action, e.place).then((word) => { entry.prop = word; }).catch(() => {});
   p.bubble = { text: e.thought, until: performance.now() + 7000 }; // setting off: what is on their mind shows over their head for a moment // the thing they work at is chosen next, on its own
+  if (e.back) p.coming = { ...e.back, hours: Math.max(0.5, (e.back.until || 0) - clock.hour - e.hours), thought: `Back with it. ${e.back.thought}` }; // an errand for a neighbour: then back to what they were at
   p.history.push(`${e.action} at ${PLACES[e.place].label}`); if (p.history.length > 8) p.history.shift(); p.log.push(p.entry); save(); paint();
 }
 /** Stand this villager's prop on the ground in front of them, once they are at their work; clear it away when they move on. The prop is one of texgen's own, picked by the language model along with the activity (props.js). */
@@ -161,21 +162,49 @@ function mingle(now) {
   const free = people.filter((p) => p.actor && p.state === 'act' && p.entry && (p.near ?? 99) < 16 && now > (p.chatted || 0));
   for (const a of free) for (const b of free) if (a.i < b.i && Math.abs(a.actor.y - b.actor.y) < 1.5 && Math.hypot(a.actor.x - b.actor.x, a.actor.z - b.actor.z) < 4.2) return void chatter(Math.random() < 0.5 ? a : b, a, b);
 }
+/** What the one who speaks first brings up: always something about the work in front of them, the day's event, a neighbour, or you. Some have a consequence once the talk is over. */
+function opener(a, b) {
+  const others = people.filter((o) => o !== a && o !== b && o.entry && o.state !== 'sleep'), c = others[Math.floor(Math.random() * others.length)], ev = today.event, away = Object.keys(PLACES).filter((id) => id !== 'home' && id !== a.entry.place);
+  const kinds = [
+    { about: `${b.name}'s work`, say: `Ask ${b.name} something about what they are doing: ${b.entry.action}.` },
+    { about: `${a.name}'s work`, say: `Grumble or boast a little about your own work: ${a.entry.action}.` },
+    { about: 'lending a hand', say: `Offer ${b.name} a hand with what they are doing: ${b.entry.action}.`, then: () => join(a, b) },
+    { about: 'asking for help', say: `Ask ${b.name} to stop and help you with your work: ${a.entry.action}.`, then: () => join(b, a) },
+    { about: 'fetching something', say: `Ask ${b.name} to fetch you something you need for your work (${a.entry.action}) from ${PLACES[away[0]].label}.`, then: () => fetch(b, a, away[0]) },
+  ];
+  if (ev && clock.hour < ev.hour) kinds.push({ about: ev.title, say: `Tell ${b.name} what you still have to get ready for ${ev.title} at ${hhmm(ev.hour)}, and ask what they are bringing.` });
+  if (ev && eventOn()) kinds.push({ about: ev.title, say: `Say what you think of ${ev.title} now that it is happening around you.` }, { about: ev.title, say: `Tease ${b.name} about how they are taking part in ${ev.title}: ${b.entry.action}.` });
+  if (c) kinds.push({ about: c.name, say: `Tell ${b.name} what ${c.name} is up to right now (${c.entry.action} at ${PLACES[c.entry.place].label}) and what you make of it.` });
+  if (a.memory?.length) kinds.push({ about: 'the visitor', say: `Tell ${b.name} about the visitor who has come ashore. ${a.memory.slice(-1)[0]}` });
+  const fresh = kinds.filter((k) => k.about !== a.lastAbout && k.about !== b.lastAbout);
+  return fresh[Math.floor(Math.random() * fresh.length)] || kinds[0];
+}
+/** After a talk: one stops what they were doing and does the other's work beside them. */
+function join(helper, other) { if (helper.entry && other.entry) helper.coming = { place: other.entry.place, action: other.entry.action, thought: `Giving ${other.name} a hand, as I said I would.`, mood: 'happy', hours: 1, fromTalk: true }; helper.entry.until = clock.hour; }
+/** After a talk: one goes off to fetch something for the other, then comes back to what they were doing. */
+function fetch(runner, other, place) { if (!runner.entry) return; const back = { ...runner.entry }; runner.coming = { place, action: 'carries a basket', thought: `Fetching what ${other.name} asked for.`, mood: 'neutral', hours: 0.6, fromTalk: true, back }; runner.entry.until = clock.hour; }
 async function chatter(first, x, y) {
   const a = first, b = first === x ? y : x, g = gossip.on = { a, b, ready: false }, ea = a.entry, eb = b.entry, still = () => gossip.on === g && !talk.open && a.entry === ea && b.entry === eb && a.state === 'act' && b.state === 'act';
+  const said = [];
   try {
-    const doing = (p) => `${p.entry.action} at ${PLACES[p.entry.place].label}`;
-    const lines = await thinker().banter(a, b, { today: eventLine(), time: partOfDay(clock.hour), doingA: doing(a), doingB: doing(b), seed: hash(`${a.id}/${b.id}/${clock.day}/${Math.random()}`) });
-    gossip.log.push({ a: a.name, b: b.name, ...lines }); g.ready = still();
-    for (const [p, text] of [[a, lines.first], [b, lines.reply], [a, lines.last]]) {
-      if (!text || !still()) break;
+    const kind = opener(a, b), doing = (p) => `${p.entry.action} at ${PLACES[p.entry.place].label}${p.entry.prop ? `, with a ${p.entry.prop}` : ''}`, seed = hash(`${a.id}/${b.id}/${clock.day}/${Math.random()}`);
+    const write = (n) => { const p = n % 2 ? b : a, o = n % 2 ? a : b; return thinker().aside(p, { to: o, doing: doing(p), theirs: doing(o), today: eventLine(), time: partOfDay(clock.hour), opener: kind.say, said: said.slice(), seed: seed + n * 7 }); }; // each line is written by its speaker, answering the last
+    let next = write(0);
+    for (let n = 0; n < 4; n++) {
+      const p = n % 2 ? b : a, text = await next; if (!text || !still()) break;
+      said.push({ who: p.name, text }); g.ready = true; if (n < 3) next = write(n + 1); // the answer is written while this line is being said
       const volume = Math.max(0.12, Math.min(1, 1.15 - Math.min(a.near ?? 16, b.near ?? 16) / 14)); // quieter from further off
       p.bubble = { text, until: performance.now() + 15000 };
-      await Promise.all([speak(p, text, volume), wait(voice.on ? 1200 : 1800 + text.length * 45)]); p.bubble.until = performance.now() + 500; await wait(350);
+      await Promise.all([speak(p, text, volume), wait(voice.on ? 1200 : 1800 + text.length * 45)]); p.bubble.until = performance.now() + 500; await wait(300);
     }
-    if (g.ready) { a.history.push(`talked with ${b.name}`); b.history.push(`talked with ${a.name}`); }
+    gossip.log.push({ a: a.name, b: b.name, about: kind.about, said });
+    if (said.length >= 2) {
+      a.lastAbout = b.lastAbout = kind.about; a.history.push(`talked with ${b.name} about ${kind.about}`); b.history.push(`talked with ${a.name} about ${kind.about}`);
+      a.overheard = `A little while ago you and ${b.name} talked about ${kind.about}; ${b.name} said: "${said[1].text}"`; b.overheard = `A little while ago you and ${a.name} talked about ${kind.about}; ${a.name} said: "${said[0].text}"`;
+      if (kind.then && still() && !/\b(no|not now|can't|cannot|busy|later|too much)\b/i.test(said[1].text)) kind.then(); // unless they said no, what was agreed is done
+    }
   } catch (e) { console.warn(e); }
-  a.chatted = b.chatted = performance.now() + 90000; gossip.next = performance.now() + 12000; if (gossip.on === g) gossip.on = null;
+  a.chatted = b.chatted = performance.now() + 75000; gossip.next = performance.now() + 9000; if (gossip.on === g) gossip.on = null;
 }
 function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voice.engine.stop(); } // voices are on at every start; the box mutes for this visit only
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
@@ -212,7 +241,7 @@ async function turn(text) {
   const onSay = (say) => { waiting.textContent = 'Thinking of what you might say…'; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; spoken?.end().then(() => { if (p.speaking) p.speaking = false; }); };
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
-      reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}: ${p.entry.action}. On your mind: "${p.entry.thought}"`,
+      reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}: ${p.entry.action}. On your mind: "${p.entry.thought}"${p.overheard ? ' ' + p.overheard : ''}`,
         time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
