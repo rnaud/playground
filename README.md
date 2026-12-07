@@ -21,6 +21,10 @@ GitHub Pages deploys automatically when changes are pushed to `main`, using the
 workflow in `.github/workflows/pages.yml`.
 
 
+## Village life
+
+[Village life](village/) is texgen's Wind Waker study island with its seven people given days to live. A small language model (WebLLM, on WebGPU) writes each day as JSON, a scheduler walks them between places, and SprongMotion animates each action from its words. See [how it is put together](village/README.md).
+
 ## Texgen
 
 [Texgen](texgen/) opens in a playable N64-style world with 27 switchable characters and creatures. Menu → Deep dive opens the complete procedural art workshop: textures, props, animations, authored worlds and seeded world generation. It runs as part of this static site with its own vendored Three.js.

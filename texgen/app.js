@@ -998,6 +998,9 @@ function stepActors(dt) {
         socialSay=line?`${d.personName||playLabel(ASSETS[d.name])}: ${line}`:'';
       }
     }
+    // A villager with a script (village/life.js) is told where to go and what to do; fear comes first, and so does stopping to greet you.
+    const scripted = a.script && !a.fear && !B && !(social?.stop && social.target === 'player' && on) ? a.script(a, dt, { near, dist, dx, dz, dy, on }) : null;
+    if (scripted) { speed = scripted.speed || 0; if (scripted.yaw != null) wantYaw = scripted.yaw; if (scripted.say && near && dist < 2.7) say = scripted.say; }
     a.B = B;
     if (ASSETS[d.name]?.still) speed = 0; // rooted things turn to face you but stay put
     if (!B || !B.fixed) a.yaw += clampN(wrapA(wantYaw - a.yaw), -(B?.turn ?? 4) * dt, (B?.turn ?? 4) * dt);
@@ -1011,6 +1014,7 @@ function stepActors(dt) {
       f.clip = B ? B.clip : a.fear ? (speed ? 'run' : 'scared') : speed ? 'walk' : d.post && !(close && d.say && d.post === 'guard') ? d.post : close && d.say ? 'talk' : 'idle';
       f.emotion=a.fear?'scared':social?.emotion||null;f.speaking=social?social.speaking:null;
       if(social&&!a.fear&&!speed)f.clip=social.clip;
+      if (scripted && !speed && scripted.clip) f.clip = scripted.clip;
       const lx=social?.target==='partner'&&partner?partner.x-a.x:dx,lz=social?.target==='partner'&&partner?partner.z-a.z:dz,ly=social?.target==='partner'&&partner?partner.y-a.y:dy;
       f.inp = { speed, look: near || (social?.target==='player'&&on) || (social?.target==='partner'&&partner) ? new THREE.Vector3(lx * c - lz * sn, ly + 1.0, lx * sn + lz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
     }

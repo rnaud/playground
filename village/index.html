@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Village life · Playground</title>
+<!-- This page is texgen's world player with a village on top. It borrows texgen's page (styles, import map, markup)
+     at load time instead of copying it, so the two never drift apart; everything village-specific lives in this folder. -->
+<base href="../texgen/">
+<style>
+  #stat { display: none !important; }
+  #lifeNight { position: fixed; inset: 0; background: #0b1436; opacity: 0; pointer-events: none; z-index: 3; mix-blend-mode: multiply; transition: opacity 0.4s; }
+  #lifeTags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+  .nametag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 9px; background: rgba(20, 24, 34, 0.72); color: #fff; font: 600 12px/1.5 system-ui, sans-serif; white-space: nowrap; }
+  #life { position: fixed; top: 10px; right: 10px; z-index: 6; width: min(330px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 10px 12px; border-radius: 12px; background: rgba(18, 22, 32, 0.86); color: #e9ecf3; font: 13px/1.4 system-ui, sans-serif; backdrop-filter: blur(6px); }
+  body.deep-dive #life, body.deep-dive #lifeTags, body.deep-dive #lifeNight { display: none; }
+  #life h1 { margin: 0; font-size: 15px; } #life .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  #lifeClock { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #life .row { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+  #life button, #life select { font: inherit; color: inherit; background: #2b3246; border: 1px solid #47506a; border-radius: 7px; padding: 3px 9px; cursor: pointer; width: auto; }
+  #life button.on { background: #5b7cff; border-color: #5b7cff; } #life button:disabled { opacity: 0.5; cursor: default; }
+  #life .person { border-top: 1px solid #343b50; padding: 6px 0; }
+  #life summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: auto 1fr; column-gap: 6px; }
+  #life summary::-webkit-details-marker { display: none; }
+  #life .role { color: #9aa3ba; } #life .doing { grid-column: 1 / -1; color: #bcd0ff; } #life q { grid-column: 1 / -1; color: #d9dce6; font-style: italic; }
+  #life .plan { margin: 6px 0 4px; padding-left: 0; list-style: none; color: #aab2c6; font-variant-numeric: tabular-nums; }
+  #life .plan li.now { color: #fff; font-weight: 600; } #life .plan li.moved::after { content: ' ✦'; color: #8fb0ff; }
+  #life small { color: #8f98ae; display: block; } #lifeStatus { min-height: 1.4em; color: #ffd98a; margin-top: 6px; }
+  #life details.about { margin-top: 6px; color: #aab2c6; } #life details.about summary { display: block; color: #8f98ae; }
+  @media (max-width: 700px) { #life { top: auto; bottom: 10px; max-height: 38dvh; } }
+</style>
+</head>
+<body>
+<template id="lifeMarkup">
+  <div id="lifeNight"></div>
+  <div id="lifeTags"></div>
+  <section id="life" aria-label="Village life">
+    <div class="top"><h1>Village life</h1><span id="lifeClock">Day 1 · 07:30</span></div>
+    <div class="row" id="lifeSpeed"><span>Time</span><button data-speed="0">Pause</button><button data-speed="1" class="on">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button><button id="lifeView">From above</button></div>
+    <div id="lifePeople"></div>
+    <div class="row"><select id="lifeModel" aria-label="Language model"></select><button id="lifeWrite">Let a language model write their days</button></div>
+    <div id="lifeStatus" aria-live="polite"></div>
+    <details class="about"><summary>How this works</summary>
+      <p>A small language model, running in this browser on WebGPU, writes each villager's day: where they go, what they do, what they think. A plain scheduler walks them there as the hours pass. Each action's few words go to SprongMotion, a 14-million-parameter text-to-motion model that also runs here, and the motion it returns is fitted to the villager's body. Actions marked ✦ are animated from text.</p>
+      <p>Nothing leaves this page. The motion model (33 MB) loads at once; the language model (a few hundred MB) only when you ask. Walk up to anyone to hear what they are thinking.</p>
+      <p><button id="lifeReset">Start over from day 1</button></p>
+    </details>
+  </section>
+</template>
+<script>
+// Classic script on purpose: the import map has to be in the page before the first module is asked for.
+(async () => {
+  const page = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html'); // texgen's page (the base is ../texgen/)
+  for (const node of page.head.querySelectorAll('style, script[type="importmap"]')) { const copy = document.createElement(node.tagName); for (const a of node.attributes) copy.setAttribute(a.name, a.value); copy.textContent = node.textContent; document.head.insertBefore(copy, document.head.querySelector('style')); }
+  const entry = page.body.querySelector('script[type="module"][src]').getAttribute('src');
+  for (const s of page.body.querySelectorAll('script')) s.remove();
+  document.body.append(...[...page.body.childNodes].map((n) => document.importNode(n, true)), document.getElementById('lifeMarkup').content);
+  for (const c of page.body.classList) document.body.classList.add(c);
+  if (!/asset=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#asset=waker_coast');
+  await import(entry);
+  await import('../village/life.js');
+})().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:auto 0 0 0;margin:0;padding:10px;background:#7a1f1f;color:#fff;z-index:99">The village could not start: ' + String(e.message).replace(/</g, '&lt;') + '</p>'); });
+</script>
+</body>
+</html>
