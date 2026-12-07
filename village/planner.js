@@ -99,6 +99,12 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
     const started = performance.now(), out = await engine.chat.completions.create({ messages, temperature, top_p: 0.95, max_tokens, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(schema) } });
     return { value: JSON.parse(jsonIn(out.choices[0].message.content)), seconds: (performance.now() - started) / 1000, tokens: out.usage?.completion_tokens || 0 };
   });
+  /** One plain reply, not held to any schema (the object comparison page uses it to ask for code). */
+  const text = (messages, { seed = 1, temperature = 0.3, max_tokens = 700 } = {}) => inTurn(async () => {
+    await load();
+    const started = performance.now(), out = await engine.chat.completions.create({ messages, temperature, top_p: 0.95, max_tokens, seed: seed >>> 0 });
+    return { value: out.choices[0].message.content || '', seconds: (performance.now() - started) / 1000 };
+  });
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
@@ -129,5 +135,5 @@ Each is one short sentence in your own voice, speaking to ${v.name}.`, `${talk}\
     } catch (e) { /* no reaction this turn */ }
     return tidyTurn({ say, mood: staged.mood, does: staged.does, options, then: staged.then }, v.name);
   }
-  return { model, load, next, chat, json, get ready() { return !!engine; } };
+  return { model, load, next, chat, json, text, get ready() { return !!engine; } };
 }
