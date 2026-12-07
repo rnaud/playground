@@ -59,9 +59,10 @@ export function makeRig(j, s = 1) {
 //  per side S: aSx aSy aSz the hand, from the shoulder in the chest's frame (x out to the side, y up, z forward), with weight aSw
 //  (0 keeps the figure's own arm pose, swung forward by aSs), elbow towards aSpx aSpy aSpz; fSx fSy fSz the foot from where it
 //  stands (x out, y up, z forward), toe down by fSp, turned out by fSw, knee out by fSk
+//  soft 1: hands follow their targets smoothly, only the hand itself is pushed out of the body (motion from sprong.js)
 //  gr 1: on the ground (nothing may go under the floor), 2: resting on it wherever the pose leaves the body (a roll), 0: in the air; stow: held things put away
 //  sq squash; grip 1: a held prop is aimed by gx gy gz (in the chest's frame) instead of staying upright; look: how much the head may follow a target
-const DEF = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0, mid: 0, hx: 0, hy: 0, hz: 0, hrx: 0, hry: 0, hrz: 0, cx: 0, cy: 0, cz: 0, nx: 0, ny: 0, nz: 0, sq: 1, grip: 0, gx: 0, gy: 0, gz: 0, look: 1, gr: 1, stow: 0, use: 0 };
+const DEF = { rx: 0, ry: 0, rz: 0, x: 0, y: 0, z: 0, mid: 0, hx: 0, hy: 0, hz: 0, hrx: 0, hry: 0, hrz: 0, cx: 0, cy: 0, cz: 0, nx: 0, ny: 0, nz: 0, sq: 1, grip: 0, gx: 0, gy: 0, gz: 0, look: 1, gr: 1, stow: 0, use: 0, soft: 0 };
 for (const [S] of SIDES) Object.assign(DEF, { [`a${S}x`]: 0.2, [`a${S}y`]: -0.9, [`a${S}z`]: 0.1, [`a${S}w`]: 0, [`a${S}s`]: 0, [`a${S}px`]: 0.5, [`a${S}py`]: -0.3, [`a${S}pz`]: -1, [`f${S}x`]: 0, [`f${S}y`]: 0, [`f${S}z`]: 0, [`f${S}p`]: 0, [`f${S}w`]: 0, [`f${S}k`]: 0 });
 const KEYS = Object.keys(DEF);
 const arm = (p, S, x, y, z, w = 1, px, py, pz) => { p[`a${S}x`] = x; p[`a${S}y`] = y; p[`a${S}z`] = z; p[`a${S}w`] = w; if (px != null) { p[`a${S}px`] = px; p[`a${S}py`] = py; p[`a${S}pz`] = pz; } };
@@ -279,6 +280,11 @@ function solve(R, P, st, ease) {
   const o = R.o, L = R.L, H = R.H, M = st.M, Qr = euler(P.rx, P.ry, P.rz), piv = V(0, P.mid * o.chest.y, 0), one = V(1, 1, 1), ground = P.gr > 0.5; let lift = P.y * H;
   const sq = P.sq, sw = 1 / sqrt(max(0.3, sq)); st.sq = sq; st.ground = ground; st.rest = P.gr > 1.5; st.stowed = P.stow > 0.5; st.scale = [sw, sq, sw];
   let hips, chest, head, Qh, Qc, Qhd, map, legs, floor, qhi0;
+  const soft = P.soft > 0.5, give = (n) => (soft ? min(1, n * 2) : 1); // soft: a push fades to nothing towards the middle of what is in the way, so a hand carried right through it (recorded motion on a thicker body) never jumps from one side to the other
+  st.soft = soft; st.ease = ease;
+  // soft, played live: what the solver adds to a recorded pose (a hand pushed out of the body, the figure lifted to rest on the floor) is
+  // eased over a few frames. Those corrections can change steeply from one moment to the next; the motion under them stays exact.
+  if (!soft) st.give = null; const G = soft ? (st.give ||= {}) : null, eased = (key, v) => (G ? (G[key] = lerp(G[key] ?? v, v, ease)) : v);
   for (let pass = 0; pass < (R.toon ? 2 : 1); pass++) {
     map = (x) => x.sub(piv).applyQuaternion(Qr).add(piv).add(V(P.x * H, lift, P.z * H)); floor = 0; // the floor is where the figure stands, however it is turned
     hips = map(o.hips.clone().add(V(P.hx * L, P.hy * L, P.hz * L))); Qh = Qr.clone().multiply(euler(P.hrx, P.hry, P.hrz));
@@ -296,7 +302,7 @@ function solve(R, P, st, ease) {
       M['thigh' + S].compose(a, r.qa.multiply(G.iu), one); M['shin' + S].compose(r.b, r.qb.multiply(G.il), one); M['foot' + S].compose(r.c, qf, one);
       err = min(err, r.c.y - c.y); legs.push([a, r.b, r.c]);
     }
-    if (R.toon && ground && pass === 0 && abs(err) > 1e-5 && err < 1e8) lift -= err; else break; // contact correction belongs to grounded poses; airborne leg reach must not move the body
+    const fix = R.toon && ground && pass === 0 && err < 1e8 ? eased('toon', abs(err) > 1e-5 ? err : 0) : 0; if (abs(fix) > 1e-5) lift -= fix; else break; // contact correction belongs to grounded poses; airborne leg reach must not move the body
   }
   const K = R.skirt, qhi = Qh.clone().invert();
   if (K) { // a skirt hangs over the legs: each ring is pushed out as far as the leg above it reaches, and it shortens rather than go through the floor (see app.js drape)
@@ -309,9 +315,9 @@ function solve(R, P, st, ease) {
   const ball = (sd) => { const q = sd.bone === 'head' ? Qhd : sd.bone === 'hips' ? Qh : Qc; return [q, sd.c.clone().applyQuaternion(q).add(sd.bone === 'head' ? head : sd.bone === 'hips' ? hips : chest)]; };
   const push = (pt, m, s) => {
     for (const sd of R.solids) { const [q, c] = ball(sd), l = pt.clone().sub(c).applyQuaternion(q.clone().invert()), e = V(l.x / (sd.r.x + m), l.y / (sd.r.y + m), l.z / (sd.r.z + m)), n = e.length();
-      if (n < 1) { if (n < 1e-4) e.set(s, 0, 0.3).normalize(); else e.divideScalar(n); pt.copy(V(e.x * (sd.r.x + m), e.y * (sd.r.y + m), e.z * (sd.r.z + m)).applyQuaternion(q).add(c)); } }
-    for (const leg of legs) for (let i = 0; i < 2; i++) { const a = leg[i], ab = leg[i + 1].clone().sub(a), t = clamp(pt.clone().sub(a).dot(ab) / max(1e-9, ab.lengthSq())), c = a.clone().addScaledVector(ab, t), d = pt.clone().sub(c), n = d.length(), r = R.legR * (i ? 1 : 1.5) + m; if (n < r) pt.copy(c).add(n < 1e-5 ? V(s, 0, 0).multiplyScalar(r) : d.multiplyScalar(r / n)); }
-    if (K) { const l = pt.clone().sub(hips).applyQuaternion(qhi), f = -l.y / (K.d * st.ky); if (f > 0 && f < 1.04) { const rx = lerp(K.top[0], K.hem[0], f) * lerp(1, st.kx, f) + m, rz = lerp(K.top[1], K.hem[1], f) * lerp(1, st.kz, f) + m, n = Math.hypot(l.x / rx, l.z / rz); if (n < 1) { if (n < 1e-4) { l.x = s * rx; l.z = 0; } else { l.x /= n; l.z /= n; } pt.copy(l.applyQuaternion(Qh).add(hips)); } } }
+      if (n < 1) { const f = give(n); if (n < 1e-4) e.set(s, 0, 0.3).normalize(); else e.divideScalar(n); pt.lerp(V(e.x * (sd.r.x + m), e.y * (sd.r.y + m), e.z * (sd.r.z + m)).applyQuaternion(q).add(c), f); } }
+    for (const leg of legs) for (let i = 0; i < 2; i++) { const a = leg[i], ab = leg[i + 1].clone().sub(a), t = clamp(pt.clone().sub(a).dot(ab) / max(1e-9, ab.lengthSq())), c = a.clone().addScaledVector(ab, t), d = pt.clone().sub(c), n = d.length(), r = R.legR * (i ? 1 : 1.5) + m; if (n < r) pt.lerp(c.clone().add(n < 1e-5 ? V(s, 0, 0).multiplyScalar(r) : d.multiplyScalar(r / n)), give(n / r)); }
+    if (K) { const l = pt.clone().sub(hips).applyQuaternion(qhi), f = -l.y / (K.d * st.ky); if (f > 0 && f < 1.04) { const rx = lerp(K.top[0], K.hem[0], f) * lerp(1, st.kx, f) + m, rz = lerp(K.top[1], K.hem[1], f) * lerp(1, st.kz, f) + m, n = Math.hypot(l.x / rx, l.z / rz); if (n < 1) { const f = give(n); if (n < 1e-4) { l.x = s * rx; l.z = 0; } else { l.x /= n; l.z /= n; } pt.lerp(l.applyQuaternion(Qh).add(hips), f); } } }
     if (ground && pt.y < floor + m) pt.y = floor + m;
     return pt; };
   const hit = (pt, m) => { for (const sd of R.solids) { const [q, c] = ball(sd), l = pt.clone().sub(c).applyQuaternion(q.clone().invert()); if ((l.x / (sd.r.x + m)) ** 2 + (l.y / (sd.r.y + m)) ** 2 + (l.z / (sd.r.z + m)) ** 2 < 1) return true; } return false; };
@@ -323,8 +329,9 @@ function solve(R, P, st, ease) {
     let want = a.clone().add(V(s * P[`a${S}x`] * A.len, P[`a${S}y`] * A.len, P[`a${S}z`] * A.len).applyQuaternion(Qc)), r, c;
     for (let i = 0; i < 7; i++) { // reach for the target; where the hand, forearm or upper arm would be inside the body, move the hand outwards and try again
       let t = want.clone(); if (wk > 0) for (let n = 0; n < 3; n++) t = far(push(far(t), R.handR, s));
+      if (G) { const d = t.clone().sub(want).applyQuaternion(Qc.clone().invert()), was = G['arm' + S] ||= d.clone(); was.lerp(d, ease); t = want.clone().add(was.clone().applyQuaternion(Qc)); }
       c = rest.clone().lerp(t, w); r = ik(a, c, i ? pole.clone().addScaledVector(out, i * 0.5) : pole, A.l1, A.l2);
-      if (wk <= 0 || i === 6) break;
+      if (wk <= 0 || i === 6 || P.soft > 0.5) break; // soft: the hand alone is kept out of the body. Stepping the whole arm clear is for authored targets; under recorded motion, where arms hang close, it steps in and out and the hands jump
       const mid = (p, q, f) => p.clone().lerp(q, f); if (![mid(a, r.b, 0.6), r.b, mid(r.b, r.c, 0.35), mid(r.b, r.c, 0.7)].some((pt) => hit(pt, R.armR))) break;
       want.addScaledVector(out, A.len * 0.14 * wk);
     }
@@ -332,7 +339,7 @@ function solve(R, P, st, ease) {
     M['arm' + S].compose(a, qa, one); M['fore' + S].compose(r.b, qb, one); M['hand' + S].compose(r.c, qb, one);
     // a held thing is fixed in the hand; a clip may aim it instead (grip) or put it away (stow). Its lower end stays out of the floor: the hand slides along it.
     const aim = (R.carry[S] ? Qc : qb).clone().slerp(Qc.clone().multiply(euler(P.gx, P.gy, P.gz)), clamp(P.grip)), at = o['prop' + S].clone().sub(o['hand' + S]).applyQuaternion(qb).add(r.c), sc = max(0.001, 1 - P.stow);
-    const axis = UP.clone().applyQuaternion(aim); at.addScaledVector(axis, clamp(P.grip) * o['prop' + S].y * 0.55 * R.propLow[S]); const low = at.y - axis.y * o['prop' + S].y * R.propLow[S]; if (ground && low < floor && axis.y > 0.3) at.addScaledVector(axis, (floor - low) / axis.y);
+    const axis = UP.clone().applyQuaternion(aim); at.addScaledVector(axis, clamp(P.grip) * o['prop' + S].y * 0.55 * R.propLow[S]); const low = at.y - axis.y * o['prop' + S].y * R.propLow[S]; if (ground && low < floor && axis.y > 0.15) at.addScaledVector(axis, ((floor - low) / axis.y) * k(axis.y, 0.15, 0.45)); // eased in as the thing stands up: a staff tipping past a threshold must not jump
     M['prop' + S].compose(at, aim, V(sc, sc, sc));
   }
   M.tail.compose(o.tail.clone().sub(o.chest).applyQuaternion(Qc).add(chest), Qc.clone().multiply(Qn().setFromAxisAngle(X, (st.tailA || 0) - max(0, -P.nx) * 0.85)), one); // a scarf tail gives way when the head tips back
@@ -341,7 +348,7 @@ function solve(R, P, st, ease) {
     for (const sd of R.solids) { const [q, c] = ball(sd); const dn = V(0, -1, 0).applyQuaternion(q.clone().invert()); probe(c, Math.hypot(dn.x * sd.r.x, dn.y * (sd.bone === 'head' ? sd.r.y : max(sd.r.y, R.thick)), dn.z * (sd.bone === 'head' ? sd.r.z : min(sd.r.z, R.thick)))); }
     probe(hips, R.thick * 0.9); for (const leg of legs) { probe(leg[1], R.legR * 1.2); probe(leg[2], R.legR); }
     for (const [S] of SIDES) { probe(V(0, -R.sole[2], R.sole[0]).applyMatrix4(M['foot' + S]), 0); probe(V(0, -R.sole[2], -R.sole[1]).applyMatrix4(M['foot' + S]), 0); probe(V().setFromMatrixPosition(M['fore' + S]), R.armR); probe(V().setFromMatrixPosition(M['hand' + S]), R.handR * 0.6); }
-    if (low < 0) for (const b of Object.keys(M)) setY(M[b], -low);
+    const up = eased('floor', max(0, -low)); if (up > 0) for (const b of Object.keys(M)) setY(M[b], up);
   }
 }
 

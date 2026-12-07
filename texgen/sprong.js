@@ -83,12 +83,11 @@ export function makeClip(motion, { label, travel = false, loop = false } = {}) {
   return { label: label || 'Text to motion', group: 'Text to motion', sprong: true, dur: wrap ? 0 : (frames - 1) / fps,
     fn(p, t, c) {
       const u = wrap ? (((t * fps) % frames) + frames) % frames : clamp(t * fps, 0, frames - 1), i = Math.floor(u), j = wrap ? (i + 1) % frames : Math.min(i + 1, frames - 1), w = u - i, A = track[i], B = track[j];
-      p.ry = lerp(A.yaw, wrap && j < i ? A.yaw : B.yaw, w); p.hy = lerp(A.hy, B.hy, w); p.look = 0; p.use = 1; // use: a hand that carries something still follows the motion
+      p.ry = lerp(A.yaw, wrap && j < i ? A.yaw : B.yaw, w); p.hy = lerp(A.hy, B.hy, w); p.look = 0; p.use = 1; p.soft = 1; // use: a hand that carries something still follows the motion
       // Everything is measured in leg lengths, so a figure with short legs would hop a few centimetres. Height off the ground
       // is a matter of the whole body: what the legs' share leaves out is added as lift.
       p.y = lerp(A.lift, B.lift, w) * Math.max(0, 1 - (c.R.L / c.R.H) * (lengths.height / lengths.leg));
-      // Off the floor only once a toe pointed straight down would clear it: until then the floor still holds the soles up (long toon shoes).
-      p.gr = A.gr === 0 && A.clear * c.R.L + p.y * c.R.H > c.R.sole[0] * 0.8 ? 0 : 1;
+      p.gr = 1; // the floor always holds: it only ever lifts a sole or a body that would go under it, and one rule for every frame means nothing changes at take-off
       if (travel) { const k = c.R.L / c.R.H, seam = j < i; p.x = lerp(A.tx, seam ? A.tx : B.tx, w) * k; p.z = lerp(A.tz, seam ? A.tz : B.tz, w) * k; }
       turn(p, 'hrx', 'hry', 'hrz', A.hips, B.hips, w); turn(p, 'cx', 'cy', 'cz', A.chest, B.chest, w); turn(p, 'nx', 'ny', 'nz', A.head, B.head, w);
       for (const [S] of SIDES) {
@@ -96,6 +95,7 @@ export function makeClip(motion, { label, travel = false, loop = false } = {}) {
         ['x', 'y', 'z', 'p', 'w', 'k'].forEach((key, n) => { p[`f${S}${key}`] = lerp(f0[n], f1[n], w); });
         ['x', 'y', 'z', 'px', 'py', 'pz'].forEach((key, n) => { p[`a${S}${key}`] = lerp(a0[n], a1[n], w); });
         p[`a${S}w`] = 1;
+        if (c.R.leg[S].l2 < 1e-5) p[`f${S}y`] = Math.min(p[`f${S}y`], p.hy + 0.5); // a one-piece leg only points at its foot: lifted up to the hip it would swing over the top, so the foot stays half a leg below
       }
     } };
 }

@@ -55,6 +55,11 @@ clip works on the agent, the ogre and the round hero, hands stay out of bellies,
 - **Cover ground** moves the figure as the motion travels (the pose key `x` was added for this); the viewer's shadow
   and camera follow. Off, it stays over the spot but still turns. **Seamless loop** asks the model for a cycle.
 
+- Recorded arms hang close to the body, where the solver's hand-written-clip rules misfire: stepping the whole arm
+  clear of the trunk made the hands jump as they swung past the hip. These clips set `soft`: only the hand is pushed out
+  of the body, a push fades towards the middle of what is in the way, and, played live, the solver's own corrections
+  (the push, the lift that rests the figure on the floor) are eased over a few frames. The floor always holds (`gr` 1).
+
 What it does not do: the head only nods and tilts (one head joint gives no turn of the face), fingers do not move,
 creatures are left out, and on a very round toon a hand raised beside the head is pushed forward of it. The model
 itself misses sometimes: try another take or other words, one action per prompt.
@@ -62,7 +67,9 @@ itself misses sometimes: try another take or other words, one action per prompt.
 Checks: `tests/sprong.test.mjs` (a synthetic skeleton through the retargeter and solver); in the console,
 `__texgen.strip([clip names], 8)` draws film strips of clips from a fixed camera and `__sprong.last` holds the last
 motion. Measured on 14 generated clips across the 24 people: no sole under the floor, and planted feet slide about
-0.1 to 0.2 % of body height a frame while walking.
+0.1 to 0.2 % of body height a frame while walking. Played live at 60 fps, 7 clips (walk, run, dance, clap,
+sit, lie, jump) on the 24 people: no joint jumps more than 3 % of body height in a frame, except the sprout's one-piece
+stub legs in a run and one frame each in three other pairings.
 
 ## What the games have, and what we had
 

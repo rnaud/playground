@@ -339,7 +339,8 @@ function drape(m, D, e, low) {
 function poseFigure(fig) {
   const st = fig.st, sc = st.scale || [1, 1, 1]; _base.copy(fig.base).scale(_sc.set(sc[0], sc[1] * (fig.flat ?? 1), sc[2]));
   if (st.ground && !fig.bind) { // standing, sitting, lying: the lowest point of the figure rests on the floor
-    let low = st.rest ? 1e9 : 0; for (const m of fig.meshes) { const u = m.userData, e = st.M[u.bone].elements; if (u.bone === 'skirt' || (st.stowed && u.bone.startsWith('prop')) || fig.R.loose?.has(u.bone)) continue; for (const v of u.ext) low = Math.min(low, e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]); }
+    let low = st.rest ? 1e9 : 0; for (const m of fig.meshes) { const u = m.userData, e = st.M[u.bone].elements; if (u.bone === 'skirt' || ((st.stowed || st.soft) && u.bone.startsWith('prop')) || fig.R.loose?.has(u.bone)) continue; /* soft (a described motion): a staff swung into the floor does not lift its bearer */ for (const v of u.ext) low = Math.min(low, e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13]); }
+    if (st.give && !st.rest) { const want = Math.max(0, -low), was = st.give.mesh ?? want; low = -(st.give.mesh = was + (want - was) * (st.ease ?? 1)); } // a described motion played live: the lift is eased, as the solver's own corrections are
     if (low < 0 || (st.rest && low < 1e8)) for (const b of Object.keys(st.M)) st.M[b].elements[13] -= low;
   }
   for (const m of fig.meshes) { const u = m.userData; m.matrix.multiplyMatrices(_base, st.M[u.bone]); m.matrixWorldNeedsUpdate = true; if (!m.parent && fig.home) m.matrixWorld.multiplyMatrices(fig.home.matrixWorld, m.matrix); /* a piece drawn as part of the whole is not in the scene, but the checks still ask where it is */ if (u.bone === 'skirt' && u.p0) drape(m, st.drape || { sy: 1, wide: 1, pts: [], d: 1, rt: 0 }, st.ground && !fig.bind ? st.M.skirt.elements : null, fig.R.H * 0.004); else if (u.w && !fig.R.beast) skin(m, parentRel(fig.R, st, u.bone, _rel)); }

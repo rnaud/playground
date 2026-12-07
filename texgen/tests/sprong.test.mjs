@@ -71,9 +71,9 @@ test('travel and turning follow the root; without travel the figure stays over t
   for (const st of [moving, still]) assert.ok(new THREE.Vector3(0, 0, 1).transformDirection(st.M.hips).x > 0.999, 'turned a quarter to +x');
 });
 
-test('an airborne frame releases the floor; a looped clip wraps without a seam in time', () => {
+test('an airborne frame lifts the feet off the floor; a looped clip wraps without a seam in time', () => {
   const hop = motion(9, (f) => ({ root: [0, f === 4 ? 0.4 : 0, 0], air: f === 4 })), R = rigOf(figures[0]);
-  const st = pose(R, makeClip(hop), 4 / 20); assert.equal(st.ground, false); assert.ok(at(st.M.footR).y > R.o.footR.y + R.L * 0.3);
+  const st = pose(R, makeClip(hop), 4 / 20); assert.ok(at(st.M.footR).y > R.o.footR.y + R.L * 0.3);
   const loop = makeClip(motion(10, (f) => ({ yaw: 0.1 * f })), { loop: true }); assert.equal(loop.dur, 0);
   const a = {}, b = {}; loop.fn(a, 0.25, { R }); loop.fn(b, 0.25 + 10 / 20, { R }); assert.ok(Math.abs(a.ry - b.ry) < 1e-9);
 });
