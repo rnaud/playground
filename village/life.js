@@ -23,7 +23,7 @@ const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
 // ---- the language model: days and answers
-const mind = { planner: null, busy: false, note: '', model: Q.get('model') || localStorage.getItem(STORE + ':model') || DEFAULT_MODEL, log: [] };
+const mind = { planner: null, busy: false, note: '', model: Q.get('model') || localStorage.getItem(STORE + ':model2') || DEFAULT_MODEL, log: [] };
 const modelName = () => MODELS[mind.model] || mind.model;
 const thinker = () => (mind.planner ||= makePlanner({ model: mind.model, onStatus: (text, f) => gate.set('mind', f < 1 ? `${Math.round(f * 100)}%` : 'ready', f) }));
 // ---- the one thing the whole village does today, invented by the language model each morning: it gives the day a shape you can see
@@ -74,7 +74,7 @@ function propFor(p, a, entry, ry) {
   const reach = 0.3 + mesh.userData.depth; // within arm's length
   mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, event: today.event, quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [] }])) })); } catch (e) { /* storage full or off */ } };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, event: today.event, quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -157,7 +157,7 @@ function act(p, a, dt, ctx) {
 }
 
 // ---- voices and conversation
-const voice = { on: true, overheard: localStorage.getItem(STORE + ':overheard') === '1', note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
+const voice = { on: true, mine: localStorage.getItem(STORE + ':myvoice') ?? 'Rosie', overheard: localStorage.getItem(STORE + ':overheard') === '1', note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
 const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
 async function speak(p, text, volume = 1) { // never two voices at once: a line outside a conversation waits for the one before it, and is dropped if you have started talking to someone
@@ -242,7 +242,8 @@ function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voi
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
-  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.limit = 4 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
+  talk.open = true; talk.who = p; if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.limit = 5 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
+  if (p.actor) T.walk.P.facing = Math.atan2(p.actor.x - T.walk.feet.x, p.actor.z - T.walk.feet.z); // you turn to them
   $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkMood').textContent = ''; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
   $('lifeTalkInput').value = ''; $('lifeTalkInput').focus(); voice.engine.unlock(); voice.engine.stop();
@@ -272,7 +273,11 @@ async function turn(text) {
   talk.busy = true; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; const history = talk.logs.get(p.id).slice(); if (text != null) { line('you', text, 'you'); talk.said++; }
   const waiting = el('p', 'wait', `${p.name} is thinking…`); $('lifeTalkLog').append(waiting); $('lifeTalkLog').scrollTop = 1e6;
   let reply = null, said = false; const bye = text != null && /\b(bye|goodbye|farewell|see you|i must go|i have to go|i should go|take care|so long)\b/i.test(text);
-  let row = null; const spoken = voice.on ? voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }) : null;
+  let row = null, real = null;
+  // Your own line is said first, in your voice, while the model is already writing the answer; their voice follows when you have finished.
+  const mine = text != null && voice.on && voice.mine ? voice.engine.say(text.replace(/["“”]/g, ''), { voice: voice.mine, speed: 1.05, onStart: (seconds) => { for (const o of people) o.speaking = false; const figs = [...(T.avatar.userData.figs || [])]; for (const f of figs) f.speaking = true; clearTimeout(talk.lips); talk.lips = setTimeout(() => { for (const f of figs) f.speaking = null; }, seconds * 1000); } }).catch(() => {}) : Promise.resolve();
+  const ready = mine.then(() => { real = voice.on && talk.open && talk.who === p ? voice.engine.stream({ voice: p.voice, speed: p.rate, onStart: heard(p) }) : null; });
+  const spoken = voice.on ? { push: (t) => ready.then(() => real?.push(t)), end: () => ready.then(() => real?.end()) } : null;
   const onSentence = (piece) => { // each sentence is shown and sent to the voice as soon as the model has written it
     said = true; waiting.textContent = '…';
     if (talk.who === p && talk.open) { if (!row) { row = el('p'); row.append(el('b', null, p.name), document.createTextNode('')); $('lifeTalkLog').insertBefore(row, waiting); } row.lastChild.textContent += ' ' + piece; $('lifeTalkLog').scrollTop = 1e6; }
@@ -282,7 +287,7 @@ async function turn(text) {
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
       reply = await thinker().chat(p, { doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
-        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
+        time: partOfDay(clock.hour), today: eventLine(), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
   waiting.remove(); talk.busy = false; mind.lastTurn = reply;
@@ -381,9 +386,9 @@ async function prepare() {
   $('gateModel').textContent = modelName();
   for (const [words, o] of [[BODY.stand], [BODY.walk], [BODY.talk], [BODY.listen], [BODY.sleep, { loop: false, seconds: 5 }]]) wantMotion(words, o);
   const voiceIn = voice.engine.load().then(() => gate.set('voice', 'ready', 1));
-  await thinker().load(); gate.set('mind', 'ready', 1); localStorage.setItem(STORE + ':model', mind.model);
+  await thinker().load(); gate.set('mind', 'ready', 1); localStorage.setItem(STORE + ':model2', mind.model);
   let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* unreadable: write new days */ }
-  if (saved && saved.model === mind.model) { clock.day = saved.day || 1; for (const p of people) { p.history = saved.people?.[p.id]?.history || []; p.memory = saved.people?.[p.id]?.memory || []; } } // the day count and what each did last carry over
+  if (saved && saved.model === mind.model) { clock.day = saved.day || 1; for (const p of people) { p.history = saved.people?.[p.id]?.history || []; p.memory = saved.people?.[p.id]?.memory || []; p.lore = saved.people?.[p.id]?.lore || ''; } } // the day count and what each did last carry over
   gate.set('day', 'planning', 0.05);
   if (saved?.model === mind.model && saved.event?.day === clock.day && PLACES[saved.event.place]) today.event = saved.event; else await planDay(); // what the village does today
   showToday(); wantMotion(WAVE, { loop: false, seconds: 4 });
@@ -418,17 +423,20 @@ function arrive() {
     g.p.greet = { line: (g.line.match(/[^.!?…]+[.!?…]*/g) || [g.line]).slice(0, 2).join('').trim() + (g.ask ? ` ${g.ask}` : ''), ask: g.ask, to: g.to, t: 0, said: false, at: performance.now() };
   }
 }
-$('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); clock.started = true; $('lifeGate').remove(); paint(); status(); }; // the click is also what lets the browser play sound
+/** Once you are in, each islander is given a few particulars of their own life, one after another in the background; they are kept from then on. */
+async function fillLore() { for (const p of people) if (!p.lore) { try { p.lore = await thinker().lore(p, people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', ')); save(); } catch (e) { console.warn(e); } } }
+$('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); clock.started = true; $('lifeGate').remove(); paint(); status(); setTimeout(fillLore, 4000); }; // the click is also what lets the browser play sound
 $('lifeGateRetry').onclick = () => location.reload();
 
 $('lifeModel').append(...Object.entries(MODELS).map(([id, label]) => { const o = el('option', null, label); o.value = id; return o; })); if (!MODELS[mind.model]) { const o = el('option', null, mind.model); o.value = mind.model; $('lifeModel').append(o); } $('lifeModel').value = mind.model;
-$('lifeModel').onchange = () => { localStorage.setItem(STORE + ':model', $('lifeModel').value); const u = new URL(location.href); u.searchParams.delete('model'); u.hash = ''; location.replace(u.href); }; // another model means another wait at the gate
+$('lifeModel').onchange = () => { localStorage.setItem(STORE + ':model2', $('lifeModel').value); const u = new URL(location.href); u.searchParams.delete('model'); u.hash = ''; location.replace(u.href); }; // another model means another wait at the gate
 $('lifeWrite').onclick = () => { for (const p of people) { p.coming = null; if (p.entry) p.entry.until = clock.hour; } }; // everyone makes up their mind afresh, now
 for (const b of document.querySelectorAll('#lifeSpeed button')) b.onclick = () => { clock.speed = +b.dataset.speed; for (const o of document.querySelectorAll('#lifeSpeed button')) o.classList.toggle('on', o === b); };
 // Walk among them, or watch the whole island from above (texgen's own orbit camera).
 $('lifeView').onclick = () => { const above = T.walk.on; T.setWalk(!above); if (above) { T.camera.position.set(6, 36, 54); T.controls.target.set(0, 2, 8); T.controls.update(); } $('lifeView').textContent = above ? 'Walk around again' : 'Watch from above'; };
 for (const [button, pane] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) $(button).onclick = () => { const open = $(pane).hidden; for (const [b, q] of [['lifePeopleToggle', 'lifePeoplePane'], ['lifeSettingsToggle', 'lifeSettings']]) { $(q).hidden = !(open && q === pane); $(b).setAttribute('aria-expanded', String(open && q === pane)); } }; // one pane at a time, so the corner stays small
 $('lifeVoice').checked = voice.on; $('lifeVoice').onchange = () => setVoice($('lifeVoice').checked);
+$('lifeMyVoice').value = voice.mine; $('lifeMyVoice').onchange = () => { voice.mine = $('lifeMyVoice').value; localStorage.setItem(STORE + ':myvoice', voice.mine); if (voice.mine) { voice.engine.unlock(); voice.engine.say('This is how I sound.', { voice: voice.mine, speed: 1.05 }).catch(() => {}); } };
 $('lifeOverheard').checked = voice.overheard; $('lifeOverheard').onchange = () => { voice.overheard = $('lifeOverheard').checked; localStorage.setItem(STORE + ':overheard', voice.overheard ? '1' : '0'); };
 $('lifePrompts').checked = debug.prompts; document.body.classList.toggle('show-prompts', debug.prompts); $('lifePrompts').onchange = () => { debug.prompts = $('lifePrompts').checked; document.body.classList.toggle('show-prompts', debug.prompts); localStorage.setItem(STORE + ':prompts', debug.prompts ? '1' : '0'); paint(); };
 addEventListener('keydown', (e) => { // E (or Enter) beside someone starts a conversation; away from people E is still texgen's own action key
@@ -448,11 +456,18 @@ addEventListener('keydown', (e) => { // Esc in a conversation leaves the convers
 }, true);
 $('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayTo($('lifeTalkInput').value); $('lifeTalkInput').focus(); };
 // While you talk, the camera leaves its place behind you for a shot over your shoulder that puts their face above the conversation band; it eases back when you leave.
-{ const shot = { k: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() }, p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
+{ const shot = { k: 0, who: null, turn: 0.5, checked: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() }, p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), head = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
+  // The shot is built around THEM, not around you: the camera stands a few steps from the islander, a little to one side of the line between you, at their eye level, so their face and body fill the picture above the conversation band. Of several places to stand it takes the first with nothing in the way: no wall, no roof, and not your own back.
+  const place = (a, me, turn, far, tall) => { const ux = (me.x - a.x) / far, uz = (me.z - a.z) / far, c = Math.cos(turn), s = Math.sin(turn), D = Math.max(2.3, tall * 1.75); eye.set(a.x + (ux * c + uz * s) * D, a.y + tall * 0.92, a.z + (uz * c - ux * s) * D); return eye; };
+  const clear = (a, me, tall) => { head.set(a.x, a.y + tall * 0.85, a.z); dir.subVectors(eye, head); const d = dir.length(); dir.multiplyScalar(1 / d); caster.set(head, dir); caster.far = d; if (caster.intersectObjects(T.scene.children, true).some((h) => h.distance > 0.7 && h.object.visible && h.object.parent?.visible !== false)) return false; // anything at all between their head and the camera: walls, props, floating things, other people
+    const t = Math.max(0, Math.min(d, (me.x - head.x) * dir.x + (me.z - head.z) * dir.z)); return Math.hypot(head.x + dir.x * t - me.x, head.z + dir.z * t - me.z) > 0.75 || t > d - 0.2; }; // you are not standing in the line of sight
   T.walk.after = (camera, dt) => {
     const a = talk.open ? talk.who?.actor : null, me = T.avatar.position;
-    if (a) { let ux = a.x - me.x, uz = a.z - me.z; const far = Math.hypot(ux, uz) || 1; ux /= far; uz /= far; const back = 1.7 + Math.max(0, 1.6 - far), tall = a.fig?.R.H || a.tall || 1.6;
-      shot.pos.set(me.x - ux * back - uz * 1.05, me.y + 1.85, me.z - uz * back + ux * 1.05); shot.look.set(a.x - ux * 0.2, a.y + tall * 0.42, a.z - uz * 0.2); } // aimed at their chest, so the head sits in the upper half of the picture
+    if (a) { const far = Math.hypot(a.x - me.x, a.z - me.z) || 1, tall = a.fig?.R.H || a.tall || 1.6, now = performance.now();
+      if (shot.who !== a || now - shot.checked > 700) { shot.checked = now; const keep = shot.who === a ? [shot.turn] : []; shot.who = a; // look again now and then: people and you move
+        for (const turn of [...keep, 0.5, -0.5, 0.95, -0.95, 0.2, -0.2, 1.5, -1.5, 2.2, -2.2]) { place(a, me, turn, far, tall); if (clear(a, me, tall)) { shot.turn = turn; break; } } }
+      shot.pos.copy(place(a, me, shot.turn, far, tall)); shot.look.set(a.x, a.y + tall * 0.56, a.z); } // aimed below the face, so the head sits in the upper part of the picture and the band covers only legs
+    else shot.who = null;
     shot.k += ((a ? 1 : 0) - shot.k) * Math.min(1, dt * 4.5); if (shot.k < 0.004) { shot.k = 0; return; }
     p0.copy(camera.position); q0.copy(camera.quaternion); camera.position.copy(shot.pos); camera.lookAt(shot.look); q1.copy(camera.quaternion);
     const k = shot.k * shot.k * (3 - 2 * shot.k); camera.position.lerpVectors(p0, shot.pos, k); camera.quaternion.slerpQuaternions(q0, q1, k); camera.updateMatrixWorld();
