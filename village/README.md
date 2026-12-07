@@ -70,6 +70,14 @@ models take turns in one queue, because two WebLLM engines answering at once bre
 **Moods.** Every activity and every conversation line also carries a mood from the twelve faces of texgen's expression
 engine (happy, curious, worried, proud…). The face shows it, and the mouth moves whenever that islander's voice is playing.
 
+## The day's event, and how a visit opens
+
+Each morning the language model invents one thing the whole village does together (`planner.event`: a title, a sentence, a place, an hour between 11 and 17). It is shown in the corner bar, told to every islander when they decide what to do (so mornings are spent getting ready for it) and told to whoever you talk to. An hour ahead, each islander's own part in it is worked out and held back (`decide(p, true)` → `p.joining`); when the hour comes they all set off for the place together and stay for two hours.
+
+Nothing is decided on screen at the start. Behind the loading screen the event is planned, every islander's first activity is decided, its prop picked and its motion made; on "Enter the village" each is stood at their spot already at work (`arrive()` finds the ground there by raycast), and the nearest one walks up, waves and tells you the news of the day in a line the model wrote for them (`planner.hail`).
+
+Over every head is the name, what they are doing in plain words (`→ the jetty` while walking, the action once there) and, for a few seconds as they set off, the thought behind it. The motion prompt and object lines stay under the debug box.
+
 ## Motions
 
 Every clip a villager plays is `a person <words>` sent to SprongMotion and retargeted. Five are made at the loading screen

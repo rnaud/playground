@@ -4,6 +4,7 @@
 // schema while it is generated, then checked again here, because a model this small still wanders.
 import { PLACES } from './coast.js';
 import { PROP_NAMES, tidyProp } from './props.js';
+import { VILLAGERS } from './coast.js';
 
 export const MODELS = {
   'LFM2.5-1.2B-Instruct-q4f16_1-MLC': 'LFM2.5 1.2B',
@@ -30,12 +31,16 @@ const DECIDE = `You decide the next thing one villager does, on a small island w
 
 // Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
 const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'marches', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'knocks on a door', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'tiptoes', 'skips along', 'swings a sword'];
-function someMoves(seed, n = 7) { const all = MOVES.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
+const GATHER = ['claps both hands', 'dances on the spot', 'raises a cup', 'waves both arms', 'sings out loud', 'eats from a bowl', 'cheers with raised fists', 'bows low', 'sways side to side', 'beats a drum', 'hands out food', 'points out to sea', 'stamps both feet', 'spins around'];
+function someMoves(seed, n = 7, from = MOVES) { const all = from.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
 
 const line = { type: 'string', maxLength: 90 };
 // After the islander has spoken, one request stages the rest of the turn: how they feel, what their body does, whether the visitor asked for something (and then what they go and do), and three things the visitor might say back.
 const AFTER = { type: 'object', properties: { mood: { type: 'string', enum: MOODS }, does: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, asked: { type: 'string', enum: ['yes', 'no'] }, place: { type: 'string', enum: [...PLACE_IDS, 'here'] }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, thought: { type: 'string', maxLength: 90 },
   react: { type: 'string', maxLength: 80 }, ask: { type: 'string', maxLength: 80 }, suggest: { type: 'string', maxLength: 80 } }, required: ['mood', 'does', 'asked', 'place', 'action', 'thought', 'react', 'ask', 'suggest'] };
+// One thing the whole village is doing today. Every islander is told about it, so a day has a shape you can see: people get ready, then gather.
+const EVENT = { type: 'object', properties: { title: { type: 'string', maxLength: 40 }, what: { type: 'string', maxLength: 120 }, place: { type: 'string', enum: PLACE_IDS.filter((id) => id !== 'home') }, hour: { type: 'integer', minimum: 11, maximum: 17 } }, required: ['title', 'what', 'place', 'hour'] };
+const HAPPENINGS = ['a feast', 'a boat launch', 'a market day', 'a storm on its way', 'a race', 'a wedding', 'a concert', 'a bonfire', 'a ship arriving', 'the harvest', 'a kite contest', 'mending the jetty', 'a treasure hunt', 'a day of remembrance', 'a dance', 'a fishing contest', 'a play', 'a birthday', 'spring cleaning', 'a big catch to share'];
 const PROP = { type: 'object', properties: { prop: { type: 'string', maxLength: 20 } }, required: ['prop'] };
 
 export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.gpu;
@@ -85,11 +90,11 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
   }).catch((e) => { loading = null; throw e; }));
   const next = (v, o) => inTurn(() => decide(v, o)), chat = (v, o) => inTurn(() => answer(v, o));
   /** What this villager does now. time: the time of day in words; done: what they have done so far today; around: what the others are doing right now; late: the day is ending. */
-  async function decide(v, { day = 1, time = '', done = '', around = '', late = false, seed = 1 } = {}) {
+  async function decide(v, { day = 1, time = '', done = '', around = '', late = false, today = '', join = null, seed = 1 } = {}) {
     await load();
-    const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. It is ${time} on day ${day}.${done ? ` So far today they: ${done}.` : ' They have just got up.'}${around ? ` Right now on the island: ${around}.` : ''}${late ? ' The day is ending: they go home.' : ''} Movements that could suit, or think of another: ${someMoves(seed)}. What does ${v.name} do next?${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
+    const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. It is ${time} on day ${day}.${done ? ` So far today they: ${done}.` : ' They have just got up.'}${around ? ` Right now on the island: ${around}.` : ''}${today ? ` Today in the village: ${today}.${join ? ' It has begun and they are there with everyone. Their action is their own part in it: something a person does at such a gathering, with the others.' : ' Until then they get one thing ready for it, in their own line of work, somewhere that suits the task.'}` : ''}${late ? ' The day is ending: they go home.' : ''}${join ? ' Movements people make at a gathering: ' + someMoves(seed, 5, GATHER) + '.' : ` Movements that could suit, or think of another: ${someMoves(seed)}.`} What does ${v.name} do next?${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
     const started = performance.now(), out = await engine.chat.completions.create({ messages: [{ role: 'system', content: DECIDE }, { role: 'user', content: user }], temperature: 0.9, top_p: 0.95, max_tokens: 160, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(NEXT) } });
-    const entry = tidyEntry(JSON.parse(jsonIn(out.choices[0].message.content))); if (late) entry.place = 'home';
+    const entry = tidyEntry(JSON.parse(jsonIn(out.choices[0].message.content))); if (late) entry.place = 'home'; else if (join) entry.place = join;
     return { entry, seconds: (performance.now() - started) / 1000 };
   }
   /** One reply held to a JSON schema, for other makers that share this model (maker.js builds objects with it). Returns the parsed reply and how long it took. */
@@ -107,9 +112,9 @@ export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {})
   /** One turn of a conversation, as { say, does, options, then } (see tidyTurn). doing: what they are in the middle of; neighbours: who else lives here; history: [{ who: 'you' | 'them', text }]; text: what was just said to them, or null when the visitor has only just walked up.
    *  Three small requests, because a model this size does one thing well at a time: the words, as plain speech (onSay hears them at once, so they can be shown and spoken while the rest is made);
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
-  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', memory = '', history = [], text = null, onSentence = () => {}, onSay = () => {} }) {
+  async function answer(v, { doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', history = [], text = null, onSentence = () => {}, onSay = () => {} }) {
     await load();
-    const who = `${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}; their dream is ${v.dream}. Neighbours: ${neighbours}. It is ${time}.`, tail = /^Qwen3/.test(model) ? ' /no_think' : '';
+    const who = `${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}; their dream is ${v.dream}. Neighbours: ${neighbours}. It is ${time}.${today ? ` Today in the village: ${today}.` : ''}`, tail = /^Qwen3/.test(model) ? ' /no_think' : '';
     const heard = text == null ? '(The visitor walks up to you and waits. Greet them and say what you are doing.)' : `The visitor says to you: "${text}"\nYour spoken answer to them:`;
     // Their words come first, as plain text, and are handed on a sentence at a time while the model is still writing, so the voice can start early.
     const stream = await engine.chat.completions.create({ stream: true, temperature: 0.8, top_p: 0.9, max_tokens: 80, messages: [
@@ -139,6 +144,30 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
     const question = text != null && /\?\s*$/.test(text) && !/^\s*(can|could|will|would|shall|let'?s|why don'?t|how about|please)\b/i.test(text); // a plain question is not a request, whatever the staging says
     return tidyTurn({ say, mood: after.mood, does: after.does, asked: text == null || question ? 'no' : after.asked, options: [after.react, after.ask, after.suggest], then: { place: after.place, action: after.action, thought: after.thought } }, v.name);
   }
+  /** What the village does today: { title, what, place, hour }. yesterday: the last one, so that it is something else. */
+  const event = ({ day = 1, yesterday = '', seed = 1 } = {}) => inTurn(async () => {
+    await load();
+    const ideas = []; let x = (seed >>> 0) || 1; const all = HAPPENINGS.slice(); while (ideas.length < 5) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; ideas.push(all.splice(x % all.length, 1)[0]); }
+    const out = await engine.chat.completions.create({ temperature: 0.9, top_p: 0.95, max_tokens: 120, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(EVENT) }, messages: [
+      { role: 'system', content: `You plan one day in a small island village with a harbour. Seven people live here: ${VILLAGERS.map((v) => `${v.name} (${v.role})`).join(', ')}. Decide the one thing the whole village does together today. Reply with JSON only:
+- "title": its name, 2 to 4 words.
+- "what": one sentence saying what will happen and what needs doing before it.
+- "place": where everyone gathers, the one that suits it: ${PLACE_IDS.filter((id) => id !== 'home').map((id) => `${id} (${PLACES[id].label})`).join(', ')}. Anything to do with boats, fish or the sea is at the jetty.
+- "hour": the hour it starts, 11 to 17.` },
+      { role: 'user', content: `Day ${day}.${yesterday ? ` Yesterday was: ${yesterday}. Today is something different.` : ''} It could be ${ideas.join(', ')}, or something else. What happens today?` }] });
+    const e = JSON.parse(jsonIn(out.choices[0].message.content)), clean = (t, n) => String(t || '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+    if (!PLACES[e.place] || clean(e.title, 40).length < 3) throw new Error('The day could not be planned.');
+    if (/\b(boats?|fish\w*|ships?|sail\w*|sea|harbour|nets?|catch|tide)\b/i.test(`${e.title} ${e.what}`)) e.place = 'jetty'; // the model is vague about where the water is
+    return { title: clean(e.title, 40).replace(/[.!]+$/, ''), what: clean(e.what, 130), place: e.place, hour: Math.max(11, Math.min(17, Math.round(+e.hour) || 15)) };
+  });
+  /** What one islander calls out to a visitor who has just arrived: a welcome and the news of the day. */
+  const hail = (v, today) => inTurn(async () => {
+    await load();
+    const out = await engine.chat.completions.create({ temperature: 0.8, max_tokens: 60, messages: [
+      { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}. A visitor has just stepped ashore. Only the words you say out loud, in your own voice: two short sentences that welcome them and tell them what is happening in the village today, and where.` },
+      { role: 'user', content: `Today in the village: ${today}. Call out to the visitor:` }] });
+    return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
+  });
   /** Which of texgen's props suits an action, or '' for none: a small request of its own, so that choosing it does not blur the choice of the action. */
   const prop = (v, action, place) => inTurn(async () => {
     await load();
@@ -155,5 +184,5 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
       { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, next, chat, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, next, chat, event, hail, prop, recall, json, text, get ready() { return !!engine; } };
 }
