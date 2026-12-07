@@ -62,7 +62,7 @@ async function decide(p, forEvent = false) { // forEvent: their part in today's 
 /** Begin an activity now: it lasts the hours the model gave it. Its motion is asked for here, as they set off. */
 function begin(p, e) {
   p.entry = { ...e, hour: clock.hour, until: clock.hour + (e.hours || 1.5) }; p.coming = null; p.reroute = true; wantMotion(e.action); const entry = p.entry; entry.propping = e.event ? Promise.resolve() : thinker().prop(p, e.action, e.place).then((word) => { entry.prop = word; }).catch(() => {});
-  p.bubble = { text: e.thought, until: performance.now() + 7000 }; // setting off: what is on their mind shows over their head for a moment // the thing they work at is chosen next, on its own
+  if (!e.event) p.bubble = { text: e.thought, until: performance.now() + 7000 }; // (not all seven at once when the gathering starts) // setting off: what is on their mind shows over their head for a moment // the thing they work at is chosen next, on its own
   if (e.back) p.coming = { ...e.back, hours: Math.max(0.5, (e.back.until || 0) - clock.hour - e.hours), thought: `Back with it. ${e.back.thought}` }; // an errand for a neighbour: then back to what they were at
   p.history.push(`${e.action} at ${PLACES[e.place].label}`); if (p.history.length > 8) p.history.shift(); p.log.push(p.entry); save(); paint();
 }
