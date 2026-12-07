@@ -140,6 +140,7 @@ function act(p, a, dt, ctx) {
   }
   p.detour = null; p.way = []; p.state = night ? 'sleep' : 'act'; propFor(p, a, night ? null : entry, to.ry);
   if (night) return { speed: 0, yaw: to.ry, clip: moving(p, BODY.sleep) };
+  const g = gossip.on; if (g?.ready && (g.a === p || g.b === p)) { const o = (g.a === p ? g.b : g.a).actor; if (o) return { speed: 0, yaw: Math.atan2(o.x - a.x, o.z - a.z), clip: moving(p, p.speaking ? BODY.talk : BODY.listen), speaking: !!p.speaking }; } // turned to a neighbour, mid-conversation
   return { speed: 0, yaw: to.ry, clip: moving(p, entry.action), say: `${p.name}: ${entry.thought}`, speaking: !!p.speaking };
 }
 
@@ -147,11 +148,34 @@ function act(p, a, dt, ctx) {
 const voice = { on: true, note: '', engine: null }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
 const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
-async function speak(p, text) {
+async function speak(p, text, volume = 1) {
   if (!voice.on) return;
-  try { await voice.engine.say(text, { voice: p.voice, speed: p.rate, onStart: heard(p) }); }
+  try { await voice.engine.say(text, { voice: p.voice, speed: p.rate, volume, onStart: heard(p) }); }
   catch (e) { voice.note = `No voice: ${e.message}`; status(); }
   if (p.speaking) p.speaking = false;
+}
+// ---- villagers talk to each other: when two are at work side by side and you are near enough to hear, the model writes them a short exchange and they turn to one another and say it
+const gossip = { on: null, next: 0, log: [] }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function mingle(now) {
+  if (gossip.on || talk.open || now < gossip.next || people.some((o) => o.greet && (o.near ?? 99) < 14)) return;
+  const free = people.filter((p) => p.actor && p.state === 'act' && p.entry && (p.near ?? 99) < 16 && now > (p.chatted || 0));
+  for (const a of free) for (const b of free) if (a.i < b.i && Math.abs(a.actor.y - b.actor.y) < 1.5 && Math.hypot(a.actor.x - b.actor.x, a.actor.z - b.actor.z) < 4.2) return void chatter(Math.random() < 0.5 ? a : b, a, b);
+}
+async function chatter(first, x, y) {
+  const a = first, b = first === x ? y : x, g = gossip.on = { a, b, ready: false }, ea = a.entry, eb = b.entry, still = () => gossip.on === g && !talk.open && a.entry === ea && b.entry === eb && a.state === 'act' && b.state === 'act';
+  try {
+    const doing = (p) => `${p.entry.action} at ${PLACES[p.entry.place].label}`;
+    const lines = await thinker().banter(a, b, { today: eventLine(), time: partOfDay(clock.hour), doingA: doing(a), doingB: doing(b), seed: hash(`${a.id}/${b.id}/${clock.day}/${Math.random()}`) });
+    gossip.log.push({ a: a.name, b: b.name, ...lines }); g.ready = still();
+    for (const [p, text] of [[a, lines.first], [b, lines.reply], [a, lines.last]]) {
+      if (!text || !still()) break;
+      const volume = Math.max(0.12, Math.min(1, 1.15 - Math.min(a.near ?? 16, b.near ?? 16) / 14)); // quieter from further off
+      p.bubble = { text, until: performance.now() + 15000 };
+      await Promise.all([speak(p, text, volume), wait(voice.on ? 1200 : 1800 + text.length * 45)]); p.bubble.until = performance.now() + 500; await wait(350);
+    }
+    if (g.ready) { a.history.push(`talked with ${b.name}`); b.history.push(`talked with ${a.name}`); }
+  } catch (e) { console.warn(e); }
+  a.chatted = b.chatted = performance.now() + 90000; gossip.next = performance.now() + 12000; if (gossip.on === g) gossip.on = null;
 }
 function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voice.engine.stop(); } // voices are on at every start; the box mutes for this visit only
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
@@ -226,7 +250,8 @@ function placeLabels() {
   for (const p of people) {
     let tag = labels.get(p.id); if (!tag) { tag = el('div', 'nametag'); tag.append(el('b', null, p.name), el('span'), el('q'), el('code')); $('lifeTags').append(tag); labels.set(p.id, tag); }
     const a = p.actor; if (!a) { tag.style.display = 'none'; continue; }
-    const doing = p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? 'coming to meet you' : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.entry.action; // what they are up to, in plain words
+    const withWho = gossip.on?.ready && (gossip.on.a === p ? gossip.on.b : gossip.on.b === p ? gossip.on.a : null);
+    const doing = withWho ? `talking with ${withWho.name}` : p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? 'coming to meet you' : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.entry.action; // what they are up to, in plain words
     const says = p.bubble && performance.now() < p.bubble.until ? p.bubble.text : ''; if (tag.children[1].textContent !== doing) tag.children[1].textContent = doing; if (tag.children[2].textContent !== says) tag.children[2].textContent = says;
     const code = tag.lastChild, text = debug.prompts ? p.prompt + (p.entry?.prop && p.state === 'act' ? `\nobject · ${p.entry.prop}` : '') : ''; if (code.textContent !== text) code.textContent = text;
     _v.set(a.x, a.y + (a.fig?.R.H || a.tall || 1.6) + 0.3, a.z).project(T.camera);
@@ -256,11 +281,12 @@ function tick(now) {
   $('lifeNight').style.opacity = (dark * 0.55).toFixed(3); $('lifeClock').textContent = `Day ${clock.day} · ${hhmm(clock.hour)}`;
   for (const p of people) { // how far each is from you; walk up and they say what is on their mind, once
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
-    if (p.near < 2.7 && p.state === 'act' && p.entry && p.heard !== p.entry && !talk.open && !people.some((o) => o.greet)) { p.heard = p.entry; speak(p, p.entry.thought); }
+    if (p.near < 2.7 && p.state === 'act' && p.entry && p.heard !== p.entry && !talk.open && !gossip.on && !people.some((o) => o.greet)) { p.heard = p.entry; speak(p, p.entry.thought); }
   }
   const by = talk.open ? null : nearest(); if (by !== tick.by) { tick.by = by; $('lifeTalkHint').replaceChildren(...(by ? [el('kbd', null, 'E'), `Talk to ${by.name}`] : [])); $('lifeTalkHint').hidden = !by; }
   if (talk.open && (talk.who.near ?? 99) > 5) closeTalk(); // walked away
-  placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
+  for (const p of people) if (p.greet && (now - p.greet.at > 30000 || (!p.greet.said && p.near > 14))) { p.greet = null; p.reroute = true; } // you walked off, or it has gone on long enough: back to work
+  mingle(now); placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
 
 // ---- the gate: nothing starts until the three models are in, the days are written and their motions made
@@ -306,7 +332,7 @@ function arrive() {
       const x = f.x + Math.sin(base + turn) * 5, z = f.z + Math.cos(base + turn) * 5, y = groundAt(x, z, (h) => Math.abs(h - f.y) < 0.5);
       if (y != null) { a.x = x; a.z = z; a.y = y; a.yaw = base + turn + Math.PI; break; }
     }
-    g.p.greet = { line: g.line, t: 0, said: false };
+    g.p.greet = { line: g.line, t: 0, said: false, at: performance.now() };
   }
 }
 $('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); clock.started = true; $('lifeGate').remove(); paint(); status(); }; // the click is also what lets the browser play sound
@@ -354,4 +380,4 @@ $('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayT
 $('lifeReset').onclick = () => { localStorage.removeItem(STORE); location.reload(); };
 requestAnimationFrame(tick);
 prepare().catch((e) => gate.fail(e));
-window.__village = { clock, people, today, planDay, arrive, motions, mind, voice, talk, gate, decide, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };
+window.__village = { clock, people, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, decide, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };

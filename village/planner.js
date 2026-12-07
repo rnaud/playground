@@ -41,6 +41,8 @@ const AFTER = { type: 'object', properties: { mood: { type: 'string', enum: MOOD
 // One thing the whole village is doing today. Every islander is told about it, so a day has a shape you can see: people get ready, then gather.
 const EVENT = { type: 'object', properties: { title: { type: 'string', maxLength: 40 }, what: { type: 'string', maxLength: 120 }, place: { type: 'string', enum: PLACE_IDS.filter((id) => id !== 'home') }, hour: { type: 'integer', minimum: 11, maximum: 17 } }, required: ['title', 'what', 'place', 'hour'] };
 const HAPPENINGS = ['a feast', 'a boat launch', 'a market day', 'a storm on its way', 'a race', 'a wedding', 'a concert', 'a bonfire', 'a ship arriving', 'the harvest', 'a kite contest', 'mending the jetty', 'a treasure hunt', 'a day of remembrance', 'a dance', 'a fishing contest', 'a play', 'a birthday', 'spring cleaning', 'a big catch to share'];
+// Two islanders talking to each other, overheard: what they talk about is drawn from here.
+const TOPICS = ['what the other one is doing right now', "today's event and who is doing what for it", 'a favour one needs from the other', 'the weather and the sea today', 'a bit of news about another islander', 'something that went wrong this morning', 'a plan for this evening', 'a friendly tease about the other one\'s work', 'something odd one of them saw on the island', 'the visitor who has come ashore'];
 const PROP = { type: 'object', properties: { prop: { type: 'string', maxLength: 20 } }, required: ['prop'] };
 
 export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.gpu;
@@ -168,6 +170,21 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
       { role: 'user', content: `Today in the village: ${today}. Call out to the visitor:` }] });
     return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
   });
+  /** What two islanders say to each other where they stand: { first, reply, last }, a speaking first, b answering, a again. */
+  const banter = (a, b, { today = '', time = '', doingA = '', doingB = '', seed = 1 } = {}) => inTurn(async () => {
+    await load();
+    const me = (v, doing) => `${v.name}, ${v.role}, ${v.nature}, is ${doing}`, ka = `${a.name} says`, kb = `${b.name} answers`, kc = `${a.name} says back`, line = { type: 'string', maxLength: 110 };
+    const schema = { type: 'object', properties: { [ka]: line, [kb]: line, [kc]: line }, required: [ka, kb, kc] };
+    const told = (t, v) => /^\W*(\w+'s\b|(he|she|they|\w+) (leans?|grins?|smiles?|nods?|looks?|laughs?|whispers?|sighs?|turns?)\b)/i.test(t) || new RegExp(`^\\W*${v.name}\\b(?!,)`, 'i').test(t); // a stage direction, not something said
+    for (let n = 0; n < 2; n++) {
+      const out = await engine.chat.completions.create({ temperature: 0.9, top_p: 0.95, max_tokens: 160, seed: (seed + n) >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [
+        { role: 'system', content: `Two neighbours on a small island with a harbour are talking as they work side by side. They have known each other for years: plain, warm, a little cheeky. You write the exact words that come out of their mouths, like lines in a play: "I ..." and "you ...", never a description of how they speak or move. One short sentence each. Reply with JSON only, with the keys "${ka}", "${kb}" and "${kc}".` },
+        { role: 'user', content: `${me(a, doingA)}. ${me(b, doingB)}. It is ${time}.${today ? ` Today in the village: ${today}.` : ''} They talk about ${TOPICS[(seed >>> 0) % TOPICS.length]}. Their words:` }] });
+      const raw = JSON.parse(jsonIn(out.choices[0].message.content)), lines = { first: tidyReply(raw[ka], a.name), reply: tidyReply(raw[kb], b.name), last: tidyReply(raw[kc], a.name) };
+      if (lines.first && lines.reply && !told(lines.first, a) && !told(lines.reply, b)) { if (told(lines.last, a)) lines.last = ''; return lines; }
+    }
+    throw new Error('Nothing was said.');
+  });
   /** Which of texgen's props suits an action, or '' for none: a small request of its own, so that choosing it does not blur the choice of the action. */
   const prop = (v, action, place) => inTurn(async () => {
     await load();
@@ -184,5 +201,5 @@ Reply as ${v.name}, in the first person, with one or two short sentences in ${v.
       { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, next, chat, event, hail, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, next, chat, event, hail, banter, prop, recall, json, text, get ready() { return !!engine; } };
 }

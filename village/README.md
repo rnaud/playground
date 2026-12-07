@@ -78,6 +78,10 @@ Nothing is decided on screen at the start. Behind the loading screen the event i
 
 Over every head is the name, what they are doing in plain words (`→ the jetty` while walking, the action once there) and, for a few seconds as they set off, the thought behind it. The motion prompt and object lines stay under the debug box.
 
+## Villagers talking to each other
+
+When two islanders are at work within a few steps of each other and you are near enough to hear (16 m), the model writes them three lines on a topic drawn at random (`planner.banter`: the event, a favour, news of a neighbour, the visitor…). They turn to face one another and say them in turn in their own voices, quieter the further off you stand, with each line in a bubble over the speaker; their tags read "talking with …". One exchange runs at a time, a pair rests 90 seconds afterwards, and it stops if you start a conversation or either of them moves on. Lines that come back as stage directions rather than speech are thrown away and asked for again.
+
 ## Motions
 
 Every clip a villager plays is `a person <words>` sent to SprongMotion and retargeted. Five are made at the loading screen
