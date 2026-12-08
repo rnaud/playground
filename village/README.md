@@ -149,4 +149,17 @@ The day's event needs three things to be ready, each one islander's job, made up
 
 ## Frame rate comes first
 
-A language-model answer asked for all at once holds the page still until it is whole: measured, one frame in 5.5 seconds. So every request is written a word at a time, and between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background (about 56 frames a second while writing, where it was 0.2). Requests still run strictly one after another, conversations first. On the loading screen, before you are in the world, the model runs at full speed.
+A language-model answer asked for all at once holds the page still until it is whole: measured, one frame in 5.5 seconds. Three things keep the picture moving:
+
+- **Written a word at a time.** Every request is streamed, and between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background.
+- **Read a piece at a time.** Reading a prompt is one long step for the graphics card (1.5 seconds for an islander's description). `vendor/web-llm/index.js` carries a small local patch: a prompt is read 48 words at a time with a frame in between (`globalThis.__llmPrefill`).
+- **A conversation is one continuous chat.** The library keeps what the model has already read as long as each request carries the last one on. So what an islander knows about themselves is fixed when the conversation opens, nothing else is asked of the model while it lasts (`planner.hold`: the village's own decisions wait), and each turn is a single request: the islander's words, then on a line of their own after `>>` two things you might say back. Mood and gesture are read from the words (`moodOf`, `gestureOf`). Each turn after the first now starts speaking in about 0.2 s where it was 1.6 s, and the worst frame in a conversation is about 70 ms where it was 600 ms three times a turn (and 4 s once).
+- **Answer formats are read on the loading screen** (`planner.warm`): the first use of a JSON format held the page for seconds.
+
+`planner.trace` records when every request started, when its first word came and when it ended, to match a stutter to its cause.
+
+## Mouths, voices, mouse
+
+- **Mouths follow the sound.** The voice that is playing goes through a meter (`voice.level()`: the loudness of the last 20 ms), and the speaker's mouth opens that far on that frame, so it opens on syllables and closes between words. This goes for your own character too. Lines with no sound keep the old rhythm. texgen's `stepExpression` takes `mouth` for this.
+- **Voices are cast to bodies.** The eight KittenTTS voices were measured (Bruno 106 Hz to Kiki 270 Hz) and given out by who is speaking: the shipwright the deepest, the old lookout a low slow one, the grandmother a lowered one. Each islander also has a `pitch` (the same voice from a bigger or smaller body: played slower or faster, and written faster or slower to keep the pace).
+- **The mouse is never captured.** You drag to look, and can click the page at any time (`walk.free` in texgen).

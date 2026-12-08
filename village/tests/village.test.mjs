@@ -107,3 +107,14 @@ test('a job names the thing that will stand at the gathering', async () => {
   assert.equal(tidyProp('prepares the food'), 'clay pot');
   assert.equal(tidyProp('the lookout post'), 'flagpole');
 });
+
+test('in a conversation, a sentence about a neighbour is an answer, not narration', async () => {
+  const { narrated, moodOf, gestureOf } = await import('../planner.js');
+  assert.ok(!narrated('She keeps the big cottage where the sea air settles.', 'Ash', true));
+  assert.ok(narrated('She looks up, a smile on her face.', 'Ash', true));
+  assert.ok(narrated('Ash nods slowly.', 'Ash', true));
+  assert.equal(moodOf('It was a disaster. The lanterns were not ready.'), 'sad');
+  assert.equal(moodOf('What colours do you use?'), 'curious');
+  assert.equal(gestureOf('Goodbye, and safe travels.'), 'waves a hand');
+  assert.equal(gestureOf('Yes, I will do it now.'), 'nods');
+});

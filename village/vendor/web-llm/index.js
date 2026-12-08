@@ -12499,6 +12499,7 @@ class LLMChatPipeline {
                         promptTokenIds = chunks.flatMap((chunk) => chunk.tokenIds);
                     }
                     for (let i = 0; i < chunks.length; i++) {
+                        if (i > 0 && globalThis.__llmPrefill && globalThis.__llmPrefill.breathe) { yield this.device.sync(); yield globalThis.__llmPrefill.breathe(); } // local patch (village/): a frame for the page between pieces of a long prompt
                         const chunk = chunks[i];
                         const previousLength = this.filledKVCacheLength;
                         const embeddings = (_a = chunk.embeddings) !== null && _a !== void 0 ? _a : this.getArtifactTextEmbeddings(chunk.tokenIds);
@@ -12522,8 +12523,11 @@ class LLMChatPipeline {
                     if (hasImageInput && this.image_embed === undefined) {
                         throw new CannotFindImageEmbedError();
                     }
-                    const [chunks, chunkLens] = getChunkedPrefillInputData(inputData, this.prefillChunkSize, getEmbedSize);
+                    // Local patch (village/): read a prompt in smaller pieces and give the page a frame between them, so a long prompt is not one long freeze. globalThis.__llmPrefill = { size, breathe }.
+                    const __pre = globalThis.__llmPrefill;
+                    const [chunks, chunkLens] = getChunkedPrefillInputData(inputData, __pre && __pre.size > 0 && !hasImageInput ? Math.min(this.prefillChunkSize, __pre.size) : this.prefillChunkSize, getEmbedSize);
                     for (let i = 0; i < chunks.length; i++) {
+                        if (i > 0 && __pre && __pre.breathe) { yield this.device.sync(); yield __pre.breathe(); }
                         const previousLength = this.filledKVCacheLength;
                         const chunkLogits = yield this.embedAndForward(chunks[i], chunkLens[i]);
                         if (this.filledKVCacheLength !== previousLength + chunkLens[i]) {
@@ -13144,7 +13148,7 @@ class LLMChatPipeline {
             const appendTokens = (tokenIds) => {
                 for (const tokenId of tokenIds) {
                     pendingTokens.push(tokenId);
-                    if (pendingTokens.length === this.prefillChunkSize) {
+                    if (pendingTokens.length === (globalThis.__llmPrefill && globalThis.__llmPrefill.size > 0 ? Math.min(this.prefillChunkSize, globalThis.__llmPrefill.size) : this.prefillChunkSize)) { // local patch (village/): smaller pieces, see prefillStep
                         flushTokens();
                     }
                 }

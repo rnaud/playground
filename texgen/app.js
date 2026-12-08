@@ -364,7 +364,7 @@ function stepFace(fig,dt) {
   if(!fig.expression)return;
   const look=fig.inp?.look,head=fig.st.lookY||0;
   const gaze=fig.previewGaze || (look&&look.z>0?[clampN((Math.atan2(look.x,look.z)-head)*1.5,-1,1),clampN((look.y-fig.R.o.head.y)/Math.max(.5,Math.hypot(look.x,look.z)),-1,1)]:[0,0]);
-  stepExpression(fig.expression,fig.bind?'neutral':fig.emotion||emotionForClip(fig.st.clip),dt,{gaze,speaking:!fig.bind&&(fig.speaking??fig.talk),strength:fig.emotionStrength??1,speechTime:fig.speaking!=null?fig.expression.time%2.5:fig.st.t});
+  stepExpression(fig.expression,fig.bind?'neutral':fig.emotion||emotionForClip(fig.st.clip),dt,{gaze,speaking:!fig.bind&&(fig.speaking??fig.talk),strength:fig.emotionStrength??1,speechTime:fig.speaking!=null?fig.expression.time%2.5:fig.st.t,mouth:fig.mouth??null});
 }
 const TALKS = new Set(['talk', 'converse', 'laugh', 'emote_amused', 'cheer', 'yawn', 'scared', 'angry']);
 function stepFigures(target, dt) {
@@ -664,7 +664,7 @@ function buildAvatar() {
 }
 const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), tmp = new THREE.Vector3(), dir = new THREE.Vector3();
 function cast(x, y, z, d, far) { ray.set(tmp.set(x, y, z), d); ray.near = 0; ray.far = far; const hs = ray.intersectObjects(walk.solids, false); for (const h of hs) if (h.object.visible) return h; }
-function lock() { if (matchMedia('(pointer: coarse)').matches || $('gameMenu').open || experience.mode !== 'play') return; try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {} } // refused in some embedded views: dragging still looks around
+function lock() { if (walk.free || matchMedia('(pointer: coarse)').matches || $('gameMenu').open || experience.mode !== 'play') return; try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {} } // refused in some embedded views: dragging still looks around
 function spawn() {
   const a = ASSETS[state.asset], [x, z, yaw] = a.spawn || [0, 0, 0], h = cast(x, 60, z, DOWN, 200);
   walk.feet.set(x, h ? h.point.y : 0, z); walk.yaw = yaw; walk.pitch = walk.third ? -0.26 : 0; walk.P = makePlayer(); walk.launchVy = null; walk.lastVy = 0; walk.airAction = null; walk.P.facing = yaw + Math.PI; walk.focus.copy(walk.feet); walk.lookT = 9; if (walk.carry) { walk.carry.held = false; walk.carry.vx = 0; walk.carry.vz = 0; walk.carry.vy = 0; walk.carry = null; }
@@ -1015,7 +1015,7 @@ function stepActors(dt) {
       f.emotion=a.fear?'scared':social?.emotion||null;f.speaking=social?social.speaking:null;
       if(social&&!a.fear&&!speed)f.clip=social.clip;
       if (scripted && scripted.clip) f.clip = scripted.clip;
-      if (scripted && scripted.speaking != null) f.speaking = scripted.speaking; if (scripted && scripted.emotion) f.emotion = scripted.emotion;
+      if (scripted && scripted.speaking != null) f.speaking = scripted.speaking; f.mouth = scripted?.mouth ?? null; if (scripted && scripted.emotion) f.emotion = scripted.emotion;
       const lx=social?.target==='partner'&&partner?partner.x-a.x:dx,lz=social?.target==='partner'&&partner?partner.z-a.z:dz,ly=social?.target==='partner'&&partner?partner.y-a.y:dy;
       f.inp = { speed, look: near || (social?.target==='player'&&on) || (social?.target==='partner'&&partner) ? new THREE.Vector3(lx * c - lz * sn, ly + 1.0, lx * sn + lz * c) : null, shot: a.shot ? [(a.shot.x - a.x) * c - (a.shot.z - a.z) * sn - a.shot.o[0], a.shot.y - a.y - a.shot.o[1], (a.shot.x - a.x) * sn + (a.shot.z - a.z) * c - a.shot.o[2]] : null };
     }

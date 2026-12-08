@@ -12,23 +12,27 @@ export function makeVoice(onStatus = () => {}) {
   /** Browsers only let sound start after a click or a key: call this from one. */
   const unlock = () => { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); };
   const load = () => (loaded ||= ask({ type: 'load' }).then((r) => { onStatus(''); return r.voices; }, (e) => { loaded = null; throw e; }));
+  let meter = null, heardNow = null;
+  /** How open a mouth should be right now, 0..1, from the sound that is playing this instant: the loudness of the last 20 ms, so the mouth opens on each syllable and closes in the gaps between words. */
+  const level = () => { if (!meter || !playing) return 0; meter.getFloatTimeDomainData(heardNow); let sum = 0; const n = 480; for (let i = heardNow.length - n; i < heardNow.length; i++) sum += heardNow[i] * heardNow[i]; const rms = Math.sqrt(sum / n); return Math.max(0, Math.min(1, (rms - 0.012) * 5.5)); };
   let line = null; // the line being spoken: a newer one, or stop(), cuts it short
   const stop = () => { line = null; if (playing) { try { playing.source.stop(); } catch (e) { /* already ended */ } playing.done(); playing = null; } };
   const samples = (text, voice, speed) => { const key = `${voice}|${speed}|${text}`; if (!cache.has(key)) { cache.set(key, load().then(() => ask({ type: 'speak', text, voice, speed })).then((r) => r.audio)); if (cache.size > 80) cache.delete(cache.keys().next().value); } return cache.get(key); };
-  const play = (audio, volume, onStart) => new Promise((done) => {
+  const play = (audio, volume, onStart, pitch = 1) => new Promise((done) => {
     const buffer = ctx.createBuffer(1, audio.length, 24000); buffer.copyToChannel(audio, 0);
-    const source = ctx.createBufferSource(), gain = ctx.createGain(); gain.gain.value = volume; source.buffer = buffer; source.connect(gain).connect(ctx.destination);
-    playing = { source, done }; source.onended = () => { if (playing?.source === source) playing = null; done(); }; source.start(); onStart?.(audio.length / 24000);
+    const source = ctx.createBufferSource(), gain = ctx.createGain(); gain.gain.value = volume; source.buffer = buffer; source.playbackRate.value = pitch; if (!meter) { meter = ctx.createAnalyser(); meter.fftSize = 1024; meter.smoothingTimeConstant = 0; heardNow = new Float32Array(meter.fftSize); } source.connect(meter); source.connect(gain).connect(ctx.destination); // the meter hears the voice before its volume is set, so a quiet voice still moves a mouth
+    playing = { source, done }; source.onended = () => { if (playing?.source === source) playing = null; done(); }; source.start(); onStart?.(audio.length / 24000 / pitch);
   });
   /** A line spoken as it is written: push(sentence) each sentence as soon as it exists, then end(). Every sentence is synthesized at once and played in order, so the first is heard while the rest are still being made. onStart(seconds) fires as each sentence begins. end() resolves when the line has been heard or cut short. */
-  function stream({ voice = 'Leo', speed = 1, volume = 1, onStart } = {}) {
+  // pitch: the same voice from a bigger or a smaller body. The sound is played that much slower or faster (0.9 is deeper, 1.1 lighter), and written that much faster or slower to make up for it, so the pace stays what speed says.
+  function stream({ voice = 'Leo', speed = 1, pitch = 1, volume = 1, onStart } = {}) {
     unlock(); stop(); const mine = line = {}; let tail = Promise.resolve();
-    const push = (text) => { text = String(text || '').trim(); if (!text) return; const audio = samples(text, voice, speed).catch(() => null); tail = tail.then(async () => { const a = await audio; if (line === mine && a?.length) await play(a, volume, onStart); }); };
+    const push = (text) => { text = String(text || '').trim(); if (!text) return; const audio = samples(text, voice, +(speed / pitch).toFixed(3)).catch(() => null); tail = tail.then(async () => { const a = await audio; if (line === mine && a?.length) await play(a, volume, onStart, pitch); }); };
     return { push, end: () => tail.then(() => { if (line === mine) line = null; }) };
   }
   /** Speak a whole line; resolves when it has been heard (or cut short by the next one). */
   async function say(text, o = {}) { await load(); const s = stream(o); for (const piece of String(text).match(/[^.!?…]+[.!?…]*/g) || [text]) s.push(piece); await s.end(); }
   /** The samples alone, for checking: { audio, rate, ms }. */
   const synth = (text, o = {}) => load().then(() => ask({ type: 'speak', text, ...o }));
-  return { load, say, stream, synth, stop, unlock, get speaking() { return !!playing; }, get ready() { return !!loaded; } };
+  return { load, say, stream, synth, stop, unlock, level, get speaking() { return !!playing; }, get ready() { return !!loaded; } };
 }

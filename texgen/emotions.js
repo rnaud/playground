@@ -21,7 +21,7 @@ export const EMOTIONS={
 for(const [name,m] of Object.entries(EMOTIONS))m.clip=name==='neutral'?'idle':`emote_${name}`;
 const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
 export function makeExpression(seed=1){const n=EMOTIONS.neutral;return{seed,time:0,name:'neutral',eye:[...n.eye],mouth:[...n.mouth],pupil:1,arch:0,blush:0,gaze:[0,0],blink:0,blinkAge:-1,nextBlink:1.1+hash(seed)*3.8,blinkCount:0,speech:0};}
-export function stepExpression(s,name,dt,{gaze=[0,0],speaking=false,strength=1,speechTime=null}={}){
+export function stepExpression(s,name,dt,{gaze=[0,0],speaking=false,strength=1,speechTime=null,mouth=null}={}){
  dt=clamp(dt,0,.1);const m=EMOTIONS[name]||EMOTIONS.neutral,n=EMOTIONS.neutral,k=1-Math.exp(-dt*10);s.name=name in EMOTIONS?name:'neutral';s.time+=dt;
  for(const key of ['eye','mouth'])for(let i=0;i<4;i++)s[key][i]+=(n[key][i]+(m[key][i]-n[key][i])*strength-s[key][i])*k;
  for(const key of ['pupil','arch','blush'])s[key]+=((n[key]??0)+((m[key]??0)-(n[key]??0))*strength-s[key])*k;
@@ -31,8 +31,9 @@ export function stepExpression(s,name,dt,{gaze=[0,0],speaking=false,strength=1,s
  if(s.blinkAge>=0){s.blinkAge+=dt;const t=s.blinkAge;s.blink=t<.055?clamp(t/.055):t<.09?1:clamp(1-(t-.09)/.10);if(t>=.19){s.blinkAge=-1;s.blink=0;}}
  // Short phrases and rests, rather than a constantly chattering jaw.
  const clock=speechTime??(s.time+s.seed*.31),beat=clock*4.7,phrase=clock%3.9<2.5;
- const open=speaking&&phrase?(.5+.5*Math.sin(beat))*(.65+.35*Math.sin(beat*.53)**2):0;
- s.speech+=(open-s.speech)*(1-Math.exp(-dt*22));return s;
+ // mouth (0..1): how open the mouth is right now, measured from the voice that is actually playing; without it the jaw keeps its own rhythm.
+ const open=mouth!=null?clamp(mouth):speaking&&phrase?(.5+.5*Math.sin(beat))*(.65+.35*Math.sin(beat*.53)**2):0;
+ s.speech+=(open-s.speech)*(1-Math.exp(-dt*(mouth!=null?40:22)));return s;
 }
 export function emotionForClip(clip){if(clip?.startsWith('emote_'))return clip.slice(6);return({talk:'happy',wave:'happy',laugh:'amused',cheer:'happy',clap:'happy',dance:'happy',think:'curious',search:'curious',scared:'scared',shiver:'worried',angry:'angry',hurt:'worried',die:'sad',sleep:'sleepy',yawn:'sleepy',present:'proud',punch:'angry',run:'proud',jump:'surprised',double:'happy',triple:'happy'})[clip]||'neutral';}
 export function makeSocial(seed=1,personality='sunny'){return{seed,personality,time:0,near:false,wasJump:false,eventId:0,cooldown:0,remaining:0,emotion:'neutral',clip:'idle',phase:0,mode:'rest'};}
