@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mycelia · Playground</title>
+<meta name="description" content="A gallery at night in which six sculptures are slowly overgrown: slime mould, reaction-diffusion lichen and branching hyphae, simulated in WebGPU compute.">
+<style>
+  :root {
+    --bone: #ebe2cc; --dim: #8f8672; --faint: rgba(235, 226, 204, .14); --ink: #090807;
+    --fox: #b9ffb4; --amber: #ffbf6b; --rose: #ff8fb4;
+    --serif: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --caps: "Avenir Next", "Gill Sans", "Gill Sans MT", "Trebuchet MS", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--bone); overflow: hidden; font-family: var(--serif); -webkit-font-smoothing: antialiased; }
+  canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+  canvas#scene.tool { cursor: crosshair; }
+  .caps { font-family: var(--caps); font-size: 9.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  a { color: inherit; }
+
+  /* ---- placard, top left: what you are looking at, as a museum label */
+  #placard { position: fixed; left: 22px; top: 18px; pointer-events: none; transition: opacity .6s; text-shadow: 0 1px 12px #000; }
+  #back { pointer-events: auto; text-decoration: none; display: inline-block; margin-bottom: 14px; opacity: .75; }
+  #back:hover { opacity: 1; color: var(--bone); }
+  #pName { font-size: 34px; font-style: italic; font-weight: 500; line-height: 1; letter-spacing: .01em; }
+  #pName i { font-style: normal; font-family: var(--caps); font-size: 10px; letter-spacing: .22em; color: var(--dim); vertical-align: 14px; margin-right: 10px; }
+  #pSub { margin-top: 7px; font-size: 15px; color: #b9ae96; font-style: italic; max-width: 360px; }
+  #pMeta { margin-top: 9px; }
+
+  /* ---- tools, a strip on the left */
+  #tools { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 7px; }
+  #tools button { width: 62px; padding: 9px 0 7px; background: rgba(12, 11, 9, .62); border: 1px solid var(--faint); color: var(--bone); border-radius: 3px; cursor: pointer; font: inherit; backdrop-filter: blur(6px); transition: border-color .2s, background .2s; }
+  #tools button svg { display: block; margin: 0 auto 4px; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+  #tools button span { display: block; font-family: var(--caps); font-size: 8.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
+  #tools button kbd { font-family: var(--caps); font-size: 8px; color: #5d5749; }
+  #tools button:hover { border-color: rgba(235, 226, 204, .35); }
+  #tools button[aria-pressed="true"] { border-color: var(--fox); color: var(--fox); background: rgba(24, 36, 22, .7); }
+  #tools button[aria-pressed="true"] span { color: var(--fox); }
+
+  /* ---- the panel, right */
+  #panel { position: fixed; right: 18px; top: 18px; width: 248px; max-height: calc(100% - 36px); overflow-y: auto; padding: 14px 16px 12px; background: rgba(12, 11, 9, .66); border: 1px solid var(--faint); border-radius: 3px; backdrop-filter: blur(8px); scrollbar-width: none; transition: opacity .5s, transform .5s; }
+  #panel::-webkit-scrollbar { display: none; }
+  #panel h3 { margin: 12px 0 7px; font-weight: 400; display: flex; justify-content: space-between; align-items: baseline; }
+  #panel h3:first-child { margin-top: 0; }
+  #panel h3 em { font-family: var(--serif); font-size: 13px; color: #b9ae96; letter-spacing: 0; text-transform: none; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sys { flex: 1 1 100%; display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: 1px solid var(--faint); border-radius: 2px; cursor: pointer; background: none; color: var(--bone); font: inherit; text-align: left; }
+  .sys b { font-weight: 500; font-style: italic; font-size: 16px; flex: 1; }
+  .sys small { font-family: var(--caps); font-size: 8px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+  .sys .dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--dim); transition: background .2s, box-shadow .2s; }
+  .sys[data-on="1"] .dot { background: var(--c, var(--fox)); border-color: transparent; box-shadow: 0 0 9px var(--c, var(--fox)); }
+  .sys[aria-pressed="true"] { border-color: rgba(235, 226, 204, .5); background: rgba(235, 226, 204, .06); }
+  .chip { padding: 4px 9px 5px; border: 1px solid var(--faint); border-radius: 20px; background: none; color: var(--bone); font: italic 14px var(--serif); cursor: pointer; }
+  .chip:hover { border-color: rgba(235, 226, 204, .4); }
+  .chip[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+  .chip.sq { border-radius: 2px; font: 9.5px var(--caps); letter-spacing: .16em; text-transform: uppercase; padding: 6px 9px; flex: 1; text-align: center; }
+  .chip.sq[aria-pressed="true"] { border-color: var(--fox); color: var(--fox); }
+  #species { display: flex; gap: 8px; align-items: center; margin: 8px 0 2px; }
+  #species button { width: 18px; height: 18px; border-radius: 50%; border: 1px solid transparent; background: var(--c); cursor: pointer; opacity: .45; padding: 0; }
+  #species button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--c), 0 0 12px var(--c); }
+  #species button[hidden] { display: none; }
+  label.sl { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 7px 0 0; align-items: baseline; }
+  label.sl span { font-size: 14px; font-style: italic; color: #cfc5ad; }
+  label.sl output { font-family: var(--caps); font-size: 9px; color: var(--dim); letter-spacing: .08em; }
+  input[type=range] { grid-column: 1 / 3; -webkit-appearance: none; appearance: none; width: 100%; height: 14px; background: none; margin: 0; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(235, 226, 204, .3); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 9px; height: 9px; border-radius: 50%; background: var(--bone); margin-top: -4px; }
+  input[type=range]::-moz-range-track { height: 1px; background: rgba(235, 226, 204, .3); }
+  input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--bone); }
+  select { background: rgba(12, 11, 9, .7); color: var(--bone); border: 1px solid var(--faint); border-radius: 2px; font: 9.5px var(--caps); letter-spacing: .14em; text-transform: uppercase; padding: 5px 6px; }
+
+  /* ---- foot */
+  #stats { position: fixed; left: 22px; bottom: 16px; line-height: 1.75; pointer-events: none; text-shadow: 0 1px 8px #000; }
+  #stats b { color: var(--bone); font-weight: 400; }
+  #hint { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 8px #000; opacity: .85; }
+  #opts { position: fixed; right: 18px; bottom: 14px; display: flex; gap: 6px; align-items: center; }
+  #opts button { background: rgba(12, 11, 9, .7); color: var(--bone); border: 1px solid var(--faint); border-radius: 2px; font: 9.5px var(--caps); letter-spacing: .14em; text-transform: uppercase; padding: 6px 9px; cursor: pointer; }
+  #toast { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); font-style: italic; font-size: 19px; opacity: 0; transition: opacity .6s; pointer-events: none; text-shadow: 0 1px 14px #000; }
+  #toast.on { opacity: 1; }
+  #fade { position: fixed; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+  #fade.on { opacity: 1; }
+  body.attract #panel, body.attract #tools, body.attract #hint { opacity: 0; pointer-events: none; }
+  body.intro #panel, body.intro #tools, body.intro #placard, body.intro #stats, body.intro #hint, body.intro #opts { opacity: 0; pointer-events: none; }
+  #panel, #tools, #stats, #hint, #opts { transition: opacity .8s; }
+
+  /* ---- title */
+  #title { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 38%, rgba(26, 30, 20, .55), rgba(9, 8, 7, .96) 62%); transition: opacity 1.4s, visibility 1.4s; z-index: 5; }
+  #title.gone { opacity: 0; visibility: hidden; }
+  #title .inner { text-align: center; max-width: 560px; padding: 24px; }
+  #title h1 { font-size: clamp(64px, 11vw, 132px); font-style: italic; font-weight: 400; margin: 0; letter-spacing: -.01em; line-height: .9; color: var(--bone); text-shadow: 0 0 60px rgba(185, 255, 180, .25); }
+  #title h1 span { color: var(--fox); }
+  #title p { font-size: 19px; font-style: italic; color: #b9ae96; margin: 20px auto 26px; line-height: 1.45; }
+  #loadlist { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 0 auto 26px; max-width: 460px; }
+  #loadlist div { text-align: center; }
+  #loadlist i { display: block; height: 1px; background: rgba(235, 226, 204, .18); margin-bottom: 7px; position: relative; }
+  #loadlist i::after { content: ""; position: absolute; left: 0; top: -1px; height: 3px; width: 0; background: var(--fox); box-shadow: 0 0 8px var(--fox); transition: width .5s; }
+  #loadlist div.done i::after { width: 100%; }
+  #go { font: italic 22px var(--serif); color: var(--ink); background: var(--bone); border: 0; padding: 9px 30px 11px; border-radius: 30px; cursor: pointer; transition: opacity .4s, box-shadow .4s; }
+  #go:disabled { opacity: .35; cursor: default; background: none; color: var(--bone); border: 1px solid var(--faint); }
+  #go:not(:disabled):hover { box-shadow: 0 0 30px rgba(185, 255, 180, .5); }
+  #err { display: none; font-size: 18px; font-style: italic; color: var(--amber); line-height: 1.5; }
+  #title.fail #loadlist, #title.fail #go { display: none; }
+  #title.fail #err { display: block; }
+  @media (max-width: 1180px) { #hint { left: 22px; bottom: 78px; transform: none; text-align: left; white-space: normal; max-width: 46vw; } }
+  @media (max-width: 760px) { #panel { width: 204px; padding: 10px; } #hint { display: none; } #pName { font-size: 26px; } #tools button { width: 50px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="intro">
+<canvas id="scene" tabindex="0"></canvas>
+
+<div id="placard">
+  <a id="back" class="caps" href="../">← Playground</a>
+  <div id="pName"><i>·</i>Mycelia</div>
+  <div id="pSub">A gallery, after closing.</div>
+  <div id="pMeta" class="caps"></div>
+</div>
+
+<div id="tools">
+  <button data-tool="look" aria-pressed="true" title="Look: orbit and zoom (V)"><svg viewBox="0 0 20 20"><path d="M1.5 10s3-5.5 8.5-5.5S18.5 10 18.5 10s-3 5.5-8.5 5.5S1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.4"/></svg><span>Look</span><kbd>V</kbd></button>
+  <button data-tool="seed" title="Seed a colony of the selected system (S)"><svg viewBox="0 0 20 20"><path d="M10 17V9"/><path d="M10 9c0-3 2-5.5 5.5-6 0 3.500-2 6-5.5 6z"/><path d="M10 12c0-2-1.500-4-4.500-4.500 0 2.500 1.500 4.500 4.500 4.500z"/></svg><span>Seed</span><kbd>S</kbd></button>
+  <button data-tool="feed" title="Place food: growth is drawn to it (F)"><svg viewBox="0 0 20 20"><path d="M10 2.500s5 5.500 5 9.500a5 5 0 0 1-10 0c0-4 5-9.500 5-9.500z"/></svg><span>Feed</span><kbd>F</kbd></button>
+  <button data-tool="prune" title="Prune: burn growth away (X)"><svg viewBox="0 0 20 20"><path d="M10 18c-3.500 0-5.500-2.300-5.500-5 0-3 2.500-4 3-7 2 1 3 3 3 4.500 1-.5 1.500-1.500 1.500-2.500 2 1.500 3.500 3.500 3.500 5.500 0 2.500-2 4.500-5.500 4.500z"/></svg><span>Prune</span><kbd>X</kbd></button>
+  <button data-tool="light" title="Light: place a lamp the growth leans toward (L)"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.200"/><path d="M10 2v2.200M10 15.800V18M2 10h2.200M15.800 10H18M4.300 4.300l1.600 1.600M14.100 14.100l1.600 1.600M4.300 15.700l1.600-1.600M14.100 5.900l1.600-1.600"/></svg><span>Light</span><kbd>L</kbd></button>
+</div>
+
+<div id="panel">
+  <h3 class="caps">Growth <em id="pWhere">the room</em></h3>
+  <div class="row" id="systems">
+    <button class="sys" data-sys="slime" style="--c:#ffd34d"><span class="dot"></span><b>Slime mould</b><small>agents</small></button>
+    <button class="sys" data-sys="rd" style="--c:#a6ff7a"><span class="dot"></span><b>Lichen</b><small>reaction</small></button>
+    <button class="sys" data-sys="hy" style="--c:#9dffc0"><span class="dot"></span><b>Hyphae</b><small>geometry</small></button>
+  </div>
+  <div id="species"><span class="caps">Species</span><button data-sp="0"></button><button data-sp="1"></button><button data-sp="2"></button></div>
+  <h3 class="caps">Presets</h3>
+  <div class="row" id="presets">
+    <button class="chip" data-preset="lichen">lichen</button><button class="chip" data-preset="coral">coral</button><button class="chip" data-preset="brain">brain</button>
+    <button class="chip" data-preset="veins">veins</button><button class="chip" data-preset="frost">frost</button><button class="chip" data-preset="rivals">rivals</button><button class="chip" data-preset="ivy">ivy</button>
+  </div>
+  <div id="sliders"></div>
+  <label class="sl"><span>Brush</span><output id="brushOut">3 cm</output><input id="brush" type="range" min="1" max="9" step="0.5" value="3"></label>
+  <h3 class="caps">Time <em id="stepOut"></em></h3>
+  <div class="row" id="time">
+    <button class="chip sq" id="pause" title="Space">Pause</button>
+    <button class="chip sq" data-speed="1" aria-pressed="true">1×</button><button class="chip sq" data-speed="8">8×</button><button class="chip sq" data-speed="64">64×</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <button class="chip sq" id="snap" title="Keep this moment (P)">Keep</button><button class="chip sq" id="restore" title="Go back to the kept moment (R)" disabled>Rewind</button><button class="chip sq" id="reset" title="Start this sculpture again from its seeds (Backspace)">Reseed</button>
+  </div>
+  <div class="row" style="margin-top:6px"><button class="chip sq" id="attract" title="Tour the gallery as everything grows (T)">Let it run</button></div>
+</div>
+
+<div id="stats" class="caps"></div>
+<div id="hint" class="caps">drag to orbit · wheel to zoom · click a plinth · 1–6 plinths · 0 room · Z macro · space pause</div>
+<div id="opts">
+  <select id="quality" title="Mesh density (reloads)"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select>
+  <select id="agents" title="Slime agents across the gallery (reloads)"><option value="1">1M agents</option><option value="2.5">2.5M agents</option><option value="5">5M agents</option><option value="10">10M agents</option></select>
+  <button id="mute" aria-pressed="false">Sound on</button>
+</div>
+<div id="toast"></div>
+<div id="fade"></div>
+
+<div id="title">
+  <div class="inner">
+    <h1>Myceli<span>a</span></h1>
+    <p>A gallery, after closing. Six sculptures on six plinths, and over them slime moulds, lichens and hyphae that creep, branch and bloom while you seed, feed and prune.</p>
+    <div id="loadlist"></div>
+    <button id="go" disabled>Growing the gallery…</button>
+    <div id="err"></div>
+  </div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

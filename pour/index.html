@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A tabletop of glassware and a particle liquid simulated in WebGPU compute: pour, mix, layer and spill water, ink, honey, oil and cream.">
+<title>Pour</title>
+<style>
+  :root { --cream:#f7eedc; --ink:#1b2742; --amber:#e3a02c; --rose:#c8553d; --line:rgba(247,238,220,.38); --glass:rgba(27,39,66,.46); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#241a14; }
+  body { font:13px/1.45 "Avenir Next", "Gill Sans", "Segoe UI", "Helvetica Neue", sans-serif; color:var(--cream); -webkit-user-select:none; user-select:none; }
+  .serif { font-family:Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", "Hoefler Text", Georgia, serif; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; }
+  .hud { position:fixed; z-index:2; text-shadow:0 1px 2px rgba(20,12,6,.8); transition:opacity .8s; }
+  body.intro .hud { opacity:0; pointer-events:none; }
+  kbd { font:inherit; font-size:10.5px; padding:0 5px; margin:0 1px; border:1px solid var(--line); border-radius:3px; background:rgba(27,39,66,.35); text-shadow:none; }
+
+  #brand { left:20px; top:14px; }
+  #brand b { display:block; font-weight:400; font-style:italic; font-size:30px; line-height:1; letter-spacing:.02em; }
+  #brand a { color:var(--cream); opacity:.7; font-size:11.5px; letter-spacing:.08em; text-decoration:none; border-bottom:1px solid var(--line); }
+  #brand a:hover { opacity:1; border-color:var(--amber); }
+
+  #card { right:18px; top:16px; width:min(270px, 60vw); padding:12px 14px 11px; background:var(--cream); color:var(--ink); border-radius:2px; text-shadow:none;
+          box-shadow:0 10px 30px rgba(20,10,0,.35), 0 1px 0 rgba(255,255,255,.6) inset; transform:rotate(1.2deg); transform-origin:100% 0; transition:opacity .8s, transform .5s; }
+  #card.min { transform:rotate(1.2deg) translateY(-6px); }
+  #card.min #cardBody { display:none; }
+  #card .k { font-size:9.5px; letter-spacing:.22em; text-transform:uppercase; opacity:.6; display:flex; justify-content:space-between; align-items:center; }
+  #card .k button { all:unset; cursor:pointer; padding:0 2px; font-size:13px; opacity:.7; } #card .k button:hover { opacity:1; }
+  #card h2 { margin:5px 0 3px; font-weight:400; font-style:italic; font-size:21px; line-height:1.15; }
+  #card p { margin:0; font-size:12px; opacity:.8; }
+  #meter { height:3px; margin:9px 0 7px; background:rgba(27,39,66,.14); border-radius:2px; overflow:hidden; }
+  #meter i { display:block; height:100%; width:0; background:var(--ink); transition:width .4s, background .4s; }
+  #card.done #meter i { background:#3d8a57; }
+  #card.done h2::after { content:" \2713"; color:#3d8a57; font-style:normal; }
+  #cardNav { display:flex; justify-content:space-between; font-size:11px; }
+  #cardNav button { all:unset; cursor:pointer; letter-spacing:.08em; border-bottom:1px solid rgba(27,39,66,.3); } #cardNav button:hover { border-color:var(--ink); }
+
+  #shelf { left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:flex-end; gap:16px; }
+  #liquids { display:flex; gap:4px; padding:6px 8px 5px; background:var(--glass); border:1px solid var(--line); border-radius:22px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #liquids button { all:unset; cursor:pointer; width:42px; text-align:center; font-size:9.5px; letter-spacing:.06em; opacity:.72; padding-top:2px; border-radius:16px; transition:opacity .2s, transform .2s; }
+  #liquids button i { display:block; width:19px; height:24px; margin:0 auto 1px; border-radius:50% 50% 50% 50% / 62% 62% 38% 38%; clip-path:path("M9.5 0C12 6 19 11 19 16.5A9.5 7.5 0 0 1 0 16.5C0 11 7 6 9.5 0Z"); background:var(--c); box-shadow:inset -3px -4px 6px rgba(0,0,0,.28), inset 3px 3px 5px rgba(255,255,255,.4); }
+  #liquids button[aria-pressed="true"] { opacity:1; transform:translateY(-3px); }
+  #liquids button[aria-pressed="true"] span { border-bottom:1px solid var(--amber); }
+  #liquids button:hover { opacity:1; }
+  #tools { display:flex; padding:3px; background:var(--glass); border:1px solid var(--line); border-radius:22px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #tools button { all:unset; cursor:pointer; padding:6px 13px; border-radius:18px; font-size:11.5px; letter-spacing:.1em; text-transform:uppercase; }
+  #tools button[aria-pressed="true"] { background:var(--cream); color:var(--ink); text-shadow:none; }
+
+  #hint { left:20px; bottom:14px; font-size:11.5px; opacity:.78; max-width:min(400px, calc(50vw - 250px)); line-height:1.75; }
+  #panel { right:18px; bottom:14px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:min(420px, calc(50vw - 250px)); }
+  #panel button, #panel select { font:inherit; font-size:11px; letter-spacing:.06em; color:var(--cream); background:var(--glass); border:1px solid var(--line); border-radius:14px; padding:3px 10px 4px; cursor:pointer; text-shadow:none; }
+  #panel button:hover, #panel select:hover { border-color:var(--amber); }
+  #panel button[aria-pressed="true"] { background:var(--cream); color:var(--ink); border-color:var(--cream); }
+  button:focus-visible, select:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+  #stat { font-size:10.5px; opacity:.55; font-variant-numeric:tabular-nums; width:100%; text-align:right; }
+  @media (max-width:1180px) { #hint { bottom:auto; top:62px; max-width:250px; } }
+  @media (max-width:900px) { #hint { display:none; } #panel { max-width:46vw; } #shelf { bottom:54px; } }
+  @media (max-width:560px) { #liquids button { width:34px; } #card { width:190px; } #card p { display:none; } }
+
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--cream);
+           background:radial-gradient(ellipse at 50% 40%, rgba(60,36,18,.25) 0%, rgba(36,22,12,.7) 70%, rgba(24,14,8,.9) 100%); transition:opacity 1.3s; }
+  #title::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 50% 36%, #7a4b22 0%, #3c2414 52%, #1d120b 100%); transition:opacity 2s; }
+  #title.ready::before { opacity:0; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title svg { width:64px; height:96px; margin-bottom:6px; }
+  #title h1 { margin:0; font-weight:400; font-style:italic; font-size:clamp(64px,13vw,150px); line-height:.95; letter-spacing:-.01em; text-shadow:0 2px 30px rgba(20,10,0,.5); }
+  #title .rule { width:min(260px,50vw); height:1px; margin:20px 0 16px; background:linear-gradient(90deg, transparent, var(--amber), transparent); }
+  #title p { margin:0; max-width:460px; font-size:15px; opacity:.92; }
+  #title .tag { margin-top:10px; font-size:10.5px; letter-spacing:.24em; text-transform:uppercase; opacity:.6; }
+  #go { margin-top:28px; font:inherit; font-size:13px; padding:10px 30px; letter-spacing:.24em; text-transform:uppercase; color:var(--cream); border:1px solid var(--amber); border-radius:24px; background:transparent; cursor:pointer; }
+  #go:hover:not(:disabled) { background:var(--amber); color:#2a1808; }
+  #go:disabled { border-color:var(--line); opacity:.7; cursor:default; animation:swell 1.6s ease-in-out infinite; }
+  @keyframes swell { 50% { opacity:.35; } }
+  #title.fail #go { display:none; }
+  #title .err { display:none; margin-top:24px; max-width:480px; padding:14px 18px; border:1px solid var(--rose); border-radius:3px; background:rgba(200,85,61,.14); font-size:14px; }
+  #title.fail .err { display:block; }
+  #title a { color:var(--cream); }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" tabindex="0" aria-label="Pour: glass vessels on a table, and liquids to pour into them"></canvas>
+
+<div id="brand" class="hud"><b class="serif">Pour</b><a href="../">&larr; Playground</a></div>
+
+<div id="card" class="hud">
+  <div class="k"><span id="cardK">A thing to try</span><button id="cardMin" title="Fold the card away" aria-label="Fold the card away">&ndash;</button></div>
+  <div id="cardBody">
+    <h2 class="serif" id="cardT"></h2>
+    <p id="cardP"></p>
+    <div id="meter"><i></i></div>
+    <div id="cardNav"><span id="cardS"></span><button id="cardNext">another &rarr;</button></div>
+  </div>
+</div>
+
+<div id="shelf" class="hud">
+  <div id="tools" role="group" aria-label="Tool">
+    <button data-tool="hand" aria-pressed="true" title="Pick up and tip the glasses (G)">Hand</button>
+    <button data-tool="pour" aria-pressed="false" title="Pour the chosen liquid where you point (P, or hold Space)">Pour</button>
+    <button data-tool="stir" aria-pressed="false" title="Stir with a spoon (S)">Stir</button>
+  </div>
+  <div id="liquids" role="group" aria-label="Liquid"></div>
+</div>
+
+<div id="hint" class="hud"><kbd>drag</kbd> a glass to lift it &middot; <kbd>scroll</kbd> or <kbd>Q</kbd><kbd>E</kbd> to tip it &middot; hold <kbd>Space</kbd> to pour where you point &middot; <kbd>1</kbd>&ndash;<kbd>7</kbd> liquid &middot; <kbd>S</kbd> spoon &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd> tilt the table &middot; drag the room to look</div>
+
+<div id="panel" class="hud">
+  <span id="stat"></span>
+  <select id="quality" aria-label="Particles" title="How finely the liquid is resolved">
+    <option value="250">250k particles</option><option value="500">500k particles</option><option value="1000">1M particles</option>
+  </select>
+  <button id="slow" aria-pressed="false" title="Slow motion (T)">Slow</button>
+  <button id="drain" title="Empty everything (X)">Drain</button>
+  <button id="reset" title="Set the table again (R)">Reset</button>
+  <button id="mute" aria-pressed="false" title="Mute (M)">Sound on</button>
+</div>
+
+<div id="title">
+  <svg viewBox="0 0 40 60" aria-hidden="true"><path d="M20 2C25 16 37 27 37 39A17 17 0 0 1 3 39C3 27 15 16 20 2Z" fill="none" stroke="#e3a02c" stroke-width="1.2"/><path d="M9 39a11 11 0 0 0 11 11" fill="none" stroke="#f7eedc" stroke-width="1.2" stroke-linecap="round" opacity=".7"/></svg>
+  <h1 class="serif">Pour</h1>
+  <div class="rule"></div>
+  <p>A table of glassware, and seven liquids. Fill, tip, layer, stir and spill them.</p>
+  <p class="tag">a particle fluid in webgpu compute</p>
+  <button id="go" disabled>Wiping the table&hellip;</button>
+  <div class="err" id="err"></div>
+</div>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>

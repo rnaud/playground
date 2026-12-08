@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A campfire in a night clearing, simulated as a real 3D fluid in WebGPU compute. Feed it, blow on it, douse it, hang a pot over it.">
+<title>Ember</title>
+<style>
+  :root { --soot:#0b0908; --ash:#d8cdbd; --dim:rgba(216,205,189,.6); --ember:#ff7a2a; --coal:#c5341a; --moon:#9db4d6; --line:rgba(216,205,189,.26); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--soot); }
+  body { font:13px/1.45 "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color:var(--ash); -webkit-user-select:none; user-select:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #scene.drag { cursor:grabbing; }
+  .cond { font-family:"Avenir Next Condensed", "Futura", "Franklin Gothic Medium", "Arial Narrow", sans-serif; text-transform:uppercase; letter-spacing:.22em; }
+  .hud { position:fixed; z-index:2; text-shadow:0 1px 2px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.6); transition:opacity .9s; }
+  body.intro .hud { opacity:0; pointer-events:none; }
+
+  #brand { left:18px; top:14px; }
+  #brand b { display:block; font-weight:600; font-size:20px; letter-spacing:.5em; color:var(--ember); }
+  #brand a { color:var(--ash); opacity:.6; font-size:11.5px; text-decoration:none; letter-spacing:.04em; }
+  #brand a:hover { opacity:1; color:var(--ember); }
+
+  #fire { right:18px; top:14px; display:flex; gap:16px; align-items:flex-start; text-align:right; }
+  #state { font-size:21px; font-weight:600; letter-spacing:.3em; margin-right:-.3em; line-height:1.1; }
+  #sub { font-size:11px; color:var(--dim); letter-spacing:.06em; margin:3px 0 7px; font-variant-numeric:tabular-nums; }
+  .bar { width:150px; height:3px; background:rgba(216,205,189,.16); margin-left:auto; position:relative; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; width:50%; background:linear-gradient(90deg, var(--coal), var(--ember) 60%, #ffd08a); box-shadow:0 0 8px rgba(255,122,42,.55); transition:width .4s; }
+  .lab { font-size:9.5px; color:var(--dim); margin-top:4px; }
+  #dial { width:78px; height:78px; flex:none; cursor:pointer; touch-action:none; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+  #windBox { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:78px; height:16px; background:transparent; cursor:pointer; margin:0; }
+  input[type=range]::-webkit-slider-runnable-track { height:2px; background:linear-gradient(90deg, var(--line), var(--moon)); }
+  input[type=range]::-moz-range-track { height:2px; background:linear-gradient(90deg, var(--line), var(--moon)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:11px; height:11px; margin-top:-5px; border-radius:50%; background:var(--moon); border:2px solid var(--soot); }
+  input[type=range]::-moz-range-thumb { width:9px; height:9px; border-radius:50%; background:var(--moon); border:2px solid var(--soot); }
+
+  #hint { left:18px; bottom:14px; font-size:12px; color:var(--dim); max-width:min(56vw, 640px); }
+  #hint kbd { font:inherit; font-size:10.5px; color:var(--ash); padding:0 5px; margin:0 1px; border:1px solid var(--line); border-radius:2px; background:rgba(11,9,8,.5); text-shadow:none; }
+
+  #panel { right:18px; bottom:14px; display:flex; flex-direction:column; align-items:flex-end; gap:7px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  button, select { font:inherit; font-size:11.5px; letter-spacing:.05em; color:var(--ash); background:rgba(11,9,8,.55); border:1px solid var(--line); border-radius:2px; padding:4px 10px 5px; cursor:pointer; text-shadow:none; touch-action:manipulation; }
+  button:hover, select:hover { border-color:var(--ember); color:#fff; }
+  button:active, button.held { background:var(--ember); color:var(--soot); border-color:var(--ember); }
+  button[aria-pressed="true"] { background:var(--ash); color:var(--soot); border-color:var(--ash); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--ember); outline-offset:2px; }
+  button u { text-decoration:none; opacity:.55; font-size:10px; margin-left:5px; }
+  #fps { font-size:10.5px; color:var(--dim); font-variant-numeric:tabular-nums; min-width:9em; text-align:right; }
+
+  #toast { left:50%; top:15%; transform:translate(-50%,-8px); text-align:center; opacity:0; transition:opacity .7s, transform .7s; pointer-events:none; z-index:3; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast b { display:block; font-weight:500; font-size:clamp(17px,2.4vw,27px); letter-spacing:.34em; margin-right:-.34em; }
+  #toast span { font-size:12px; color:var(--dim); letter-spacing:.05em; }
+
+  @media (max-width:760px) { #hint { display:none; } #fire { gap:10px; } .bar { width:100px; } #state { font-size:16px; } button u { display:none; } }
+  @media (pointer:coarse) { #hint { display:none; } button { padding:8px 12px; } }
+
+  #title { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;
+           background:radial-gradient(ellipse at 50% 62%, rgba(11,9,8,.05) 0%, rgba(11,9,8,.55) 55%, rgba(11,9,8,.9) 100%); transition:opacity 1.6s; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 24px rgba(0,0,0,.7); }
+  #title::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(ellipse at 50% 70%, #3a1708 0%, #170b07 38%, #0b0908 75%); transition:opacity 2.4s; }
+  #title.ready::before { opacity:0; }
+  #title.gone { opacity:0; pointer-events:none; }
+  #title svg { width:64px; height:84px; margin-bottom:20px; overflow:visible; }
+  #title svg path { animation:lick 2.6s ease-in-out infinite; transform-origin:50% 100%; }
+  #title svg path + path { animation-delay:-1.1s; animation-duration:1.9s; }
+  @keyframes lick { 50% { transform:scale(.94,1.06) skewX(-3deg); } }
+  #title h1 { margin:0; font-weight:600; font-size:clamp(40px,8.5vw,96px); letter-spacing:.56em; margin-right:-.56em; color:#ffb070; line-height:1; }
+  #title .rule { width:min(300px,56vw); height:1px; margin:20px 0 16px; background:linear-gradient(90deg, transparent, var(--ember), transparent); }
+  #title p { margin:0; max-width:470px; font-size:15px; color:var(--ash); line-height:1.55; }
+  #title .tag { margin-top:12px; font-size:10.5px; color:var(--dim); }
+  #go { margin-top:30px; font-size:13px; padding:10px 28px 11px; letter-spacing:.34em; text-transform:uppercase; border-color:var(--ember); background:transparent; color:#ffd9b8; }
+  #go:hover:not(:disabled) { background:var(--ember); color:var(--soot); }
+  #go:disabled { border-color:var(--line); color:var(--dim); cursor:default; animation:glow 1.7s ease-in-out infinite; }
+  @keyframes glow { 50% { opacity:.4; } }
+  #title.fail #go, #title.fail svg { display:none; }
+  #title .err { display:none; margin-top:24px; max-width:480px; padding:14px 18px; border:1px solid var(--coal); border-radius:2px; background:rgba(197,52,26,.12); font-size:14px; }
+  #title.fail .err { display:block; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" aria-label="Ember: a campfire in a forest clearing at night"></canvas>
+
+<div id="brand" class="hud cond"><b>Ember</b><a href="../">&larr; Playground</a></div>
+
+<div id="fire" class="hud">
+  <div>
+    <div id="state" class="cond">Burning</div>
+    <div id="sub"><span id="logs">5</span> logs &middot; <span id="temp">0</span> K at the core</div>
+    <div class="bar"><i id="wood"></i></div>
+    <div class="lab cond">wood left</div>
+  </div>
+  <div id="windBox">
+    <svg id="dial" viewBox="-50 -50 100 100" role="slider" aria-label="Wind direction: drag to turn the wind">
+      <circle r="45" fill="rgba(11,9,8,.5)" stroke="rgba(216,205,189,.5)" stroke-width="1"/>
+      <circle r="39" fill="none" stroke="#d8cdbd" stroke-width="4" stroke-dasharray="0.7 4.405" opacity=".45"/>
+      <g id="rose"><path d="M0-45V-37" stroke="#ff7a2a" stroke-width="2"/><text y="-24" text-anchor="middle" font-size="10" fill="#d8cdbd" font-family="inherit">N</text></g>
+      <g id="windArrow"><path d="M0 30V-22M-6-13L0-25L6-13" fill="none" stroke="#9db4d6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <circle r="3" fill="#ff7a2a"/>
+    </svg>
+    <input id="windS" type="range" min="0" max="1" step="0.01" value="0.06" aria-label="Wind strength">
+    <div class="lab cond" style="margin:0">wind <span id="windV">0.0</span> m/s</div>
+  </div>
+</div>
+
+<div id="toast" class="hud"><b class="cond"></b><span></span></div>
+
+<div id="hint" class="hud"><kbd>click</kbd> drop a log &nbsp; <kbd>drag</kbd> look around &nbsp; <kbd>wheel</kbd> closer, right into the flames &nbsp; hold <kbd>Space</kbd> to blow &nbsp; <kbd>K</kbd> kindling &nbsp; <kbd>W</kbd> water &nbsp; <kbd>P</kbd> pot &nbsp; <kbd>[</kbd> <kbd>]</kbd> wind &nbsp; <kbd>V</kbd> slices</div>
+
+<div id="panel" class="hud">
+  <div class="row">
+    <button id="bLog">Log<u>L</u></button>
+    <button id="bKind">Kindling<u>K</u></button>
+    <button id="bBlow">Blow<u>Space</u></button>
+    <button id="bDouse">Water<u>W</u></button>
+    <button id="bPot" aria-pressed="false">Pot<u>P</u></button>
+  </div>
+  <div class="row">
+    <span id="fps"></span>
+    <button id="bView">Slices<u>V</u></button>
+    <select id="quality" aria-label="Quality"><option value="low">Coarse grid</option><option value="med">Medium grid</option><option value="high">Fine grid</option></select>
+    <button id="mute" aria-pressed="false">Sound on<u>M</u></button>
+  </div>
+</div>
+
+<div id="title">
+  <svg viewBox="0 0 64 84" aria-hidden="true">
+    <path d="M32 2C36 20 54 28 54 52a22 22 0 0 1-44 0C10 38 20 34 22 22c6 6 8 10 8 16C34 30 34 14 32 2Z" fill="#ff7a2a"/>
+    <path d="M33 36c2 10 11 13 11 24a12 12 0 0 1-24 0c0-8 6-10 7-16 3 3 4 5 4 8 2-4 2-10 2-16Z" fill="#ffd08a"/>
+  </svg>
+  <h1 class="cond">Ember</h1>
+  <div class="rule"></div>
+  <p>A fire in a clearing, and the night around it. The flames are a fluid, solved cell by cell: feed them, blow on them, drown them, and bring them back from the coals.</p>
+  <p class="tag cond">WebGPU compute &middot; sound on first click</p>
+  <button id="go" class="cond" disabled>Laying the fire</button>
+  <div class="err" id="err"></div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
