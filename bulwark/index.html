@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Bulwark: one bridge, tens of thousands of attackers, hold until dawn. A night-siege defence game with a GPU crowd simulation, built with three.js and WebGPU.">
+<title>Bulwark</title>
+<style>
+  :root { --bone:#eadcc0; --dim:rgba(234,220,192,.62); --line:rgba(234,220,192,.2); --ember:#ff7a2a; --blood:#c4321f; --gold:#e8b44a; --steel:#9fb4d8; --iron:rgba(14,13,16,.78); --night:#07080c;
+          --display:"Copperplate","Copperplate Gothic Light","Trajan Pro","Cinzel","Palatino Linotype","Book Antiqua",Palatino,serif; --text:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif; --ui:"Avenir Next","Gill Sans","Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--night); }
+  body { font:13px/1.45 var(--text); color:var(--bone); -webkit-user-select:none; user-select:none; -webkit-font-smoothing:antialiased; }
+  canvas#scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .ui { position:fixed; z-index:3; transition:opacity .5s; }
+  body.intro .ui, body.quiet .ui { opacity:0; pointer-events:none; }
+  body.intro #toast, body.intro #tip, body.quiet #toast, body.quiet #tip { visibility:hidden; }
+  .panel { background:linear-gradient(180deg,rgba(24,21,22,.82),rgba(10,9,12,.82)); border:1px solid rgba(232,180,74,.28); box-shadow:0 0 0 1px rgba(0,0,0,.6), 0 8px 30px rgba(0,0,0,.5); border-radius:2px; -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px); }
+  .caps { font-family:var(--display); text-transform:uppercase; letter-spacing:.16em; font-size:10.5px; }
+  kbd { font:600 10px var(--ui); color:var(--bone); border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; padding:0 4px; margin:0 1px; background:rgba(0,0,0,.3); }
+
+  #mark { left:18px; top:14px; padding:10px 14px 11px; min-width:250px; }
+  #mark .t { font:400 22px/1 var(--display); letter-spacing:.14em; color:var(--bone); }
+  #mark .t::before { content:""; display:inline-block; width:10px; height:13px; margin-right:9px; background:var(--ember); clip-path:polygon(50% 0,100% 30%,85% 100%,15% 100%,0 30%); box-shadow:0 0 10px var(--ember); vertical-align:-1px; }
+  #mark a { color:var(--dim); text-decoration:none; font:11px var(--ui); letter-spacing:.06em; float:right; margin-top:4px; }
+  #mark a:hover { color:var(--bone); }
+  #lvl { margin-top:7px; color:var(--dim); font-style:italic; }
+  #night { margin-top:8px; position:relative; height:16px; }
+  #night .bar { position:absolute; left:16px; right:16px; top:7px; height:2px; background:linear-gradient(90deg,#1a2240,#3a2a48 60%,#b05a2a 88%,#ffcf7a); }
+  #night .fill { position:absolute; left:16px; top:4px; height:8px; width:0; border-right:2px solid var(--bone); box-shadow:6px 0 10px rgba(255,200,120,.6); }
+  #night .moon, #night .sun { position:absolute; top:2px; width:11px; height:11px; border-radius:50%; }
+  #night .moon { left:0; background:#cfd6e6; box-shadow:inset -3px -1px 0 #7f8aa6; }
+  #night .sun { right:0; background:var(--gold); box-shadow:0 0 8px var(--gold); }
+  #night .tick { position:absolute; top:3px; width:1px; height:10px; background:var(--line); }
+
+  #res { right:18px; top:14px; padding:9px 14px; display:flex; gap:18px; align-items:flex-end; font-variant-numeric:tabular-nums; }
+  #res .k { color:var(--dim); font-size:9.5px; }
+  #res .v { font:400 20px/1.1 var(--display); letter-spacing:.04em; }
+  #gold .v { color:var(--gold); }
+  #keep { min-width:130px; }
+  #keep .meter { height:6px; margin-top:5px; background:rgba(255,255,255,.08); border:1px solid var(--line); }
+  #keep .meter i { display:block; height:100%; width:100%; background:linear-gradient(90deg,var(--blood),#e2573b); transition:width .3s; }
+  #res .ctl { display:flex; gap:5px; }
+  button { font:600 10px/1 var(--ui); text-transform:uppercase; letter-spacing:.14em; color:var(--bone); background:rgba(20,18,20,.6); border:1px solid var(--line); border-radius:2px; padding:6px 9px; cursor:pointer; }
+  button:hover { border-color:var(--bone); }
+  button:focus-visible { outline:1px solid var(--gold); outline-offset:2px; }
+
+  #bar { left:50%; bottom:40px; transform:translateX(-50%); display:flex; gap:6px; padding:7px; align-items:stretch; }
+  .tool { position:relative; width:86px; padding:8px 6px 7px; text-align:center; background:rgba(255,255,255,.03); border:1px solid var(--line); cursor:pointer; transition:background .15s, border-color .15s; }
+  .tool:hover { background:rgba(255,255,255,.07); }
+  .tool.on { border-color:var(--gold); background:rgba(232,180,74,.14); box-shadow:inset 0 0 14px rgba(232,180,74,.2); }
+  .tool.off { opacity:.38; cursor:not-allowed; }
+  .tool .n { font:400 11px/1.1 var(--display); letter-spacing:.06em; margin-top:4px; }
+  .tool .c { color:var(--gold); font:600 10px var(--ui); margin-top:3px; }
+  .tool .kk { position:absolute; top:3px; left:4px; font:600 9px var(--ui); color:var(--dim); }
+  .tool svg { width:30px; height:24px; display:block; margin:0 auto; stroke:var(--bone); fill:none; stroke-width:1.6; }
+  .tool .cd { position:absolute; left:0; bottom:0; height:3px; background:var(--ember); width:0; }
+  .tool.ready svg { stroke:var(--ember); filter:drop-shadow(0 0 4px rgba(255,122,42,.7)); }
+  #go { width:150px; background:linear-gradient(180deg,#7a2418,#4a140c); border-color:#c4321f; }
+  #go .n { font-size:13px; }
+  #go:hover { background:linear-gradient(180deg,#9a2e1e,#5a1a10); }
+  .sep { width:1px; background:var(--line); margin:2px 3px; }
+
+  #heroes { left:18px; bottom:40px; display:flex; flex-direction:column; gap:5px; }
+  .hero { width:190px; padding:6px 9px; cursor:pointer; }
+  .hero.sel { border-color:var(--steel); box-shadow:0 0 14px rgba(159,180,216,.35); }
+  .hero .nm { font:400 12px var(--display); letter-spacing:.06em; display:flex; justify-content:space-between; }
+  .hero .hp { height:4px; margin-top:4px; background:rgba(255,255,255,.08); }
+  .hero .hp i { display:block; height:100%; background:var(--steel); width:100%; }
+  .hero.down { opacity:.5; }
+  .hero.down .hp i { background:var(--blood); }
+
+  #tut { left:50%; top:84px; transform:translateX(-50%); padding:10px 16px 11px; width:max-content; max-width:430px; text-align:center; display:none; }
+  #tut .h { color:var(--gold); }
+  #tut .s { font-size:15px; margin-top:4px; line-height:1.4; }
+  #tut .dots { margin-top:7px; display:flex; gap:5px; justify-content:center; }
+  #tut .dots i { width:7px; height:7px; border:1px solid var(--dim); transform:rotate(45deg); }
+  #tut .dots i.d { background:var(--gold); border-color:var(--gold); }
+
+  #toast { left:50%; top:24%; transform:translate(-50%,8px); text-align:center; opacity:0; transition:opacity .5s, transform .5s; pointer-events:none; white-space:nowrap; z-index:4; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast b { display:block; font:400 clamp(26px,4vw,48px)/1.1 var(--display); letter-spacing:.12em; text-shadow:0 2px 18px rgba(0,0,0,.9), 0 0 30px rgba(255,120,40,.35); }
+  #toast i { font-style:italic; color:var(--bone); text-shadow:0 1px 8px #000; font-size:15px; }
+  #toast.bad b { color:#ff6a4a; }
+  #tip { left:50%; bottom:128px; transform:translateX(-50%); padding:6px 12px; font-size:12.5px; color:var(--bone); max-width:460px; text-align:center; opacity:0; pointer-events:none; }
+  #tip.on { opacity:1; }
+  #hint { left:0; right:0; bottom:12px; text-align:center; color:var(--dim); font:11.5px var(--ui); letter-spacing:.02em; pointer-events:none; text-shadow:0 1px 4px #000; }
+  #flash { position:fixed; inset:0; pointer-events:none; z-index:2; background:radial-gradient(ellipse at 50% 60%, transparent 40%, rgba(196,50,31,.55)); opacity:0; transition:opacity .15s; }
+
+  .screen { position:fixed; inset:0; z-index:6; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; transition:opacity .8s; }
+  .screen.gone { opacity:0; pointer-events:none; }
+  #title { background:radial-gradient(ellipse at 50% 120%, #5a1c0e 0%, #26120e 30%, #0b0a0e 62%, #050507 90%); }
+  #title.ready { background:radial-gradient(ellipse at 50% 55%, rgba(5,5,8,.55), rgba(5,5,8,.15) 70%); }
+  #title .over { color:var(--dim); margin-bottom:14px; }
+  #title h1 { margin:0; font:400 clamp(54px,10vw,128px)/.95 var(--display); letter-spacing:.14em; color:var(--bone); text-shadow:0 0 40px rgba(255,110,40,.45), 0 4px 30px #000; }
+  #title .rule { width:220px; height:12px; margin:18px 0 16px; background:linear-gradient(90deg,transparent,var(--ember),transparent); clip-path:polygon(0 50%,45% 35%,50% 0,55% 35%,100% 50%,55% 65%,50% 100%,45% 65%); }
+  #title p { margin:0; max-width:560px; font-size:16px; line-height:1.55; color:rgba(234,220,192,.9); text-shadow:0 1px 6px #000; font-style:italic; }
+  #levels { margin-top:26px; display:grid; grid-template-columns:repeat(5, 150px); gap:8px; }
+  .lv { padding:11px 9px 10px; text-align:left; cursor:pointer; min-height:118px; display:flex; flex-direction:column; transition:transform .15s, border-color .15s; }
+  .lv:hover { transform:translateY(-2px); border-color:var(--gold); }
+  .lv.locked { opacity:.4; cursor:not-allowed; }
+  .lv.locked:hover { transform:none; border-color:rgba(232,180,74,.28); }
+  .lv .num { color:var(--ember); font:400 11px var(--display); letter-spacing:.2em; }
+  .lv .nm { font:400 15px/1.15 var(--display); letter-spacing:.06em; margin-top:4px; }
+  .lv .tg { color:var(--dim); font-size:11.5px; font-style:italic; margin-top:3px; flex:1; }
+  .lv .best { font:600 10px var(--ui); letter-spacing:.1em; color:var(--gold); margin-top:6px; }
+  #title:not(.ready) #levels { visibility:hidden; }
+  #loading { margin-top:18px; color:var(--dim); animation:breathe 2s ease-in-out infinite; }
+  #title.ready #loading { display:none; }
+  @keyframes breathe { 50% { opacity:.35; } }
+  #title .foot { position:absolute; bottom:16px; left:0; right:0; font:11.5px var(--ui); color:var(--dim); }
+  #title .foot a { color:inherit; }
+  #title.fail #levels, #title.fail .foot span { display:none; }
+
+  #brief, #end, #pause { background:rgba(5,5,8,.55); }
+  .card { padding:22px 28px 20px; max-width:560px; width:min(560px,92vw); }
+  .card h2 { margin:4px 0 2px; font:400 34px/1.1 var(--display); letter-spacing:.1em; }
+  .card .sub { color:var(--dim); font-style:italic; }
+  .card p { font-size:15px; line-height:1.5; }
+  .card .row { display:flex; gap:10px; justify-content:center; margin-top:16px; }
+  .card .row button { font-size:11px; padding:10px 18px; }
+  .card .row button.main { background:linear-gradient(180deg,#7a2418,#4a140c); border-color:#c4321f; }
+  .facts { display:flex; gap:16px; justify-content:center; margin:10px 0 2px; color:var(--dim); font:11px var(--ui); letter-spacing:.06em; }
+  .facts b { color:var(--bone); font:400 16px var(--display); display:block; letter-spacing:.04em; }
+  #end h2.win { color:var(--gold); text-shadow:0 0 24px rgba(232,180,74,.5); }
+  #end h2.lose { color:#ff6a4a; }
+  #score { font:400 46px/1 var(--display); letter-spacing:.06em; color:var(--bone); margin:12px 0 2px; }
+  #score small { display:block; font:600 10px var(--ui); letter-spacing:.2em; color:var(--gold); margin-top:6px; }
+  #report { text-align:left; margin:14px auto 0; font:12px var(--ui); max-width:420px; }
+  #report .l { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  #report .l span { width:110px; color:var(--dim); }
+  #report .l i { height:8px; background:var(--ember); display:block; }
+  #report .l em { font-style:normal; color:var(--bone); min-width:40px; }
+  #report .why { margin-top:10px; padding:8px 10px; border-left:2px solid var(--blood); color:var(--bone); font:italic 13.5px var(--text); }
+  #spark { display:block; margin:10px auto 0; }
+  @media (max-width:900px) { #levels { grid-template-columns:repeat(2, 150px); } #heroes { display:none; } .tool { width:68px; } }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body class="intro">
+<canvas id="scene" aria-label="A night siege: a horde of tens of thousands crossing a gorge towards a walled keep"></canvas>
+<div id="flash"></div>
+
+<div id="mark" class="ui panel"><span class="t">Bulwark</span><a href="../">&larr; Playground</a>
+  <div id="lvl"></div>
+  <div id="night"><span class="moon"></span><div class="bar"></div><div class="fill"></div><span class="sun"></span></div>
+</div>
+<div id="res" class="ui panel">
+  <div id="gold"><div class="k caps">Gold</div><div class="v">0</div></div>
+  <div id="slain"><div class="k caps">Slain</div><div class="v">0</div></div>
+  <div id="horde"><div class="k caps">Afield</div><div class="v">0</div></div>
+  <div id="keep"><div class="k caps">Through the gate <span id="breach">0 / 0</span></div><div class="meter"><i></i></div></div>
+  <div class="ctl"><button id="pausebtn" title="Pause (P)">II</button><button id="mute" title="Sound (M)">Snd</button></div>
+</div>
+<div id="tut" class="ui panel"><div class="h caps"></div><div class="s"></div><div class="dots"></div></div>
+<div id="heroes" class="ui"></div>
+<div id="bar" class="ui panel"></div>
+<div id="tip" class="ui panel"></div>
+<div id="toast" class="ui"><b></b><i></i></div>
+<div id="hint" class="ui"></div>
+
+<div id="title" class="screen">
+  <div class="over caps">The Gorge of Ashford &middot; five nights</div>
+  <h1>Bulwark</h1>
+  <div class="rule"></div>
+  <p id="blurb">One bridge. Tens of thousands of them. Hold the gate until dawn.</p>
+  <div id="loading" class="caps">Lighting the braziers&hellip;</div>
+  <div id="levels"></div>
+  <div class="foot"><span>every attacker simulated on your GPU with WebGPU &middot; </span><a href="../">&larr; Playground</a></div>
+</div>
+<div id="brief" class="screen gone"><div class="card panel">
+  <div class="caps" id="bNum" style="color:var(--ember)"></div><h2 id="bName"></h2><div class="sub" id="bTag"></div>
+  <p id="bText"></p>
+  <div class="facts"><div><b id="bFoes"></b>attackers</div><div><b id="bWaves"></b>waves</div><div><b id="bGold"></b>gold</div><div><b id="bLimit"></b>may pass</div><div><b id="bHeroes"></b>champions</div></div>
+  <div class="row"><button id="bBack">Back</button><button id="bGo" class="main">Man the walls</button></div>
+</div></div>
+<div id="end" class="screen gone"><div class="card panel">
+  <div class="caps" id="eNum" style="color:var(--ember)"></div><h2 id="eTitle"></h2><div class="sub" id="eSub"></div>
+  <div id="score"></div>
+  <canvas id="spark" width="420" height="60"></canvas>
+  <div id="report"></div>
+  <div class="row"><button id="eLevels">Nights</button><button id="eRetry">Retry <kbd>R</kbd></button><button id="eNext" class="main">Next night</button></div>
+</div></div>
+<div id="pause" class="screen gone"><div class="card panel"><h2>Paused</h2><div class="sub">the horde waits with you</div>
+  <div class="row"><button id="pResume" class="main">Resume <kbd>P</kbd></button><button id="pRestart">Restart <kbd>R</kbd></button><button id="pLevels">Nights</button></div></div></div>
+<script type="module" src="main.js?v=2"></script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A tunnelling heist: dig from a rented cellar to the bank vault under a sleeping street, shore the ceiling, pump the water, keep quiet, and get the loot home before dawn.">
+<title>Undermine</title>
+<style>
+  :root { --ink:#0c0d10; --soot:#16171b; --paper:#e8e0cc; --paper2:#d9cfb6; --sodium:#f3a83a; --amber:#ffcf7a; --stamp:#c2362a; --blue:#5fb7e6; --dim:rgba(232,224,204,.55); --line:rgba(232,224,204,.26); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--ink); }
+  body { font:13px/1.45 "Courier Prime", "Courier New", Courier, ui-monospace, monospace; color:var(--paper); -webkit-user-select:none; user-select:none; }
+  #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+  .cond { font-family:"DIN Condensed", "Bahnschrift SemiCondensed", "Oswald", "Roboto Condensed", "Arial Narrow", sans-serif; font-stretch:condensed; letter-spacing:.06em; text-transform:uppercase; }
+  .hud { position:fixed; z-index:2; text-shadow:0 1px 2px rgba(0,0,0,.9); transition:opacity .5s; }
+  body:not(.playing) .hud.play, body.clean .hud { opacity:0 !important; pointer-events:none; }
+  kbd { font:inherit; font-size:11px; padding:0 5px; margin:0 1px; border:1px solid var(--line); border-bottom-width:2px; border-radius:3px; background:rgba(12,13,16,.6); text-shadow:none; }
+
+  #brand { left:16px; top:12px; z-index:4; }
+  #brand b { display:block; font-size:24px; font-weight:700; color:var(--sodium); letter-spacing:.18em; line-height:1; }
+  #brand a { color:var(--paper); opacity:.65; font-size:11.5px; text-decoration:none; border-bottom:1px dotted var(--line); }
+  #brand a:hover { opacity:1; }
+  #job { left:16px; top:58px; }
+  #jobName { font-size:13px; opacity:.85; }
+  #clock { font-size:40px; line-height:1; font-weight:700; color:var(--amber); }
+  #clock small { font-size:14px; color:var(--paper); opacity:.6; margin-left:6px; }
+  #night { width:170px; height:4px; margin-top:6px; background:rgba(232,224,204,.15); position:relative; }
+  #night i { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--sodium), #ffe6b5); }
+  #night.late i { background:linear-gradient(90deg, var(--stamp), #ff9a6a); }
+
+  #loot { right:16px; top:12px; text-align:right; }
+  #banked { font-size:30px; font-weight:700; line-height:1; }
+  #banked small { font-size:14px; opacity:.6; }
+  #quota { height:4px; width:190px; margin:6px 0 6px auto; background:rgba(232,224,204,.15); }
+  #quota i { display:block; height:100%; width:0; background:var(--amber); }
+  #quota.met i { background:#8fd18a; }
+  #bags { display:flex; gap:4px; justify-content:flex-end; }
+  #bags i { width:14px; height:14px; border:1px solid var(--dim); border-radius:50% 50% 40% 40%; }
+  #bags i.on { background:var(--amber); border-color:var(--amber); }
+  #bags i.cart { border-radius:2px; }
+  #bags i.cart.on { background:#c9b48a; border-color:#c9b48a; }
+  #carryNote { font-size:11px; opacity:.65; margin-top:3px; }
+
+  #meters { left:16px; bottom:14px; width:250px; }
+  .lbl { font-size:10.5px; letter-spacing:.16em; opacity:.7; display:flex; justify-content:space-between; }
+  #noiseBar { position:relative; height:16px; margin:3px 0 10px; background:rgba(12,13,16,.55); border:1px solid var(--line); overflow:hidden; }
+  #noiseFill { position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, #6d6a5c, var(--amber) 60%, var(--stamp)); transition:width .06s; }
+  #noiseLine { position:absolute; top:-2px; bottom:-2px; width:3px; margin-left:-1px; background:var(--stamp); box-shadow:0 0 8px var(--stamp); left:100%; transition:left .15s; }
+  #noiseBar.over { border-color:var(--stamp); }
+  #susp { display:flex; gap:6px; margin:-4px 0 8px; }
+  #susp div { flex:1; height:3px; background:rgba(232,224,204,.15); }
+  #susp div i { display:block; height:100%; width:0; background:var(--stamp); }
+  #waterBox { display:none; }
+  #waterBox.on { display:block; }
+  #waterBar, #breathBar { height:6px; margin:3px 0 8px; background:rgba(12,13,16,.55); border:1px solid var(--line); }
+  #waterBar i { display:block; height:100%; width:0; background:var(--blue); }
+  #breathBar i { display:block; height:100%; width:100%; background:#d9f3ff; }
+  #breathWrap { display:none; } #breathWrap.on { display:block; }
+
+  #tools { left:50%; bottom:14px; transform:translateX(-50%); display:flex; gap:6px; }
+  #tools div { width:74px; padding:5px 6px 4px; border:1px solid var(--line); background:rgba(12,13,16,.5); text-align:center; font-size:12px; position:relative; }
+  #tools div.on { border-color:var(--sodium); background:rgba(243,168,58,.18); box-shadow:0 0 0 1px var(--sodium) inset; }
+  #tools div.none { opacity:.35; }
+  #tools div kbd { position:absolute; left:3px; top:3px; font-size:9.5px; padding:0 3px; }
+  #tools div b { display:block; font-size:16px; margin-top:6px; }
+  #tools div span { font-size:10.5px; opacity:.7; }
+  #hint { left:50%; bottom:78px; transform:translateX(-50%); font-size:12.5px; text-align:center; max-width:70vw; color:var(--amber); opacity:0; transition:opacity .3s; }
+  #hint.on { opacity:1; }
+  #keys { left:50%; bottom:100px; transform:translateX(-50%); font-size:11px; opacity:.55; white-space:nowrap; }
+
+  #map { right:16px; bottom:14px; padding:6px; background:rgba(12,13,16,.55); border:1px solid var(--line); }
+  #map canvas { display:block; width:240px; height:120px; image-rendering:pixelated; }
+  #map .lbl { margin-bottom:3px; }
+
+  #cross { position:fixed; left:50%; top:50%; width:16px; height:16px; margin:-8px; z-index:2; pointer-events:none; }
+  #cross::before, #cross::after { content:""; position:absolute; background:rgba(232,224,204,.65); }
+  #cross::before { left:7px; top:2px; width:2px; height:12px; } #cross::after { top:7px; left:2px; height:2px; width:12px; }
+  body.xray #cross, body:not(.playing) #cross { display:none; }
+  #prompt { left:50%; top:calc(50% + 22px); transform:translateX(-50%); font-size:13px; text-align:center; white-space:nowrap; }
+
+  #coach { left:16px; top:170px; width:280px; padding:10px 12px 11px; background:rgba(232,224,204,.92); color:var(--ink); text-shadow:none; border-left:4px solid var(--sodium); box-shadow:0 6px 24px rgba(0,0,0,.45); display:none; }
+  #coach.on { display:block; }
+  #coach .lbl { color:var(--stamp); opacity:1; }
+  #coach p { margin:4px 0 0; font-size:13px; }
+  #coach kbd { background:#fff; color:var(--ink); border-color:#8a826e; }
+
+  #toast { left:50%; top:16%; transform:translate(-50%,-8px); text-align:center; opacity:0; transition:opacity .5s, transform .5s; pointer-events:none; z-index:3; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  #toast b { display:block; font-size:clamp(24px,3.4vw,42px); font-weight:700; color:var(--amber); }
+  #toast span { font-size:12px; letter-spacing:.12em; opacity:.9; }
+
+  #xrayTag { left:50%; top:14px; transform:translateX(-50%); font-size:12px; color:var(--blue); letter-spacing:.2em; opacity:0; }
+  body.xray.playing #xrayTag { opacity:1; }
+  #panel { right:16px; bottom:170px; display:flex; gap:6px; z-index:4; }
+  button, select { font:inherit; font-size:12px; color:var(--paper); background:rgba(12,13,16,.6); border:1px solid var(--line); border-radius:2px; padding:3px 10px 4px; cursor:pointer; text-shadow:none; }
+  button:hover, select:hover { border-color:var(--sodium); }
+  button[aria-pressed="true"] { background:var(--paper); color:var(--ink); }
+  button:focus-visible, select:focus-visible { outline:2px solid var(--sodium); outline-offset:2px; }
+
+  /* the dossier cards: title, the fence's back room, the end of a job, pause */
+  .sheet { position:fixed; inset:0; z-index:8; display:flex; align-items:center; justify-content:center; padding:24px; background:radial-gradient(ellipse at 50% 45%, rgba(12,13,16,.35), rgba(12,13,16,.88)); transition:opacity .5s; }
+  .sheet.hide { opacity:0; pointer-events:none; }
+  .card { background:var(--paper); color:var(--ink); text-shadow:none; box-shadow:0 18px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.4); position:relative; max-height:calc(100vh - 48px); overflow:auto; }
+  .card::before { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg, transparent 0 25px, rgba(60,90,140,.09) 25px 26px); }
+  .card h2 { margin:0; font-size:34px; line-height:1; }
+  .card .stamp { display:inline-block; color:var(--stamp); border:3px solid var(--stamp); padding:2px 10px 0; font-size:22px; letter-spacing:.12em; transform:rotate(-4deg); opacity:.88; }
+  .card button { color:var(--ink); background:transparent; border:1.5px solid var(--ink); font-size:13px; padding:6px 14px 7px; }
+  .card button:hover:not(:disabled) { background:var(--ink); color:var(--paper); }
+  .card button.go { background:var(--ink); color:var(--sodium); border-color:var(--ink); font-size:15px; padding:9px 22px 10px; }
+  .card button.go:hover { background:var(--stamp); color:var(--paper); border-color:var(--stamp); }
+  .card button:disabled { opacity:.35; cursor:default; }
+  .card a { color:var(--ink); }
+  .card .muted { opacity:.62; }
+
+  #title .card { width:min(640px,94vw); padding:34px 40px 30px; text-align:center; }
+  #title h1 { margin:0; font-size:clamp(56px,11vw,112px); line-height:.9; letter-spacing:.08em; color:var(--ink); }
+  #title .sub { margin:14px auto 0; max-width:470px; font-size:14px; }
+  #title .tag { margin-top:12px; font-size:11px; letter-spacing:.2em; opacity:.6; }
+  #title svg { width:100%; height:110px; margin:12px 0 0; }
+  #bar { width:min(300px,60%); height:3px; margin:18px auto 0; background:rgba(12,13,16,.15); } #bar i { display:block; height:100%; width:0; background:var(--stamp); transition:width .2s; }
+  #title.ready #bar { visibility:hidden; }
+  #title .err { display:none; margin-top:18px; padding:12px 16px; border:2px solid var(--stamp); text-align:left; }
+  #title.fail .err { display:block; } #title.fail #go, #title.fail #bar { display:none; }
+  #go { margin-top:18px; }
+
+  #plan .card { width:min(1120px,96vw); padding:22px 26px 22px; display:grid; grid-template-columns:220px 1fr 300px; gap:22px; }
+  #plan h3 { margin:0 0 8px; font-size:15px; letter-spacing:.14em; }
+  #jobs { display:flex; flex-direction:column; gap:6px; }
+  #jobs button { text-align:left; padding:7px 9px; display:block; width:100%; }
+  #jobs button.sel { background:var(--ink); color:var(--paper); }
+  #jobs button small { display:block; font-size:11px; opacity:.7; }
+  #brief h2 { font-size:30px; }
+  #brief .where { font-size:12px; letter-spacing:.12em; opacity:.7; margin:4px 0 8px; }
+  #brief p { margin:0 0 10px; font-size:13.5px; }
+  #brief canvas { width:100%; height:auto; display:block; border:1.5px solid var(--ink); background:#efe8d6; }
+  #facts { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px 12px; margin:10px 0 12px; font-size:12px; }
+  #facts b { display:block; font-size:16px; }
+  #shop .wallet { font-size:28px; font-weight:700; }
+  #shop .item { border-top:1px dashed rgba(12,13,16,.35); padding:7px 0 6px; display:grid; grid-template-columns:1fr auto; gap:2px 8px; align-items:center; }
+  #shop .item b { font-size:13px; } #shop .item small { grid-column:1 / 3; font-size:11px; opacity:.7; line-height:1.3; }
+  #shop .item button { padding:3px 9px; font-size:12px; }
+  #shop .kit { font-size:12px; margin:6px 0 10px; }
+  #planGo { margin-top:12px; width:100%; }
+
+  #end .card { width:min(760px,94vw); padding:26px 30px 24px; }
+  #end h2 { font-size:40px; margin:10px 0 6px; }
+  #end .why { font-size:15px; margin:0 0 12px; }
+  #endStats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:10px 0; font-size:12px; }
+  #endStats b { display:block; font-size:20px; }
+  #endLog { font-size:12px; max-height:150px; overflow:auto; border-top:1px dashed rgba(12,13,16,.4); border-bottom:1px dashed rgba(12,13,16,.4); padding:6px 0; margin:8px 0 12px; }
+  #endLog div.bad { color:var(--stamp); } #endLog div.good { color:#2f6b2a; } #endLog div.warn { color:#8a5a00; }
+  #trace { width:100%; height:70px; display:block; margin:6px 0 0; }
+  #end .row { display:flex; gap:8px; flex-wrap:wrap; }
+
+  #pause .card { width:min(440px,92vw); padding:26px 28px; text-align:center; }
+  #pause .card p { font-size:12.5px; text-align:left; }
+
+  @media (max-width:860px) { #plan .card { grid-template-columns:1fr; } #map { display:none; } #keys { display:none; } }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }</script>
+</head>
+<body>
+<canvas id="scene" aria-label="Undermine: a tunnel under a sleeping street, dug towards a bank vault"></canvas>
+<div id="cross"></div>
+
+<div id="brand" class="hud"><b class="cond">Undermine</b><a href="../">&larr; Playground</a></div>
+<div id="job" class="hud play">
+  <div id="jobName" class="cond"></div>
+  <div id="clock" class="cond">01:00<small>dawn 05:00</small></div>
+  <div id="night"><i></i></div>
+</div>
+<div id="loot" class="hud play">
+  <div id="banked" class="cond">$0<small> / $0</small></div>
+  <div id="quota"><i></i></div>
+  <div id="bags"></div>
+  <div id="carryNote"></div>
+</div>
+<div id="coach" class="hud play"><span class="lbl cond">The trade</span><p></p></div>
+<div id="toast" class="hud"><b class="cond"></b><span></span></div>
+<div id="xrayTag" class="hud cond">cutaway &middot; wheel moves the slice &middot; drag to turn &middot; X to go back</div>
+<div id="prompt" class="hud play"></div>
+<div id="hint" class="hud play"></div>
+<div id="keys" class="hud play"><kbd>WASD</kbd> move &middot; <kbd>LMB</kbd> use &middot; <kbd>RMB</kbd> prop &middot; <kbd>1</kbd>&ndash;<kbd>4</kbd> tools &middot; <kbd>E</kbd> take / leave &middot; <kbd>X</kbd> cutaway &middot; <kbd>Space</kbd> climb &middot; <kbd>P</kbd> pause &middot; <kbd>R</kbd> restart &middot; <kbd>M</kbd> mute</div>
+<div id="meters" class="hud play">
+  <div id="waterBox"><div class="lbl cond"><span>water</span><span id="waterTxt"></span></div><div id="waterBar"><i></i></div>
+    <div id="breathWrap"><div class="lbl cond"><span>breath</span><span></span></div><div id="breathBar"><i></i></div></div></div>
+  <div class="lbl cond"><span>noise</span><span id="footTxt">quiet overhead</span></div>
+  <div id="noiseBar"><div id="noiseFill"></div><div id="noiseLine"></div></div>
+  <div id="susp"></div>
+</div>
+<div id="tools" class="hud play">
+  <div data-t="pick"><kbd>1</kbd><b class="cond">Pick</b><span>soft ground</span></div>
+  <div data-t="drill"><kbd>2</kbd><b class="cond">Drill</b><span>loud</span></div>
+  <div data-t="prop"><kbd>3</kbd><b class="cond">Prop</b><span id="nProps">&times;0</span></div>
+  <div data-t="pump"><kbd>4</kbd><b class="cond">Pump</b><span id="nPumps">&times;0</span></div>
+</div>
+<div id="map" class="hud play"><div class="lbl cond"><span>plan</span><span id="mapDepth"></span></div><canvas id="mapC" width="240" height="120"></canvas></div>
+<div id="panel" class="hud play">
+  <button id="bXray" aria-pressed="false" title="Cutaway (X)">Cutaway</button>
+  <select id="quality" aria-label="Quality"><option value="low">Low</option><option value="med" selected>Medium</option><option value="high">High</option></select>
+  <button id="mute" aria-pressed="false" title="Mute (M)">Sound</button>
+</div>
+
+<div id="title" class="sheet">
+  <div class="card">
+    <span class="stamp cond">Confidential</span>
+    <h1 class="cond">Undermine</h1>
+    <svg viewBox="0 0 560 110" aria-hidden="true">
+      <rect x="0" y="0" width="560" height="38" fill="#0c0d10"/>
+      <path d="M30 38V12h50v26M100 38V18h44v20M380 38V6h120v32" fill="none" stroke="#e8e0cc" stroke-width="1.4"/>
+      <path d="M392 38V14M410 38V14M428 38V14M446 38V14M464 38V14M482 38V14" stroke="#e8e0cc" stroke-width="2"/>
+      <circle cx="250" cy="14" r="3" fill="#f3a83a"/><path d="M250 17V38" stroke="#e8e0cc"/>
+      <path d="M0 38H560" stroke="#0c0d10" stroke-width="2"/>
+      <path d="M0 52H560" stroke="#5fb7e6" stroke-dasharray="8 6" stroke-width="1.2"/>
+      <rect x="40" y="44" width="62" height="34" fill="none" stroke="#0c0d10" stroke-width="2"/>
+      <rect x="408" y="70" width="70" height="32" fill="none" stroke="#0c0d10" stroke-width="3"/>
+      <path d="M102 70C160 70 170 90 230 90S340 86 408 88" fill="none" stroke="#c2362a" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+      <path d="M150 74v18M210 82v18M280 82v17M340 80v18" stroke="#6b4a2c" stroke-width="3"/>
+      <text x="440" y="92" font-family="Courier New" font-size="12" text-anchor="middle" fill="#0c0d10">VAULT</text>
+      <text x="70" y="66" font-family="Courier New" font-size="12" text-anchor="middle" fill="#0c0d10">CELLAR</text>
+    </svg>
+    <p class="sub">Rent a cellar three doors down. Dig under the street to the bank&rsquo;s vault. Prop the ceiling, pump the water, keep the noise under the watchman&rsquo;s hearing, and get the loot home before the day shift.</p>
+    <div class="tag">five jobs &middot; mouse &amp; keyboard &middot; sound on</div>
+    <div id="bar"><i></i></div>
+    <button id="go" class="go cond" disabled>Getting the tools&hellip;</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div id="plan" class="sheet hide">
+  <div class="card">
+    <div>
+      <h3 class="cond">The jobs</h3>
+      <div id="jobs"></div>
+      <p class="muted" style="font-size:11px;margin-top:12px">Each job unlocks the next. Best takings are kept on this machine.</p>
+    </div>
+    <div id="brief">
+      <span class="stamp cond" id="briefStamp">Job 1</span>
+      <h2 class="cond" id="briefName"></h2>
+      <div class="where cond" id="briefWhere"></div>
+      <p id="briefText"></p>
+      <div id="facts"></div>
+      <canvas id="elev" width="760" height="250"></canvas>
+    </div>
+    <div id="shop">
+      <h3 class="cond">The fence&rsquo;s back room</h3>
+      <div class="wallet cond" id="wallet">$0</div>
+      <div class="kit" id="kitTxt"></div>
+      <div id="shopItems"></div>
+      <button id="planGo" class="go cond">Down the cellar steps</button>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="sheet hide">
+  <div class="card">
+    <span class="stamp cond" id="endStamp">Caught</span>
+    <h2 class="cond" id="endHead"></h2>
+    <p class="why" id="endWhy"></p>
+    <div id="endStats"></div>
+    <canvas id="trace" width="700" height="70"></canvas>
+    <div id="endLog"></div>
+    <div class="row">
+      <button id="bRetry" class="go cond">Try it again (R)</button>
+      <button id="bNext" class="go cond">Next job</button>
+      <button id="bPlan" class="cond">The back room</button>
+      <button id="bLook" class="cond">Look at the scene</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="sheet hide">
+  <div class="card">
+    <span class="stamp cond">Paused</span>
+    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move &middot; mouse look &middot; <kbd>Shift</kbd> hurry &middot; <kbd>Space</kbd> climb / swim up<br>
+    <kbd>LMB</kbd> use the tool in hand &middot; <kbd>RMB</kbd> set a prop &middot; <kbd>1</kbd> pick &middot; <kbd>2</kbd> drill &middot; <kbd>3</kbd> prop &middot; <kbd>4</kbd> pump &middot; wheel cycles<br>
+    <kbd>E</kbd> take a bag, pick up a pump, leave by the stairs &middot; <kbd>X</kbd> cutaway &middot; <kbd>R</kbd> restart the job &middot; <kbd>M</kbd> mute</p>
+    <p class="muted">Noise: the needle is how loud you are; the red line is how loud the nearest watchman lets you be from where you are. Loam and gravel ceilings come down unless propped. Below the blue line (the water table) the tunnel fills unless pumped.</p>
+    <div class="row" style="display:flex;gap:8px;justify-content:center">
+      <button id="bResume" class="go cond">Resume</button>
+      <button id="bRestart" class="cond">Restart job</button>
+      <button id="bQuit" class="cond">Back room</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
