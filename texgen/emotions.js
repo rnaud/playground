@@ -82,7 +82,7 @@ vec3 expressionPaint(vec2 uv){
   col=mix(col,vec3(.90,.40,.34),cheek*expressionDetail.z);
  }else{
   float width=expressionMouth.x,x=(p.x-.5)/max(width,.08),a=clamp(x,-1.0,1.0),shape=sqrt(max(0.0,1.0-a*a));
-  float curve=.53+expressionMouth.z*(1.0-a*a),opening=expressionMouth.y+expressionSpeech*.095;
+  float curve=.53+expressionMouth.z*(1.0-a*a),opening=expressionMouth.y+expressionSpeech*.2;
   float upper=curve-opening*.35*shape,lower=curve+opening*.85*shape;
   float inside=faceEdge(max(abs(x)-1.0,max(upper-p.y,p.y-lower)));
   float line=faceEdge(max(abs(x)-1.0,abs(p.y-curve)-.018));col=mix(col,expressionInk,max(inside,line));

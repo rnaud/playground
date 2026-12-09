@@ -264,3 +264,18 @@ test('the decision is said first, in written words, and nothing the model adds m
   assert.ok(!eve.reverses('No, I will not do it.', 'refuse')); assert.ok(eve.reverses('No, I cannot do that.', 'agree')); assert.ok(!eve.reverses('I will start now.', 'agree'));
   assert.equal(eve.verdictOf({ cold: true, notes: [] }), 'cold'); assert.equal(eve.verdictOf({ verdict: 'none', gave: 'x', notes: [] }), 'agree');
 });
+
+test('asking someone to act something out is understood as a movement, and asking for their job is not', async () => {
+  const { performOf } = await import('../planner.js');
+  assert.equal(performOf('Can you act like you are shooting a gun?'), 'shooting a gun');
+  assert.equal(performOf("act like you're shooting a gun"), 'shooting a gun');
+  assert.equal(performOf('Bram, pretend to be a chicken please'), 'pretends to be a chicken');
+  assert.equal(performOf('could you do a cartwheel for me?'), 'does a cartwheel');
+  assert.equal(performOf('dance for me!'), 'dances');
+  assert.equal(performOf('show me how you row a boat'), 'rows a boat');
+  assert.equal(performOf('act like a monkey'), 'acts like a monkey');
+  assert.equal(performOf('Hello there'), null);
+  assert.equal(performOf('What do you make of Rowan?'), null);
+  assert.equal(performOf('come to the jetty'), null);
+  assert.equal(performOf('Will you see to the lantern poles before dusk?', 'the lantern poles'), null);
+});

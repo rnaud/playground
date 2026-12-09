@@ -56,6 +56,29 @@ export function asAction(text) {
   const s3 = verb === 'do' ? 'does' : /(s|sh|ch|x|z|o)$/.test(verb) ? verb + 'es' : /[^aeiou]y$/.test(verb) ? verb.slice(0, -1) + 'ies' : verb + 's';
   return [s3, ...words.slice(1)].join(' ');
 }
+/** A request to act something out on the spot, as a body movement for the motion model, or null: "act like you're shooting a gun" → "shooting a gun",
+ *  "pretend to be a chicken" → "pretends to be a chicken", "can you do a cartwheel?" → "does a cartwheel", "dance for me" → "dances". Not about going somewhere,
+ *  and not about anyone's job (a request that names the job is weighed by the game's rules). */
+export function performOf(text, job = '') {
+  const parts = (String(text || '').match(/[^.!?]+[.!?]*/g) || [String(text || '')]).map((x) => x.trim()).filter(Boolean).reverse();
+  for (const part of parts) {
+    let t = part.toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(hey|oh|ok|okay|well|so|and|now|go on)\b ?/, '').replace(/^\w+ (?=(can|could|will|would|please|act|pretend|show)\b)/, '');
+    t = t.replace(/^(can|could|will|would) you (please )?(just )?/, '').replace(/^(please|i want you to|i would like you to|i'd like you to|you should|why don't you|how about you) /, '').replace(/^(please|now|just) /, '').replace(/ (for|with|to) (me|us)\b.*$/, '').replace(/ (please|now|right now|again|for a bit|for a while)$/g, '').trim();
+    let m = t.match(/^(?:act|behave|move) (?:like|as if|as though) (?:you(?:'re| are| were)|a|an) (.+)$/) || t.match(/^pretend (?:you(?:'re| are)|that you(?:'re| are)) (.+)$/);
+    let act = null;
+    if (m) act = /^(a|an) /.test(m[1]) || !/ing\b/.test(m[1].split(' ')[0]) ? `acts like ${/^(a|an) /.test(m[1]) ? m[1] : 'a ' + m[1]}` : m[1]; // "shooting a gun" stays as it is: "a person shooting a gun"
+    else if ((m = t.match(/^pretend to (be )?(.+)$/))) act = m[1] ? `pretends to be ${m[2]}` : asAction(m[2]);
+    else if ((m = t.match(/^show (?:me|us) how (?:you|to) (.+)$/))) act = asAction(m[1]);
+    else if ((m = t.match(/^(?:do|perform) (a|an|your|the) (.+)$/))) act = `does ${m[1] === 'your' ? 'a' : m[1]} ${m[2]}`;
+    else if (/^(dance|sing|jump|spin|wave|clap|bow|kneel|salute|cheer|laugh|cry|juggle|march|stretch|hop|skip|cartwheel|shout|whistle|pray|flex|shoot|fight|box|punch|kick|fly|swim|crawl|tiptoe|sneak|stomp|limp|sit down|lie down|stand on|balance|celebrate|mime|shiver|yawn|sneeze|point|throw|play|strike|swing|fall|faint|roar|growl|howl|scream)\b/.test(t)) act = asAction(t);
+    if (!act) continue;
+    const words = act.split(' ');
+    if (words.length < 1 || words.length > 9) continue;
+    if (job && words.some((w) => w.length > 3 && new RegExp(`\\b${w}`, 'i').test(job))) return null; // asking for their job is the game's business
+    return act.replace(/\b(your|my|our)\b/g, 'the').replace(/\s+/g, ' ').trim();
+  }
+  return null;
+}
 /** Take the "I say" scaffolding out of a line, leaving the words said. */
 const unquote = (t) => String(t).replace(/["“”]?,?\s*\bI (say|said|reply|replied|answer\w*|add\w*|call\w*|murmur\w*|whisper\w*)\b[^.!?"“”]*[,:]?\s*["“”]?/gi, ' ').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
 // One thing the whole village is doing today. Every islander is told about it, so a day has a shape you can see: people get ready, then gather.
@@ -196,7 +219,7 @@ Nobody does the same thing twice in a day, and two people do the same thing only
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
   // A conversation is one continuous chat with the model. The model library keeps what it has already read as long as each request carries the last one on, so only the visitor's new line has to be read on each turn: reading the islander's whole description again was a second and a half with the picture standing still, every turn. Three things follow. What the islander is told about themselves is fixed when the conversation opens. Nothing else is asked of the model while it lasts (the village's own decisions wait: hold). And what used to be separate requests is either written in the same breath (the things the visitor might say back, on a line of their own after ">>") or worked out from the words (mood, gesture, what was asked for).
   let convo = null;
-  async function answer(v, { key = null, own = '', doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, facts = '', steer = '', decided = false, opening = '', keep = () => true, stale = () => false, onSentence = () => {}, onSay = () => {} }) {
+  async function answer(v, { key = null, own = '', doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, facts = '', steer = '', decided = false, perform = '', opening = '', keep = () => true, stale = () => false, onSentence = () => {}, onSay = () => {} }) {
     await load();
     const tail = /^Qwen3/.test(model) ? ' /no_think' : '', known = !!memory || history.length > 0;
     if (!convo || convo.key !== key || key == null) {
@@ -247,7 +270,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     const isRemark = (x) => (/\?\s*$/.test(x) && !/^\s*(can|could|will|would|shall|let'?s|why don'?t|how about|please)\b/i.test(x)) || /^\s*(tell|say|what|who|why|how|where|when|which|do you|did|is|are|hello|hi|hey|thanks?|thank you|yes|no|i am|i'm|my)\b/i.test(x); // a question or a remark is not a request
     const asks = (x) => !isRemark(x) && /\b(can you|could you|will you|would you|please|let'?s|let us|shall we|why don'?t|how about|you should|want you to|come|go|bring|show me|help|follow|take|make|try|give|fetch|water|build|dance|sing|sit|row|fish|cook|clean|pick|carry|meet|join|race|play|paint|sweep|dig|climb|mend|fix|do|show|jump|spin|wave|clap|bow|kneel|run|walk|throw|kick|stretch|hop|skip|lie down|sleep|eat|drink|draw|hammer|saw|chop|push|pull|lift|stand|turn around|cartwheel|juggle|march|salute|pray|cheer|laugh|cry)\b/i.test(x); // only words that ask for something can change what they do next
     const parts = text == null || leave ? [] : (String(text).match(/[^.!?]+[.!?]*/g) || [text]).map((x) => x.trim()), request = parts.some(asks);
-    const told = asked && asks(asked) && !decided ? asAction(asked) : null, full = request && !told && !facts; // in the game (facts) the rules decide what follows a line: only a plain request in your own words ("dance for me") is still acted out, with no extra request to the model // asked for something their own words already name: no need to ask the model what and where
+    const told = perform || (asked && asks(asked) && !decided ? asAction(asked) : null), full = request && !told && !facts; // in the game (facts) the rules decide what follows a line: only a plain request in your own words ("dance for me") is still acted out, with no extra request to the model // asked for something their own words already name: no need to ask the model what and where
     let after = {};
     if (full) try { // asked for something that takes working out (where, and what it looks like): the one case that is still a request of its own, at the cost of reading the conversation again on the next turn
       const scene = [...convo.messages.slice(-5, -1).filter((m) => m.role !== 'system').map((m) => `${m.role === 'user' ? 'Visitor' : v.name}: ${m.content.split('>>')[0].trim()}`), `${v.name}: ${say}`].join('\n');
@@ -263,7 +286,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     if (told) { after.asked = 'yes'; after.action = told; if (!PLACES[after.place]) after.place = 'here'; if (!after.thought) after.thought = `As the visitor asked.`; } // the movement is what they asked for, in their own words
     if (/^(go|goes|gos|going|walks?|comes?|heads?|moves?|joins?|follows?)\b/.test(String(after.action || ''))) after.action = 'looks around'; // getting there is not what they do there
     if (leave) convo = null;
-    return { ...tidyTurn({ say, mood: moodOf(say), does: gestureOf(say), asked: request ? after.asked : 'no', options, then: { place: after.place, action: after.action, thought: after.thought } }, v.name), over: leave || wrap };
+    return { ...tidyTurn({ say, mood: moodOf(say), does: gestureOf(say), asked: request || told ? after.asked : 'no', options, then: { place: after.place, action: after.action, thought: after.thought } }, v.name), over: leave || wrap };
   }
   /** What the village does today: { title, what, place, hour }. yesterday: the last one, so that it is something else. */
   const event = ({ day = 1, yesterday = '', seed = 1 } = {}) => inTurn(async () => {

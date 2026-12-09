@@ -434,6 +434,7 @@ export function chip(st, sc, id, out) {
   else if (out.verdict === 'agree') bits.push('agreed');
   else if (out.verdict === 'counter' && p) bits.push(`wants: ${p.kind === 'fetch' ? `${p.item.replace(/^(a|an) /, '')} from ${where(p.from)}` : p.kind === 'word' ? `word to ${name(p.to)}` : p.kind === 'makeup' ? `${name(p.with)} to make up` : `what ${name(p.from)} knows`}`);
   else if (out.verdict === 'refuse' && (jobOf(sc, id) || out.notes.length)) bits.push('refused');
+  if (out.perform) bits.push('does it');
   if (out.gave) bits.push(`gave: ${out.gave.replace(/^(a|an) /, '')}`);
   if (out.settled) bits.push('made up');
   if (out.reveal === 'secret') bits.push('told you a secret');

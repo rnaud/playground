@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { CLIPS } from '../texgen/anim.js';
 import { sprongEngine, retarget, makeClip } from '../texgen/sprong.js';
 import { PLACES, VILLAGERS, route, zoneOf } from './coast.js';
-import { MODELS, DEFAULT_MODEL, GATHER, PACE, STATS, pace, makePlanner, hasWebGPU, placeFor } from './planner.js';
+import { MODELS, DEFAULT_MODEL, GATHER, PACE, STATS, pace, makePlanner, hasWebGPU, placeFor, performOf } from './planner.js';
 import { tradeDay, tidyDayPlan, entryAt, propOf, HOME_AT } from './day.js';
 import { makeVoice } from './voice.js';
 import { buildProp, tidyProp } from './props.js';
@@ -373,13 +373,17 @@ async function turn(text, pick = null) {
     const st = game.st, sc = game.sc;
     if (pick?.tag === 'deliver') ev = deliver(st, sc, p.id, pick.task, clock.hour);
     else if (pick?.tag && pick.tag !== 'bye') ev = applyLine(st, sc, p.id, { tag: pick.tag, line: text, hour: clock.hour });
+    else if (performOf(text, jobOf(sc, p.id)?.thing || '')) { const act = performOf(text, jobOf(sc, p.id)?.thing || ''), no = isCold(st, p.id, clock.hour) || st.att[p.id] <= -2, pick1 = (list) => list[Math.floor(Math.random() * list.length)]; // asked to act something out on the spot: a small thing anyone does for a visitor they do not dislike, with no bearing on the evening's jobs
+      ev = { delta: 0, verdict: no ? 'refuse' : 'none', reveal: null, task: null, remind: null, cold: false, badmouthed: [], settled: null, door: false, notes: no ? ['will not do that for you'] : [], perform: no ? '' : act,
+        steer: no ? `(${p.name} will not do that for this visitor, and says so briefly.)` : `(${p.name} gladly does it right now: ${act}. One short line while doing it.)`,
+        opening: no ? pick1(['Not for you, not now.', 'No. Ask someone who likes you.', 'I am not putting on a show for you.']) : pick1(['Ha, all right, watch this.', 'Go on then, just this once.', 'Like this?', 'Oh, why not.', 'Right, stand back.']) }; }
     else { let raw = null; const t0 = performance.now(); try { raw = await thinker().judge(judgeMessages(st, sc, p.id, text)); } catch (e) { console.warn(e); } ev = applyLine(st, sc, p.id, { tag: 'say', line: text, judgment: raw, hour: clock.hour });
       game.judged.push({ who: p.name, line: text, raw, verdict: ev.verdict, delta: ev.delta, door: ev.door, att: st.att[p.id], reveal: ev.reveal, ms: Math.round(performance.now() - t0) }); }
     save(); showToday();
   }
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
-      reply = await thinker().chat(p, { facts: game.on && game.sc ? eveFacts(game.sc, p.id) : '', steer: ev?.steer || '', decided: !!pick || (!!ev && (ev.verdict !== 'none' || !!ev.reveal || !!ev.task)), opening: ev?.opening || '', keep: (piece) => !ev || !reverses(piece, verdictOf(ev)), key: talk.key, doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
+      reply = await thinker().chat(p, { facts: game.on && game.sc ? eveFacts(game.sc, p.id) : '', steer: ev?.steer || '', decided: !!pick || (!!ev && (ev.verdict !== 'none' || !!ev.reveal || !!ev.task)), perform: ev?.perform || '', opening: ev?.opening || '', keep: (piece) => !ev || !reverses(piece, verdictOf(ev)), key: talk.key, doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
         time: partOfDay(clock.hour), today: [eventLine(), outcome()].filter(Boolean).join(' '), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', own: own(p), stale: () => !current(), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
@@ -449,6 +453,8 @@ function placeLabels() {
 }
 
 // ---- time
+/** Someone whose feet are under a walkable surface is inside the ground (placed on a buried layer): lift them onto it. Walking only follows the ground within half a metre, so they would never climb out on their own. */
+function unbury() { for (const p of people) { const a = p.actor; if (!a) continue; caster.set(_v.set(a.x, a.y + 1.5, a.z), DOWN); caster.far = 1.5; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && h.point.y > a.y + 0.3) { a.y = h.point.y; break; } } }
 function adopt() { // the world is rebuilt whenever it is shown again: find the villagers' actors each time
   for (const p of people) { const a = T.actors.find((x) => x.def.kind === 'npc' && x.def.personName === p.name); if (a && a !== p.actor) { p.actor = a; p.reroute = true; a.script = (actor, dt, ctx) => script(p, actor, dt, ctx); } else if (!a) p.actor = null; }
 }
@@ -456,7 +462,7 @@ let last = performance.now(), painted = 0; const _s = new THREE.Vector3();
 function tick(now) { requestAnimationFrame(tick); frame(now); }
 /** One frame of the village: the clock, the gathering, who is near, the labels. (eve.frames steps it by hand when the page draws no frames.) */
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; adopt(); if (!clock.started) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; adopt(); if ((tick.n = (tick.n || 0) + 1) % 30 === 0) unbury(); if (!clock.started) return;
   const night = clock.hour >= DUSK || clock.hour < DAWN;
   if (people.some((p) => p.actor)) clock.hour += (dt * clock.speed * (night ? 8 : 1)) / HOUR;
   if (clock.hour >= 24) { clock.hour -= 24; tick.night = true; }
@@ -528,6 +534,8 @@ async function prepare() {
 const TIMES = {}; // page milliseconds: when the gate opened, when the model was in
 /** The lowest ground at a spot that belongs to a zone (so not a roof over it), or null. */
 const caster = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+/** The surface at x, z nearest to height y (the one you are standing on), not a layer buried under it: within 0.6 m, or null. */
+function groundNear(x, z, y) { caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let best = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && Math.abs(h.point.y - y) < 0.6 && (best == null || Math.abs(h.point.y - y) < Math.abs(best - y))) best = h.point.y; return best; }
 function groundAt(x, z, ok, top = false) { caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let y = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && ok(h.point.y) && (y == null || !top)) y = h.point.y; return y; }
 /** Put everyone where their morning has them, already at work, and send one to meet you. */
 function arrive() {
@@ -643,7 +651,7 @@ function outcomeOf(p, ev, shown) {
 /** As you arrive, the evening's greeter comes up and says what tonight is: the goal, the five jobs, and that people need talking round. Written, not generated, so it is always clear. */
 function greetEve() {
   const g = who(game.sc.greeter), a = g.actor, f = T.walk.feet; today.greeted = true; if (!a || !f) return;
-  const ang = T.walk.P?.facing ?? 0, x = f.x + Math.sin(ang) * 3.2, z = f.z + Math.cos(ang) * 3.2, y = groundAt(x, z, (h) => Math.abs(h - f.y) < 1.5);
+  const ang = T.walk.P?.facing ?? 0, x = f.x + Math.sin(ang) * 3.2, z = f.z + Math.cos(ang) * 3.2, y = groundNear(x, z, f.y);
   if (y != null) { a.x = x; a.z = z; a.y = y; } g.reroute = true; g.greet = { line: welcome(game.sc), t: 0, said: false, at: performance.now() };
 }
 /** Debug hooks (window.__village.eve): read the evening, judge a line without it counting, say a line for real without the conversation panel, hand over what is owed, jump the clock, pick an evening. */

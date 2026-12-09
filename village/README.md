@@ -148,6 +148,8 @@ A model this small answers and stops, so two things are asked for on their own a
 
 When you ask for something that can be done on the spot ("can you dance for me?"), they do it in front of you: the movement is taken from your own words (`asAction`: "dances", "waters the plants"), made by the motion model, and the log shows the switch ("▶ Mira dances"); they carry on with it after you leave. Asked to go somewhere, they say yes, the talk closes and they set off.
 
+In the game, asking someone to act something out ("act like you're shooting a gun", "pretend to be a chicken", "do a cartwheel": `performOf`) is not weighed as a request for their job. Anyone who does not dislike you (standing above -2, not cold) does it at once, the reply opens with a written yes and the chip reads "does it"; someone who has turned against you says no.
+
 Mouths move for as long as a voice is heard, whatever clip the body plays. First the spoken reply, as plain text and streamed: every sentence is shown
 and handed to the voice the moment the model has written it, so they start speaking in well under a second. The islander is
 told they are a person who lives here (never an assistant) and that they gladly do what a visitor asks. Then one request
@@ -280,5 +282,10 @@ The picture itself is cheap (about 0.3 ms a frame, 252 draw calls, 47k triangles
 ## Mouths, voices, mouse
 
 - **Mouths follow the sound.** The voice that is playing goes through a meter (`voice.level()`: the loudness of the last 20 ms), and the speaker's mouth opens that far on that frame, so it opens on syllables and closes between words. This goes for your own character too. Lines with no sound keep the old rhythm. texgen's `stepExpression` takes `mouth` for this.
+- **Mouths open wide enough to see.** Ordinary speech opens the mouth about two thirds of the way and loud syllables fully, closing in the gaps between words (`voice.level()` maps loudness as `((rms − 0.01) × 9)^0.75`), and texgen's face draws a fully open mouth at twice the old height.
 - **Voices are cast to bodies.** The eight KittenTTS voices were measured (Bruno 106 Hz to Kiki 270 Hz) and given out by who is speaking: the shipwright the deepest, the old lookout a low slow one, the grandmother a lowered one. Each islander also has a `pitch` (the same voice from a bigger or smaller body: played slower or faster, and written faster or slower to keep the pace).
 - **The mouse is never captured.** You drag to look, and can click the page at any time (`walk.free` in texgen).
+
+## Standing on the ground
+
+A villager placed in front of you stands on the surface nearest your own height (`groundNear`), not on a layer buried under it. Walking only follows the ground within half a metre, so someone placed on a buried layer would stay inside the ground for good; as a safety net, twice a second anyone with a walkable surface just above their feet is lifted onto it (`unbury`).

@@ -14,7 +14,7 @@ export function makeVoice(onStatus = () => {}) {
   const load = () => (loaded ||= ask({ type: 'load' }).then((r) => { onStatus(''); return r.voices; }, (e) => { loaded = null; throw e; }));
   let meter = null, heardNow = null;
   /** How open a mouth should be right now, 0..1, from the sound that is playing this instant: the loudness of the last 20 ms, so the mouth opens on each syllable and closes in the gaps between words. */
-  const level = () => { if (!meter || !playing) return 0; meter.getFloatTimeDomainData(heardNow); let sum = 0; const n = 480; for (let i = heardNow.length - n; i < heardNow.length; i++) sum += heardNow[i] * heardNow[i]; const rms = Math.sqrt(sum / n); return Math.max(0, Math.min(1, (rms - 0.012) * 5.5)); };
+  const level = () => { if (!meter || !playing) return 0; meter.getFloatTimeDomainData(heardNow); let sum = 0; const n = 480; for (let i = heardNow.length - n; i < heardNow.length; i++) sum += heardNow[i] * heardNow[i]; const rms = Math.sqrt(sum / n); return Math.min(1, Math.max(0, (rms - 0.01) * 9) ** 0.75); }; // normal speech opens the mouth wide; the gaps between words still close it
   let line = null; // the line being spoken: a newer one, or stop(), cuts it short
   const stop = () => { line = null; if (playing) { try { playing.source.stop(); } catch (e) { /* already ended */ } playing.done(); playing = null; } };
   const samples = (text, voice, speed) => { const key = `${voice}|${speed}|${text}`; if (!cache.has(key)) { cache.set(key, load().then(() => ask({ type: 'speak', text, voice, speed })).then((r) => r.audio)); if (cache.size > 80) cache.delete(cache.keys().next().value); } return cache.get(key); };
