@@ -15,16 +15,23 @@ import { MODELS, DEFAULT_MODEL, GATHER, PACE, STATS, pace, makePlanner, hasWebGP
 import { tradeDay, tidyDayPlan, entryAt, propOf, HOME_AT } from './day.js';
 import { makeVoice } from './voice.js';
 import { buildProp, tidyProp } from './props.js';
-import { reverses, chip, verdictOf, EVE, SCENARIOS, scenarioFor, jobOf, newEvening, standing, isCold, attends, feuding, applyLine, deliverable, deliver, pickUp, judgeMessages, options as eveOptions, facts as eveFacts, scoreEvening, welcome } from './eve.js';
+import { makeTiers, TIER } from './population.js';
+import { makeCrowd, CROWD_CLIPS } from './crowd.js';
+import { whereAt, circleOf, TRADE_INFO } from './people.js';
+import { makeBackstories, storyLore } from './backstory.js';
+import { reverses, chip, verdictOf, EVE, SCENARIOS, scenarioFor, jobOf, evening, meet, rejoin, jobFor, OTHERS, newEvening, standing, isCold, attends, feuding, applyLine, deliverable, deliver, pickUp, judgeMessages, options as eveOptions, facts as eveFacts, scoreEvening, welcome } from './eve.js';
 
 const $ = (id) => document.getElementById(id), T = window.__texgen, Q = new URLSearchParams(location.search);
 if (T.state.asset === WORLD) setIsland(T.state.wseed); // the bigger island round the coast: its walk graph is how people get about
 const DAWN = 6, DUSK = 22, HOUR = EVE.HOUR; // seconds of real time per village hour by day (the evening from 14:00 to dusk at 19:00 is about 17 minutes); the night goes by eight times faster. DUSK here is bedtime; the gathering is at EVE.DUSK
-const STORE = 'village-life-v4', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const STORE = 'village-life-v5', OLD_STORE = 'village-life-v4', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clock = { day: 1, hour: EVE.START, speed: 1, started: false };
 // ---- the game: which evening this is (eve.js SCENARIOS) and how it stands (attitudes, favours asked, who is cold). ?eve=0 is the old open village, with the event and its jobs made up by the model.
 const game = { on: Q.get('eve') !== '0', sc: null, st: null, card: false, judged: [], memory: null };
 const people = VILLAGERS.map((v, i) => ({ ...v, i, gesture: null, gestureUntil: 0, then: null, log: [], coming: null, deciding: false, reroute: true, actor: null, entry: null, state: 'idle', walking: 0, detour: null, way: [], side: i % 2 ? 1 : -1, history: [], prompt: '' }));
+// ---- the rest of the island (population.js): hundreds of people, most of them drawn as a crowd; the nearest few are full figures like the seven, in extras while they are
+const extras = [], talkable = () => (extras.length ? people.concat(extras) : people);
+const isle = { tiers: null, crowd: null, stories: null, seed: null, saved: {} }; // saved: what the island's people remember of you, by id (from the save)
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
@@ -58,7 +65,7 @@ function nextUp(p) {
 const eventLine = () => { const e = today.event; return e ? `${e.title}, at ${PLACES[e.place].label} from ${hhmm(e.hour)}. ${e.what}` : ''; };
 const eventOn = (lead = 0) => { const e = today.event; return !!e && clock.hour >= e.hour - lead && clock.hour < e.hour + 2; };
 // What the event needs: each thing is one islander's job (state todo → doing → done). One gets seen to on its own; the others wait until somebody says something: you, with an errand or a word in passing. What was ready and what was not is what the gathering talks about, and what tomorrow remembers.
-const who = (id) => people.find((p) => p.id === id), needOf = (p, states = ['todo']) => (today.event?.needs || []).find((n) => n.who === p.id && states.includes(n.state));
+const who = (id) => people.find((p) => p.id === id) || extras.find((p) => p.id === id) || isle.tiers?.pop.byId.get(id), needOf = (p, states = ['todo']) => (today.event?.needs || []).find((n) => n.who === p.id && states.includes(n.state));
 const needEntry = (p, n) => ({ prop: n.prop || undefined, place: placeFor(n.action, p) || today.event.place, action: n.action, thought: `I had better see to ${n.thing} for ${today.event.title}.`, mood: 'neutral', hours: 1.2, need: n.thing, fromTalk: true });
 /** Somebody has told this islander to get on with it: they start as soon as they are free (at once, if they are not in a conversation). */
 function nudge(p, by) { const n = needOf(p); if (!n || asleep(p) || eventOn()) return null; n.by = by; n.state = 'doing'; n.since = clock.hour; if (talk.open && talk.who === p) p.then = needEntry(p, n); else { p.coming = needEntry(p, n); if (p.entry) p.entry.until = clock.hour; } showToday(); save(); return n; }
@@ -142,7 +149,11 @@ function propFor(p, a, entry, ry) {
   const reach = 0.3 + mesh.userData.depth; // within arm's length
   mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ isle: island()?.seed ?? null, eve: game.on ? game.st : null, hour: clock.hour, day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
+// What is kept: the island's number, the clock, tonight's game, and per person only what changed (the seven: what they did and remember; anyone else on the island: what they remember of you, only if anything). Their backstories are in IndexedDB (backstory.js).
+const save = () => { try {
+  const gen = { ...isle.saved }; for (const p of extras) if (p.memory?.length) gen[p.id] = { memory: p.memory.slice(-3) };
+  localStorage.setItem(STORE, JSON.stringify({ v: 5, isle: island()?.seed ?? null, eve: game.on ? game.st : null, hour: +clock.hour.toFixed(3), day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])), gen }));
+} catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -211,11 +222,12 @@ function act(p, a, dt, ctx) {
   if (p.reroute) { p.reroute = false; p.walking = 0; p.way = (island() ? route(a, to) : route(zoneOf(a.y), to.zone)).map(([x, z]) => ({ x: x + (p.i - 3) * 0.3, z })); } // somewhere new to be: work out the way there from where they are
   const next = p.way[0] || to, dx = next.x - a.x, dz = next.z - a.z, far = Math.hypot(dx, dz);
   const pace = Math.min(2.2, Math.max(0.5, motions.stride * (a.fig?.R.L || 0.8))); // metres a second for this body, so the feet do not slide
-  if (p.way.length && far < 0.7) { p.way.shift(); p.walking = 0; return { speed: pace, yaw: a.yaw, clip: moving(p, BODY.walk) }; }
+  if (p.way.length && far < 0.7) { p.way.shift(); p.walking = 0; return { speed: island() ? 0 : pace, yaw: a.yaw, clip: moving(p, BODY.walk) }; }
   if ((p.way.length || far > (p.state === 'walk' ? 0.3 : 0.9)) && p.walking < 40) { // on the way; after 40 s of not getting anywhere they do it where they stand
     p.state = 'walk'; p.walking += dt; let yaw = Math.atan2(dx, dz);
     if (a.blocked) { a.blocked = false; if (p.detour) p.side = -p.side; p.detour = { yaw: a.yaw + p.side * 1.25, t: 0.9 + Math.random() * 0.5 }; } // something in the way: go round it, the other way if that failed
     if (p.detour) { if ((p.detour.t -= dt) <= 0) p.detour = null; else yaw = p.detour.yaw; }
+    const I = island(); if (I) { const go = Math.abs(wrapA(yaw - a.yaw)) > 1.2 ? 0 : Math.min(far, pace * dt); if (far > 1e-4 && go) { const nx = a.x + Math.sin(yaw) * go, nz = a.z + Math.cos(yaw) * go, ny = I.heightAt(nx, nz); if (Math.abs(ny - a.y) < 0.6) { a.x = nx; a.z = nz; a.y = ny; } else a.blocked = true; } return { speed: 0, yaw, clip: moving(p, BODY.walk) }; } // on the island the walk graph keeps them clear of walls, and the height grid is the ground: no rays cast
     return { speed: Math.abs(wrapA(yaw - a.yaw)) > 1.2 ? 0.01 : pace, yaw, clip: moving(p, BODY.walk) };
   }
   p.detour = null; p.way = []; p.state = night ? 'sleep' : 'act'; propFor(p, a, night ? null : entry, to.ry);
@@ -224,10 +236,52 @@ function act(p, a, dt, ctx) {
   return { speed: 0, yaw: to.ry, clip: moving(p, entry.action), speaking: !!p.speaking };
 }
 
+// ---- the island's other people, as full figures (population.js makes them so when you come near). Their day is their
+// schedule (people.js): the figure stands exactly where it says, on the height grid, so the crowd copy and the figure never
+// disagree. In a conversation they behave like the seven; afterwards they walk back into their day from where they stood.
+const GEN_WORDS = { walk: BODY.walk, talk: BODY.talk, cheer: CROWD_CLIPS.cheer, play: 'skips along', stand: BODY.stand };
+const festival = () => { const e = today.event; if (!e || !island()) return null; const P = PLACES[e.place]; return { key: `${clock.day}/${e.place}/${island().seed}`, place: e.place, centre: P.at, hour: e.hour, until: e.hour + 2.5 }; };
+function genScript(p, a, dt, ctx) {
+  let told;
+  if (!clock.started) told = { speed: 0, clip: moving(p, BODY.stand) };
+  else if (talk.open && talk.who === p) { const reacting = p.gesture && performance.now() < p.gestureUntil, words = p.perform && CLIPS[clipName(p.perform)] ? p.perform : reacting && CLIPS[clipName(p.gesture)] ? p.gesture : p.speaking ? BODY.talk : BODY.listen; p.state = 'talk'; told = { speed: 0, yaw: Math.atan2(ctx.dx, ctx.dz), clip: moving(p, words) }; }
+  else {
+    const w = whereAt(isle.tiers.pop, p, clock.day, clock.hour, isle.tiers.fest); a.x = w.x; a.y = w.y; a.z = w.z; p.w = w;
+    const action = w.mode === 'work' ? w.entry.action : '', words = action ? action : GEN_WORDS[w.mode] || BODY.stand; if (action && !motions.asked.has(action)) wantMotion(action); // their work, made by the motion model the first time anyone near does it
+    p.state = w.mode === 'walk' ? 'walk' : 'act'; p.doing = w.mode === 'walk' ? `→ ${placeName(w.entry.place)}` : w.mode === 'work' ? action : w.mode === 'cheer' ? `at ${today.event?.title || 'the gathering'}` : w.mode === 'talk' ? `chatting at ${placeName(w.entry.place)}` : w.mode === 'play' ? 'playing' : 'standing about';
+    told = { speed: 0, yaw: w.yaw, clip: CLIPS[clipName(words)] ? moving(p, words) : moving(p, w.mode === 'work' ? CROWD_CLIPS.work : BODY.stand) };
+  }
+  told.speaking = !!p.speaking; told.mouth = p.silent || !voice.on || !p.speaking ? null : voice.engine.level(); told.emotion = talk.open && talk.who === p ? p.mood || 'neutral' : 'neutral';
+  return told;
+}
+const placeName = (id) => (id === 'home' ? 'home' : PLACES[id]?.label || isle.tiers?.pop.placeById.get(id)?.label || id);
+/** Someone on the island has become a full figure: they join the talkable people (extras) with what life.js keeps on each villager. */
+function genFull(p, a) {
+  Object.assign(p, { gen: true, i: 100 + p.idx, gesture: null, gestureUntil: 0, then: null, log: [], history: p.history || [], memory: p.memory || isle.saved[p.id]?.memory?.slice() || [], state: 'act', bubble: null, mood: null, perform: null, speaking: false });
+  a.script = (actor, dt, ctx) => genScript(p, actor, dt, ctx); if (!extras.includes(p)) extras.push(p);
+}
+function genGone(p) { const i = extras.indexOf(p); if (i >= 0) extras.splice(i, 1); if (talk.open && talk.who === p) closeTalk(); if (p.memory?.length) isle.saved[p.id] = { memory: p.memory.slice(-3) }; }
+/** One of the island's people comes into tonight's game the first time you talk to them: their facts come from their backstory (the model's words, or the code's), a job to help with if their trade suits one of tonight's. */
+function meetGen(p) {
+  if (!game.on || !game.st || game.sc.people[p.id]) return; const s = isle.stories.now(p), trade = p.trade && TRADE_INFO[p.trade], tw = trade ? trade.who.replace(/^an? /, '') : 'islander';
+  const f = { start: (p.idx % 3) - 1 + (p.band === 'elder' ? 1 : 0), friend: null, want: s.want, grudge: { with: s.rival, why: s.grudge, feud: false }, secret: { text: new RegExp(`\\b${p.name}\\b`).test(s.secret) ? s.secret : `${p.name}: ${s.secret}`, opens: null },
+    praise: trade ? `Nobody on this island ${trade.acts[0]} like you do.` : 'You know everyone on this island, I can tell.', door: trade ? { words: [[p.trade.slice(0, 4), tw.slice(0, 4), 'work'], ['best', 'finest', 'love', 'wonderful', 'admire', 'proud']] } : null,
+    price: { kind: 'word', to: s.askTo, says: s.ask } };
+  meet(game.st, game.sc, p.id, f, p.trade ? jobFor(game.sc, p.trade) : null); save();
+}
+/** A helper agreed: the owner's job is under way (or quicker, if it already was), and done half an hour on (finishJobs). Returns the line to show. */
+function helpJob(o) {
+  const j = jobOf(game.sc, o.id), n = j?.helps && today.event?.needs.find((x) => x.who === j.helps); if (!n) return ''; if (eventOn()) return 'Too late: the gathering has begun';
+  if (n.state === 'done') return `${o.name} would have helped, but ${n.thing} is already ready`;
+  const owner = who(n.who); if (n.state === 'todo') { n.state = 'doing'; n.by = 'you'; n.since = clock.hour; } else n.since = Math.min(n.since ?? clock.hour, clock.hour - EVE.JOB_HOURS); // two at it: done sooner
+  n.helper = o.name; game.st.how[n.who] = `${o.name} the ${TRADE_INFO[o.trade]?.who.replace(/^an? /, '') || 'islander'} helped, because you asked`; game.st.news = `${o.name} is helping ${owner.name} with ${n.thing}.`; showToday(); save();
+  return `${o.name} will help ${owner.name} get ${n.thing} ready`;
+}
+
 // ---- voices and conversation
 const voice = { on: true, mine: localStorage.getItem(STORE + ':myvoice') ?? 'Rosie', overheard: localStorage.getItem(STORE + ':overheard') === '1', note: '', engine: null, tail: Promise.resolve() }, talk = { open: false, who: null, busy: false, fresh: 0, said: 0, logs: new Map() };
 voice.engine = makeVoice((note) => { const m = /(\d+)%/.exec(note); gate.set('voice', m ? m[0] : 'starting', m ? +m[1] / 100 : 0.99); });
-const heard = (p) => (seconds) => { for (const o of people) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
+const heard = (p) => (seconds) => { for (const o of talkable()) o.speaking = o === p; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + seconds * 1000 + 600); };
 async function speak(p, text, volume = 1) { // never two voices at once: a line outside a conversation waits for the one before it, and is dropped if you have started talking to someone
   if (!voice.on) return;
   const before = voice.tail; let free; voice.tail = new Promise((r) => { free = r; }); await before; if (talk.open) { free(); return; }
@@ -312,11 +366,11 @@ async function sayOut(p, text, volume = 1, aloud = true) {
   if (p.bubble) p.bubble.until = performance.now() + 600;
 }
 function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voice.engine.stop(); } // voices are on at every start; the box mutes for this visit only
-const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
+const nearest = () => { let best = null; for (const p of talkable()) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
   if (game.on && game.st && isCold(game.st, p.id, clock.hour)) { p.bubble = { text: 'Not now. Not to you.', until: performance.now() + 4000 }; game.st.news = `${p.name} will not talk to you until ${hhmm(game.st.cold[p.id])}.`; showToday(); return; } // cold: they turn away
-  if (game.card) return;
+  if (game.card) return; if (p.gen) meetGen(p);
   talk.open = true; talk.who = p; talk.key = `${p.id}/${Date.now()}`; thinker().hold(true); // the model is this conversation's until it ends
   if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.busy = false; talk.limit = (game.on ? 8 : 5) + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
   if (p.actor) T.walk.P.facing = Math.atan2(p.actor.x - T.walk.feet.x, p.actor.z - T.walk.feet.z); // you turn to them
@@ -337,7 +391,8 @@ function openTalk(p) {
 }
 function closeTalk() {
   if (!talk.open) return; const p = talk.who; talk.open = false; thinker().hold(false); talk.closedAt = performance.now(); $('lifeTalk').classList.remove('open'); document.body.classList.remove('talking'); $('lifeTalkInput').blur(); T.renderer.domElement.focus?.();
-  if (p?.then && !asleep(p)) { begin(p, { ...p.then, place: p.then.place || p.entry?.place || 'home', hours: 1.5, fromTalk: true }); p.heard = p.entry; } // what was said changes what they do: they go and do it now
+  if (p?.gen) { p.then = null; const w = whereAt(isle.tiers.pop, Object.assign(p, { detour: null }), clock.day, clock.hour, isle.tiers.fest), a = p.actor; if (a) p.detour = { day: clock.day, hour: clock.hour, entry: w.index, at: { x: a.x, y: a.y, z: a.z, node: island().nearestNode(a.x, a.y, a.z) } }; } // back into their day from where they stood
+  if (p?.then && !p.gen && !asleep(p)) { begin(p, { ...p.then, place: p.then.place || p.entry?.place || 'home', hours: 1.5, fromTalk: true }); p.heard = p.entry; } // what was said changes what they do: they go and do it now
   if (p && talk.said) { // they keep one sentence about this talk, for the next time you come by
     const lines = talk.logs.get(p.id).slice(-(talk.fresh + talk.said));
     thinker().recall(p, lines).then((note) => { if (note.length > 12) { p.memory = [...(p.memory || []), note].slice(-3); save(); } }).catch(() => {});
@@ -384,8 +439,8 @@ async function turn(text, pick = null) {
   }
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
-      reply = await thinker().chat(p, { facts: game.on && game.sc ? eveFacts(game.sc, p.id) : '', steer: ev?.steer || '', decided: !!pick || (!!ev && (ev.verdict !== 'none' || !!ev.reveal || !!ev.task)), perform: ev?.perform || '', opening: ev?.opening || '', keep: (piece) => !ev || !reverses(piece, verdictOf(ev)), key: talk.key, doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
-        time: partOfDay(clock.hour), today: [eventLine(), outcome()].filter(Boolean).join(' '), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', own: own(p), stale: () => !current(), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
+      reply = await thinker().chat(p, { facts: game.on && game.sc ? eveFacts(game.sc, p.id) : '', steer: ev?.steer || '', decided: !!pick || (!!ev && (ev.verdict !== 'none' || !!ev.reveal || !!ev.task)), perform: ev?.perform || '', opening: ev?.opening || '', keep: (piece) => !ev || !reverses(piece, verdictOf(ev)), key: talk.key, doing: p.gen ? `Right now you are ${p.w?.mode === 'walk' ? `on your way to ${placeName(p.w.entry.place)}` : `at ${placeName(p.w?.entry?.place || 'home')}`}${p.w?.mode === 'work' ? `; what you are busy with: ${p.w.entry.action}` : ''}.` : p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
+        time: partOfDay(clock.hour), today: [eventLine(), outcome()].filter(Boolean).join(' '), neighbours: p.gen ? [...circleOf(isle.tiers.pop, p).map((o) => `${o.name} (your ${o.rel}, ${o.role})`), ...people.map((o) => `${o.name} (${o.role})`)].join(', ') : people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.gen ? storyLore(isle.stories.now(p), p) : p.lore || '', own: p.gen ? '' : own(p), stale: () => !current(), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
   settle(); waiting.remove(); if (!current()) return; // you have already said something else, or left: nothing more of this turn is shown
@@ -398,7 +453,7 @@ async function turn(text, pick = null) {
   if (ev) { if (ev.verdict !== 'none' || ev.task || ev.cold) reply.then = null; if (ev.cold) reply.over = true; outcomeOf(p, ev, true); } // what was decided happens: shown in the conversation as it happens
   if (!game.on && text != null && needOf(p) && /\b(ready|prepar\w*|get on with|hurry|start\w*|job|finish\w*|see(ing)? to)\b/i.test(text)) { const got = nudge(p, 'you'); if (got) { reply.then = null; $('lifeTalkLog').append(el('p', 'acts', `${p.name} will see to ${got.thing}, thanks to you`)); } } // you reminded them of their job for today
   if (reply.then) { // you asked for something: they do it. Here and now if it can be done on the spot, with the change of movement shown; otherwise the talk ends and they set off
-    p.then = reply.then; const here = !reply.then.place || reply.then.place === p.entry?.place, words = reply.then.action;
+    p.then = reply.then; const here = p.gen || !reply.then.place || reply.then.place === p.entry?.place, words = reply.then.action;
     if (talk.who === p && talk.open) {
       const row = el('p', 'acts', here ? `${p.name} ${words} (making the movement…)` : `${p.name} sets off for ${PLACES[reply.then.place].label}: ${words}`); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6;
       if (here) { p.perform = words; wantMotion(words, { first: true }); const seen = setInterval(() => { if (CLIPS[clipName(words)]) { row.textContent = `▶ ${p.name} ${words}`; clearInterval(seen); } else if (p.perform !== words) clearInterval(seen); }, 300); }
@@ -435,19 +490,21 @@ function paint() {
 }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 function placeLabels() {
-  const canvas = T.renderer.domElement, box = canvas.getBoundingClientRect();
-  for (const p of people) {
+  const canvas = T.renderer.domElement, box = canvas.getBoundingClientRect(), all = talkable();
+  for (const [id, tag] of labels) if (!all.some((p) => p.id === id)) { tag.remove(); labels.delete(id); } // someone gone back into the crowd
+  for (const p of all) {
     let tag = labels.get(p.id); if (!tag) { tag = el('div', 'nametag'); tag.append(el('b', null, p.name), el('span'), el('q'), el('code'), el('i')); $('lifeTags').append(tag); labels.set(p.id, tag); }
     const a = p.actor; if (!a) { tag.style.display = 'none'; continue; }
     const withWho = gossip.on?.ready && (gossip.on.a === p ? gossip.on.b : gossip.on.b === p ? gossip.on.a : null);
-    const doing = withWho ? `talking with ${withWho.name}` : p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? (p.greet?.said ? 'welcoming you' : 'coming to meet you') : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.pair && p.pair.until > clock.hour ? `${p.entry.action} with ${p.pair.who}` : p.entry.action; // what they are up to, in plain words
+    const doing = p.gen ? (talk.open && talk.who === p ? 'talking with you' : p.doing || '') : withWho ? `talking with ${withWho.name}` : p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? (p.greet?.said ? 'welcoming you' : 'coming to meet you') : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.pair && p.pair.until > clock.hour ? `${p.entry.action} with ${p.pair.who}` : p.entry.action; // what they are up to, in plain words
     const says = p.bubble && performance.now() < p.bubble.until ? p.bubble.text : ''; if (tag.children[1].textContent !== doing) tag.children[1].textContent = doing; if (tag.children[2].textContent !== says) tag.children[2].textContent = says;
-    if (game.on && game.st) { const st = game.st, cold = isCold(st, p.id, clock.hour), n = needOf(p, ['todo', 'doing', 'done']), mood = cold ? `cold to you · until ${hhmm(st.cold[p.id])}` : `${standing(st.att[p.id])}${n ? ` · ${n.state === 'done' ? '✓' : n.state === 'doing' ? '…' : '○'} ${n.thing}` : ''}${feuding(st, game.sc, p.id) ? ` · feuding with ${who(game.sc.people[p.id].grudge.with).name}` : ''}`;
+    if (game.on && game.st && p.gen && !game.sc.people[p.id]) { const i = tag.children[4], j = p.trade ? jobFor(game.sc, p.trade) : null, mood = `${TRADE_INFO[p.trade]?.who.replace(/^an? /, '') || (p.band === 'child' ? 'child' : 'islander')}${j != null ? ` · could help: ${game.sc.jobs[j].thing.replace(/^the /, '')}` : ''}`; if (i.textContent !== mood) i.textContent = mood; tag.dataset.att = ''; }
+    else if (game.on && game.st) { const st = game.st, cold = isCold(st, p.id, clock.hour), n = needOf(p, ['todo', 'doing', 'done']), mood = cold ? `cold to you · until ${hhmm(st.cold[p.id])}` : `${standing(st.att[p.id])}${n ? ` · ${n.state === 'done' ? '✓' : n.state === 'doing' ? '…' : '○'} ${n.thing}` : ''}${feuding(st, game.sc, p.id) ? ` · feuding with ${who(game.sc.people[p.id].grudge.with).name}` : ''}`;
       const i = tag.children[4]; if (i.textContent !== mood) i.textContent = mood; tag.classList.toggle('cold', cold); tag.dataset.att = st.att[p.id] >= 2 ? 'warm' : st.att[p.id] < 0 ? 'wary' : ''; }
     const code = tag.children[3], text = debug.prompts ? p.prompt + (p.entry?.prop && p.state === 'act' ? `\nobject · ${p.entry.prop}` : '') : ''; if (code.textContent !== text) code.textContent = text;
     _v.set(a.x, a.y + (a.fig?.R.H || a.tall || 1.6) + 0.3, a.z).project(T.camera);
     const wanted = (!!quest.ask && quest.to === p) || (game.on && !!game.st?.tasks.some((t) => t.state !== 'done' && t.to === p.id)); // starred: someone you have something for
-    tag.classList.toggle('wanted', wanted); const far = T.camera.position.distanceTo(_w.set(a.x, a.y, a.z)) > 30 && !wanted; // far-off tags are clutter, unless it is who you are looking for
+    tag.classList.toggle('wanted', wanted); const far = T.camera.position.distanceTo(_w.set(a.x, a.y, a.z)) > (p.gen ? 13 : 30) && !wanted; // the island's people only close to: there are a lot of them // far-off tags are clutter, unless it is who you are looking for
     const seen = !far && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; tag.style.display = seen ? '' : 'none';
     if (seen) tag.style.transform = `translate(-50%, -100%) translate(${box.left + (_v.x * 0.5 + 0.5) * box.width}px, ${box.top + (0.5 - _v.y * 0.5) * box.height}px)`;
   }
@@ -455,7 +512,7 @@ function placeLabels() {
 
 // ---- time
 /** Someone whose feet are under a walkable surface is inside the ground (placed on a buried layer): lift them onto it. Walking only follows the ground within half a metre, so they would never climb out on their own. */
-function unbury() { for (const p of people) { const a = p.actor; if (!a) continue; caster.set(_v.set(a.x, a.y + 1.5, a.z), DOWN); caster.far = 1.5; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && h.point.y > a.y + 0.3) { a.y = h.point.y; break; } } }
+function unbury() { if (island()) return; for (const p of people) { const a = p.actor; if (!a) continue; caster.set(_v.set(a.x, a.y + 1.5, a.z), DOWN); caster.far = 1.5; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && h.point.y > a.y + 0.3) { a.y = h.point.y; break; } } }
 function adopt() { // the world is rebuilt whenever it is shown again: find the villagers' actors each time
   for (const p of people) { const a = T.actors.find((x) => x.def.kind === 'npc' && x.def.personName === p.name); if (a && a !== p.actor) { p.actor = a; p.reroute = true; a.script = (actor, dt, ctx) => script(p, actor, dt, ctx); } else if (!a) p.actor = null; }
 }
@@ -482,7 +539,8 @@ function frame(now) {
   const dark = clock.hour < 5 || clock.hour >= 22 ? 1 : clock.hour < 7 ? (7 - clock.hour) / 2 : clock.hour > 18 ? (clock.hour - 18) / 4 : 0; // dusk comes on from six
   const left = EVE.DUSK - clock.hour, clockText = `Day ${clock.day} · ${hhmm(clock.hour)}${!game.on ? '' : left > 0 ? ` · dusk in ${Math.floor(left)}h ${String(Math.floor((left % 1) * 60)).padStart(2, '0')}m` : eventOn() ? ' · the gathering' : ''}`;
   $('lifeNight').style.opacity = (dark * 0.55).toFixed(3); if ($('lifeClock').textContent !== clockText) $('lifeClock').textContent = clockText; $('lifeClock').classList.toggle('late', game.on && left > 0 && left < 1);
-  for (const p of people) { // how far each is from you, and whether they are on screen: who the model works for (awake)
+  if (isle.tiers) isle.tiers.update(dt); // the rest of the island: who is a crowd, who a full figure (population.js)
+  for (const p of talkable()) { // how far each is from you, and whether they are on screen: who the model works for (awake)
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
     if (a) { _s.set(a.x, a.y + 1, a.z).project(T.camera); p.seen = _s.z < 1 && Math.abs(_s.x) < 1.1 && Math.abs(_s.y) < 1.1; } else p.seen = false;
     // nobody speaks to you because you walk past: only when you talk to them (E), or to each other
@@ -494,8 +552,29 @@ function frame(now) {
   if (now - (tick.slow || 0) > 1000) { tick.slow = now; // once a second: what only the model can give, and only to whoever is near and in sight
     if (mind.planner?.ready) for (const p of people) if (!p.lore && !p.loring && awake(p)) { p.loring = true; thinker().lore(p, people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', ')).then((t) => { p.lore = t; save(); }).catch((e) => console.warn(e)); } // a few particulars of their own life, kept from then on
     if (!game.on && mind.planner?.ready && today.event && !today.greeted && !today.greeting && !talk.open) { const host = people.filter((p) => p.entry && !p.greet && !asleep(p) && awake(p) && p.near < 12).sort((a, b) => a.near - b.near)[0]; if (host) greetBy(host); } // the first one near you comes over with the news of the day
+    prefetch();
     showMind(); }
   mingle(now); placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
+}
+
+/** Backstories for whoever on the island is nearest you within 60 m and has none yet: one at a time, in the background (a conversation goes first). Only with the model in: until then a conversation uses the code's words without keeping them. */
+function prefetch() {
+  const S = isle.stories, P = isle.tiers; if (!S || !P || talk.open || !mind.planner?.ready || S.pending.size) return;
+  let best = null; for (const p of P.people) if (p.dist < 60 && !S.has(p.id) && (!best || p.dist < best.dist)) best = p;
+  if (best) S.ask(best, true);
+}
+/** The rest of the island for this plan: its people, their crowd, their stories. Called once the crowd's motions are made, and again for every new island. */
+function populate() {
+  const I = island(); if (!I || !isle.crowd) return; if (isle.tiers) isle.tiers.reset(); extras.length = 0;
+  isle.tiers = makeTiers({ T, plan: I, core: VILLAGERS, clock, crowd: isle.crowd, festival, onFull: genFull, onGone: genGone, held: (p) => talk.open && talk.who === p });
+  OTHERS.clear(); for (const p of isle.tiers.people) OTHERS.set(p.id, { id: p.id, name: p.name, role: p.role, nature: p.nature });
+  if (isle.seed !== I.seed) { isle.seed = I.seed; isle.stories = makeBackstories({ seed: I.seed, pop: isle.tiers.pop, core: VILLAGERS, json: (m, sc, o) => (mind.planner?.ready ? thinker().json(m, sc, o) : null) }); }
+}
+/** Every body family of the island's people, posed through the crowd's motions and baked (crowd.js): on the loading screen, about a tenth of a second each. */
+async function bakeCrowd() {
+  if (!island()) return; for (const w of Object.values(CROWD_CLIPS)) { if (!CLIPS[clipName(w)] && motions.gave.has(w)) CLIPS[clipName(w)] = CLIPS[clipName(w === CROWD_CLIPS.cheer ? BODY.talk : BODY.stand)]; } // a motion the model could not make: the nearest one it did
+  isle.crowd ||= makeCrowd(T, { clipName, CLIPS }); for (const f of ['matron', 'dockhand', 'shipwright', 'reed', 'skipper', 'wayfarer', 'harbor_gran', 'sage']) { isle.crowd.bake(f); await wait(0); }
+  populate();
 }
 
 // ---- the gate: you go in as soon as the world, the voice and the five motions every body needs are there. The language model loads behind it and after it, in its worker; until it is in, everyone lives the plain day of their trade.
@@ -513,15 +592,17 @@ async function modelReady() {
 async function prepare() {
   if (!hasWebGPU()) throw new Error('This browser has no WebGPU, which the language model needs. Try a recent Chrome, Edge or Safari on a computer.');
   $('gateModel').textContent = modelName(); TIMES.prepare = performance.now();
-  for (const [words, o] of [[BODY.stand], [BODY.walk], [BODY.talk], [BODY.listen], [BODY.sleep, { loop: false, seconds: 5 }]]) wantMotion(words, o);
+  for (const [words, o] of [[BODY.stand], [BODY.walk], [BODY.talk], [BODY.listen], [BODY.sleep, { loop: false, seconds: 5 }], ...(island() ? [[CROWD_CLIPS.work], [CROWD_CLIPS.cheer]] : [])]) wantMotion(words, o); // and the two more the island's crowd needs
   const voiceIn = voice.engine.load().then(() => gate.set('voice', 'ready', 1));
   thinker().load().then(() => { TIMES.model = performance.now(); return modelReady(); }, (e) => { console.error(e); mind.state = 'failed'; gate.set('mind', `failed: ${e.message || e}`, 0); showMind(); }); // not waited for
   let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* unreadable: write new days */ }
+  localStorage.removeItem(OLD_STORE); // the old save kept everything for everyone; only its island number was worth keeping, and index.html has read it
+  isle.saved = saved?.gen || {};
   const same = saved?.model === mind.model;
   if (same) { clock.day = saved.day || 1; for (const p of people) { p.history = saved.people?.[p.id]?.history || []; p.memory = saved.people?.[p.id]?.memory || []; p.lore = saved.people?.[p.id]?.lore || ''; } today.past = saved.past || ''; today.pastNeeds = saved.pastNeeds || []; } // the day count and what each did last carry over
   if (same && saved.event?.day === clock.day && PLACES[saved.event.place]) today.event = saved.event; // what the village does today, if it was already planned
   if (same && saved.plan?.day === clock.day && saved.plan.byId) days.plan = saved.plan; // and everyone's day
-  if (game.on) { const n = scenarioFor(clock.day); if (same && saved.eve?.day === clock.day && saved.eve.n === n && today.event?.eve === SCENARIOS[n].id) { game.sc = SCENARIOS[n]; game.st = saved.eve; clock.hour = Math.max(EVE.START, Math.min(EVE.DUSK + 1, +saved.hour || EVE.START)); game.memory = people.map((p) => [p.id, (p.memory || []).slice()]); } else startEvening(n); } // the evening you were in the middle of, or tonight's
+  if (game.on) { const n = scenarioFor(clock.day); if (same && saved.eve?.day === clock.day && saved.eve.n === n && today.event?.eve === SCENARIOS[n].id) { game.st = saved.eve; game.sc = rejoin(game.st, evening(n)); clock.hour = Math.max(EVE.START, Math.min(EVE.DUSK + 1, +saved.hour || EVE.START)); game.memory = people.map((p) => [p.id, (p.memory || []).slice()]); } else startEvening(n); } // the evening you were in the middle of, or tonight's
   const kept = same && saved.quest; if (kept) { quest.done = kept.done || 0; const from = people.find((p) => p.id === kept.from), to = people.find((p) => p.id === kept.to); if (from && to && kept.ask) { quest.from = from; quest.to = to; quest.ask = kept.ask; } showQuest(); } // the errand you were on is still yours
   gate.set('day', 'finding the islanders', 0.2);
   for (let t = 0; t < 600 && !people.every((p) => p.actor); t++) { adopt(); await wait(100); } // the world builds itself; the islanders are its own cast
@@ -529,6 +610,7 @@ async function prepare() {
   showToday(); wantMotion(WAVE, { loop: false, seconds: 4 }); gate.set('day', 'ready', 1);
   await voiceIn; await baseMade(); if (motions.error) throw new Error(`The motion model did not load: ${motions.error.message}`);
   for (const words of Object.values(BODY)) if (!CLIPS[clipName(words)]) throw new Error(`The motion model could not animate “${words}”.`);
+  if (island()) { await new Promise((done) => { const look = () => (motions.error || Object.values(CROWD_CLIPS).every((w) => CLIPS[clipName(w)] || motions.gave.has(w)) ? done() : setTimeout(look, 100)); look(); }); gate.set('day', 'the islanders', 0.9); await bakeCrowd(); gate.set('day', 'ready', 1); }
   gate.set('moves', '5 made', 1);
   $('lifeGateGo').hidden = false; $('lifeGateGo').focus(); TIMES.go = performance.now();
 }
@@ -536,8 +618,8 @@ const TIMES = {}; // page milliseconds: when the gate opened, when the model was
 /** The lowest ground at a spot that belongs to a zone (so not a roof over it), or null. */
 const caster = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
 /** The surface at x, z nearest to height y (the one you are standing on), not a layer buried under it: within 0.6 m, or null. */
-function groundNear(x, z, y) { caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let best = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && Math.abs(h.point.y - y) < 0.6 && (best == null || Math.abs(h.point.y - y) < Math.abs(best - y))) best = h.point.y; return best; }
-function groundAt(x, z, ok, top = false) { caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let y = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && ok(h.point.y) && (y == null || !top)) y = h.point.y; return y; }
+function groundNear(x, z, y) { if (island()) return island().heightAt(x, z); caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let best = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && Math.abs(h.point.y - y) < 0.6 && (best == null || Math.abs(h.point.y - y) < Math.abs(best - y))) best = h.point.y; return best; }
+function groundAt(x, z, ok, top = false) { if (island()) return island().heightAt(x, z); caster.set(_v.set(x, 60, z), DOWN); caster.far = 80; let y = null; for (const h of caster.intersectObjects(T.walk.solids, false)) if (h.object.visible && ok(h.point.y) && (y == null || !top)) y = h.point.y; return y; }
 /** Put everyone where their morning has them, already at work, and send one to meet you. */
 function arrive() {
   adopt();
@@ -561,7 +643,7 @@ async function greetBy(p) {
 // ---- Festival eve: the evening's clockwork. The rules themselves (attitudes, favours, cold, feuds, the score) are in eve.js; this is where they meet the bodies.
 /** Tonight's evening from its scenario: the gathering at dusk, its five jobs (none started: everyone needs talking round), and a fresh state. */
 function startEvening(n) {
-  const sc = game.sc = SCENARIOS[n]; game.st = newEvening(n, clock.day); game.card = false; game.memory = people.map((p) => [p.id, (p.memory || []).slice()]);
+  const sc = game.sc = evening(n); game.st = newEvening(n, clock.day); game.card = false; game.memory = people.map((p) => [p.id, (p.memory || []).slice()]);
   today.event = { title: sc.title, what: sc.what, place: sc.place, hour: EVE.DUSK, day: clock.day, prop: sc.prop, eve: sc.id, needs: sc.jobs.map((j) => ({ who: j.who, thing: j.thing, action: j.action, prop: j.prop, state: 'todo', by: null })) };
 }
 const setSpeed = (s) => { clock.speed = s; for (const o of document.querySelectorAll('#lifeSpeed button')) o.classList.toggle('on', +o.dataset.speed === s); };
@@ -569,7 +651,7 @@ const setSpeed = (s) => { clock.speed = s; for (const o of document.querySelecto
  *  The full path is written because this page's <base> would send a bare #hash to texgen/. */
 function newIsland(seed) {
   const on = T.walk.on; setIsland(seed); T.state.wseed = seed; T.setAsset(WORLD); if (on) T.setWalk(true);
-  history.replaceState(null, '', `${location.pathname}${location.search}#asset=${WORLD}&wseed=${seed}`); adopt();
+  history.replaceState(null, '', `${location.pathname}${location.search}#asset=${WORLD}&wseed=${seed}`); adopt(); isle.saved = {}; populate();
 }
 /** Everyone back to the start of an evening: nothing in hand, nobody on their way anywhere, each at their afternoon's work. */
 function resetWorld() {
@@ -645,7 +727,7 @@ function workTogether(a, b) {
 function outcomeOf(p, ev, shown) {
   const st = game.st, sc = game.sc, f = sc.people[p.id], rows = [];
   if (ev.delta) rows.push(`${p.name} ${ev.delta > 0 ? 'liked that' : 'did not like that'} · now ${standing(st.att[p.id])} (${ev.delta > 0 ? '+' : ''}${ev.delta})`);
-  for (const id of new Set([ev.verdict === 'agree' ? p.id : null, ev.agreedOther, ev.agreedSelf].filter(Boolean))) { const o = who(id), n = nudge(o, 'you'); if (n) rows.push(`${o.name} will see to ${n.thing}`); else if (eventOn()) rows.push('Too late: the gathering has begun'); }
+  for (const id of new Set([ev.verdict === 'agree' ? p.id : null, ev.agreedOther, ev.agreedSelf].filter(Boolean))) { const o = who(id); if (o?.gen || o?.surname) { const h = helpJob(o); if (h) rows.push(h); continue; } const n = nudge(o, 'you'); if (n) rows.push(`${o.name} will see to ${n.thing}`); else if (eventOn()) rows.push('Too late: the gathering has begun'); }
   if (ev.task) rows.push(`New task: ${ev.task.text}`); if (ev.remind) rows.push(`Still to do: ${ev.remind.text}`); if (ev.gave) rows.push(`You now carry ${ev.gave}`);
   if (ev.reveal === 'secret') rows.push(`You heard: ${f.secret.text}`); if (ev.reveal === 'want') rows.push(`${p.name} wants ${f.want}`);
   if (ev.reveal === 'grudge') rows.push(`${p.name} has a grudge against ${who(f.grudge.with).name}${f.grudge.feud ? `, a real feud: ${p.name} will stay away from the gathering unless they make up` : ''}`);
@@ -737,4 +819,6 @@ $('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayT
 $('lifeReset').onclick = () => { localStorage.removeItem(STORE); if (island()) history.replaceState(null, '', `${location.pathname}${location.search}#asset=${WORLD}&wseed=${newSeed()}`); location.reload(); }; // starting over rolls a new island too
 requestAnimationFrame(tick);
 prepare().catch((e) => gate.fail(e));
-window.__village = { eve: eveHooks(), game, clock, people, days, nextUp, awake, tradeOf, planPeople, STATS, TIMES, nudge, outcome, news, quest, askErrand, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };
+/** Debug hooks for the island's people: counts per level, the story store, and a few handles. */
+const popHooks = () => ({ get counts() { const t = isle.tiers; return t ? { people: t.people.length, ...t.stats, extras: extras.length } : null; }, stories: () => isle.stories?.stats(), tiers: () => isle.tiers, crowd: () => isle.crowd?.stats(), TIER, extras, isle });
+window.__village = { pop: popHooks(), eve: eveHooks(), game, clock, people, days, nextUp, awake, tradeOf, planPeople, STATS, TIMES, nudge, outcome, news, quest, askErrand, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };

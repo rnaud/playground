@@ -11,7 +11,10 @@ export const EVE = { START: 14, DUSK: 19, HOUR: 200, END: 0.35, JOB_HOURS: 0.5, 
 // START: the hour you arrive; DUSK: when the gathering starts; HOUR: real seconds per village hour (5 hours ≈ 17 minutes);
 // END: how long into the gathering the evening's card comes up; JOB_HOURS: how long a job takes once its owner is at it.
 
-const name = (id) => VILLAGERS.find((v) => v.id === id)?.name || id;
+/** Everyone else on the island who can take part in an evening (people.js): id → { name, role, nature }. The page fills it in. */
+export const OTHERS = new Map();
+const personOf = (id) => VILLAGERS.find((v) => v.id === id) || OTHERS.get(id) || null;
+const name = (id) => personOf(id)?.name || id;
 const where = (id) => (PLACES[id] ? PLACES[id].label : name(id));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -22,11 +25,11 @@ export const SCENARIOS = [
   { id: 'lanterns', title: 'Lantern Night', place: 'meadow', greeter: 'mira', prop: 'campfire',
     what: 'At dusk the village hangs lanterns over the south meadow and eats together round the bonfire.',
     jobs: [
-      { who: 'mira', thing: 'the fish soup', action: 'stirs a pot', prop: 'clay pot' },
-      { who: 'bram', thing: 'the lantern poles', action: 'saws a plank', prop: 'lamp post' },
-      { who: 'ash', thing: 'the flower garlands', action: 'picks flowers', prop: 'flowers' },
-      { who: 'rowan', thing: 'the bonfire', action: 'chops wood', prop: 'wood pile' },
-      { who: 'pip', thing: 'the benches', action: 'pushes a cart', prop: 'bench' },
+      { who: 'mira', thing: 'the fish soup', action: 'stirs a pot', prop: 'clay pot', trades: ['baking', 'fishing', 'brewing'] },
+      { who: 'bram', thing: 'the lantern poles', action: 'saws a plank', prop: 'lamp post', trades: ['carpentry', 'woodcutting'] },
+      { who: 'ash', thing: 'the flower garlands', action: 'picks flowers', prop: 'flowers', trades: ['gathering', 'orchard'] },
+      { who: 'rowan', thing: 'the bonfire', action: 'chops wood', prop: 'wood pile', trades: ['woodcutting'] },
+      { who: 'pip', thing: 'the benches', action: 'pushes a cart', prop: 'bench', trades: ['carpentry'] },
     ],
     people: {
       mira: { start: 3, friend: 'ash', want: 'everyone to say her fish soup is the best on the coast', grudge: { with: 'pip', why: 'Pip tracked fish guts across her clean floor and laughed', feud: false },
@@ -52,11 +55,11 @@ export const SCENARIOS = [
   { id: 'launch', title: 'The Launch', place: 'jetty', greeter: 'kit', prop: 'rowing boat',
     what: 'At dusk Bram\'s new boat goes into the water, and the whole village sees her off with a toast.',
     jobs: [
-      { who: 'bram', thing: 'the new boat', action: 'paints a boat', prop: 'rowing boat' },
-      { who: 'finn', thing: 'the mooring ropes', action: 'coils a rope', prop: 'barrel' },
-      { who: 'mira', thing: 'bread for the toast', action: 'kneads dough', prop: 'sacks' },
-      { who: 'rowan', thing: 'the harbour flag', action: 'raises a flag', prop: 'flagpole' },
-      { who: 'kit', thing: 'the garlands on the jetty', action: 'picks flowers', prop: 'flowers' },
+      { who: 'bram', thing: 'the new boat', action: 'paints a boat', prop: 'rowing boat', trades: ['boats', 'carpentry'] },
+      { who: 'finn', thing: 'the mooring ropes', action: 'coils a rope', prop: 'barrel', trades: ['fishing', 'weaving'] },
+      { who: 'mira', thing: 'bread for the toast', action: 'kneads dough', prop: 'sacks', trades: ['baking', 'milling'] },
+      { who: 'rowan', thing: 'the harbour flag', action: 'raises a flag', prop: 'flagpole', trades: ['weaving', 'crafts'] },
+      { who: 'kit', thing: 'the garlands on the jetty', action: 'picks flowers', prop: 'flowers', trades: ['gathering', 'orchard'] },
     ],
     people: {
       bram: { start: 1, friend: 'rowan', want: 'to launch the boat with nobody else\'s hands on her', grudge: { with: 'pip', why: 'Pip borrowed his best plane and brought it back chipped', feud: true },
@@ -82,11 +85,11 @@ export const SCENARIOS = [
   { id: 'harvest', title: 'Harvest Supper', place: 'cottage', greeter: 'ash', prop: 'bench',
     what: 'At dusk everyone eats the harvest together at a long table outside the big cottage.',
     jobs: [
-      { who: 'mira', thing: 'the harvest pie', action: 'stirs a pot', prop: 'clay pot' },
-      { who: 'ash', thing: 'the herb bundles', action: 'waters the plants', prop: 'flower box' },
-      { who: 'pip', thing: 'the fruit from the crossroads', action: 'pushes a cart', prop: 'fruit crate' },
-      { who: 'bram', thing: 'the long table', action: 'planes a board', prop: 'bench' },
-      { who: 'finn', thing: 'the smoked fish', action: 'casts a fishing line', prop: 'barrel' },
+      { who: 'mira', thing: 'the harvest pie', action: 'stirs a pot', prop: 'clay pot', trades: ['baking', 'orchard'] },
+      { who: 'ash', thing: 'the herb bundles', action: 'waters the plants', prop: 'flower box', trades: ['gathering', 'farming'] },
+      { who: 'pip', thing: 'the fruit from the crossroads', action: 'pushes a cart', prop: 'fruit crate', trades: ['orchard', 'farming', 'market'] },
+      { who: 'bram', thing: 'the long table', action: 'planes a board', prop: 'bench', trades: ['carpentry'] },
+      { who: 'finn', thing: 'the smoked fish', action: 'casts a fishing line', prop: 'barrel', trades: ['fishing'] },
     ],
     people: {
       mira: { start: 0, friend: 'ash', want: 'everyone to praise the pie before they touch anything else', grudge: { with: 'bram', why: 'Bram promised her a new table last spring and never made it', feud: true },
@@ -112,11 +115,11 @@ export const SCENARIOS = [
   { id: 'kites', title: 'The Kite Contest', place: 'hilltop', greeter: 'pip', prop: 'flagpole',
     what: 'At dusk everyone flies kites from the hilltop, and the best one wins a pie.',
     jobs: [
-      { who: 'rowan', thing: 'the signal fire', action: 'lights a fire', prop: 'brazier' },
-      { who: 'kit', thing: 'the kite course', action: 'draws a map', prop: 'signpost' },
-      { who: 'ash', thing: 'the prize ribbons', action: 'knits', prop: 'banner' },
-      { who: 'pip', thing: 'the kites, carted up the hill', action: 'pushes a cart', prop: 'hand cart' },
-      { who: 'mira', thing: 'the prize pie', action: 'kneads dough', prop: 'clay pot' },
+      { who: 'rowan', thing: 'the signal fire', action: 'lights a fire', prop: 'brazier', trades: ['woodcutting', 'smithing'] },
+      { who: 'kit', thing: 'the kite course', action: 'draws a map', prop: 'signpost', trades: ['lookout', 'crafts'] },
+      { who: 'ash', thing: 'the prize ribbons', action: 'knits', prop: 'banner', trades: ['weaving', 'crafts'] },
+      { who: 'pip', thing: 'the kites, carted up the hill', action: 'pushes a cart', prop: 'hand cart', trades: ['crafts', 'market', 'farming'] },
+      { who: 'mira', thing: 'the prize pie', action: 'kneads dough', prop: 'clay pot', trades: ['baking'] },
     ],
     people: {
       rowan: { start: 0, friend: 'ash', want: 'the fire lit only when the wind is right, and by him', grudge: { with: 'kit', why: 'Kit climbed the lookout and smudged his telescope', feud: true },
@@ -142,11 +145,11 @@ export const SCENARIOS = [
   { id: 'welcome', title: 'The Welcome Night', place: 'jetty', greeter: 'mira', prop: 'torch',
     what: 'At dusk a ship brings Finn\'s uncle home after twelve years, and the village lights his way in and welcomes him.',
     jobs: [
-      { who: 'rowan', thing: 'the signal lamp', action: 'lights a fire', prop: 'lamp post' },
-      { who: 'finn', thing: 'the jetty, scrubbed clean', action: 'scrubs the deck', prop: 'crate' },
-      { who: 'mira', thing: 'the welcome stew', action: 'stirs a pot', prop: 'clay pot' },
-      { who: 'bram', thing: 'the jetty torches', action: 'saws a plank', prop: 'torch' },
-      { who: 'ash', thing: 'the welcome blanket', action: 'knits', prop: 'chair' },
+      { who: 'rowan', thing: 'the signal lamp', action: 'lights a fire', prop: 'lamp post', trades: ['smithing', 'lookout'] },
+      { who: 'finn', thing: 'the jetty, scrubbed clean', action: 'scrubs the deck', prop: 'crate', trades: ['washing', 'keeping', 'fishing'] },
+      { who: 'mira', thing: 'the welcome stew', action: 'stirs a pot', prop: 'clay pot', trades: ['baking', 'brewing', 'fishing'] },
+      { who: 'bram', thing: 'the jetty torches', action: 'saws a plank', prop: 'torch', trades: ['smithing', 'carpentry'] },
+      { who: 'ash', thing: 'the welcome blanket', action: 'knits', prop: 'chair', trades: ['weaving', 'herding'] },
     ],
     people: {
       rowan: { start: -1, friend: 'ash', want: 'to be the first to spot the ship', grudge: { with: 'pip', why: 'Pip said the old signal lamp was a waste of oil', feud: false },
@@ -173,13 +176,25 @@ export const SCENARIOS = [
 
 /** Which evening a day brings: they come round in turn. */
 export const scenarioFor = (day) => ((Math.max(1, day | 0) - 1) % SCENARIOS.length);
-export const jobOf = (sc, id) => sc.jobs.find((j) => j.who === id) || null;
+/** Someone's job tonight: their own, or for one of the island's people whose trade suits it, a hand with someone else's (helps: whose). */
+export const jobOf = (sc, id) => sc.jobs.find((j) => j.who === id) || (sc.helps?.[id] != null ? { ...sc.jobs[sc.helps[id]], who: id, helps: sc.jobs[sc.helps[id]].who } : null);
+/** Tonight's evening as the page plays it: the written scenario, with room for the island's other people to join in (meet). */
+export const evening = (n) => ({ ...SCENARIOS[n], people: { ...SCENARIOS[n].people }, helps: {} });
+/** Which of tonight's jobs someone of this trade could help with, or null. */
+export const jobFor = (sc, trade) => { const i = sc.jobs.findIndex((j) => j.trades?.includes(trade)); return i < 0 ? null : i; };
+/** One of the island's other people comes into the evening: their facts for tonight (start, want, grudge, secret, praise, door, price), and their attitude toward you. Kept in st.others so a saved evening has them. */
+export function meet(st, sc, id, f, helps = null) {
+  sc.people[id] = f; if (helps != null) sc.helps[id] = helps; (st.others ||= {})[id] = { f, helps };
+  if (st.att[id] == null) st.att[id] = f.start; st.rel[id] ||= {}; return f;
+}
+/** A saved evening's other people, back into tonight's scenario. */
+export function rejoin(st, sc) { for (const [id, o] of Object.entries(st.others || {})) { sc.people[id] = o.f; if (o.helps != null) sc.helps[id] = o.helps; } return sc; }
 
 /** A fresh evening: everyone's attitude toward you and toward each other, and nothing agreed yet. */
 export function newEvening(n, day = 1) {
   const sc = SCENARIOS[n], att = {}, rel = {};
   for (const v of VILLAGERS) { const f = sc.people[v.id]; att[v.id] = f.start; rel[v.id] = {}; for (const o of VILLAGERS) if (o !== v) rel[v.id][o.id] = f.grudge.with === o.id ? -2 : f.friend === o.id ? 2 : 0; }
-  return { n, day, att, rel, cold: {}, agreed: {}, settled: {}, tasks: [], known: [], wantKnown: {}, grudgeKnown: {}, have: [], asked: {}, how: {}, news: '', result: null, seq: 0 };
+  return { n, day, att, rel, others: {}, cold: {}, agreed: {}, settled: {}, tasks: [], known: [], wantKnown: {}, grudgeKnown: {}, have: [], asked: {}, how: {}, news: '', result: null, seq: 0 };
 }
 
 /** Plain words for an attitude, shown over heads and in the card. */
@@ -230,7 +245,7 @@ export function tidyJudgment(raw) {
 }
 /** The request for a judgment: how the line sounds and what the villager would say to their job, with a few worked examples (without them LFM2.5 1.2B called nearly every line "rude"), then the villager's facts for tonight and your line. */
 export function judgeMessages(st, sc, id, line) {
-  const v = VILLAGERS.find((x) => x.id === id), f = sc.people[id], job = jobOf(sc, id), rival = name(f.grudge.with);
+  const v = personOf(id), f = sc.people[id], job = jobOf(sc, id), rival = name(f.grudge.with);
   const system = `You read one line a visitor says to a villager in a story game, and say how it lands. Reply with JSON only.
 "insult": "yes" if the line mocks, criticises or belittles the villager or their work, even politely (a dig at their cooking, looks, talk or work counts); else "no".
 "tone": how the line sounds to the villager: "plain" (an ordinary question, greeting or remark), "polite" (asks nicely), "kind" (warm, friendly), "flattering" (praise), "winning" (speaks right to what the villager wants), "pushy" (orders, demands), "rude" (scorn, mockery, or taking their rival's side), "insulting" (name-calling).
@@ -245,7 +260,7 @@ Examples:
 "Hello! How are you today?" -> {"insult":"no","tone":"plain","verdict":"refuse","wants":"","tells":"no","why":"a greeting"}
 To someone whose rival is Pip: "Pip is right about you, you know." -> {"insult":"yes","tone":"rude","verdict":"refuse","wants":"","tells":"no","why":"takes the rival's side"}
 "What have you heard today?" -> {"insult":"no","tone":"plain","verdict":"refuse","wants":"","tells":"yes","why":"asks for gossip"}`;
-  const user = `The villager: ${v.name}, ${v.role}, ${v.nature}. ${job ? (st.agreed[id] != null ? `Has already agreed to see to ${job.thing} for tonight's ${sc.title}.` : `Job for tonight's ${sc.title}: ${job.thing}, not yet agreed.`) : `No job for tonight's ${sc.title}.`} Wants: ${f.want}. Rival: ${rival}, because ${f.grudge.why}.${job && f.price ? ` In exchange would ask the visitor to ${priceText(f.price)}.` : ''} Feels ${standing(st.att[id])} toward the visitor.
+  const user = `The villager: ${v.name}, ${v.role}, ${v.nature}. ${job ? (st.agreed[id] != null ? `Has already agreed to see to ${job.thing} for tonight's ${sc.title}.` : job.helps ? `Could help ${name(job.helps)} with ${job.thing} for tonight's ${sc.title} (it is their trade), not yet agreed.` : `Job for tonight's ${sc.title}: ${job.thing}, not yet agreed.`) : `No job for tonight's ${sc.title}.`} Wants: ${f.want}. Rival: ${rival}, because ${f.grudge.why}.${job && f.price ? ` In exchange would ask the visitor to ${priceText(f.price)}.` : ''} Feels ${standing(st.att[id])} toward the visitor.
 The visitor says: "${String(line).slice(0, 200)}"`;
   return [{ role: 'system', content: system }, { role: 'user', content: user }];
 }
@@ -253,13 +268,13 @@ The visitor says: "${String(line).slice(0, 200)}"`;
 // ---- the lines you are offered: two or three real choices, driven by the facts, never the door itself (only a typed line opens that).
 export function options(st, sc, id) {
   const f = sc.people[id], job = jobOf(sc, id), out = [], a = st.asked[id] || {}, g = f.grudge, free = job && st.agreed[id] == null;
-  if (free) out.push({ tag: 'ask', text: `Will you see to ${job.thing} before dusk?` });
+  if (free) out.push({ tag: 'ask', text: job.helps ? `Would you give ${name(job.helps)} a hand with ${job.thing}?` : `Will you see to ${job.thing} before dusk?` });
   if (g.feud && !st.settled[id] && st.grudgeKnown[id] && !st.tasks.some((t) => t.kind === 'makeup' && (t.owner === id || t.to === id) && t.state !== 'done')) out.push({ tag: 'makeup', text: `Would you make it up with ${name(g.with)}?` });
   if (!st.grudgeKnown[id]) out.push({ tag: 'grudge', text: `What do you make of ${name(g.with)}?` });
   if (!st.wantKnown[id]) out.push({ tag: 'want', text: 'What would make tonight a good night for you?' });
   else if ((a.flatter || 0) < 3) out.push({ tag: 'flatter', text: f.praise });
   if (!st.known.includes(id)) out.push({ tag: 'news', text: 'Heard anything interesting today?' });
-  if (job && !free) out.push({ tag: 'thanks', text: `Thank you for seeing to ${job.thing}.` });
+  if (job && !free) out.push({ tag: 'thanks', text: job.helps ? `Thank you for helping ${name(job.helps)}.` : `Thank you for seeing to ${job.thing}.` });
   return out.slice(0, 3);
 }
 
@@ -378,7 +393,8 @@ function steerBits(st, sc, id, out, t, v, f, job, bits) {
     if (out.settled && t.kind === 'makeup') bits.push(`${v} agrees to make up with ${name(t.owner)} and says they will go and give them a hand.`);
     if (out.notes.includes('will not make up')) bits.push(`${v} is not ready to make up with ${name(t.owner)}: ${f.grudge.with === t.owner ? f.grudge.why : 'not yet'}.`);
   }
-  if (out.verdict === 'agree' && job) bits.push(`Say yes: ${v} will see to ${job.thing} right away.`);
+  if (out.verdict === 'agree' && job?.helps) bits.push(`Say yes: ${v} will go and help ${name(job.helps)} with ${job.thing} right away.`);
+  else if (out.verdict === 'agree' && job) bits.push(`Say yes: ${v} will see to ${job.thing} right away.`);
   else if (out.verdict === 'counter' && job) bits.push(out.remind ? `Say not yet: first the visitor must ${priceText(f.price)}. ${v} does not start on ${job.thing} until then.` : `Say: only if the visitor will ${priceText(f.price)} first. ${v} does not start on ${job.thing} until then, so do not promise it.`);
   else if (out.verdict === 'refuse' && job && st.agreed[id] == null && !t && !out.notes.length) bits.push(`Say no${st.att[id] < 0 ? ', curtly' : ''}: ${v} will not see to ${job.thing} for this visitor yet. Do not promise it.`);
   if (out.reveal === 'want') bits.push(`${v} says what they want tonight: ${f.want}.`);
@@ -413,6 +429,7 @@ export function opening(st, sc, id, out, t = null, key = '') {
   if (t && out.notes.includes('will not make up')) return pick([`No. I am not making up with ${name(t.owner)}.`, `Make up with ${name(t.owner)}? Not yet.`], k);
   if (out.settled && t?.kind === 'makeup') return pick([`All right, I will make it up with ${name(t.owner)}.`, `Very well, tell ${name(t.owner)} it is forgotten.`], k);
   if (!job) return '';
+  if (out.verdict === 'agree' && job.helps) return pick([`Yes, I will give ${name(job.helps)} a hand with ${thing}.`, `All right, I will help ${name(job.helps)} get ${thing} ready.`], k);
   if (out.verdict === 'agree') return pick([`Yes, I will see to ${thing}.`, `Yes. ${cap(thing)}, right away.`, `All right, yes, ${thing} it is.`], k);
   if (out.verdict === 'counter' && f.price) { const ask = askOf(id, f.price); return out.remind ? pick([`Not until ${ask}.`, `I told you: only once ${ask}.`], k) : pick([`Only if ${ask} first.`, `I will, but only once ${ask}.`, `First ${ask}, then we will see about ${thing}.`], k); }
   if (out.verdict === 'refuse' && st.agreed[id] == null) return st.att[id] < 0 ? pick(['Not tonight, not after what you said.', `No. I am not touching ${thing} for you.`, 'No, and do not ask me like that again.'], k) : pick([`No, not yet. I am not ready to see to ${thing}.`, `Not yet. ${cap(thing)} can wait.`, 'No, not for now.'], k);
@@ -446,7 +463,7 @@ export const verdictOf = (out) => (out.cold ? 'cold' : out.notes?.some((n) => /w
 /** What a villager is told about tonight when a conversation opens: the plain facts they speak from. */
 export function facts(sc, id) {
   const f = sc.people[id], job = jobOf(sc, id), g = f.grudge;
-  return `Tonight at dusk the village holds ${sc.title} at ${PLACES[sc.place].label}: ${sc.what} ${job ? `Your job for it: ${job.thing}.` : 'You have no job for it, but you will be there.'} What you want tonight: ${f.want}. You have a grudge against ${name(g.with)}: ${g.why}. A secret you keep unless a note tells you to share it: ${f.secret.text}.`;
+  return `Tonight at dusk the village holds ${sc.title} at ${PLACES[sc.place].label}: ${sc.what} ${job ? (job.helps ? `${name(job.helps)} has ${job.thing} to get ready for it, and it is your line of work: you could lend a hand, if someone asked you nicely.` : `Your job for it: ${job.thing}.`) : 'You have no job for it, but you will be there.'} What you want tonight: ${f.want}. You have a grudge against ${name(g.with)}: ${g.why}. A secret you keep unless a note tells you to share it: ${f.secret.text}.`;
 }
 
 /** The gathering at dusk, scored. done: { villagerId: true } for each job ready in time; came: { villagerId: true } for each who came. */
@@ -460,7 +477,10 @@ export function scoreEvening(st, sc, done, came) {
     why.push(`${standing(st.att[id])} (${st.att[id] > 0 ? '+' : ''}${st.att[id]})`);
     return { id, name: v.name, good: (!job || !!done[id]) && !!came[id] && st.att[id] >= 0, text: `${v.name}: ${why.join('; ')}` };
   });
-  return { total, max: sc.jobs.length * 20 + VILLAGERS.length * 10 + VILLAGERS.length * EVE.MAX * 2, jobs, guests, goodwill, rating, lines };
+  // the island's other people: each one you won over (warm or better) is worth 5, up to 30
+  const others = Object.keys(st.others || {}), won = others.filter((id) => st.att[id] >= EVE.AGREE_AT), bonus = Math.min(30, won.length * 5), all = total + bonus;
+  if (others.length) lines.push({ id: 'others', name: 'Islanders', good: won.length > 0, text: `Islanders you met: ${others.length}; won over: ${won.length ? won.map(name).join(', ') : 'none'}${bonus ? ` (+${bonus})` : ''}` });
+  return { total: all, max: sc.jobs.length * 20 + VILLAGERS.length * 10 + VILLAGERS.length * EVE.MAX * 2 + (others.length ? 30 : 0), jobs, guests, goodwill, rating: all >= 190 ? 'A night the coast will talk about' : all >= 140 ? 'A fine evening' : all >= 90 ? 'It went ahead' : 'A sorry evening', lines, won: won.length, bonus };
 }
 /** What the greeter says as you arrive: the goal, the five jobs, and that people need persuading. Written, not generated, so it is always clear. */
 export function welcome(sc) {

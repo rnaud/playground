@@ -68,7 +68,7 @@ void main(){ vUv = uv; vCol = color;
 #endif
 }`;
 const FRAG = `uniform sampler2D map; uniform sampler2D nmap; uniform vec2 size; uniform int mode; uniform vec3 tint; uniform float cut; uniform vec3 fogColor; uniform vec2 fogRange;
-uniform float time; uniform float glow; uniform float shine; uniform float bump; uniform float lamp; uniform float dual; uniform vec2 scroll; uniform vec2 scroll2; uniform float vi;
+uniform float time; uniform float fade; uniform float glow; uniform float shine; uniform float bump; uniform float lamp; uniform float dual; uniform vec2 scroll; uniform vec2 scroll2; uniform float vi;
 #ifdef WAKER
 varying float vToonLight;
 varying vec4 vWakerShadow;
@@ -100,6 +100,7 @@ void main(){
 #endif
   if (dual > 0.5) c = mix(c, samp(vUv + scroll2 * time + vec2(0.37, 0.61)), 0.5); // second copy sliding another way
   if (c.a < cut) discard;
+  if (fade < 0.999 && bayer(gl_FragCoord.xy) >= fade) discard; // a person fading in or out (the village's crowd hands over to a full figure): an ordered dither, so the crowd's copy fills exactly the other pixels
   c.rgb *= tint;
 #ifdef USE_BLEND
   c.rgb = mix(c.rgb, (mode == 0 ? threePoint(map2, size2, vUv) : texture2D(map2, vUv)).rgb * tint2, clamp(vMix, 0.0, 1.0)); // second ground texture, faded in per vertex
@@ -194,7 +195,7 @@ function makeMaterial(t, double, t2, sky, lit, figure = false, expressive = fals
   const an = m.anim, a = ASSETS[state.asset];
   const uniforms = { fogColor: { value: new THREE.Color(a.sky ?? SKY) }, fogRange: { value: new THREE.Vector2(...(sky ? [1e5, 2e5] : a.fog || [1e5, 2e5])) }, map: { value: t.texture }, size: { value: new THREE.Vector2(t.result.width, t.result.height) }, mode: { value: d.filter === 'n64' ? 0 : 1 },
     tint: { value: new THREE.Vector3(...m.tint) }, cut: { value: m.alpha ? 0.5 : -1 }, nmap: { value: t.ntexture }, time: TIME, bump: sky ? { value: 0 } : BUMP, lamp: LAMP, vi: VI,
-    glow: { value: an.glow || 0 }, shine: { value: an.shine || 0 }, dual: { value: an.scroll2 ? 1 : 0 }, scroll: { value: new THREE.Vector2(...(an.scroll || [0, 0])) }, scroll2: { value: new THREE.Vector2(...(an.scroll2 || [0, 0])) } };
+    fade: { value: 1 }, glow: { value: an.glow || 0 }, shine: { value: an.shine || 0 }, dual: { value: an.scroll2 ? 1 : 0 }, scroll: { value: new THREE.Vector2(...(an.scroll || [0, 0])) }, scroll2: { value: new THREE.Vector2(...(an.scroll2 || [0, 0])) } };
   // run-time lighting: everything in a Mario 64 style world (camera light, half-bright ambient), characters everywhere (world sun, the world's shadow colour as ambient)
   const cam = a.lighting === 'camera' || !a.world, L = a.light, amb = cam || !L ? [0.5, 0.5, 0.5] : L.shade.map((v) => Math.min(1, v * 1.7 + 0.12));
   Object.assign(uniforms, { lit: { value: lit && !sky ? 1 : 0 }, twoSided: { value: double ? 1 : 0 }, ambient: { value: new THREE.Vector3(...amb) }, sun: { value: new THREE.Vector3(...(cam || !L ? [1, 1, 1] : L.sun)) }, lightDir: cam ? LIGHT_CAM : LIGHT_SUN });
@@ -1397,7 +1398,31 @@ function strip(clips = [state.clip], n = 8, yaw = 0.6, cell = 150) {
     x.fillText(C[name].label, 6, row * (cell + 16) + cell + 11); });
   camera.position.copy(keep[0]); controls.target.copy(keep[1]); camera.aspect = keep[2]; camera.updateProjectionMatrix(); group.rotation.y = keep[3]; controls.update(); document.getElementById('sheet')?.remove(); document.body.append(cv); return cv;
 }
-window.__texgen = { strip, CAST, varyCast, openCastStudy, openEmotionStudy, previewEmotion, EMOTIONS, playerActing, expressEmotion, stepFigures, WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
+/** For a page built on this one (the village): put a person into the world at run time, and take them out again. name: a figure from
+ *  CHARACTERS (a.srcOf: for each of its textures, the figure's own slot it came from); k: its tweaks (vary/restyle: colours, measurements); def: the actor's own fields (kind 'npc', personName, s, seed...).
+ *  The figure is built, textured and batched exactly as a world builds one, with materials of its own (so it can fade on its own:
+ *  uniforms.fade), and joins the actors and figures that stepActors and stepFigures move. Textures are kept by their spec and shared. */
+const spawnTex = new Map();
+function spawnActor(name, x, y, z, ry = 0, def = {}, k = null) {
+  const A = ASSETS[name], s = def.s || 1, ps = A.build(def.seed ?? 1, undefined, k || undefined), slots = k ? restyle(A, k) : A.slots, bb = new THREE.Box3(), texs = [], keys = [], srcOf = [], id = actors.length;
+  const slotOf = (spec, src) => { const sp = typeof spec === 'string' ? { material: spec } : spec, key = JSON.stringify(sp); let i = keys.indexOf(key); if (i < 0) { let t = spawnTex.get(key); if (!t) { t = makeTex(sp); spawnTex.set(key, t); } keys.push(key); texs.push(t); srcOf.push(src); i = texs.length - 1; } return i; };
+  for (const p of ps) { p.geometry.computeBoundingBox(); bb.union(p.geometry.boundingBox); }
+  const parts = []; parts.chars = [{ rig: ps.rig, s, x, y, z, ry, ent: id }];
+  for (const p of ps) { const g = p.geometry; g.scale(s, s, s); bake(g, state.display.shade, bb.min.y * s, bb.max.y * s); parts.push({ geometry: g, slot: slotOf(slots[p.slot], p.slot), double: !!(p.double || g.userData.double), baked: true, ent: id, char: 0, bone: p.bone, fixed: p.fixed, blend: p.blend && p.blend.map((v) => v * s), lit: true, nonsolid: true }); }
+  const before = new Set(group.children); addMeshes(parts, group, (i) => texs[i], state.display.shade, false);
+  const fig = parts.chars[0]; fig.clip = 'idle'; fig.inp = {}; if (fig.st) fig.st.t = fig.st.ph = (x * 7.3 + z * 3.1) % 5;
+  const a = { def: { name, x, y, z, ry, s, kind: 'npc', roam: 0, ...def }, id, meshes: group.children.filter((m) => !before.has(m)), x, y, z, yaw: ry, moving: 0, phase: id * 1.7, t: 0, tx: x, tz: z, walk: false, gone: false, squash: 1, squashT: 0, open: 0, time: id * 1.3, tall: (A.tall ?? 1.5) * s, hp: 1, fig, tags: {}, by: y, spawned: true, srcOf };
+  for (const m of a.meshes) m.userData.actor = a;
+  a.materials = [...new Set([...fig.meshes, ...(fig.batches || [])].flatMap((m) => [].concat(m.material)))];
+  actors.push(a); poseActor(a); return a;
+}
+function removeActor(a) {
+  const fig = a.fig, ms = new Set([...a.meshes, ...(fig?.meshes || []), ...(fig?.batches || [])]);
+  for (const m of ms) { m.removeFromParent(); m.geometry.dispose(); }
+  for (const x of a.materials || []) x.dispose();
+  group.userData.figs?.delete(fig); const i = actors.indexOf(a); if (i >= 0) actors.splice(i, 1); a.gone = true;
+}
+window.__texgen = { spawnActor, removeActor, makeTex, strip, CAST, varyCast, openCastStudy, openEmotionStudy, previewEmotion, EMOTIONS, playerActing, expressEmotion, stepFigures, WAKER, WAKER_SHADOW, renderWakerShadows, openWakerStudy, updateWakerLight, experience, choosePlayer, startWorld, openDeepDive, returnToWorld, setMenu, PLAYABLE, renderer, scene, sheet, setPose, state, tex, setAsset, setStyle, refresh, generate, camera, controls, group, walk, setWalk, stepWalk, TIME, BUMP, avatar, ASSETS, game, stepActors, get actors() { return actors; },
   // Quality audit (open the page with #audit): plays a figure's animations and looks at it from all round, above and
   // below, counting the pixels where an inside face shows (painted magenta). Returns the total and the worst views as deep links.
   audit(name, tweaks, clips) {

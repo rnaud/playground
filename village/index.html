@@ -131,10 +131,10 @@
 <script>
 // Classic script on purpose: the import map has to be in the page before the first module is asked for.
 (async () => {
-  const VERSION = '20261208-isles2'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
+  const VERSION = '20261208-pop7'; // change with every edit to this folder's scripts: a browser must never pair a new page with a cached older script
   const page = new DOMParser().parseFromString(await (await fetch('index.html', { cache: 'no-cache' })).text(), 'text/html'); // texgen's page (the base is ../texgen/)
   const map = page.head.querySelector('script[type="importmap"]'), imports = JSON.parse(map.textContent);
-  for (const name of ['life', 'coast', 'planner', 'voice', 'props', 'day', 'eve']) imports.imports[`../village/${name}.js`] = `../village/${name}.js?v=${VERSION}`;
+  for (const name of ['life', 'coast', 'planner', 'voice', 'props', 'day', 'eve', 'people', 'population', 'crowd', 'backstory']) imports.imports[`../village/${name}.js`] = `../village/${name}.js?v=${VERSION}`;
   map.textContent = JSON.stringify(imports);
   for (const node of page.head.querySelectorAll('style, script[type="importmap"]')) { const copy = document.createElement(node.tagName); for (const a of node.attributes) copy.setAttribute(a.name, a.value); copy.textContent = node.textContent; document.head.insertBefore(copy, document.head.querySelector('style')); }
   const entry = page.body.querySelector('script[type="module"][src]').getAttribute('src');
@@ -142,7 +142,7 @@
   document.body.append(...[...page.body.childNodes].map((n) => document.importNode(n, true)), document.getElementById('lifeMarkup').content);
   for (const c of page.body.classList) document.body.classList.add(c);
   // the island round the old village: the number the saved day was lived on, else a new one (#asset=waker_coast still opens the plain coast)
-  if (!/asset=/.test(location.hash)) { let seed = null; try { seed = JSON.parse(localStorage.getItem('village-life-v4') || 'null')?.isle; } catch (e) { /* unreadable */ } seed = Math.max(1, Math.floor(+seed) || 1 + Math.floor(Math.random() * 99999)); history.replaceState(null, '', location.pathname + location.search + '#asset=waker_isles&wseed=' + seed); }
+  if (!/asset=/.test(location.hash)) { let seed = null; try { const read = (k) => JSON.parse(localStorage.getItem(k) || 'null')?.isle; seed = read('village-life-v5') ?? read('village-life-v4'); } catch (e) { /* unreadable */ } seed = Math.max(1, Math.floor(+seed) || 1 + Math.floor(Math.random() * 99999)); history.replaceState(null, '', location.pathname + location.search + '#asset=waker_isles&wseed=' + seed); }
   await import(entry);
   await import('../village/life.js');
 })().catch((e) => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;inset:auto 0 0 0;margin:0;padding:10px;background:#7a1f1f;color:#fff;z-index:99">The village could not start: ' + String(e.message).replace(/</g, '&lt;') + '</p>'); });

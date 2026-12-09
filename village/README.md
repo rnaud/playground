@@ -288,16 +288,57 @@ The picture itself is cheap (about 0.3 ms a frame, 252 draw calls, 47k triangles
 
 ## Standing on the ground
 
+On Gullwind Isles the ground is the plan's height grid (`plan.heightAt`, about 0.02 µs a call): placing anyone, the seven walking, the rings at the gathering and the crowd all read it, and no rays are cast for people any more (the seven are moved along their way by `life.js` itself, so texgen's two rays a step for a walking actor are gone too). On the plain coast the old raycasts below still apply.
+
 A villager placed in front of you stands on the surface nearest your own height (`groundNear`), not on a layer buried under it. Walking only follows the ground within half a metre, so someone placed on a buried layer would stay inside the ground for good; as a safety net, twice a second anyone with a walkable surface just above their feet is lifted onto it (`unbury`).
 
 ## Gullwind Isles (`#asset=waker_isles&wseed=N`)
 
 The village now opens on a generated island round the old coast (see `texgen/WIND_WAKER.md`, "Gullwind Isles").
 
-- **Choosing the island.** `index.html` uses the island number the saved day was lived on (`isle` in `village-life-v4`), or a new random one. `#asset=waker_coast` still opens the plain coast.
+- **Choosing the island.** `index.html` uses the island number the saved day was lived on (`isle` in `village-life-v5`, or the old `village-life-v4` once), or a new random one. `#asset=waker_coast` still opens the plain coast.
 - **Changing the island.** A new evening and Start over each roll a new island. `life.js` `newIsland()` rebuilds the world with `T.setAsset`, and the seven islanders come back with it.
 - **Getting about.**
   - `coast.js` `setIsland(seed)` loads the plan.
   - `route(from, to)` with spot objects (`{x,y,z}`) walks the island's walk graph. With zone names, or with no island, it falls back to the coast's three zones.
   - `zoneOf(y, x, z)` names `district:level` outside the old village and `low`/`high`/`dock` inside it.
   The named places and the seven villagers are where they always were, in the middle.
+
+## The island's people (`people.js`, `population.js`, `crowd.js`, `backstory.js`)
+
+Besides the seven, Gullwind Isles has a few hundred islanders (250 to 450, about 370 on island 7), made from the plan and the same every time for the same island number.
+
+- **Who they are** (`people.js`, plain data, tested in `tests/people.test.mjs`).
+  - Every home in the plan holds one household, sized by the kind of house: a married couple, children, sometimes a grandparent, or someone living alone. Spouses, parents, children and siblings point at each other.
+  - Names are never used twice on an island and never one of the seven's.
+  - Grown-ups take a trade from the island's own workplaces, nearest first, each workplace taking a share by its capacity, so a baker works at a bakery or a bread stall.
+  - Each has the three nearest households as neighbours, one of texgen's coastal body families with their own colours (children smaller), a voice, a nature and a dream.
+  - The seven keep their homes and work in the old village.
+- **Their day** (`scheduleFor`, `whereAt`).
+  - The day is a short list: at home, at work (the place's own spots, then rings round it), lunch at home or at their gathering place, back to work, then the gathering place in the evening.
+  - On a festival evening they set off in time to reach their place in the crowd by dusk.
+  - Where someone is at any hour is a pure function of the hour. They walk the walk graph between steps at their own pace, with a sideways lane so a street is not one file, feet on the height grid.
+  - Nothing runs for someone nobody can see.
+- **Three levels of detail** (`population.js`).
+  - **Dormant:** inside, out of sight or past 160 m. Nothing is done for them.
+  - **Crowd:** in sight. They are drawn by `crowd.js`, one instanced draw per body family, from vertex-animation textures baked on the loading screen from real texgen figures playing the village's own generated motions (stand, walk, talk, works with both hands, claps both hands).
+    - Clothes, hair and skin multiply each vertex's colour by its role.
+    - The face is texgen's painted face.
+    - Lighting is the same two toon bands. They cast no shadows, only an instanced soft blob under each.
+    - The bake takes about 75 ms a family and the textures about 13.5 MB of video memory. A crowd body is about 900 to 1200 triangles.
+  - **Full:** the nearest nine (within 24 m in, 32 m out) become real texgen figures (`__texgen.spawnActor`), with the existing face, voice and conversation machinery. With the seven that is 16 full figures at most.
+    - The swap is a 0.4 s ordered-dither cross-fade: texgen's `fade` uniform, with the exact complement drawn by the crowd copy.
+    - The island is looked at an eighth a frame; only the crowd and full levels are moved every frame.
+  - `__village.pop.counts` gives counts per level and the update time. `__village.pop.crowd()` gives draws and triangles. `__village.pop.TIER` holds the thresholds.
+- **Backstories** (`backstory.js`).
+  - Code chooses the bones: a rival from their neighbours or family, and one of the seven for the favour they ask.
+  - The language model writes the words as short JSON (want, grudge, secret, manner, ask). It is checked field by field (`tidyStory`): questions, lines spoken to the visitor and asks that are not word to carry are replaced by the code's own templates, and more than two such and the code writes it all.
+  - Written for whoever is nearest within 60 m, one at a time, in the model's background queue, so a conversation always goes first. Until the model is in, a conversation uses the code's words without storing them.
+  - Kept in IndexedDB (`village-backstories`, `seed/id`). `__village.pop.stories()` gives counts (from the model, from code, from disk, pending).
+- **In the game.**
+  - Any full islander can be talked to (E). The first conversation brings them into tonight's evening (`eve.js` `meet`): their facts come from the backstory, and their favour is word to carry to one of the seven.
+  - Each scenario job lists the trades that suit it (`trades`). An islander of a matching trade who agrees to help (asked, flattered, or paid with their favour) starts that job going, or speeds it up if it already is, credited on the card.
+  - Islanders you win over (warm or better) add 5 each to the score, up to 30. `max` grows by 30 once you have met one.
+  - The model's daily plan still covers only the seven. An islander's day is their schedule, so the plan never grows with the island.
+  - A conversation ends with them walking back into their day from where they stood (`detour`).
+- **Saves.** `village-life-v5` keeps the island number, clock, day, tonight's game (including the facts of islanders you met) and, per islander, only what they remember of you. `village-life-v4` is read once for its island number and then removed.
