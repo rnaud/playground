@@ -5,16 +5,42 @@ import {
   rampFrom, buildPalette, registerPalette, hexToLinear, mixRamps, hash1,
   shapeRect, shapePoly, shapeOp, shapeEdge, shapeFill, shapeFn, shapeMask, shapeProfile, shapeCurve,
   formPlane, formBevel, formRelief, patternOf, patternSum, paintSurface, bakeOcclusion,
-  skyGradient, starField, lampTones,
+  skyGradient, starField, lampTones, createSprite,
 } from './engine/pixelcore.js';
 import { TILE_PX, floorY } from './level.js';
 import { loadImg, loadAtlas, pixelAt } from './sprites.js';
 
 // ---- the painted art (Nano Banana 3 → tools/build.sh): backdrops, the ground swatch, props, the actors' atlases ---
+// the figures carry the normal maps Nano Banana 3 drew for every frame (art/prompts/normals_figure.txt); ?fignormals=0
+// draws them flat, as before
+const FIGS = ['hero_run8', 'hero_climb', 'hero_acts', 'hero_hurt', 'gloam', 'gloam_rise', 'gloam_melt'];
+const FIG_N = typeof location === 'undefined' || new URLSearchParams(location.search).get('fignormals') !== '0';
 export const ART = Object.fromEntries(await Promise.all([
   ...['bg_sky', 'bg_far', 'bg_mid', 'bg_mid2', 'bg_mid3', 'ground'].map(async (n) => [n, await loadImg(n)]),
-  ...['hero_run8', 'hero_climb', 'hero_acts', 'thorns_l', 'thorns_s', 'gloam', 'gloam_rise', 'gloam_melt', 'hero_hurt', 'post', 'plinth', 'wall', 'slab', 'lantern'].map(async (n) => [n, await loadAtlas(n)]),
+  ...[...FIGS, 'thorns_l', 'thorns_s', 'post', 'plinth', 'wall', 'slab', 'lantern'].map(async (n) => [n, await loadAtlas(n, { normals: FIG_N && FIGS.includes(n) })]),
 ]));
+/** the mist banks: density (grey) per px, one bank per frame (tools/mist.py) */
+export const MIST = { img: await loadImg('mist'), frames: /** @type {{ x: number, y: number, w: number, h: number }[]} */ ((await (await fetch(new URL('./assets/mist.json', import.meta.url))).json()).frames) };
+/** mist tones, thin → thick: a step or two over the mid formations' slate, so the mist veils them and is no object */
+const MIST_TONES = [0x34505c, 0x3f5d68, 0x4b6a74, 0x587880];
+/**
+ * One mist bank as a sprite for the mid layer (live/painted.js createPainted), drawn as pixel-art cloud: solid bands of
+ * tone by density, one checker band at the thin edge (an ordered dither over the whole bank read as a screen door),
+ * normals tipped up a little on its billowing top. Drawn at `z` (just in front of the mid paintings).
+ * @param {number} i bank @param {number} z
+ */
+export function mistArt(i, z) {
+  const f = MIST.frames[i], d = MIST.img.data, A = createSprite(f.w, f.h, { z, occ: 0 });
+  const den = (/** @type {number} */ x, /** @type {number} */ y) => (y < 0 || y >= f.h ? 0 : d[((f.y + y) * MIST.img.w + f.x + x) * 4] / 255);
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+    const v = den(x, y);
+    if (v < 0.24 || (v < 0.36 && (x + y) & 1)) continue;
+    A.put(x, y, MIST_TONES[v < 0.36 ? 0 : v < 0.52 ? 1 : v < 0.72 ? 2 : 3]);
+    const up = den(x, y - 2) - den(x, y + 2);                     // thinning upward = the top of a billow
+    A.setNormal(x, y, 0, Math.max(-0.6, Math.min(0.6, -up * 1.5)));
+  }
+  return A;
+}
 const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets/palette.json', import.meta.url))).json());
 // where the painted art's normals come from (A/B on the URL): gen = the normal maps Nano Banana 3 drew for each painting
 // (art/prompts/normals.txt, fitted by tools/align.py) · lum = read from the painting's own brightness · shape = none,
@@ -121,6 +147,58 @@ function tintGround(P, depth, x0, y0, w, h, rockOnly = 0, normals = false) {
     if (N) mapNormal(P, x, y, N, tx, d, 0.3);                      // the drawn normals, on a third of the relief
   }
 }
+/** 0xRRGGBB a → b by t */
+const mixHex = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => {
+  const ch = (/** @type {number} */ s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
+  return ch(16) | ch(8) | ch(0);
+};
+/**
+ * The pit edges: the ground comes off the collision grid as a ruler-straight wall with one rim line down it. Below
+ * the crust each face takes a ragged rock profile (slate courses that jut out up to 6 px or step in up to 4: the collision is unchanged, and the top
+ * the kid stands on is never cut), the moss crust spills a lip over the edge and drips down the face, and a 3 px band
+ * along the new edge sits in shade with its normals turned out of the face, so the moon picks out the knuckles.
+ * The blocks that jut out are painted with occ 0 (they are no wall to the light), and none juts where `keep(x)` (a ladder
+ * shaft: the climber's spark would sit inside the rock).
+ * @param {any} P @param {{ w: number, h: number, solid: Uint8Array | number[], up: Uint8Array | number[] }} s @param {number} seed
+ */
+function ragEdges(P, s, seed, keep = (/** @type {number} */ _x) => false) {
+  const W = s.w, H = s.h, sol = (/** @type {number} */ x, /** @type {number} */ y) => x >= 0 && x < W && y >= 0 && y < H && !!s.solid[y * W + x];
+  const n1 = (/** @type {number} */ t, /** @type {number} */ k) => { const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f); return hash1(i, k) * (1 - u) + hash1(i + 1, k) * u; };
+  const DARK = ROCK[1];
+  P.brush({ z: Z.SURFACE, occ: 255, emis: 0 });
+  for (let x = 0; x < W; x++) for (const dir of [-1, 1]) {
+    let top = -1;
+    for (let y = 0; y < H; y++) if (sol(x, y) && !sol(x + dir, y)) { top = y; break; }
+    if (top < 0 || s.up[top * W + x] > 1) continue;                     // a face that starts at the walking surface
+    const k = seed + x * 7 + (dir > 0 ? 3 : 0), drip = 3 + Math.round(hash1(x, k) * 6), lip = 1 + (hash1(x + 1, k) < 0.6 ? 1 : 0);
+    let cStart = 0, cEnd = 6, cOut = 0;
+    const nearLadder = keep(x + dir * 3);
+    for (let y = top; y < H && sol(x, y) && !sol(x + dir, y); y++) {
+      const d = y - top;
+      if (d < 3) {                                                     // the moss lip over the edge
+        const c = P.colorAt(x, y);
+        for (let o = 1; o <= (d === 0 ? lip : d === 1 ? lip - 1 : 0); o++) { P.put(x + dir * o, y, c); P.setNormal(x + dir * o, y, dir * 0.5, -0.5); }
+        continue;
+      }
+      // the rock profile: slate courses 5–11 px tall, each jutting out or stepping in as one block, with a chipped corner
+      while (d >= cEnd) { cStart = cEnd; cEnd += 5 + Math.floor(hash1(cEnd, k + 5) * 7); cOut = Math.round((hash1(cEnd, k + 6) - 0.4) * 9); }
+      const chip = (d === cStart || d === cEnd - 1) && cOut > 0 ? 1 : 0;
+      const r = d < 6 ? 0 : Math.max(-4, Math.min(nearLadder ? 0 : 6, cOut - chip));
+      if (r > 0) { P.brush({ occ: 0 }); for (let o = 1; o <= r; o++) P.put(x + dir * o, y, P.colorAt(x - dir * o, y)); P.brush({ occ: 255 }); }
+      else for (let o = 0; o < -r; o++) P.erase(x - dir * o, y);
+      const e = x + dir * r;                                           // the new edge px
+      const ledge = d === cStart && cOut > 0, under = d === cEnd - 1 && cOut > 0;   // a block's lit top, its shaded underside
+      for (let o = 0; o < 5; o++) {
+        const q = e - dir * o;
+        if (!P.has(q, y)) continue;
+        let c = P.colorAt(q, y);
+        if (d < 3 + drip && o < 2) c = P.colorAt(q, top + 1);          // the moss dripping down the face
+        P.tint(q, y, mixHex(c, DARK, ledge ? 0 : under ? 0.6 : [0.1, 0.25, 0.4, 0.3, 0.15][o]));
+        P.setNormal(q, y, ledge ? dir * 0.3 : dir * [0.85, 0.7, 0.5, 0.3, 0.15][o], ledge ? -0.8 : under ? 0.7 : (n1(d / 3, k + 2) - 0.5) * 0.5);
+      }
+    }
+  }
+}
 /** a sliced prop, its foot at (cx, footY); `bump` false when a later pass over the layer gives it its normals
  * @param {any} P @param {any} A @param {number} cx @param {number} footY @param {boolean} [bump] */
 function paintProp(P, A, cx, footY, N = null, o = {}) {
@@ -174,6 +252,9 @@ export const STAR = [0x5a6480, 0x9aa4c0, 0xe8ecff];
 export const SHADE = rampFrom([0x08040e, 0x1a0e2e, 0x382052, 0x664088], 6);             // gloamling hide: violet ink
 export const BOLT = rampFrom([0x1a6a8a, 0x5ad0e8, 0xd8fbff], 4);                        // the spark
 export const EYE = 0xff4fa0;
+/** a rift's seam: a jagged crack of violet light along the ground, [dx, dy, len] runs, and its two tones */
+export const RIFT = { glow: 0x7a3cc8, hot: 0xc78aff,
+  seam: [-7, 0, 2, -5, 1, 3, -2, 0, 2, 0, 1, 4, 4, 0, 2, 6, 1, 2, -3, 2, 1, 2, 2, 1, 1, 0, 1] };
 export const SKIN = rampFrom([0x4a2a20, 0x9a6648, 0xdcaa80, 0xf8e0c0], 6);
 export const COAT = rampFrom([0x2a0a16, 0x761832, 0xc02c4a, 0xf06a78], 6);              // crimson: off the rock AND off lamplit skin
 export const LEGS = rampFrom([0x161c2a, 0x38465e, 0x66789a, 0x9cb0cc], 5);
@@ -185,7 +266,7 @@ const FILL = [0.045, 0.06, 0.09];
 const LIT = mixRamps([ROCK.slice(5, 16), LICHEN.slice(2, 8)], [0.7, 1.5].map((k) => LAMP_COLOR.map((c) => c * k)), { fill: FILL, steps: 8 });
 registerPalette('gloam', buildPalette({
   ramps: [ROCK, LICHEN, WARM, SKYT, MOON, STAR, SHADE, BOLT, SKIN, COAT, LEGS, HAIR, SCARF, ...LIT],
-  colors: [EYE, ...lampTones(LAMP_HEX), ...ART_COLORS],
+  colors: [EYE, RIFT.glow, RIFT.hot, ...lampTones(LAMP_HEX), ...ART_COLORS],
 }));
 
 // ---- planes -----------------------------------------------------------------------------------------------------
@@ -257,6 +338,7 @@ export function bake(L, seed, view) {
         paintSurface(P, crust, formPlane({ pitch: 60 }), { ramp: LICHEN, body: 5, pattern: patternOf('clumps', { cell: px(6), seed }), occ: 255 }, { z: Z.SURFACE, ztest: false });
         tintGround(P, (x, y) => (s.solid[y * s.w + x] ? s.up[y * s.w + x] : -1), 0, 0, s.w, s.h, 0, !!NMAP.ground);   // the painted moss crust and slate courses
         if (!NMAP.ground) bumpNormals(P, 0, 0, s.w, s.h, 5, 0.35, (x, y) => !!s.solid[y * s.w + x]);   // each block, course and tuft takes the light
+        ragEdges(P, s, seed, (x) => L.ladders.some((d) => x >= d.x - 4 && x < d.x + 12));
         // one-way ledges: a bevelled slab on two thin back posts
         for (const g of L.ledges) {
           const slab = shapeEdge(shapeRect(g.x, g.y, g.w, 4), { kind: 'chip', sides: 'bottom', seed: seed + g.x });
@@ -315,7 +397,7 @@ export const ENV = withUrlEnv(STACK.apply(mergeEnv({
   rim: { plane: true, width: 1, color: [0.5, 0.68, 0.9], gain: 0.4 },
   areas: [],
   bloom: { threshold: 0.9, intensity: 1.4, radius: S.len(8), halo: 0.1, quant: 0.05, glow: { gain: 1.2, radius: S.len(7), window: S.len(9) } },
-  lights: { wobble: 0.2, dither: 0.02 },
+  lights: { wobble: 0.2, dither: 0.02, normal: 0.75, pool: { normal: 0.75 } },   // light lands on the side that faces it
   grade: { dither: 0.04, ditherFar: 0 },
   frame: [0.012, 0.016, 0.026], toe: [0.02, 0.022, 0.03, 5], actorLight: [0.45, 0.47, 0.55],
   litClamp: 1.1, emissiveGain: 0.5,

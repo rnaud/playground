@@ -1,0 +1,3 @@
+A sprite sheet of 4 separate long, low banks of drifting night mist for a 2D side-scrolling game, laid out one above the other with clear empty space between them. Each bank is a wide horizontal ribbon of fog, about 6 times wider than tall, with soft rolling billows along its top edge, wispy trailing curls at both ends and a flatter bottom.
+
+Paint them as DENSITY only: the mist is pure white where it is thickest (the core of each bank) fading smoothly to pure black where there is no mist. Soft painterly gradients, no hard outlines, no colour, no lighting, no moon, no ground, no scenery, nothing but the 4 mist banks in white on a solid pure black #000000 background. No text, no labels.

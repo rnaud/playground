@@ -54,6 +54,7 @@ const F_OUTLINE = 64 << 16;  // style-word bits (flags0 lives in byte 2)
 const F_ASSIST = 128 << 16;
 const F_CHAIN = 16 << 24;     // flags1 (byte 3): segment of a strip → diamond rule
 const F_SWAPPED = 32 << 24;   // flags1: thin-line endpoints were swapped into canonical order
+const SHADE_BITS = 3 << 20, SHADE_GIVEN = 3 << 20;   // shade mode 3: the normal rides in g1.xy (rectN)
 const THIN = 0.75;           // radii below this cannot cover pixels reliably → thin-line rule
 /** floats per record of Batch.lines(): x0, y0, x1, y1, width, colour */
 export const LINE_STRIDE = 6;
@@ -367,6 +368,23 @@ export class Batch {
       f[i + 4] = Math.cos(rot); f[i + 5] = Math.sin(rot); f[i + 6] = 0; f[i + 7] = 0;
       u[i + 9] = (this._s[S_SW] | (T_RECT_ROT << 16)) >>> 0;
     }
+    u[i + 8] = pack(color, this._s[S_OCC]);
+    u[i + 10] = this._s[S_OW];
+    f[i + 11] = (w < h ? w : h) * 0.5;
+    return this;
+  }
+
+  /**
+   * Axis-aligned rectangle whose px all carry ONE given 2D normal (nx, ny in −1..1, y down: ny −1 faces up), whatever
+   * the style's shade mode: painted sprites drawn as runs of one colour and one normal (their normal maps) take the
+   * moon and the lamps across their form instead of as one flat face.
+   */
+  rectN(x, y, w, h, color, nx, ny) {
+    if (w <= 0 || h <= 0) return this;
+    const i = this._next(), f = this._f, u = this._u;
+    f[i] = x; f[i + 1] = y; f[i + 2] = x + w; f[i + 3] = y + h;
+    f[i + 4] = nx; f[i + 5] = ny; f[i + 6] = 0; f[i + 7] = 0;
+    u[i + 9] = ((this._s[S_SW] & ~SHADE_BITS) | SHADE_GIVEN | (T_RECT << 16)) >>> 0;
     u[i + 8] = pack(color, this._s[S_OCC]);
     u[i + 10] = this._s[S_OW];
     f[i + 11] = (w < h ? w : h) * 0.5;

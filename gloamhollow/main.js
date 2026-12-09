@@ -7,11 +7,11 @@ import {
   createApp, Z, clamp, makeStyle, font, FONT_UI, FONT_BOLD, scaleFont,
   createParticles, createTilemap, createMoverWorld, createPlatformer, createPilot, createRide, createVirtualInput, createCamera,
   createHero, createWind, createLife, bridgeLife, createCollider, defineEmitters,
-  createBlades, createHanger, materialId, createLamp, createAmbience, createCloudDrift, boxesOverlap,
+  createBlades, createHanger, materialId, liveStyle, createLamp, createAmbience, createPainted, boxesOverlap,
 } from './engine/pixelcore.js';
 import { makeLevel, makeRoute } from './level.js';
 import { drawSprite } from './sprites.js';
-import { ART, FRAME, S, px, STACK, ENV, bake, ROCK, LICHEN, WARM, SHADE, BOLT, EYE, SKIN, COAT, LEGS, HAIR, SCARF, STAR, LAMP_COLOR, BOLT_COLOR } from './art.js';
+import { ART, MIST, mistArt, RIFT, FRAME, S, px, STACK, ENV, bake, ROCK, LICHEN, WARM, SHADE, BOLT, EYE, SKIN, COAT, LEGS, HAIR, SCARF, STAR, LAMP_COLOR, BOLT_COLOR } from './art.js';
 
 // ---- the hero: a body plan with game states, a face and a scarf ----------------------------------------------------
 let groundUnder = (/** @type {number} */ _x, /** @type {number} */ _y) => NaN;
@@ -24,13 +24,22 @@ const GLOAM_FEEL = { BODY_W: 12, BODY_H: 14, RUN_MAX: 50, RUN_ACCEL: 380, RUN_DE
 // how a gloamling is animated: poses are HELD for 4 ticks (15 a second, like hand-drawn frames) while it moves every tick
 const POOL = 56, RISE = 40, FORM = 14, MELT = 46, HOLD_TICKS = 4, TAU = Math.PI * 2;
 const S_EYE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 255, emisGI: 0, outline: null, shade: 'flat' });
-// the painted actors: lit like everything else, flat-shaded (the painting holds their form), no extra outline
-// receive < 1: the painted figures already carry their light and shade, so the key and the lamps only add a share of
-// themselves on top of the fill. At full share a lantern drove every pale px of the kid into the lit clamp, one flat tone.
-const ACTOR_MAT = materialId({ receive: 0.25 });
+// the painted actors: lit like everything else through their drawn normals (sprites.js), no extra outline.
+// receive 0.15: the painted figures already carry their light and shade, so the key, the bounce and the lamps only add
+// that share on top of the fill. At 0.25 a lantern a few px over the kid's head still drove every pale px (hair, skin,
+// scarf) past the clamp into one flat peach. The normals and lights.normal 0.75 (art.js) put what light they get on
+// the side that faces it, so the hair stays white on the far side of a lamp
+const ACTOR_MAT = materialId({ receive: 0.15 });
 const S_SPRITE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat', mat: ACTOR_MAT });
 const S_GSPRITE = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat', mat: ACTOR_MAT });
 /** which painted frame the lamplighter shows @param {any} A anim @param {number} tick @param {number} flash @returns {[any, number]} */
+// the scarf end of the standing kid in the night breeze: a slow wave runs down it, gusting; 0 at the shoulder, up to
+// 1–2 px at the tip, always away from the body (a fast wave combed it into fingers) (sprites.js drawSprite sway)
+let swayT = 0;
+const SWAY = (/** @type {number} */ row) => {
+  const gust = 0.55 + 0.45 * Math.sin(swayT * 0.6) * Math.sin(swayT * 0.23 + 1);
+  return Math.round(Math.min(1, row / 8) * gust * (0.75 + 0.75 * Math.sin(swayT * 2.2 - row * 0.16)));   // a slow wave: rows move together
+};
 function heroFrame(A, tick, flash) {
   if (A.state === 'climb') return [ART.hero_climb, Math.floor(A.y / 5) % 4];          // back view; hand over hand as it climbs
   if (A.state === 'jump') return [ART.hero_acts, 2];
@@ -68,6 +77,9 @@ function gloamEye(b, f, x, y, flip, drop) {
 const S_BOLT = makeStyle({ z: Z.ACTOR - 0.01, occ: 0, emis: 255, emisGI: null, outline: null, shade: 'flat' });
 const S_DECK = makeStyle({ z: Z.PROP, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
 const S_RUNE = makeStyle({ z: Z.PROP, occ: 0, emis: 200, emisGI: null, outline: null, shade: 'flat' });
+// a live rift: a seam of violet light in the ground that breathes (its own glow swings; the light it casts stays a
+// constant dim level, so the ground round it does not flicker)
+const S_RIFT = liveStyle({ z: Z.SURFACE - 0.004, occ: 0, emis: 0, emisGI: 40, outline: null, shade: 'flat' });
 const BIG = scaleFont(FONT_BOLD, 2);
 const TEXT = 0xcfe0e0, DIM = 0x7c96a0, GOLD = 0xffd9a0;
 
@@ -104,10 +116,17 @@ function gameScene(app) {
   const amb = life.add(createAmbience(ps, [
     ...lanterns.map((k) => ({ source: 'light', lamp: k.lamp, emit: 'motes', colors: [WARM[3], WARM[2]], rate: 3 })),
     { source: 'light', lamp: beacon, emit: 'embers', colors: [WARM[4], WARM[2], WARM[1]], rate: 9 }], { seed }));
-  life.add(createCloudDrift({ x: 0, y: Math.round(H * 0.1), w: W * 2, h: Math.round(H * 0.3), count: 10, speed: S.len(5), kind: 'wisp', size: [px(40), px(90)],
-    colors: [ROCK[4], ROCK[5], ROCK[6]], plane: STACK.planes[1], seed }));
-  life.add(createCloudDrift({ x: 0, y: Math.round(H * 0.42), w: W * 3, h: Math.round(H * 0.4), count: 14, speed: -S.len(7), kind: 'wisp', size: [px(50), px(120)],
-    colors: [ROCK[5], ROCK[6], ROCK[7]], plane: STACK.planes[0], seed: seed + 2 }));
+  // (no drifting wisps over the sky: the painting has its own clouds, and the engine's thin wisps read as stray lines)
+  // painted mist drifting through the mid layer at the foot of the formations (art/prompts/mist.txt): each bank moves in
+  // whole px inside the baked layer, so it is lit, hazed and fogged as the layer is, and wraps round its width
+  const MID = B.baked.buffers.mid, mists = MIST.frames.map((f, i) => {
+    const k = life.add(createPainted({ layer: MID, name: 'mid', art: mistArt(i, STACK.planes[0].z - 0.006), plane: STACK.planes[0], x: 0, y: 0 }));
+    return { k, w: f.w, x0: (i + 0.3) * (MID.w + f.w) / MIST.frames.length, y: Math.round(MID.h * (0.46 + 0.07 * (i % 3))), v: S.len(2.5 + 1.5 * (i % 2)) * (i % 2 ? -1 : 1) };
+  });
+  const driftMist = (/** @type {number} */ t) => {
+    for (const m of mists) { const span = MID.w + m.w, x = ((m.x0 + m.v * t) % span + span) % span - m.w / 2; m.k.moveTo(Math.round(x), m.y); }
+  };
+  driftMist(0);
   life.add(createAmbience(ps, [{ source: 'view', emit: 'spores', colors: [LICHEN[6], BOLT[1]], rate: 5 }], { seed: seed + 3 }));
   const bridge = bridgeLife(app.events, life, {
     land: { burst: ['dust', 5, -90], disturb: [px(10), S.len(60)] }, jump: { burst: ['dust', 3, -90] },
@@ -226,6 +245,7 @@ function gameScene(app) {
           r.left--; r.cd = 1.7;
         }
       } else if (!G.dead && !G.won && r.left > 0 && r.cd <= 0 && gloams.length < 4 && hx > r.x - 170 && hx < r.x - 30 && !lampLit(r.x, r.y)) r.tell = POOL;
+      if (r.left > 0 && r.tell === 0 && (G.tick + r.x) % 47 === 0 && !lampLit(r.x, r.y)) ps.burst(WISP, r.x + ((G.tick >> 3) % 9) - 4, r.y - 1, 1);   // it smokes
     }
     for (let i = gloams.length - 1; i >= 0; i--) {
       const g = gloams[i], a = g.ctl.anim, vi = g.vi; g.age++;
@@ -260,6 +280,7 @@ function gameScene(app) {
     }
     if (G.won === 2) while (gloams.length) undo(gloams[0], true);
 
+    driftMist(G.tick / 60);
     life.update(dt, cam);
     ps.update(dt, col, wind.sample);
     if (!G.dead) cam.update(dt, aim());
@@ -284,6 +305,12 @@ function gameScene(app) {
     render(/** @type {any} */ r) {
       const t = r.time, fx = r.fx, b = r.batch;
       life.draw(b, 0, r.camera);
+      for (const q of rifts) {                                         // the seam of a rift that still holds gloamlings
+        if (q.left <= 0 || lampLit(q.x, q.y)) continue;
+        const k = 0.5 + 0.5 * Math.sin(t * 1.4 + q.x * 0.37), w = RIFT.seam;
+        S_RIFT.emis = Math.round(60 + 120 * k + (q.tell > 0 ? 60 : 0)); b.style(S_RIFT);
+        for (let i = 0; i < w.length; i += 3) b.rect(q.x + w[i], q.y + 1 + w[i + 1], w[i + 2], 1, i % 2 ? RIFT.hot : RIFT.glow);
+      }
       for (const q of rifts) if (q.tell > 0) {                         // the dark gathering: the ink puddle, wobbling
         const hq = Math.floor((POOL - q.tell) / HOLD_TICKS);
         b.style(S_GSPRITE); drawSprite(b, ART.gloam_rise, 0, q.x, q.y + 1, false, { drop: hq % 2 ? 0 : 1, clip: q.y + 2 });
@@ -318,7 +345,9 @@ function gameScene(app) {
       if (!G.dead) {                                                 // the lamplighter carries a little light of their own
         const [HA, hi] = heroFrame(hero.anim, G.tick, G.flash);
         const rung = hero.anim.state === 'climb' ? L.ladders.find((d) => Math.abs(d.x + 4 - hero.anim.x) < 10) : null;   // on a ladder: on its centre line
-        b.style(S_SPRITE); drawSprite(b, HA, hi, rung ? rung.x + 4 : hero.anim.x, hero.anim.y + 1, hero.anim.state !== 'climb' && hero.anim.facing < 0);
+        swayT = t;
+        b.style(S_SPRITE); drawSprite(b, HA, hi, rung ? rung.x + 4 : hero.anim.x, hero.anim.y + 1, hero.anim.state !== 'climb' && hero.anim.facing < 0,
+          HA === ART.hero_acts && hi <= 1 ? { sway: SWAY } : undefined);   // standing: the scarf end lifts in the breeze
         r.addLight({ x: hero.anim.x, y: hero.anim.y - 18, color: [0.85, 0.92, 1], intensity: 0.3, radius: px(44), kind: 'spark' });
       }
       life.draw(b, 1);

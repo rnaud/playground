@@ -1,0 +1,7 @@
+Convert the attached character sprite sheet into its tangent-space NORMAL MAP, the kind used for 2D sprite lighting in game engines (OpenGL convention: red = surface facing right, green = surface facing UP, blue = facing the viewer; a flat surface facing the viewer is the colour #8080FF).
+
+CRITICAL: keep exactly the same composition, framing, size and proportions as the attached image. Every pose, every limb, the hair, the coat, the scarf, the boots, the staff and every silhouette must stay in exactly the same position and shape, pixel for pixel, as if traced. Do not add, remove, move or redraw anything. Only replace the colours with surface-direction colours.
+
+Read the real 3D form of each figure: the head and the hair are a rounded sphere (the top faces up, the sides face left and right), arms, legs and the staff are cylinders, the torso and the coat are a rounded barrel with soft folds, the scarf and coat tails are curved cloth, the boots are rounded. Shade every form smoothly from its centre to its silhouette, so the edges of each body part turn away from the viewer. Ignore the painted lighting and colours: a dark colour is not a hole, a bright highlight is not a ridge.
+
+Every area that is the solid flat BACKGROUND colour of the attached image (the empty space around the figures) must become solid flat #8080FF. No text, no labels, no borders, no shading, no lighting, only the normal map.

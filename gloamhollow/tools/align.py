@@ -6,7 +6,7 @@ which way green points (top edges must face up) and writes the normal map at the
 (r = right, g = up), renormalised. Exit status 2 when the fit is too poor to use."""
 import sys, argparse, numpy as np
 from PIL import Image
-ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('nrm'); ap.add_argument('out'); ap.add_argument('--key', action='store_true')
+ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('nrm'); ap.add_argument('out'); ap.add_argument('--key', nargs='?', const='magenta', default='', help='silhouettes against the key colour: magenta (default) or green')
 ap.add_argument('--min', type=float, default=0.35)
 a = ap.parse_args()
 S = Image.open(a.src).convert('RGB'); W, H = S.size
@@ -19,6 +19,7 @@ def edges(m):
 def small(img, f): return np.asarray(img.resize((max(1, img.width // f), max(1, img.height // f)), Image.BOX)).astype(np.float32) / 255
 def feat_src(f):
     x = small(S, f)
+    if a.key == 'green': return ((x[..., 1] - np.maximum(x[..., 0], x[..., 2])) < 0.3).astype(np.float32)
     if a.key: return ((np.minimum(x[..., 0], x[..., 2]) - x[..., 1]) < 0.3).astype(np.float32)
     return edges(lum(x))
 def feat_nrm(img, f):

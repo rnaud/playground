@@ -10,6 +10,7 @@
 //                flags1 (polygon edge mask 0..15 | 16 = chain segment | 32 = line endpoints swapped)
 //   a_outline    outline rgb, a = material id (gfx/material.js; 0 and 255 = plain shading)
 //   a_param      reference half-width for 'round'/'bevel' shading (px)
+//   shade 3      (rectN) the normal itself, in g1.xy
 //
 // Coverage rules
 //   * circle / ellipse      inclusive, unbiased → perfectly symmetric shapes
@@ -276,6 +277,7 @@ void main() {
   vec2 nrm = vec2(0.0);
   if (shade == 1) nrm = g * clamp(1.0 + d / max(R, 0.5), 0.0, 1.0);
   else if (shade == 2) nrm = g * clamp(1.0 + d / min(max(R, 0.5), BEVEL_W), 0.0, 1.0);
+  else if (shade == 3) nrm = v_g1.xy;   // given per primitive (Batch.rectN)
 
   float z = float(v_style.x) / 255.0;
   o_albedo = vec4(col, v_color.a);
