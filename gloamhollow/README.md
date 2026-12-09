@@ -35,10 +35,12 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh-->  asset
   sheets), prints the fit, rejects a poor one, and checks that green points up on the tops of things (OpenGL
   convention; none needed flipping). The fitted maps go to the git-ignored `art/normals/`. `slice.py --normals` and
   `bg.py --normals` cut and scale them exactly like the colour art, into `assets/*_n.png`. In `art.js`, `mapNormal`
-  lays them over a third of the engine's own shape normals, with the slopes 1.6× steeper than drawn (`?ngain=`), and
-  mirrors red on the mirror-tiled backdrop tiles. Now the arches light as cylinders and each stone has a lit top and a
-  shaded seam. The thorns and arcs drawn on the play plane have no drawn map and fall back to `bumpNormals`, which
-  reads height from brightness. URL switches: `?normals=gen` (default), `?normals=lum` (brightness for everything),
+  lays them over a third of the engine's own shape normals and mirrors red on the mirror-tiled backdrop tiles. Now
+  the arches light as cylinders and each stone has a lit top and a shaded seam. The model draws some maps gentle
+  (ground, mean slope 0.33) and some steep (thorns and the mid paintings, 0.57), so at load each map gets its own gain
+  to bring its mean slope to 0.5 (`?ngain=`). With one gain for all, the steep ones hit the tilt cap and whole arches
+  turned to cyan glare under the moon and the spark. Without a drawn map, `bumpNormals` reads height from brightness.
+  URL switches: `?normals=gen` (default), `?normals=lum` (brightness for everything),
   `?normals=shape` (engine shape normals only), and `?view=normal` to see the normal buffer. Sprites, the moving
   slab included, stay flat-shaded, because the lit batch has no per-pixel normals.
 - **Figures under the lanterns.** The sprites take only a quarter of the key, bounce and lamp light on top of their
@@ -50,9 +52,16 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh-->  asset
   them and stores `ex`/`ey`.
 - **Sky:** `bg.py --smooth` blurs the gradient (not the moon or cloud edges) before quantising, so the model's dither
   no longer turns into dotted bands under the palette.
-- **Waiting on credits:** prompts for `thorns`, `bg_mid2`, `bg_mid3`, `gloam_rise`, `gloam_melt` and `hero_hurt` are in
-  `art/prompts/`, but they have not been generated yet (the Gemini project's prepaid credits ran out). `lantern.txt`
-  is there too, but the lantern from the props sheet is used instead.
+- **Play-plane thorns** come from two sheets (`thorns_l`, `thorns_s`, from `thorns.txt`, with drawn normals). Each
+  spike takes the small sheet when that is tall enough, else the large one, and is only ever scaled down, so it
+  keeps its pixels. The two arch frames are scaled to span their gap.
+- **Mid layer:** `bg_mid`, `bg_mid2` and `bg_mid3` sit side by side. Each is cut at its emptiest column near the
+  edges, so the seams fall between formations and the layer no longer repeats one painting.
+- **Gloamlings** rise from the rift in 6 painted frames (`gloam_rise`; frame 0 wobbles as the tell) and melt in 5
+  (`gloam_melt`). **The kid** has a landing crouch after a long fall and a 5-frame fall-over death (`hero_hurt`),
+  which blinks out at the end.
+- Spark bolts light their surroundings more softly (0.85, the burst 1.05), so a shot no longer bleaches the thorns.
+- `lantern.txt` is in the prompts, but the lantern from the props sheet is used instead.
 - The painted albedo already holds the night, so the ambient light is near neutral and cool. Night-level fill made
   it mud.
 

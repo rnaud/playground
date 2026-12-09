@@ -2,9 +2,9 @@
 // Gloamhollow — palette, plane stack, the baked world and its light. Albedo holds material only; the engine lights it.
 import {
   setFrame, bakeScene, layerStack, Z, OCC_CAST, mergeEnv, withUrlEnv, keyLight,
-  rampFrom, buildPalette, registerPalette, hexToLinear, mixRamps, valueNoise, hash1,
+  rampFrom, buildPalette, registerPalette, hexToLinear, mixRamps, hash1,
   shapeRect, shapePoly, shapeOp, shapeEdge, shapeFill, shapeFn, shapeMask, shapeProfile, shapeCurve,
-  formPlane, formRound, formBevel, formRelief, patternOf, patternSum, paintSurface, bakeOcclusion,
+  formPlane, formBevel, formRelief, patternOf, patternSum, paintSurface, bakeOcclusion,
   skyGradient, starField, lampTones,
 } from './engine/pixelcore.js';
 import { TILE_PX, floorY } from './level.js';
@@ -12,8 +12,8 @@ import { loadImg, loadAtlas, pixelAt } from './sprites.js';
 
 // ---- the painted art (Nano Banana 3 → tools/build.sh): backdrops, the ground swatch, props, the actors' atlases ---
 export const ART = Object.fromEntries(await Promise.all([
-  ...['bg_sky', 'bg_far', 'bg_mid', 'ground'].map(async (n) => [n, await loadImg(n)]),
-  ...['hero_run8', 'hero_climb', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab', 'lantern'].map(async (n) => [n, await loadAtlas(n)]),
+  ...['bg_sky', 'bg_far', 'bg_mid', 'bg_mid2', 'bg_mid3', 'ground'].map(async (n) => [n, await loadImg(n)]),
+  ...['hero_run8', 'hero_climb', 'hero_acts', 'thorns_l', 'thorns_s', 'gloam', 'gloam_rise', 'gloam_melt', 'hero_hurt', 'post', 'plinth', 'wall', 'slab', 'lantern'].map(async (n) => [n, await loadAtlas(n)]),
 ]));
 const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets/palette.json', import.meta.url))).json());
 // where the painted art's normals come from (A/B on the URL): gen = the normal maps Nano Banana 3 drew for each painting
@@ -22,20 +22,29 @@ const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const NORMALS = Q.get('bump') === '0' ? 'shape' : Q.get('normals') || 'gen';
 const BUMP = NORMALS !== 'shape';
-/** how hard the drawn normals tilt (the model draws gentle slopes; ?ngain=1 = as drawn) */
-const NGAIN = +(Q.get('ngain') || 1.6);
+/** the mean slope every drawn map is brought to (?ngain=): the model draws some maps gentle (the ground, 0.33) and some
+ * steep (the thorns and mid paintings, 0.57). One gain for all either left the ground flat or drove the steep ones into
+ * the tilt cap, where the moon and the spark turned whole arches into cyan glare */
+const NSLOPE = +(Q.get('ngain') || 0.5);
 const NMAP = Object.fromEntries(NORMALS !== 'gen' ? [] : await Promise.all(
-  ['bg_far', 'bg_mid', 'ground', 'post', 'plinth', 'wall'].map(async (n) => [n, await loadImg(`${n}_n`)])));
+  ['bg_far', 'bg_mid', 'bg_mid2', 'bg_mid3', 'ground', 'post', 'plinth', 'wall', 'thorns_l', 'thorns_s'].map(async (n) => {
+    const N = /** @type {any} */ (await loadImg(`${n}_n`)), d = N.data;
+    let sum = 0, cnt = 0;
+    for (let j = 0; j < d.length; j += 4) if (d[j + 3] > 127) { sum += Math.hypot(d[j] - 128, d[j + 1] - 128) / 127; cnt++; }
+    N.gain = NSLOPE / Math.max(0.1, sum / Math.max(1, cnt));
+    return [n, N];
+  })));
 /**
  * Set one px's normal from a normal map (OpenGL: r = right, g = up; the engine's y points down), on top of `keep` ×
  * the normal already there (the silhouette bevel, the ground's relief). @param {any} P @param {number} x @param {number} y
  * @param {import('./sprites.js').Img} N @param {number} nx0 @param {number} ny0 px in the map @param {number} keep
  */
-function mapNormal(P, x, y, N, nx0, ny0, keep) {
+function mapNormal(P, x, y, N, nx0, ny0, keep, flipX = false) {
   if (nx0 < 0 || ny0 < 0 || nx0 >= N.w || ny0 >= N.h || !P.has(x, y)) return;
   const j = (ny0 * N.w + nx0) * 4, d = N.data; if (d[j + 3] < 128) return;
   const i = (y * P.w + x) * 4, U = P.aux;
-  let nx = keep * (U[i + 2] - 128) / 127 + NGAIN * (d[j] - 128) / 127, ny = keep * (U[i + 3] - 128) / 127 - NGAIN * (d[j + 1] - 128) / 127;
+  const g = /** @type {any} */ (N).gain ?? 1;
+  let nx = keep * (U[i + 2] - 128) / 127 + g * (flipX ? 128 - d[j] : d[j] - 128) / 127, ny = keep * (U[i + 3] - 128) / 127 - g * (d[j + 1] - 128) / 127;
   const m = Math.hypot(nx, ny); if (m > 0.92) { nx *= 0.92 / m; ny *= 0.92 / m; }
   U[i + 2] = Math.round(nx * 127 + 128); U[i + 3] = Math.round(ny * 127 + 128);
 }
@@ -114,12 +123,42 @@ function tintGround(P, depth, x0, y0, w, h, rockOnly = 0, normals = false) {
 }
 /** a sliced prop, its foot at (cx, footY); `bump` false when a later pass over the layer gives it its normals
  * @param {any} P @param {any} A @param {number} cx @param {number} footY @param {boolean} [bump] */
-function paintProp(P, A, cx, footY, N = null) {
-  const f = A.frames[0], x0 = Math.round(cx - f.w / 2), y0 = footY - f.h;
-  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const c = pixelAt(A.img, f.x + x, f.y + y); if (c >= 0) P.put(x0 + x, y0 + y, c); }
-  P.computeNormals(x0 - 1, y0 - 1, f.w + 2, f.h + 2, 2);
-  if (!N) { bumpNormals(P, x0, y0, f.w, f.h, 4.5, 0.6); return; }
-  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) mapNormal(P, x0 + x, y0 + y, N, f.x + x, f.y + y, 0.3);
+function paintProp(P, A, cx, footY, N = null, o = {}) {
+  // o.i = frame, o.scale ≤ 1 = drawn smaller (nearest px of the cell it covers), o.flip = mirrored (its normals too)
+  const f = A.frames[o.i ?? 0], k = Math.min(1, o.scale ?? 1), w = Math.max(1, Math.round(f.w * k)), h = Math.max(1, Math.round(f.h * k));
+  const x0 = Math.round(cx - w / 2), y0 = footY - h, fl = !!o.flip;
+  const sx = (/** @type {number} */ x) => f.x + Math.min(f.w - 1, Math.floor(((fl ? w - 1 - x : x) + 0.5) / k)), sy = (/** @type {number} */ y) => f.y + Math.min(f.h - 1, Math.floor((y + 0.5) / k));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = pixelAt(A.img, sx(x), sy(y)); if (c >= 0) P.put(x0 + x, y0 + y, c); }
+  P.computeNormals(x0 - 1, y0 - 1, w + 2, h + 2, 2);
+  if (!N) { bumpNormals(P, x0, y0, w, h, 4.5, 0.6); return; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mapNormal(P, x0 + x, y0 + y, N, sx(x), sy(y), 0.3, fl);
+}
+/**
+ * Several paintings of one layer side by side across it, each cut at its emptiest column near either end (a gap
+ * between clusters), so the joins fall where there is only sky and the rubble along the bottom.
+ * @param {any} L @param {import('./sprites.js').Img[]} ims @param {(import('./sprites.js').Img | null)[]} Ns
+ */
+function paintStrip(L, ims, Ns) {
+  const cuts = ims.map((im) => {
+    const occ = new Float32Array(im.w), top = Math.round(im.h * 0.72);
+    for (let x = 0; x < im.w; x++) for (let y = 0; y < top; y++) if (pixelAt(im, x, y) >= 0) occ[x]++;
+    const best = (/** @type {number} */ a, /** @type {number} */ b) => { let m = a; for (let x = a; x < b; x++) if (occ[x] < occ[m]) m = x; return m; };
+    return [best(0, Math.round(im.w * 0.2)), best(Math.round(im.w * 0.8), im.w)];
+  });
+  for (let k = 0, X = 0; X < L.w; k++) {
+    const n = k % ims.length, im = ims[n], N = Ns[n], [c0, c1] = cuts[n], y0 = L.h - im.h;
+    for (let x = c0; x < c1 && X + x - c0 < L.w; x++) for (let y = 0; y < im.h; y++) {
+      const c = pixelAt(im, x, y); if (c >= 0) L.put(X + x - c0, y0 + y, c);
+    }
+    X += c1 - c0;
+  }
+  L.computeNormals(0, 0, L.w, L.h, 2);
+  for (let k = 0, X = 0; X < L.w; k++) {
+    const n = k % ims.length, im = ims[n], N = Ns[n], [c0, c1] = cuts[n], y0 = L.h - im.h;
+    if (!N) bumpNormals(L, X, y0, c1 - c0, im.h, 3);
+    else for (let x = c0; x < c1 && X + x - c0 < L.w; x++) for (let y = 0; y < im.h; y++) mapNormal(L, X + x - c0, y0 + y, N, x, y, 0.3);
+    X += c1 - c0;
+  }
 }
 
 export const FRAME = { width: 400, height: 300 };
@@ -160,35 +199,6 @@ const ZBACK = Z.WALL;                                             // things behi
 /** a rock material on a ramp step @param {number} body @param {string} kind @param {number[]} cell @param {number} seed @param {Record<string, any>} [more] */
 const rock = (body, kind, cell, seed, more) => ({ ramp: ROCK, body, pattern: patternOf(kind, { cell, seed }), wear: 0.25, seed, ...more });
 
-/**
- * A stone thorn: a tapered profile that leans, a cone form, streaks along its length. The one recurring mass of this
- * world, varied in height, width and lean per instance.
- * @param {any} pb @param {number} cx foot centre @param {number} footY @param {number} h @param {number} w foot width
- * @param {number} lean px the tip is off the foot (+ = right) @param {number} seed @param {any} mat @param {number} [z]
- */
-function thorn(pb, cx, footY, h, w, lean, seed, mat, z) {
-  const half = (/** @type {number} */ t) => 1 + (w / 2) * t ** 1.4;
-  const sh = shapeEdge(shapeProfile(cx, footY - h, h, half, { lean: (t) => lean * (1 - t) ** 1.8 }), { kind: 'wobble', amp: 1, seed });
-  paintSurface(pb, sh, formRound({ of: 'cone', box: [sh.x, sh.y, sh.w, sh.h] }), mat, { z });
-}
-
-/**
- * A bramble arc: a tapered stroke that springs from the ground, bows over and comes down again, with a few spurs.
- * @param {any} pb @param {number} x0 @param {number} footY @param {number} span @param {number} rise @param {number} th
- * @param {number} seed @param {any} mat @param {number} [z]
- */
-function arc(pb, x0, footY, span, rise, th, seed, mat, z) {
-  const skew = (hash1(seed, 3) - 0.5) * 0.3, pts = [];
-  for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push([x0 + span * (t + skew * Math.sin(t * Math.PI)), footY + 4 - rise * Math.sin(t * Math.PI) ** 0.8]); }
-  let sh = shapeCurve(pts, { width: (t) => Math.max(2, th * (1 - 0.75 * t)) });
-  for (let k = 0; k < 4; k++) {                                     // spurs along its back, leaning the way it grows
-    const t = 0.18 + 0.18 * k + 0.06 * hash1(seed + k, 5), bx = x0 + span * (t + skew * Math.sin(t * Math.PI)), by = footY + 4 - rise * Math.sin(t * Math.PI) ** 0.8;
-    const len = th * (2.2 - 1.2 * t), w = Math.max(2, th * 0.5 * (1 - 0.5 * t));
-    sh = shapeOp(sh, shapePoly([bx - w, by, bx + w, by, bx + w * 1.5 * Math.sign(span), by - len]), 'or');
-  }
-  paintSurface(pb, sh, formRelief({ shape: sh, round: Math.max(2, th * 0.5), seed }), mat, { z });
-}
-
 /** @param {ReturnType<typeof import('./level.js').makeLevel>} L @param {number} seed @param {[number, number]} view */
 export function bake(L, seed, view) {
   /** @type {number[]} */ let stars = [];
@@ -207,31 +217,37 @@ export function bake(L, seed, view) {
       { name: 'far', paint(ctx) { paintBackdrop(ctx.layers.far, ART.bg_far, 160, NMAP.bg_far); } },   // the painted ridge of spires and arches
       { name: 'mid', paint(ctx) {                                  // the painted giant thorns and bramble arches
         const M = ctx.layers.mid;
-        M.brush({ occ: 0 }); paintBackdrop(M, ART.bg_mid, 0, NMAP.bg_mid);
+        M.brush({ occ: 0 }); paintStrip(M, [ART.bg_mid, ART.bg_mid2, ART.bg_mid3], [NMAP.bg_mid, NMAP.bg_mid2, NMAP.bg_mid3].map((n) => n ?? null));
       } },
       { name: 'surface', paint(ctx) {
         const P = ctx.layers.surface, s = /** @type {NonNullable<typeof ctx.surface>} */ (ctx.surface);
-        // back thorns on the play plane (occ 0: lantern light lands on them), kept off the lantern and beacon posts
+        // back thorns on the play plane (painted: thorns.jpg; occ 0: lantern light lands on them), kept off the lantern
+        // and beacon posts. Each picks one of five thorns, a height, a facing, and the smaller cut when it fits it
+        P.brush({ z: ZBACK, occ: 0 });
+        const prop = (/** @type {number} */ i, /** @type {number} */ want, /** @type {'h'|'w'} */ by) => {   // the cut that is not scaled up
+          const sm = ART.thorns_s.frames[i], big = by === 'h' ? sm.h : sm.w;
+          return want <= big ? [ART.thorns_s, NMAP.thorns_s, want / big] : [ART.thorns_l, NMAP.thorns_l, want / (by === 'h' ? ART.thorns_l.frames[i].h : ART.thorns_l.frames[i].w)];
+        };
         for (let i = 0, x = px(60); x < s.w - px(30); i++) {
           const col = Math.floor(x / TILE_PX), fy = floorY(col);
           const clear = L.lanterns.every((q) => Math.abs(q.x - x) > px(34)) && Math.abs(L.beacon.x - x) > px(60);
           if (fy === fy && clear) {
-            const h = px(50) + Math.round(hash1(i, seed + 9) * px(110)), w = Math.round(h * (0.16 + 0.1 * hash1(i + 5, seed)));
-            thorn(P, x, fy + 2, h, w, Math.round((hash1(i + 8, seed) - 0.4) * h * 0.45), seed + 900 + i,
-              rock(9, 'streaks', [px(3), px(26)], seed + 900 + i, { occ: 0 }), ZBACK);
+            const fi = Math.floor(hash1(i + 3, seed + 9) * 5), h = px(50) + Math.round(hash1(i, seed + 9) * px(110));
+            const [A, N, k] = prop(fi, h, 'h');
+            paintProp(P, A, x, fy + 3, N, { i: fi, scale: k, flip: hash1(i + 8, seed) < 0.5 });
           }
           x += px(70) + Math.round(hash1(i + 2, seed + 9) * px(120));
         }
         for (let i = 0, x = px(120); x < s.w - px(80); i++) {        // low bramble arcs behind the path
           const col = Math.floor(x / TILE_PX), fy = floorY(col), span = px(60) + Math.round(hash1(i, seed + 80) * px(70));
-          if (fy === fy && floorY(Math.floor((x + span) / TILE_PX)) === fy && L.lanterns.every((q) => Math.abs(q.x - x - span / 2) > span / 2 + px(20)))
-            arc(P, x, fy, span, px(30) + Math.round(hash1(i + 1, seed + 80) * px(50)), px(6), seed + 80 + i, rock(8, 'none', [8, 8], seed + i, { occ: 0 }), ZBACK);
+          if (fy === fy && floorY(Math.floor((x + span) / TILE_PX)) === fy && L.lanterns.every((q) => Math.abs(q.x - x - span / 2) > span / 2 + px(20))) {
+            const fi = 5 + (i % 2), [A, N, k] = prop(fi, span, 'w');
+            paintProp(P, A, x + span / 2, fy + 3, N, { i: fi, scale: k, flip: hash1(i + 4, seed + 80) < 0.5 });
+          }
           x += span + px(90) + Math.round(hash1(i + 2, seed + 80) * px(220));
         }
-        tintGround(P, (_x, y) => 30 + (y % 40), 0, 0, s.w, s.h);       // the thorns and arcs in the swatch's slate
-        bumpNormals(P, 0, 0, s.w, s.h, 5, 0.35);                          // no drawn map for them: normals from their brightness
         for (const q of L.lanterns) {                                // a broken waystone wall behind each lantern: its light lands here
-          P.brush({ z: ZBACK, occ: 0 }); paintProp(P, ART.wall, q.x - 2, q.y + 3, NMAP.wall);
+          paintProp(P, ART.wall, q.x - 2, q.y + 3, NMAP.wall);
         }
         // the ground from the grid: a relief body in its own shade, an up-facing lichen crust on top
         const body = shapeMask(s.solid, s.w, s.h);
