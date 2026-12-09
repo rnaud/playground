@@ -1,0 +1,7 @@
+Original 2D side-scrolling run-and-gun arcade game sprite art, 1990s Neo Geo arcade pixel-art look: bold dark outlines, chunky readable shapes, rich cel shading with 3-4 tones per material, slightly chibi proportions (big head ~1/3 of body height, oversized hands and boots), comedic and energetic, exaggerated poses with strong squash and stretch. Large simple shapes and high contrast so it still reads when downscaled to 64 pixels tall.
+
+Use the attached image as the exact character model: the same comedic grey-green uniformed soldier with round helmet and bolt-action rifle, same face, colours and proportions. Plain uniform with no insignia, no badges, no emblems.
+
+Facing LEFT. A single row of 6 frames of a looping run cycle, rifle held diagonally across the chest with both hands, upper body nearly the same in every frame, only the legs change plus a small bob: 1) contact, front leg extended heel down, 2) down, knees bent, 3) push off, rear knee high, 4) contact with the other leg forward, 5) down, 6) push off with the other leg. Every frame visibly different in the legs.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor line, no cast shadows, no text, no labels, no numbers, no grid lines, no frame borders. Generous empty magenta margin around each pose so no two poses touch or overlap. All poses at exactly the same scale, feet on one shared baseline, facing right.

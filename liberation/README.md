@@ -17,6 +17,8 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh (slice.py
 5. **Backgrounds** are keyed (for the sky), downscaled to screen height and palette-reduced by `bg.py`. In the game, layers are mirror-tiled, so the edges always meet.
 6. **Safety filter:** prompts that named the real 1944 army, or that included smoke and planes over Paris, were blocked (`IMAGE_SAFETY`). Describing them as a "fictional occupying army" with "no insignia" passed. All uniforms and vehicles are free of emblems.
 
+7. **Grounding and motion.** The first ground was a flat wall of cobbles, so the characters looked pasted on. It's now a street seen from slightly above, with decor on the sidewalk, cover on the road, and a pixel blob shadow under everyone. The first run sheet looped only 3 distinct frames, and the gun jumped between hip and chest. The run is now 6 frames whose prompt fixes the upper body so only the legs move. The muzzle flash is drawn at a gun tip that `slice.py` measures in each frame, so you can run and shoot. Explosions (8 frames), smoke, dust and bullet impacts are authored sprite sheets, not rectangles. Effect sheets are cut with `--bands` (empty row bands, then column gaps) and `--cols` (even cells), because their faint wisps break blob detection.
+
 To rebuild after editing prompts:
 
 ```

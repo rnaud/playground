@@ -1,0 +1,5 @@
+Sprite sheet of special effects for a 1990s Neo Geo arcade run-and-gun game, hand-drawn pixel art with bold shapes and cel shading, bright and punchy like classic arcade effects.
+
+Exactly two rows. Row 1: 8 frames of a big cartoon grenade explosion animation, flat bottom as if it happens on the ground: 1) white flash, 2) yellow fireball bursting upward, 3) large orange fireball with flying debris, 4) biggest fireball rolling upward into a mushroom shape with black smoke edges, 5) fire turning into dark smoke, 6) dark grey smoke billowing upward with embers, 7) thinning smoke, 8) faint wisps. Row 2: 5 frames of a rising dark grey smoke puff, round and billowy, growing and fading.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no text, no labels, no grid lines. Big empty gaps between every effect so none touch.

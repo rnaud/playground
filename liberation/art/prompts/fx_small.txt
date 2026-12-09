@@ -1,0 +1,5 @@
+Sprite sheet of special effects for a 1990s Neo Geo arcade run-and-gun game, hand-drawn pixel art with bold shapes and cel shading, bright and punchy like classic arcade effects.
+
+Exactly three rows. Row 1: 4 frames of a submachine gun muzzle flash seen from the side, pointing right: 1) small bright white-yellow star burst, 2) long spiky yellow-orange cone flash with white core, 3) wider flash with sparks, 4) fading small orange puff. Row 2: 5 frames of a bullet impact on stone: 1) tiny white flash, 2) star of yellow sparks, 3) sparks spreading with a small grey dust puff, 4) dust puff, 5) faint fading dust. Row 3: 5 frames of a soft grey-brown dust cloud puff kicked up from the ground by a landing foot: small, growing, rounded clumpy cloud, then fading into wisps.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no text, no labels, no grid lines. Big empty gaps between every effect so none touch.

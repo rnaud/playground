@@ -1,8 +1,8 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: one Resistance fighter, Montmartre to the Seine.
-import { drawText, drawTextC, textWidth } from './font.js?v=1';
-import { initAudio, sfx, startMusic, stopMusic, victoryTune, toggleMute } from './audio.js?v=1';
+import { drawText, drawTextC, textWidth } from './font.js?v=2';
+import { initAudio, sfx, startMusic, stopMusic, victoryTune, toggleMute } from './audio.js?v=2';
 
-const W = 480, H = 270, GROUND = 244, GRAV = 0.3;
+const W = 480, H = 270, GROUND = 236, GRAV = 0.3;
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
 function fit() {
@@ -13,7 +13,7 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 // ---------- assets
-const SHEETS = ['hero_idle', 'hero_run', 'hero_air', 'hero_die', 'enemy_a', 'enemy_b', 'officer', 'hostage', 'tank', 'boom', 'items', 'props'];
+const SHEETS = ['hero_idle', 'hero_run', 'hero_air', 'hero_die', 'enemy_a', 'enemy_b', 'officer', 'hostage', 'tank', 'boom', 'items', 'props', 'hero_run8', 'enemy_run', 'muzzle', 'impact', 'dust', 'boom2', 'smoke'];
 const S = {}, IMG = {};
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 function whiteOf(img) {
@@ -22,10 +22,10 @@ function whiteOf(img) {
 }
 async function load() {
   await Promise.all(SHEETS.map(async n => {
-    const [img, meta] = await Promise.all([loadImg(`assets/${n}.png?v=1`), fetch(`assets/${n}.json?v=1`).then(r => r.json())]);
+    const [img, meta] = await Promise.all([loadImg(`assets/${n}.png?v=2`), fetch(`assets/${n}.json?v=2`).then(r => r.json())]);
     S[n] = { img, white: whiteOf(img), f: meta.frames };
   }));
-  for (const n of ['bg_far', 'bg_street', 'bg_quai', 'ground']) IMG[n] = await loadImg(`assets/${n}.png?v=1`);
+  for (const n of ['bg_far', 'bg_street', 'bg_quai', 'ground2']) IMG[n] = await loadImg(`assets/${n}.png?v=2`);
 }
 
 // draw frame i of sheet at feet position (x,y). flip mirrors around the anchor.
@@ -122,11 +122,17 @@ function newPlayer(x) {
 // ---------- particles & effects
 function boom(x, y, big = 1) {
   parts.push({ k: 'boom', x, y, t: 0, big });
+  for (let i = 0; i < 2 + big * 2; i++) parts.push({ k: 'smoke', x: x + rnd(-14, 14) * big, y: y - rnd(20, 50) * big, vx: rnd(-0.3, 0.3), vy: rnd(-0.7, -0.3), t: -rnd(10, 22), life: rnd(50, 80), sc: big * rnd(0.8, 1.3) });
   for (let i = 0; i < 6 * big; i++) parts.push({ k: 'debris', x, y: y - 10, vx: rnd(-2.5, 2.5) * big, vy: rnd(-4, -1.5) * big, t: 0, life: rnd(30, 60), c: Math.random() < 0.5 ? '#3a2f2a' : '#8a7a6a' });
   quake = Math.max(quake, big > 1.5 ? 14 : 8); sfx.boom(big);
 }
 function sparks(x, y, n = 4, c = '#ffe27a') { for (let i = 0; i < n; i++) parts.push({ k: 'spark', x, y, vx: rnd(-2, 2), vy: rnd(-2.5, 0.5), t: 0, life: rnd(8, 16), c }); }
-function dust(x, y, n = 4) { for (let i = 0; i < n; i++) parts.push({ k: 'dust', x: x + rnd(-8, 8), y, vx: rnd(-0.6, 0.6), vy: rnd(-0.6, -0.1), t: 0, life: rnd(16, 28), r: rnd(2, 4) }); }
+function dust(x, y, n = 4) {
+  // one authored puff per side, flipped, drifting outward
+  const k = n >= 5 ? 2 : 1;
+  for (let i = 0; i < k; i++) parts.push({ k: 'dust', x: x + (i ? 6 : -6), y: y + 1, vx: i ? 0.25 : -0.25, vy: 0, t: 0, life: 15, flip: !i, sc: n >= 6 ? 1.3 : 1 });
+}
+function impact(x, y) { parts.push({ k: 'impact', x, y, t: 0, life: 10 }); }
 function popup(x, y, text, c = '#ffe27a') { popups.push({ x, y, text, c, t: 0 }); }
 function addScore(n, x, y) { score += n; if (x != null) popup(x, y, String(n)); }
 
@@ -134,7 +140,7 @@ function addScore(n, x, y) { score += n; if (x != null) popup(x, y, String(n)); 
 const HERO_H = 52;
 function playerBox() { const h = P.crouch && P.ground ? 34 : HERO_H; return { x0: P.x - 9, x1: P.x + 9, y0: P.y - h, y1: P.y }; }
 function killPlayer() {
-  if (P.dead || P.inv > 0 || state !== 'play') return;
+  if (P.dead || P.inv > 0 || P.god || state !== 'play') return;
   P.dead = 1; P.vy = -4.5; P.vx = -1.6 * P.face; P.ground = false; P.heavy = 0; sfx.hurt(); hitstop = 6; quake = 8;
 }
 function updatePlayer() {
@@ -196,15 +202,43 @@ function fireGun() {
   const heavy = P.heavy > 0;
   P.fireCd = heavy ? 5 : 9; P.shootT = 8;
   if (!pressed.fire && !heavy) P.fireCd = 12; // held fire with the Sten is slower than tapping
-  let dx = P.face, dy = 0, ox = P.face * 26, oy = P.crouch ? -20 : -33;
+  let dx = P.face, dy = 0, ox = P.face * 26, oy = P.crouch ? -20 : -33, baked = !P.crouch;
   if (P.up) { dx = 0; dy = -1; ox = P.face * 4; oy = -78; }
-  else if (keys.down && !P.ground) { dx = 0; dy = 1; ox = 0; oy = -10; }
+  else if (keys.down && !P.ground) { dx = 0; dy = 1; ox = 0; oy = -10; baked = false; }
+  else if (isRunning()) { const t = gunTip('hero_run8', runFrame()); ox = t.x - P.x; oy = t.y - P.y; baked = false; }
+  else if (P.crouch) { const t = gunTip('hero_air', 3); ox = t.x - P.x; oy = t.y - P.y; }
   const sp = heavy ? 8 : 7, spread = heavy ? rnd(-0.06, 0.06) : 0;
   const vx = dx * sp + (dy ? spread * sp : 0), vy = dy * sp + (dx ? spread * sp : 0);
   bullets.push({ mine: true, x: P.x + ox, y: P.y + oy, vx, vy, dmg: 1, heavy, life: 70 });
   if (heavy) { P.heavy--; sfx.heavy(); } else sfx.shot();
-  parts.push({ k: 'flash', x: P.x + ox, y: P.y + oy, t: 0, dir: dy ? (dy < 0 ? 'up' : 'down') : (dx > 0 ? 'r' : 'l'), big: heavy });
+  // standing and aiming-up frames already have a flash painted in; everything else gets the authored muzzle sprite
+  if (!baked || heavy) parts.push({ k: 'muzzle', x: P.x + ox, y: P.y + oy, t: 0, life: heavy ? 4 : 6, dir: dy ? (dy < 0 ? 'up' : 'down') : (dx > 0 ? 'r' : 'l'), big: heavy });
   parts.push({ k: 'shell', x: P.x, y: P.y + oy + 4, vx: -P.face * rnd(0.6, 1.4), vy: rnd(-2.5, -1.5), t: 0, life: 50 });
+}
+const runFrame = () => Math.floor(P.anim / 4) % 6;
+const isRunning = () => P.ground && P.vx && !P.crouch && !P.up && P.meleeT <= 0 && P.throwT <= 4;
+// world position of the gun muzzle in the current authored frame
+function gunTip(sheet, i) {
+  const f = S[sheet].f[i]; return { x: P.x + (f.tx - f.ax + 1) * P.face, y: P.y - (f.ay - f.ty) };
+}
+// soft pixel blob shadow on whatever surface is below, shrinking with height
+function shadow(x, y, rx, air = 0) {
+  const gy = propTop(x), k = Math.max(0.35, 1 - (gy - y) / 120), r = Math.round(rx * k), ry = Math.max(2, Math.round(r * 0.28));
+  ctx.fillStyle = `rgba(14,10,24,${0.42 * k})`;
+  const cx = Math.round(x - cam.x), cy = Math.round(gy - cam.y);
+  for (let j = -ry; j <= ry; j++) { const w = Math.round(r * Math.sqrt(1 - (j / (ry + 0.5)) ** 2)); ctx.fillRect(cx - w, cy + j, w * 2, 1); }
+  void air;
+}
+function drawShadows() {
+  if (!P.dead || P.dead < 120) shadow(P.x, P.y, P.ground && P.dead ? 22 : 14);
+  for (const e of ents) {
+    if (e.delay > 0 || e.mgnest) continue;
+    if (e.boss) shadow(e.x + 104, e.y, 104);
+    else if (e.enemy) shadow(e.x, e.y, e.dying && e.ground ? 24 : 13);
+    else if (e.k === 'hostage') shadow(e.x, e.y + (e.st === 'freed' ? 0 : 0), 13);
+    else if (e.k === 'item') shadow(e.x, e.y, 9);
+    else if (e.k === 'grenade') shadow(e.x, e.y, 4);
+  }
 }
 function drawPlayer() {
   if (P.inv > 0 && !P.dead && (frame >> 2) % 2) return;
@@ -224,8 +258,8 @@ function drawPlayer() {
   }
   else if (P.crouch) { sh = 'hero_air'; i = 3; }
   else if (P.up) { sh = 'hero_idle'; i = 4; }
-  else if (P.shootT > 0) { sh = 'hero_idle'; i = 2 + (P.shootT > 4 ? 0 : 1); dy = P.shootT > 6 ? 0 : 0; }
-  else if (P.vx) { sh = 'hero_run'; i = Math.floor(P.anim / 5) % 6; }
+  else if (P.vx) { sh = 'hero_run8'; i = runFrame(); }
+  else if (P.shootT > 0) { sh = 'hero_idle'; i = 2 + (P.shootT > 4 ? 0 : 1); }
   if (P.land > 3 && P.ground && !P.dead) { sh = 'hero_air'; i = 3; }
   // muzzle push-back: one pixel recoil
   const rx = P.shootT > 5 ? -P.face : 0;
@@ -261,7 +295,7 @@ function damage(e, n, dir, how) {
 }
 function enemyShoot(e, x, y, vx, vy, big = false) {
   bullets.push({ mine: false, x, y, vx, vy, life: 260, big });
-  parts.push({ k: 'flash', x, y, t: 0, dir: vx < 0 ? 'l' : 'r', small: true }); sfx.enemyShot();
+  sfx.enemyShot();
 }
 function updateEnemy(e) {
   e.t++; e.anim++; if (e.flash > 0) e.flash--;
@@ -343,7 +377,7 @@ function drawEnemy(e) {
   let sh = 'enemy_a', i = 0, dy = 0;
   if (e.dying) { sh = 'enemy_b'; i = e.ground ? 4 : (e.vy < 0 ? 1 : 2); }
   else if (e.st === 'startled') { i = 5; }
-  else if (e.st === 'advance' || e.st === 'retreat') { i = 2 + Math.floor(e.anim / 7) % 3; return spr(sh, i, e.x, e.y, (e.runFace || e.face) > 0, { white: w }); }
+  else if (e.st === 'advance' || e.st === 'retreat') { return spr('enemy_run', Math.floor(e.anim / (e.st === 'retreat' ? 4 : 5)) % 6, e.x, e.y, (e.runFace || e.face) > 0, { white: w }); }
   else if (e.st === 'shoot') i = e.t < 28 ? 1 : (e.t < 34 ? 1 : 0);
   else if (e.st === 'throw') { sh = 'enemy_b'; i = 0; }
   else if (e.st === 'panic') { sh = 'enemy_b'; i = 3; dy = -Math.abs(Math.sin(e.t * 0.35)) * 4; return spr(sh, i, e.x, e.y, (e.pdir || 1) > 0, { white: w, dy }); }
@@ -480,10 +514,10 @@ function updateBullets() {
     const bb = { x0: b.x - 3, x1: b.x + 3, y0: b.y - 2, y1: b.y + 2 };
     if (b.mine) {
       for (const e of ents) {
-        if (e.enemy && !e.dying && !(e.delay > 0) && overlap(bb, enemyBox(e))) { b.dead = true; damage(e, 1, Math.sign(b.vx) || P.face, 'gun'); sparks(b.x, b.y, 3, e.boss || e.mgnest ? '#ffffff' : '#ffd27a'); if (e.boss || e.mgnest) sfx.clank(); else sfx.hit(); break; }
+        if (e.enemy && !e.dying && !(e.delay > 0) && overlap(bb, enemyBox(e))) { b.dead = true; damage(e, 1, Math.sign(b.vx) || P.face, 'gun'); impact(b.x, b.y); sparks(b.x, b.y, 2, e.boss || e.mgnest ? '#ffffff' : '#ffd27a'); if (e.boss || e.mgnest) sfx.clank(); else sfx.hit(); break; }
         if (e.k === 'hostage' && e.st === 'tied' && overlap(bb, { x0: e.x - 12, x1: e.x + 12, y0: e.y - 36, y1: e.y })) { b.dead = true; freeHostage(e); break; }
       }
-      if (!b.dead && b.y > GROUND) { b.dead = true; sparks(b.x, GROUND, 2, '#bbb'); }
+      if (!b.dead && b.y > GROUND) { b.dead = true; impact(b.x, GROUND); }
     } else {
       if (!P.dead && overlap(bb, playerBox())) { b.dead = true; killPlayer(); }
       if (b.y > GROUND) b.dead = true;
@@ -508,8 +542,11 @@ function drawBullets() {
 function updateParts() {
   for (const p of parts) {
     p.t++;
-    if (p.k === 'boom') { if (p.t > 6 * 5) p.dead = true; continue; }
+    if (p.k === 'boom') { if (p.t >= 8 * 3) p.dead = true; continue; }
+    if (p.k === 'muzzle') { if (p.t >= p.life) p.dead = true; continue; }
+    if (p.t < 0) continue;
     if (p.k === 'flash') { if (p.t > 3) p.dead = true; continue; }
+    if (p.k === 'muzzle') { if (p.t >= p.life) p.dead = true; continue; }
     p.x += p.vx || 0; p.y += p.vy || 0;
     if (p.k === 'debris' || p.k === 'spark' || p.k === 'shell') { p.vy += GRAV * 0.8; if (p.y > GROUND + 2 && p.vy > 0) { p.y = GROUND + 2; p.vy *= -0.35; p.vx *= 0.6; } }
     if (p.t > p.life) p.dead = true;
@@ -519,9 +556,19 @@ function updateParts() {
 function drawParts(front) {
   for (const p of parts) {
     const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
-    if (p.k === 'smoke' && !front) { const a = 1 - p.t / p.life; ctx.fillStyle = p.light ? `rgba(200,195,190,${a * 0.5})` : `rgba(40,36,40,${a * 0.75})`; const r = Math.round(p.r * (1 + p.t / p.life)); ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (p.k === 'smoke' && !front && p.t >= 0) {
+      const sh = S.smoke, i = Math.min(3, Math.floor(p.t / p.life * 4)), f = sh.f[i], sc = p.sc || (p.r ? p.r / 6 : 1);
+      ctx.globalAlpha = p.light ? 0.45 : Math.min(1, 1.6 * (1 - p.t / p.life));
+      ctx.drawImage(sh.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y - f.h * sc / 2), Math.round(f.w * sc), Math.round(f.h * sc)); ctx.globalAlpha = 1;
+    }
     if (!front) continue;
-    if (p.k === 'boom') { const i = Math.min(5, Math.floor(p.t / 5)); const f = S.boom.f[i]; const sc = p.big; ctx.drawImage(S.boom.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y - f.h * sc * 0.8), Math.round(f.w * sc), Math.round(f.h * sc)); }
+    if (p.k === 'boom') { const i = Math.min(7, Math.floor(p.t / 3)); const f = S.boom2.f[i]; const sc = Math.round(p.big * 4) / 4; ctx.drawImage(S.boom2.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y + 6 - f.h * sc), Math.round(f.w * sc), Math.round(f.h * sc)); }
+    else if (p.k === 'muzzle') {
+      const sh = S.muzzle, f = sh.f[Math.min(3, Math.floor(p.t * 4 / p.life))], sc = p.big ? 1.5 : 1;
+      ctx.save(); ctx.translate(x, y); ctx.rotate({ r: 0, l: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[p.dir]); if (p.dir === 'l') ctx.scale(1, -1);
+      ctx.drawImage(sh.img, f.x, f.y, f.w, f.h, -2, Math.round(-f.h * sc / 2), Math.round(f.w * sc), Math.round(f.h * sc)); ctx.restore();
+    }
+    else if (p.k === 'impact') { const f = S.impact.f[Math.min(4, p.t >> 1)]; ctx.drawImage(S.impact.img, f.x, f.y, f.w, f.h, x - (f.w >> 1), y - (f.h >> 1), f.w, f.h); }
     else if (p.k === 'flash') {
       ctx.fillStyle = p.t < 2 ? '#fff' : '#ffd040'; const s = p.small ? 2 : p.big ? 5 : 4;
       if (p.dir === 'r' || p.dir === 'l') { const d = p.dir === 'r' ? 1 : -1; ctx.fillRect(x + (d > 0 ? 0 : -s * 3), y - s / 2, s * 3, s); ctx.fillRect(x + d * s, y - s, s, s * 2); }
@@ -530,7 +577,10 @@ function drawParts(front) {
     else if (p.k === 'debris') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 2, 2); }
     else if (p.k === 'spark') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 1 + (p.t < 4), 1 + (p.t < 4)); }
     else if (p.k === 'shell') { ctx.fillStyle = '#e8b040'; ctx.fillRect(x, y, 2, 1); }
-    else if (p.k === 'dust') { const a = 1 - p.t / p.life; ctx.fillStyle = `rgba(210,200,180,${a * 0.6})`; const r = Math.round(p.r); ctx.fillRect(x - r, y - r, r * 2, r); }
+    else if (p.k === 'dust') {
+      const f = S.dust.f[Math.min(4, Math.floor(p.t / 3))], sc = p.sc || 1, w = Math.round(f.w * sc * 0.8), h = Math.round(f.h * sc * 0.8);
+      ctx.save(); ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(S.dust.img, f.x, f.y, f.w, f.h, -(w >> 1), -h, w, h); ctx.restore();
+    }
   }
 }
 
@@ -553,11 +603,11 @@ function drawBackground() {
     const w = img.width;
     ctx.save(); ctx.beginPath(); ctx.rect(Math.round(a - ox), 0, Math.round(b - a), H); ctx.clip();
     const base = a < 0 ? 0 : a;
-    for (let k = Math.floor((ox - base) / w); base + k * w < ox + W; k++) { const x = base + k * w; if (x + w > ox) mirrorTile(img, Math.round(x - ox), GROUND - 18 - img.height, k); }
+    for (let k = Math.floor((ox - base) / w); base + k * w < ox + W; k++) { const x = base + k * w; if (x + w > ox) mirrorTile(img, Math.round(x - ox), H - 70 + 8 - img.height, k); }
     ctx.restore();
   }
   // ground strip
-  const g = IMG.ground, gy = GROUND - 22;
+  const g = IMG.ground2, gy = H - g.height;
   for (let k = Math.floor(cam.x / g.width); k * g.width < cam.x + W; k++) mirrorTile(g, Math.round(k * g.width - cam.x), gy, k);
 }
 function drawProps(layer) {
@@ -565,7 +615,7 @@ function drawProps(layer) {
     if (p.x + p.w < cam.x - 10 || p.x - p.w > cam.x + W + 10) continue;
     const back = p.n === 'lamp' || p.n === 'column' || p.n === 'metro' || p.n === 'stall';
     if ((layer === 'back') !== back) continue;
-    spr('props', p.fi, p.x, GROUND + 2, false, { anchor: 'foot' });
+    spr('props', p.fi, p.x, back ? H - 70 + 17 : GROUND + 2, false, { anchor: 'foot' }); // decor stands on the sidewalk, cover on the road
   }
 }
 
@@ -664,6 +714,7 @@ function render() {
   drawBackground();
   drawProps('back');
   drawParts(false);
+  drawShadows();
   for (const e of ents) if (e.mgnest) drawEnemy(e);
   for (const e of ents) if (e.k === 'tank') drawTank(e);
   for (const e of ents) if (e.k === 'hostage') drawHostage(e);
@@ -699,7 +750,7 @@ function loop(t) {
 }
 // test hooks for automated checks
 window.__lib = { get P() { return P; }, get ents() { return ents; }, get cam() { return cam; }, get state() { return state; }, get mode() { return mode; }, keys, pressed,
-  warp(x) { cam.x = x; P.x = x + 80; }, start() { initAudio(); mode = 'game'; reset(true); }, god() { P.inv = 1e9; } };
+  warp(x) { cam.x = x; P.x = x + 80; }, start() { initAudio(); mode = 'game'; reset(true); }, god() { P.god = true; P.inv = 0; } };
 
 load().then(() => { cam = { x: 0, y: 0 }; requestAnimationFrame(t => { last = t; loop(t); }); })
   .catch(err => { ctx.fillStyle = '#fff'; ctx.fillText('Failed to load: ' + err, 10, 20); });

@@ -19,6 +19,14 @@ S $R/fx.jpg        $O boom      --h 72 --ref 2 --pick 0,1,2,3,4,5 --gap 2
 S $R/fx.jpg        $O items     --h 24 --ref 6 --outline --pick 6,7,8,9,10,11 --gap 2
 S $R/props.jpg     $O props     --h 118 --ref 3 --outline --gap 2
 B $R/bg_far.jpg    $O/bg_far.png 270
-B $R/bg_street.jpg $O/bg_street.png 230 --key
-B $R/bg_quai.jpg   $O/bg_quai.png 230 --key
+B $R/bg_street.jpg $O/bg_street.png 212 --key
+B $R/bg_quai.jpg   $O/bg_quai.png 212 --key
 B $R/ground.jpg    $O/ground.png 140
+S $R/hero_run8.jpg $O hero_run8 --h 62 --ref 0 --outline --gap 2 --row --pick 0,1,2,4,5,6
+S $R/enemy_run.jpg $O enemy_run --h 55 --ref 0 --outline --gap 2 --row
+S $R/fx_small.jpg  $O muzzle    --h 13 --ref 1 --pick 0,1,2,3 --bands 70
+S $R/fx_small.jpg  $O impact    --h 16 --ref 7 --pick 4,5,6,7,8 --bands 70
+S $R/fx_small.jpg  $O dust      --h 18 --ref 11 --pick 9,10,11,12,13 --bands 70
+S $R/fx_boom.jpg   $O boom2     --h 78 --ref 3 --pick 0,1,2,3,4,5,6,7 --bands 70 --cols 8,5
+S $R/fx_boom.jpg   $O smoke     --h 26 --ref 10 --pick 8,9,10,11,12 --bands 70 --cols 8,5
+B $R/ground2.jpg   $O/ground2.png 70 --crop 0,0.56

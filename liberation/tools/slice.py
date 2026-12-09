@@ -19,6 +19,8 @@ ap.add_argument('--minarea', type=float, default=0.002)
 ap.add_argument('--gap', type=int, default=6, help='dilation in coarse px to join gun parts')
 ap.add_argument('--pick', default='')
 ap.add_argument('--row', action='store_true')
+ap.add_argument('--cols', default='')
+ap.add_argument('--bands', type=int, default=0, help='slice by empty row bands then column gaps of this many px')
 ap.add_argument('--anchor', default='head', help='head|center|bottom')
 a = ap.parse_args()
 
@@ -79,6 +81,34 @@ order = [bx for _, rr in rows for bx in sorted(rr, key=lambda t: t[2][0])]
 if a.row: order = sorted(boxes, key=lambda t: t[2][0])
 
 crops = []
+if a.bands:
+    def runs(occ, mingap):
+        out = []; start = None; last = -10**9
+        for i, v in enumerate(occ):
+            if v:
+                if start is None: start = i
+                elif i - last > mingap: out.append((start, last + 1)); start = i
+                last = i
+        if start is not None: out.append((start, last + 1))
+        return out
+    soft = alpha > 0.15
+    cols = [int(c) for c in a.cols.split(',')] if a.cols else []
+    for bi, (y1, y2) in enumerate(runs(soft.sum(1) > 2, a.bands)):
+        band = soft[y1:y2]
+        segs = runs(band.sum(0) > 0, a.bands)
+        if bi < len(cols) and cols[bi]:
+            # evenly spaced cells: split at the emptiest column near each nominal boundary
+            occ = band.sum(0).astype(float); L, R = segs[0][0], segs[-1][1]; n = cols[bi]; cw = (R - L) / n; cuts = [L]
+            for k in range(1, n):
+                c = int(L + k * cw); r = int(cw * 0.25); lo = max(L, c - r)
+                cuts.append(lo + int(np.argmin(occ[lo:c + r])))
+            cuts.append(R); segs = list(zip(cuts[:-1], cuts[1:]))
+        for x1, x2 in segs:
+            al = (alpha * soft)[y1:y2, x1:x2]; yy, xx = np.nonzero(al > 0.15)
+            if len(yy) < 50: continue
+            Y1, Y2, X1, X2 = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
+            crops.append((rgb[Y1:Y2, X1:X2], (alpha * soft)[Y1:Y2, X1:X2]))
+    order = []
 for n_, ys, xs, _c in order:
     m = np.isin(lab, n_)
     mfull = np.kron(m, np.ones((C, C), bool))
@@ -101,7 +131,8 @@ for col, al in crops:
     img = Image.fromarray((pre * 255).astype(np.uint8), 'RGBA').resize((nw, nh), Image.BOX)
     arr = np.asarray(img).astype(np.float32) / 255
     A = arr[..., 3]; rgbs = arr[..., :3] / np.maximum(A[..., None], 1e-4)
-    keep = A > 0.45
+    keep = A > (0.3 if a.bands else 0.45)
+    if not keep.any(): keep[keep.shape[0] // 2, keep.shape[1] // 2] = True
     mag = (rgbs[..., 0] - rgbs[..., 1] > 0.12) & (rgbs[..., 2] - rgbs[..., 1] > 0.12) & (np.abs(rgbs[..., 0] - rgbs[..., 2]) < 0.25)
     rgbs[mag] = rgbs[mag].mean(-1, keepdims=True) * np.array([1.0, 0.96, 0.94])  # leftover key fringe -> grey
     lum = rgbs.mean(-1, keepdims=True); rgbs = lum + (rgbs - lum) * a.sat; rgbs = 0.5 + (rgbs - 0.5) * a.contrast
@@ -133,7 +164,9 @@ for i, (c, keep) in enumerate(small):
         bot = ys > ys.max() - max(2, h * 0.15); ax = xs[bot].mean()
     outs.append(out)
     bot = ys > ys.max() - max(2, h * 0.12)
-    meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max())})
+    up = ys <= ys.min() + (ys.max() - ys.min()) * 0.62  # gun tip: furthest-forward opaque pixel in the upper body
+    tx = int(xs[up].max()); ty = int(np.median(ys[up & (xs >= tx - 1)]))
+    meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max()), 'tx': tx, 'ty': ty})
 if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]
 W = sum(o.shape[1] + 1 for o in outs); H = max(o.shape[0] for o in outs)
 atlas = np.zeros((H, W, 4), np.uint8); x = 0
