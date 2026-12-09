@@ -1,5 +1,5 @@
-// Village life: the clock, who is where, and what their bodies do.
-// Everything a villager says, how they sound and how they move comes from a model running in this page:
+// Village life: the clock, who is where, and what their bodies do. It is a game, Festival eve (eve.js): the structure is
+// written by hand, the words are generated. Everything a villager says, how they sound and how they move comes from a model running in this page:
 //   planner.js   a small language model (in a worker) plans the village's day and speaks for them when you talk
 //   voice.js     KittenTTS speaks every line
 //   sprong.js    SprongMotion makes every motion from words, when a body needs it: each action, each reaction in a
@@ -15,11 +15,14 @@ import { MODELS, DEFAULT_MODEL, GATHER, PACE, STATS, pace, makePlanner, hasWebGP
 import { tradeDay, tidyDayPlan, entryAt, propOf, HOME_AT } from './day.js';
 import { makeVoice } from './voice.js';
 import { buildProp, tidyProp } from './props.js';
+import { reverses, chip, verdictOf, EVE, SCENARIOS, scenarioFor, jobOf, newEvening, standing, isCold, attends, feuding, applyLine, deliverable, deliver, pickUp, judgeMessages, options as eveOptions, facts as eveFacts, scoreEvening, welcome } from './eve.js';
 
 const $ = (id) => document.getElementById(id), T = window.__texgen, Q = new URLSearchParams(location.search);
-const DAWN = 6, DUSK = 22, HOUR = 36; // seconds of real time per village hour by day; the night goes by eight times faster
+const DAWN = 6, DUSK = 22, HOUR = EVE.HOUR; // seconds of real time per village hour by day (the evening from 14:00 to dusk at 19:00 is about 17 minutes); the night goes by eight times faster. DUSK here is bedtime; the gathering is at EVE.DUSK
 const STORE = 'village-life-v4', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const clock = { day: 1, hour: 7.5, speed: 1, started: false };
+const clock = { day: 1, hour: EVE.START, speed: 1, started: false };
+// ---- the game: which evening this is (eve.js SCENARIOS) and how it stands (attitudes, favours asked, who is cold). ?eve=0 is the old open village, with the event and its jobs made up by the model.
+const game = { on: Q.get('eve') !== '0', sc: null, st: null, card: false, judged: [], memory: null };
 const people = VILLAGERS.map((v, i) => ({ ...v, i, gesture: null, gestureUntil: 0, then: null, log: [], coming: null, deciding: false, reroute: true, actor: null, entry: null, state: 'idle', walking: 0, detour: null, way: [], side: i % 2 ? 1 : -1, history: [], prompt: '' }));
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -57,7 +60,7 @@ const eventOn = (lead = 0) => { const e = today.event; return !!e && clock.hour 
 const who = (id) => people.find((p) => p.id === id), needOf = (p, states = ['todo']) => (today.event?.needs || []).find((n) => n.who === p.id && states.includes(n.state));
 const needEntry = (p, n) => ({ prop: n.prop || undefined, place: placeFor(n.action, p) || today.event.place, action: n.action, thought: `I had better see to ${n.thing} for ${today.event.title}.`, mood: 'neutral', hours: 1.2, need: n.thing, fromTalk: true });
 /** Somebody has told this islander to get on with it: they start as soon as they are free (at once, if they are not in a conversation). */
-function nudge(p, by) { const n = needOf(p); if (!n || asleep(p) || eventOn()) return null; n.by = by; n.state = 'doing'; if (talk.open && talk.who === p) p.then = needEntry(p, n); else { p.coming = needEntry(p, n); if (p.entry) p.entry.until = clock.hour; } showToday(); save(); return n; }
+function nudge(p, by) { const n = needOf(p); if (!n || asleep(p) || eventOn()) return null; n.by = by; n.state = 'doing'; n.since = clock.hour; if (talk.open && talk.who === p) p.then = needEntry(p, n); else { p.coming = needEntry(p, n); if (p.entry) p.entry.until = clock.hour; } showToday(); save(); return n; }
 function outcome() { const ns = today.event?.needs || []; if (!ns.length) return ''; const ready = ns.filter((n) => n.state === 'done'), not = ns.filter((n) => n.state !== 'done'), say = (n) => `${n.thing} (${who(n.who).name}'s job${n.by === 'you' ? ', got going by the visitor' : ''})`;
   return `${ready.length ? `Ready: ${ready.map(say).join('; ')}.` : 'Nothing is ready yet.'}${not.length ? ` ${eventOn() ? 'Not ready in time' : 'Not ready yet'}: ${not.map(say).join('; ')}.` : ''}`; }
 /** Today's event and how its preparations stand, and what happened yesterday: what everyone on the island knows. */
@@ -67,6 +70,7 @@ const own = (p) => { const n = (today.pastNeeds || []).find((x) => x.who === p.i
     !t || !today.event ? '' : t.state === 'done' ? `Today ${t.thing} was your job for ${today.event.title}, and you have it ready.` : t.state === 'doing' ? `Today ${t.thing} is your job for ${today.event.title}, and you are getting on with it.` : `Today ${t.thing} is your job for ${today.event.title}, and you have not started on it.`].filter(Boolean).join(' '); };
 const news = () => [eventLine(), outcome(), today.past ? `Yesterday: ${today.past}` : ''].filter(Boolean).join(' ');
 function showToday() { const e = today.event, n = $('lifeToday'); n.hidden = !e; try { layOut(); } catch (err) { console.warn(err); } if (!e) return;
+  if (game.on && game.st) return showEve(n, e);
   n.replaceChildren(el('b', null, eventOn() ? 'Now' : 'Today'), ` ${e.title} · ${PLACES[e.place].label} · ${hhmm(e.hour)}`, el('small', null, e.what));
   for (const x of e.needs || []) n.append(el('span', `need ${x.state}`, `${x.state === 'done' ? '✓' : x.state === 'doing' ? '…' : '○'} ${who(x.who).name}: ${x.thing}${x.by === 'you' ? ' · thanks to you' : ''}`)); }
 /** What stands in the middle of the day's event while it is on: one of texgen's props, picked by the model from the event's name. */
@@ -77,7 +81,7 @@ function layOut() {
   const P = PLACES[e.place], dock = P.zone === 'dock', cx = P.at[0] + (dock ? Math.sin(P.ry) * 1.6 : 0), cz = P.at[1] + (dock ? Math.cos(P.ry) * 1.6 : 0);
   const on = (h) => zoneOf(h) === P.zone, cy = groundAt(cx, cz, on, dock), used = []; if (cy == null) { today.laidSig = null; return; } // the world is not there yet
   (e.needs || []).forEach((n, i) => { let at = null; // a free place on the same ground as the middle: on a jetty that means on the planks, not the seabed beside them
-    for (let k = 0; k < 40 && !at; k++) { const ang = P.ry + 0.9 + i * 2.1 + (k % 8) * 0.785, r = (dock ? 1.4 : 2.6) + Math.floor(k / 8) * 0.7, x = cx + Math.sin(ang) * r, z = cz + Math.cos(ang) * r, y = groundAt(x, z, on, dock); if (y != null && Math.abs(y - cy) < 0.5 && !used.some((u) => Math.hypot(u.x - x, u.z - z) < 1.3)) at = { x, y, z, ang }; }
+    for (let k = 0; k < 40 && !at; k++) { const ang = P.ry + 0.9 + i * ((Math.PI * 2) / Math.max(3, e.needs.length)) + (k % 8) * 0.785, r = (dock ? 1.4 : e.needs.length > 3 ? 1.6 : 2.6) + Math.floor(k / 8) * 0.7, x = cx + Math.sin(ang) * r, z = cz + Math.cos(ang) * r, y = groundAt(x, z, on, dock); if (y != null && Math.abs(y - cy) < 0.5 && !used.some((u) => Math.hypot(u.x - x, u.z - z) < 1.3)) at = { x, y, z, ang }; }
     if (!at) return; used.push(at);
     const done = n.state === 'done', mesh = done ? buildProp(n.prop || 'crate') : new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })); if (!mesh) return;
     mesh.position.set(at.x, at.y + (done ? 0 : 0.05), at.z); if (done) mesh.rotation.y = at.ang + Math.PI; else mesh.rotation.x = -Math.PI / 2; T.scene.add(mesh); today.laid.push(mesh); });
@@ -89,6 +93,7 @@ function centrepiece(on) {
   mesh.position.set(x, y, z); mesh.rotation.y = P.ry; T.scene.add(mesh); today.thing = mesh;
 }
 async function planDay() {
+  if (game.on) { startEvening(scenarioFor(clock.day)); save(); showToday(); return; } // the evening is written (eve.js): nothing to ask the model
   if (today.planning) return; today.planning = true; const before = today.event?.title || ''; today.event = null; showToday();
   for (let n = 0; n < 3 && !today.event; n++) try { today.event = { ...(await thinker().event({ day: clock.day, yesterday: before, seed: hash(`${clock.day}/${n}/${Math.random()}`) })), day: clock.day }; } catch (e) { console.warn(e); }
   if (today.event) today.event.prop = tidyProp(today.event.title) || await thinker().prop({ name: 'The village', role: 'everyone together', nature: 'festive' }, `gathers for ${today.event.title}: ${today.event.what}`, today.event.place).catch(() => null); // named by the title when it names something we can build
@@ -136,7 +141,7 @@ function propFor(p, a, entry, ry) {
   const reach = 0.3 + mesh.userData.depth; // within arm's length
   mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ eve: game.on ? game.st : null, hour: clock.hour, day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -262,6 +267,9 @@ function opener(a, b) {
   if (ev && eventOn()) for (const n of ev.needs || []) { const o = who(n.who); if (o === a) continue; kinds.push(n.state === 'done' ? { about: n.thing, say: n.by === 'you' ? `Tell ${b.name} that ${n.thing} was only ready because the visitor went and got ${o.name} started.` : `Say something admiring to ${b.name} about ${n.thing}, which ${o === b ? 'they' : o.name} got ready for today.` } : { about: n.thing, say: `Grumble to ${b.name} that ${n.thing} was not ready for ${ev.title}: that was ${o === b ? 'their own' : `${o.name}'s`} job.` }); }
   if (c) kinds.push({ about: c.name, say: `Tell ${b.name} what ${c.name} is up to right now (${c.entry.action} at ${PLACES[c.entry.place].label}) and what you make of it.` });
   if (a.memory?.length) kinds.push({ about: 'the visitor', say: `Tell ${b.name} about the visitor who has come ashore. ${a.memory.slice(-1)[0]}` });
+  if (game.on && game.st) { const g = game.sc.people[a.id].grudge;
+    if (isCold(game.st, a.id, clock.hour)) return { about: 'the visitor', say: `Tell ${b.name} how rude the visitor was to you just now, and that ${b.name} should not trust them.` }; // badmouthing you
+    if (g.with === b.id) kinds.push(game.st.settled[a.id] ? { about: 'making up', say: `Tell ${b.name} you are glad the two of you have made it up.` } : { about: 'an old quarrel', say: `Have a dig at ${b.name} about this: ${g.why}.` }); }
   const fresh = kinds.filter((k) => k.about !== a.lastAbout && k.about !== b.lastAbout);
   return fresh[Math.floor(Math.random() * fresh.length)] || kinds[0];
 }
@@ -306,13 +314,17 @@ function setVoice(on) { voice.on = on; $('lifeVoice').checked = on; if (!on) voi
 const nearest = () => { let best = null; for (const p of people) if (p.actor && (p.near ?? 99) < 3.2 && (!best || p.near < best.near)) best = p; return best; };
 function line(who, text, cls) { const log = talk.logs.get(talk.who.id); log.push({ who, text }); const row = el('p', cls); row.append(el('b', null, who === 'you' ? 'You' : talk.who.name), document.createTextNode(' ' + text)); $('lifeTalkLog').append(row); $('lifeTalkLog').scrollTop = 1e6; return row; }
 function openTalk(p) {
+  if (game.on && game.st && isCold(game.st, p.id, clock.hour)) { p.bubble = { text: 'Not now. Not to you.', until: performance.now() + 4000 }; game.st.news = `${p.name} will not talk to you until ${hhmm(game.st.cold[p.id])}.`; showToday(); return; } // cold: they turn away
+  if (game.card) return;
   talk.open = true; talk.who = p; talk.key = `${p.id}/${Date.now()}`; thinker().hold(true); // the model is this conversation's until it ends
-  if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.busy = false; talk.limit = 5 + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
+  if (!talk.logs.has(p.id)) talk.logs.set(p.id, []); talk.fresh = 0; talk.said = 0; talk.ending = false; talk.busy = false; talk.limit = (game.on ? 8 : 5) + (Math.random() < 0.5 ? 1 : 0); talk.unlocking = true; document.exitPointerLock?.(); setTimeout(() => { talk.unlocking = false; }, 400); // the mouse is yours while you talk
   if (p.actor) T.walk.P.facing = Math.atan2(p.actor.x - T.walk.feet.x, p.actor.z - T.walk.feet.z); // you turn to them
   $('lifeTalk').classList.add('open'); document.body.classList.add('talking'); $('lifeTalkWho').textContent = `${p.name}, ${p.role}`; $('lifeTalkMood').textContent = ''; $('lifeTalkLog').textContent = ''; $('lifeTalkOptions').textContent = '';
   for (const h of talk.logs.get(p.id).slice(-6)) { const row = el('p', h.who === 'you' ? 'you' : ''); row.append(el('b', null, h.who === 'you' ? 'You' : p.name), document.createTextNode(' ' + h.text)); $('lifeTalkLog').append(row); }
   $('lifeTalkInput').value = ''; $('lifeTalkInput').focus(); voice.engine.unlock(); voice.engine.stop();
-  if (quest.ask && quest.to === p) { // you have word for them: that is how this talk begins
+  const owed = game.on && game.st ? deliverable(game.st, game.sc, p.id) : null;
+  if (owed) turn(owed.line, { tag: 'deliver', task: owed.task }); // something to hand over or tell them: that is how this talk begins
+  else if (quest.ask && quest.to === p) { // you have word for them: that is how this talk begins
     const from = quest.from, ask = quest.ask; quest.ask = ''; quest.done++; quest.told = p; showQuest();
     from.memory = [...(from.memory || []), `The visitor carried your message to ${p.name}.`].slice(-3); p.memory = [...(p.memory || []), `The visitor brought you word from ${from.name}.`].slice(-3); save();
     turn(/^Could you find \w+ and tell (him|her|them) /i.test(ask) ? `${from.name} sent me to tell you ${ask.replace(/^Could you find \w+ and tell (him|her|them) /i, '').replace(/\?\s*$/, '.')}` : `${from.name} sent me to find you. ${from.name} said: "${ask}"`).then(async () => { // once they have answered, they have word of their own for you to carry, said here in the conversation
@@ -334,7 +346,7 @@ function closeTalk() {
 }
 const sayTo = (text) => { text = String(text).trim(); return text ? turn(text) : null; };
 /** One turn: what you said (null when you have only just walked up) goes to the language model; back come their words, what their body does, what you might say next, and what they will go and do. */
-async function turn(text) {
+async function turn(text, pick = null) {
   const p = talk.who; if (talk.busy || talk.ending || !p) return;
   talk.busy = true; const id = talk.turnId = (talk.turnId || 0) + 1; $('lifeTalkInput').value = ''; $('lifeTalkOptions').textContent = ''; // the input is yours again as soon as they start to speak (below); a line sent then makes this turn the old one
   if (text != null) { const mine = el('p', 'you'); mine.append(el('b', null, 'You'), document.createTextNode(' ' + text)); $('lifeTalkLog').append(mine); talk.said++; }
@@ -355,18 +367,31 @@ async function turn(text) {
     spoken?.push(piece);
   };
   const onSay = (say) => { settle(); waiting.textContent = current() ? 'Thinking of what you might say…' : ''; talk.logs.get(p.id).push({ who: 'them', text: say }); talk.fresh++; talk.speech = spoken ? spoken.end().then(() => { if (p.speaking) p.speaking = false; }) : Promise.resolve(); };
+  // The game: what you said is weighed first (an offered line by the rules alone; your own words by a short judgment from the model, cleaned and clamped by the rules), and the reply is told the outcome to say.
+  let ev = null;
+  if (game.on && game.st && text != null && !bye) {
+    const st = game.st, sc = game.sc;
+    if (pick?.tag === 'deliver') ev = deliver(st, sc, p.id, pick.task, clock.hour);
+    else if (pick?.tag && pick.tag !== 'bye') ev = applyLine(st, sc, p.id, { tag: pick.tag, line: text, hour: clock.hour });
+    else { let raw = null; const t0 = performance.now(); try { raw = await thinker().judge(judgeMessages(st, sc, p.id, text)); } catch (e) { console.warn(e); } ev = applyLine(st, sc, p.id, { tag: 'say', line: text, judgment: raw, hour: clock.hour });
+      game.judged.push({ who: p.name, line: text, raw, verdict: ev.verdict, delta: ev.delta, door: ev.door, att: st.att[p.id], reveal: ev.reveal, ms: Math.round(performance.now() - t0) }); }
+    save(); showToday();
+  }
   for (let tries = 0; tries < 3 && !reply && !said; tries++) {
     try {
-      reply = await thinker().chat(p, { key: talk.key, doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
+      reply = await thinker().chat(p, { facts: game.on && game.sc ? eveFacts(game.sc, p.id) : '', steer: ev?.steer || '', decided: !!pick || (!!ev && (ev.verdict !== 'none' || !!ev.reveal || !!ev.task)), opening: ev?.opening || '', keep: (piece) => !ev || !reverses(piece, verdictOf(ev)), key: talk.key, doing: p.state === 'sleep' || !p.entry ? 'You were asleep at home.' : `Right now you are at ${PLACES[p.entry.place].label}; what you are busy with: ${p.entry.action}.${p.overheard ? ' ' + p.overheard : ''}`,
         time: partOfDay(clock.hour), today: [eventLine(), outcome()].filter(Boolean).join(' '), neighbours: people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', '), memory: (p.memory || []).join(' '), lore: p.lore || '', own: own(p), stale: () => !current(), history, text, leave: bye, wrap: !bye && text != null && talk.said >= talk.limit, busy: p.entry?.action || '', onSentence, onSay });
     } catch (e) { console.warn(e); }
   }
   settle(); waiting.remove(); if (!current()) return; // you have already said something else, or left: nothing more of this turn is shown
   talk.busy = false; mind.lastTurn = reply;
+  if (!reply && ev) outcomeOf(p, ev, true); // the words failed, but what was decided still stands
   if (!reply) { if (!said) $('lifeTalkLog').append(el('p', 'wait', `${p.name} did not answer (the language model failed). Try again.`)); return; } // no stand-in words: a line is the model's or it is not said
   if (reply.does) { wantMotion(reply.does, { first: true }); p.gesture = reply.does; p.gestureUntil = Math.max(p.gestureUntil || 0, performance.now() + 5000); } // their reaction is animated now, from the words the model just chose
   p.mood = reply.mood;
-  if (text != null && needOf(p) && /\b(ready|prepar\w*|get on with|hurry|start\w*|job|finish\w*|see(ing)? to)\b/i.test(text)) { const got = nudge(p, 'you'); if (got) { reply.then = null; $('lifeTalkLog').append(el('p', 'acts', `${p.name} will see to ${got.thing}, thanks to you`)); } } // you reminded them of their job for today
+  if (ev && row) { const c = chip(game.st, game.sc, p.id, ev); if (c) row.append(el('span', `chip ${ev.cold ? 'cold' : ev.verdict}`, c)); } // the outcome, beside the words
+  if (ev) { if (ev.verdict !== 'none' || ev.task || ev.cold) reply.then = null; if (ev.cold) reply.over = true; outcomeOf(p, ev, true); } // what was decided happens: shown in the conversation as it happens
+  if (!game.on && text != null && needOf(p) && /\b(ready|prepar\w*|get on with|hurry|start\w*|job|finish\w*|see(ing)? to)\b/i.test(text)) { const got = nudge(p, 'you'); if (got) { reply.then = null; $('lifeTalkLog').append(el('p', 'acts', `${p.name} will see to ${got.thing}, thanks to you`)); } } // you reminded them of their job for today
   if (reply.then) { // you asked for something: they do it. Here and now if it can be done on the spot, with the change of movement shown; otherwise the talk ends and they set off
     p.then = reply.then; const here = !reply.then.place || reply.then.place === p.entry?.place, words = reply.then.action;
     if (talk.who === p && talk.open) {
@@ -379,6 +404,8 @@ async function turn(text) {
   if (reply.over) { talk.ending = true; $('lifeTalkOptions').textContent = ''; await talk.speech; await wait(900); if (talk.open && talk.who === p) closeTalk(); return; } // a conversation ends: they said goodbye, or had to get back to work
   $('lifeTalkLog').append(el('p', 'does', `${p.name} feels ${reply.mood}${reply.does ? ` · ${reply.does}` : ''}`)); if (reply.then) $('lifeTalkLog').append(el('p', 'does', `afterwards: ${reply.then.action} ${reply.then.place ? `at ${PLACES[reply.then.place].label}` : 'right here'}`)); $('lifeTalkLog').scrollTop = 1e6;
   $('lifeTalkMood').textContent = reply.mood === 'neutral' ? '' : reply.mood;
+  if (game.on && game.st) { const offered = eveOptions(game.st, game.sc, p.id); if (talk.said >= 1) offered.push({ tag: 'bye', text: 'Goodbye.' }); // the lines on offer come from the evening's facts: ask, flatter, ask about a grudge, news; never the words that open a door
+    offered.forEach((o, i) => { const b = el('button', `opt ${o.tag}`); b.append(el('kbd', null, String(i + 1)), o.text); b.onclick = () => { turn(o.text, o); $('lifeTalkInput').focus(); }; $('lifeTalkOptions').append(b); }); return; }
   const due = needOf(p) && !eventOn() ? needOf(p) : null, offered = reply.options.slice(0, talk.said >= 1 || due ? 2 : 3); if (due) offered[1] = `Shouldn't you be seeing to ${due.thing}?`; if (talk.said >= 1) offered.push('Goodbye.'); // if their job for today is not started, one thing you can say is so // from your second line on, one of the answers is to take your leave
   offered.forEach((option, i) => { const b = el('button'); b.append(el('kbd', null, String(i + 1)), option); b.onclick = () => { turn(option); $('lifeTalkInput').focus(); }; $('lifeTalkOptions').append(b); }); // keys 1 to 3 pick one while the text field is empty
 }
@@ -405,14 +432,17 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 function placeLabels() {
   const canvas = T.renderer.domElement, box = canvas.getBoundingClientRect();
   for (const p of people) {
-    let tag = labels.get(p.id); if (!tag) { tag = el('div', 'nametag'); tag.append(el('b', null, p.name), el('span'), el('q'), el('code')); $('lifeTags').append(tag); labels.set(p.id, tag); }
+    let tag = labels.get(p.id); if (!tag) { tag = el('div', 'nametag'); tag.append(el('b', null, p.name), el('span'), el('q'), el('code'), el('i')); $('lifeTags').append(tag); labels.set(p.id, tag); }
     const a = p.actor; if (!a) { tag.style.display = 'none'; continue; }
     const withWho = gossip.on?.ready && (gossip.on.a === p ? gossip.on.b : gossip.on.b === p ? gossip.on.a : null);
-    const doing = withWho ? `talking with ${withWho.name}` : p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? (p.greet?.said ? 'welcoming you' : 'coming to meet you') : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.entry.action; // what they are up to, in plain words
+    const doing = withWho ? `talking with ${withWho.name}` : p.state === 'sleep' ? 'asleep' : p.state === 'greet' ? (p.greet?.said ? 'welcoming you' : 'coming to meet you') : !p.entry ? 'deciding…' : p.state === 'walk' ? `→ ${PLACES[p.entry.place].label}` : p.pair && p.pair.until > clock.hour ? `${p.entry.action} with ${p.pair.who}` : p.entry.action; // what they are up to, in plain words
     const says = p.bubble && performance.now() < p.bubble.until ? p.bubble.text : ''; if (tag.children[1].textContent !== doing) tag.children[1].textContent = doing; if (tag.children[2].textContent !== says) tag.children[2].textContent = says;
-    const code = tag.lastChild, text = debug.prompts ? p.prompt + (p.entry?.prop && p.state === 'act' ? `\nobject · ${p.entry.prop}` : '') : ''; if (code.textContent !== text) code.textContent = text;
+    if (game.on && game.st) { const st = game.st, cold = isCold(st, p.id, clock.hour), n = needOf(p, ['todo', 'doing', 'done']), mood = cold ? `cold to you · until ${hhmm(st.cold[p.id])}` : `${standing(st.att[p.id])}${n ? ` · ${n.state === 'done' ? '✓' : n.state === 'doing' ? '…' : '○'} ${n.thing}` : ''}${feuding(st, game.sc, p.id) ? ` · feuding with ${who(game.sc.people[p.id].grudge.with).name}` : ''}`;
+      const i = tag.children[4]; if (i.textContent !== mood) i.textContent = mood; tag.classList.toggle('cold', cold); tag.dataset.att = st.att[p.id] >= 2 ? 'warm' : st.att[p.id] < 0 ? 'wary' : ''; }
+    const code = tag.children[3], text = debug.prompts ? p.prompt + (p.entry?.prop && p.state === 'act' ? `\nobject · ${p.entry.prop}` : '') : ''; if (code.textContent !== text) code.textContent = text;
     _v.set(a.x, a.y + (a.fig?.R.H || a.tall || 1.6) + 0.3, a.z).project(T.camera);
-    tag.classList.toggle('wanted', !!quest.ask && quest.to === p); const far = T.camera.position.distanceTo(_w.set(a.x, a.y, a.z)) > 30 && !(quest.ask && quest.to === p); // far-off tags are clutter, unless it is who you are looking for
+    const wanted = (!!quest.ask && quest.to === p) || (game.on && !!game.st?.tasks.some((t) => t.state !== 'done' && t.to === p.id)); // starred: someone you have something for
+    tag.classList.toggle('wanted', wanted); const far = T.camera.position.distanceTo(_w.set(a.x, a.y, a.z)) > 30 && !wanted; // far-off tags are clutter, unless it is who you are looking for
     const seen = !far && _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; tag.style.display = seen ? '' : 'none';
     if (seen) tag.style.transform = `translate(-50%, -100%) translate(${box.left + (_v.x * 0.5 + 0.5) * box.width}px, ${box.top + (0.5 - _v.y * 0.5) * box.height}px)`;
   }
@@ -423,12 +453,14 @@ function adopt() { // the world is rebuilt whenever it is shown again: find the 
   for (const p of people) { const a = T.actors.find((x) => x.def.kind === 'npc' && x.def.personName === p.name); if (a && a !== p.actor) { p.actor = a; p.reroute = true; a.script = (actor, dt, ctx) => script(p, actor, dt, ctx); } else if (!a) p.actor = null; }
 }
 let last = performance.now(), painted = 0; const _s = new THREE.Vector3();
-function tick(now) {
-  requestAnimationFrame(tick);
+function tick(now) { requestAnimationFrame(tick); frame(now); }
+/** One frame of the village: the clock, the gathering, who is near, the labels. (eve.frames steps it by hand when the page draws no frames.) */
+function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; adopt(); if (!clock.started) return;
   const night = clock.hour >= DUSK || clock.hour < DAWN;
   if (people.some((p) => p.actor)) clock.hour += (dt * clock.speed * (night ? 8 : 1)) / HOUR;
   if (clock.hour >= 24) { clock.hour -= 24; tick.night = true; }
+  if (tick.night && clock.hour >= DAWN && game.on) { tick.night = false; nextEvening(); }
   if (tick.night && clock.hour >= DAWN) { tick.night = false; // dawn after a midnight, however fast time is running
     if (today.event) { today.past = `${today.event.title}. ${outcome().replace(/Not ready (yet|in time)/, 'Never ready')}`; // what tomorrow remembers of today, and what each of them remembers of their own part in it
       today.pastNeeds = (today.event.needs || []).map((n) => ({ ...n, title: today.event.title })); }
@@ -436,10 +468,13 @@ function tick(now) {
   tick.was = clock.hour;
   const ev = today.event; // an hour ahead everyone's part in it is worked out, one after another; when it starts they all set off together
   if (ev && today.called !== clock.day && clock.hour >= ev.hour - 1.2 && clock.hour < ev.hour + 1.5) { today.called = clock.day; for (const p of people) joinFor(p); }
-  if (eventOn()) for (const p of people) if (p.joining && p.actor && !asleep(p)) { const e = p.joining; p.joining = null; begin(p, { ...e, event: true, hours: Math.max(0.5, ev.hour + 2 - clock.hour) }); }
-  if (eventOn() !== tick.on) { tick.on = eventOn(); if (tick.on) for (const n of today.event.needs || []) { const o = who(n.who); if (n.state === 'doing' && o?.entry?.need === n.thing && clock.hour - o.entry.hour > 0.5) n.state = 'done'; } showToday(); centrepiece(tick.on); save(); if (tick.on) owe(); } // the hour has come: what is ready is ready
-  const dark = clock.hour < 5 || clock.hour >= 22 ? 1 : clock.hour < 7 ? (7 - clock.hour) / 2 : clock.hour > 19.5 ? (clock.hour - 19.5) / 2.5 : 0;
-  $('lifeNight').style.opacity = (dark * 0.55).toFixed(3); $('lifeClock').textContent = `Day ${clock.day} · ${hhmm(clock.hour)}`;
+  if (eventOn()) for (const p of people) if (p.joining && p.actor && !asleep(p)) { const e = p.joining; p.joining = null; const away = game.on && game.st && !attends(game.st, game.sc, p.id, clock.hour), cold = away && isCold(game.st, p.id, clock.hour);
+    begin(p, away ? { place: 'home', action: 'sits down', thought: cold ? 'Not with that visitor there.' : `Not while ${who(game.sc.people[p.id].grudge.with).name} is there.`, mood: cold ? 'angry' : 'sad', hours: 2 } : { ...e, event: true, hours: Math.max(0.5, ev.hour + 2 - clock.hour) }); } // cold or feuding: they stay at home
+  if (game.on && game.st) eveTick(); // the evening's own clockwork: jobs getting done, the gathering scored, the card
+  if (eventOn() !== tick.on) { tick.on = eventOn(); if (tick.on) { finishJobs(today.event.hour); for (const n of today.event.needs || []) { const o = who(n.who); if (n.state === 'doing' && o?.entry?.need === n.thing && clock.hour - o.entry.hour > 0.5) n.state = 'done'; } if (game.on && game.st && !game.st.result) scoreNow(); } showToday(); centrepiece(tick.on); save(); if (tick.on) owe(); } // the hour has come: what is ready is ready
+  const dark = clock.hour < 5 || clock.hour >= 22 ? 1 : clock.hour < 7 ? (7 - clock.hour) / 2 : clock.hour > 18 ? (clock.hour - 18) / 4 : 0; // dusk comes on from six
+  const left = EVE.DUSK - clock.hour, clockText = `Day ${clock.day} · ${hhmm(clock.hour)}${!game.on ? '' : left > 0 ? ` · dusk in ${Math.floor(left)}h ${String(Math.floor((left % 1) * 60)).padStart(2, '0')}m` : eventOn() ? ' · the gathering' : ''}`;
+  $('lifeNight').style.opacity = (dark * 0.55).toFixed(3); if ($('lifeClock').textContent !== clockText) $('lifeClock').textContent = clockText; $('lifeClock').classList.toggle('late', game.on && left > 0 && left < 1);
   for (const p of people) { // how far each is from you, and whether they are on screen: who the model works for (awake)
     const a = p.actor, f = T.walk.feet; p.near = a && T.walk.on && Math.abs(f.y - a.y) < 2 ? Math.hypot(f.x - a.x, f.z - a.z) : 99;
     if (a) { _s.set(a.x, a.y + 1, a.z).project(T.camera); p.seen = _s.z < 1 && Math.abs(_s.x) < 1.1 && Math.abs(_s.y) < 1.1; } else p.seen = false;
@@ -451,7 +486,7 @@ function tick(now) {
   if (eventOn() && !talk.open) for (const n of today.event.needs || []) { const o = who(n.who); if (n.thanks && !n.thanked && !o.greet && !asleep(o) && (o.near ?? 99) < 12 && !people.some((x) => x.greet)) { n.thanked = true; o.greet = { line: n.thanks, t: 0, said: false, at: now }; save(); } } // they come over to say it
   if (now - (tick.slow || 0) > 1000) { tick.slow = now; // once a second: what only the model can give, and only to whoever is near and in sight
     if (mind.planner?.ready) for (const p of people) if (!p.lore && !p.loring && awake(p)) { p.loring = true; thinker().lore(p, people.filter((o) => o !== p).map((o) => `${o.name} (${o.role})`).join(', ')).then((t) => { p.lore = t; save(); }).catch((e) => console.warn(e)); } // a few particulars of their own life, kept from then on
-    if (mind.planner?.ready && today.event && !today.greeted && !today.greeting && !talk.open) { const host = people.filter((p) => p.entry && !p.greet && !asleep(p) && awake(p) && p.near < 12).sort((a, b) => a.near - b.near)[0]; if (host) greetBy(host); } // the first one near you comes over with the news of the day
+    if (!game.on && mind.planner?.ready && today.event && !today.greeted && !today.greeting && !talk.open) { const host = people.filter((p) => p.entry && !p.greet && !asleep(p) && awake(p) && p.near < 12).sort((a, b) => a.near - b.near)[0]; if (host) greetBy(host); } // the first one near you comes over with the news of the day
     showMind(); }
   mingle(now); placeLabels(); if (now - painted > 1000) { painted = now; paint(); }
 }
@@ -479,6 +514,7 @@ async function prepare() {
   if (same) { clock.day = saved.day || 1; for (const p of people) { p.history = saved.people?.[p.id]?.history || []; p.memory = saved.people?.[p.id]?.memory || []; p.lore = saved.people?.[p.id]?.lore || ''; } today.past = saved.past || ''; today.pastNeeds = saved.pastNeeds || []; } // the day count and what each did last carry over
   if (same && saved.event?.day === clock.day && PLACES[saved.event.place]) today.event = saved.event; // what the village does today, if it was already planned
   if (same && saved.plan?.day === clock.day && saved.plan.byId) days.plan = saved.plan; // and everyone's day
+  if (game.on) { const n = scenarioFor(clock.day); if (same && saved.eve?.day === clock.day && saved.eve.n === n && today.event?.eve === SCENARIOS[n].id) { game.sc = SCENARIOS[n]; game.st = saved.eve; clock.hour = Math.max(EVE.START, Math.min(EVE.DUSK + 1, +saved.hour || EVE.START)); game.memory = people.map((p) => [p.id, (p.memory || []).slice()]); } else startEvening(n); } // the evening you were in the middle of, or tonight's
   const kept = same && saved.quest; if (kept) { quest.done = kept.done || 0; const from = people.find((p) => p.id === kept.from), to = people.find((p) => p.id === kept.to); if (from && to && kept.ask) { quest.from = from; quest.to = to; quest.ask = kept.ask; } showQuest(); } // the errand you were on is still yours
   gate.set('day', 'finding the islanders', 0.2);
   for (let t = 0; t < 600 && !people.every((p) => p.actor); t++) { adopt(); await wait(100); } // the world builds itself; the islanders are its own cast
@@ -512,7 +548,122 @@ async function greetBy(p) {
   } catch (e) { console.warn(e); }
   today.greeting = false;
 }
-$('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); clock.started = true; PACE.playing = true; pace(); today.laidSig = null; showToday(); $('lifeGate').remove(); paint(); status(); showMind(); }; // the click is also what lets the browser play sound
+
+// ---- Festival eve: the evening's clockwork. The rules themselves (attitudes, favours, cold, feuds, the score) are in eve.js; this is where they meet the bodies.
+/** Tonight's evening from its scenario: the gathering at dusk, its five jobs (none started: everyone needs talking round), and a fresh state. */
+function startEvening(n) {
+  const sc = game.sc = SCENARIOS[n]; game.st = newEvening(n, clock.day); game.card = false; game.memory = people.map((p) => [p.id, (p.memory || []).slice()]);
+  today.event = { title: sc.title, what: sc.what, place: sc.place, hour: EVE.DUSK, day: clock.day, prop: sc.prop, eve: sc.id, needs: sc.jobs.map((j) => ({ who: j.who, thing: j.thing, action: j.action, prop: j.prop, state: 'todo', by: null })) };
+}
+const setSpeed = (s) => { clock.speed = s; for (const o of document.querySelectorAll('#lifeSpeed button')) o.classList.toggle('on', +o.dataset.speed === s); };
+/** Everyone back to the start of an evening: nothing in hand, nobody on their way anywhere, each at their afternoon's work. */
+function resetWorld() {
+  if (talk.open) closeTalk(); $('lifeEnd').hidden = true; game.card = false; quest.ask = ''; showQuest();
+  for (const p of people) { p.entry = null; p.coming = null; p.then = null; p.joining = null; p.greet = null; p.pair = null; p.bubble = null; p.perform = null; p.wasCold = false; p.reroute = true; if (p.thing) { p.thing.mesh?.removeFromParent(); p.thing = null; } }
+  centrepiece(false); today.laidSig = null; tick.on = false; today.called = null; today.greeted = false;
+  for (const p of people) if (!asleep(p)) begin(p, nextUp(p)); arrive(); setSpeed(1); showToday(); paint();
+}
+/** The next evening: tomorrow remembers how tonight went (the day's outcome, each villager their part in it and how you treated them), and a new scenario. */
+function nextEvening() {
+  const r = game.st?.result, e = today.event;
+  if (e) { today.past = `${e.title}${r ? ` (the visitor's evening: ${r.rating.toLowerCase()})` : ''}. ${outcome().replace(/Not ready (yet|in time)/, 'Never ready')}`; today.pastNeeds = (e.needs || []).map((n) => ({ ...n, title: e.title }));
+    for (const p of people) { const a = game.st?.att[p.id]; if (a >= 2 || a <= -2) p.memory = [...(p.memory || []), a >= 2 ? `At ${e.title} the visitor treated you well, and you liked them for it.` : `At ${e.title} the visitor was rude to you, and you have not forgotten it.`].slice(-3); } }
+  clock.day++; clock.hour = EVE.START; days.plan = null; for (const p of people) p.log = [];
+  startEvening(scenarioFor(clock.day)); resetWorld(); greetEve(); save(); modelDay();
+}
+/** The same evening again, from the start, as if it had not happened. */
+function tryAgain() { for (const [id, m] of game.memory || []) who(id).memory = m.slice(); clock.hour = EVE.START; startEvening(game.st.n); resetWorld(); greetEve(); save(); }
+/** A job is ready once its owner has been at it for half an hour (or an hour after they agreed, wherever they got to). */
+function finishJobs(at) {
+  let changed = false;
+  for (const n of today.event?.needs || []) if (n.state === 'doing' && n.since != null) { const o = who(n.who); if ((o.entry?.need === n.thing && at - o.entry.hour >= EVE.JOB_HOURS) || at - n.since >= EVE.JOB_HOURS * 2) { n.state = 'done'; changed = true; if (game.st) game.st.news = `${o.name} has ${n.thing} ready.`; } }
+  if (changed) { showToday(); save(); }
+}
+/** Every frame while the game is on: jobs getting done, things picked up where you were sent for them, tempers cooling, and the card once the gathering has started. */
+function eveTick() {
+  const st = game.st, now = performance.now();
+  if (!eventOn() && clock.hour < EVE.DUSK) finishJobs(clock.hour);
+  if (eventOn() && st.result && !game.card && clock.hour >= EVE.DUSK + EVE.END) showCard();
+  if (now - (eveTick.slow || 0) < 500) return; eveTick.slow = now;
+  const f = T.walk.feet; if (T.walk.on) for (const t of st.tasks) if (t.place && t.step === 'get' && t.state !== 'done') { const P = PLACES[t.place]; if (Math.hypot(f.x - P.at[0], f.z - P.at[1]) < 5 && pickUp(st, t.place)) { st.news = `You picked up ${t.item}. Take it to ${who(t.owner).name}.`; showToday(); save(); } }
+  for (const p of people) { const cold = isCold(st, p.id, clock.hour); if (p.wasCold && !cold) { st.att[p.id] = Math.max(st.att[p.id], EVE.COLD_AT + 1); st.news = `${p.name} has calmed down a little.`; showToday(); save(); } p.wasCold = cold; }
+}
+/** The gathering has started: what was ready, who came, and how everyone feels about you, scored (eve.js scoreEvening). The best score is kept. */
+function scoreNow() {
+  const st = game.st, sc = game.sc, done = {}, came = {};
+  for (const n of today.event.needs) if (n.state === 'done') done[n.who] = true;
+  for (const p of people) if (attends(st, sc, p.id, clock.hour)) came[p.id] = true;
+  const r = st.result = scoreEvening(st, sc, done, came); let best = {}; try { best = JSON.parse(localStorage.getItem(STORE + ':best') || '{}') || {}; } catch (e) { /* unreadable */ }
+  r.bestBefore = best.total ?? null; r.bestHere = best[sc.id] ?? null; if (!(best.total >= r.total)) best.total = r.total; if (!(best[sc.id] >= r.total)) best[sc.id] = r.total;
+  try { localStorage.setItem(STORE + ':best', JSON.stringify(best)); } catch (e) { /* storage off */ } save();
+}
+/** The end of the evening: the score, a line per villager on what went right or wrong and why, the best score, and what next. Time stops while it is up. */
+function showCard() {
+  const r = game.st.result, sc = game.sc; game.card = true; if (talk.open) closeTalk(); setSpeed(0);
+  $('lifeEndTitle').textContent = `${sc.title}: ${r.rating}`;
+  $('lifeEndScore').replaceChildren(el('b', null, String(r.total)), ` of ${r.max}`, el('span', null, `${r.jobs} of 5 jobs ready · ${r.jobs * 20}`), el('span', null, `${r.guests} of 7 came · ${r.guests * 10}`), el('span', null, `goodwill ${r.goodwill > 0 ? '+' : ''}${r.goodwill} · ${r.goodwill * 2}`));
+  $('lifeEndLines').replaceChildren(...r.lines.map((l) => el('li', l.good ? 'good' : 'bad', l.text)));
+  $('lifeEndBest').textContent = r.bestBefore == null ? 'Your first evening, so this is your best so far.' : r.total > r.bestBefore ? `A new best: it was ${r.bestBefore}.` : `Your best is ${r.bestBefore}${r.bestHere != null ? `; at ${sc.title}, ${r.bestHere}` : ''}.`;
+  $('lifeEnd').hidden = false; $('lifeEndNext').focus();
+}
+/** The corner bar during the game: the deadline, the five jobs and their owners' mood, your tasks, what you carry and what you have heard. */
+function showEve(n, e) {
+  const st = game.st, sc = game.sc, rows = [el('b', null, eventOn() ? 'Now' : 'Festival eve'), ` ${e.title} · ${PLACES[e.place].label} · at dusk, ${hhmm(e.hour)}`];
+  if (clock.hour < EVE.START + 0.75 && !st.tasks.length) rows.push(el('small', null, `${e.what} Get all five ready by dusk. People need talking round: walk up and press E, pick a line or type your own.`));
+  for (const x of e.needs) { const o = who(x.who); rows.push(el('span', `need ${x.state}`, `${x.state === 'done' ? '✓' : x.state === 'doing' ? '…' : '○'} ${o.name}: ${x.thing} · ${isCold(st, o.id, clock.hour) ? 'cold' : standing(st.att[o.id])}`)); }
+  for (const t of st.tasks) if (t.state !== 'done') rows.push(el('span', 'task', `→ ${t.text}`));
+  if (st.have.length) rows.push(el('span', 'task', `Carrying ${st.have.join(', ')}`));
+  for (const id of st.known) rows.push(el('span', 'heard', `${who(id).name} told you: ${sc.people[id].secret.text}`));
+  if (st.news) rows.push(el('span', 'news', st.news));
+  n.replaceChildren(...rows);
+}
+/** Two who have made it up work side by side for a while: the one with a job on the go is helped by the other, and both tags say so. */
+function workTogether(a, b) {
+  const doing = (p) => (today.event?.needs || []).find((n) => n.who === p.id && n.state === 'doing'), owner = doing(a) ? a : doing(b) ? b : a, helper = owner === a ? b : a, n = doing(owner);
+  owner.pair = { who: helper.name, until: clock.hour + 1.2 }; helper.pair = { who: owner.name, until: clock.hour + 1.2 }; if (doing(helper)) return; // busy with their own job: they only shake on it
+  const at = n ? needEntry(owner, n) : owner.coming || owner.entry; if (!at) return;
+  const help = { place: at.place, action: at.action, prop: at.prop, thought: `Giving ${owner.name} a hand. We have made it up.`, mood: 'happy', hours: 1, fromTalk: true };
+  if (talk.open && talk.who === helper) helper.then = help; else { helper.coming = help; if (helper.entry) helper.entry.until = clock.hour; }
+}
+/** What was decided happens: jobs start, tasks appear, quarrels end, tempers flare. shown: also written into the open conversation. Returns the lines it would show. */
+function outcomeOf(p, ev, shown) {
+  const st = game.st, sc = game.sc, f = sc.people[p.id], rows = [];
+  if (ev.delta) rows.push(`${p.name} ${ev.delta > 0 ? 'liked that' : 'did not like that'} · now ${standing(st.att[p.id])} (${ev.delta > 0 ? '+' : ''}${ev.delta})`);
+  for (const id of new Set([ev.verdict === 'agree' ? p.id : null, ev.agreedOther, ev.agreedSelf].filter(Boolean))) { const o = who(id), n = nudge(o, 'you'); if (n) rows.push(`${o.name} will see to ${n.thing}`); else if (eventOn()) rows.push('Too late: the gathering has begun'); }
+  if (ev.task) rows.push(`New task: ${ev.task.text}`); if (ev.remind) rows.push(`Still to do: ${ev.remind.text}`); if (ev.gave) rows.push(`You now carry ${ev.gave}`);
+  if (ev.reveal === 'secret') rows.push(`You heard: ${f.secret.text}`); if (ev.reveal === 'want') rows.push(`${p.name} wants ${f.want}`);
+  if (ev.reveal === 'grudge') rows.push(`${p.name} has a grudge against ${who(f.grudge.with).name}${f.grudge.feud ? `, a real feud: ${p.name} will stay away from the gathering unless they make up` : ''}`);
+  if (ev.settled) { const [a, b] = ev.settled.map(who); workTogether(a, b); rows.push(`${a.name} and ${b.name} have made it up`); }
+  if (ev.cold) { rows.push(`${p.name} has turned cold: no talking to you until ${hhmm(st.cold[p.id])}`); const told = ev.badmouthed.map((id) => who(id).name);
+    st.news = told.length ? `${p.name} is telling ${told.join(' and ')} what you said, and they like you less for it.` : `${p.name} has turned cold on you.`; setTimeout(() => { p.bubble = { text: told.length ? `Wait till ${told[0]} hears about that visitor.` : 'Some visitor!', until: performance.now() + 6000 }; }, 2500); }
+  showToday(); save();
+  if (shown && talk.open && talk.who === p) { for (const r of rows) $('lifeTalkLog').append(el('p', 'acts', r)); $('lifeTalkLog').scrollTop = 1e6; }
+  return rows;
+}
+/** As you arrive, the evening's greeter comes up and says what tonight is: the goal, the five jobs, and that people need talking round. Written, not generated, so it is always clear. */
+function greetEve() {
+  const g = who(game.sc.greeter), a = g.actor, f = T.walk.feet; today.greeted = true; if (!a || !f) return;
+  const ang = T.walk.P?.facing ?? 0, x = f.x + Math.sin(ang) * 3.2, z = f.z + Math.cos(ang) * 3.2, y = groundAt(x, z, (h) => Math.abs(h - f.y) < 1.5);
+  if (y != null) { a.x = x; a.z = z; a.y = y; } g.reroute = true; g.greet = { line: welcome(game.sc), t: 0, said: false, at: performance.now() };
+}
+/** Debug hooks (window.__village.eve): read the evening, judge a line without it counting, say a line for real without the conversation panel, hand over what is owed, jump the clock, pick an evening. */
+function eveHooks() {
+  const L = SCENARIOS.length;
+  return {
+    state: () => { const st = game.st; return st && { scenario: game.sc.id, title: game.sc.title, day: clock.day, hour: +clock.hour.toFixed(2), att: { ...st.att }, cold: { ...st.cold }, agreed: { ...st.agreed }, settled: { ...st.settled }, tasks: st.tasks.map((t) => `${t.state === 'done' ? 'done' : t.step}: ${t.text}`), have: st.have.slice(), known: st.known.slice(), jobs: today.event.needs.map((n) => `${n.who} ${n.state}`), attending: people.filter((p) => attends(st, game.sc, p.id, clock.hour)).map((p) => p.id), result: st.result && { total: st.result.total, max: st.result.max, rating: st.result.rating, jobs: st.result.jobs, guests: st.result.guests, goodwill: st.result.goodwill }, card: game.card, news: st.news }; },
+    judge: async (id, line) => { const raw = await thinker().judge(judgeMessages(game.st, game.sc, id, line)), out = applyLine(structuredClone(game.st), game.sc, id, { tag: 'say', line, judgment: raw, hour: clock.hour }); return { raw, verdict: out.verdict, delta: out.delta, door: out.door, reveal: out.reveal, steer: out.steer }; }, // a preview: nothing changes
+    say: async (id, line, tag = 'say') => { const st = game.st, sc = game.sc; let raw = null; if (tag === 'say') raw = await thinker().judge(judgeMessages(st, sc, id, line)); const ev = applyLine(st, sc, id, { tag, line, judgment: raw, hour: clock.hour });
+      if (tag === 'say') game.judged.push({ who: who(id).name, line, raw, verdict: ev.verdict, delta: ev.delta, door: ev.door, att: st.att[id], reveal: ev.reveal, hook: true }); return { raw, verdict: ev.verdict, delta: ev.delta, att: st.att[id], rows: outcomeOf(who(id), ev, false), steer: ev.steer }; },
+    deliver: (id) => { const d = deliverable(game.st, game.sc, id); if (!d || isCold(game.st, id, clock.hour)) return null; const ev = deliver(game.st, game.sc, id, d.task, clock.hour); return { line: d.line, rows: outcomeOf(who(id), ev, false), steer: ev.steer }; },
+    frames: (n = 1, ms = 100) => { for (let k = 0; k < n; k++) { last = performance.now() - ms; frame(performance.now()); } return +clock.hour.toFixed(3); }, // step the village by hand: a hidden tab draws no frames
+    skipTo: (h) => { finishJobs(Math.min(h, EVE.DUSK)); clock.hour = h; showToday(); return clock.hour; },
+    scenario: (n) => { clock.hour = EVE.START; startEvening(((n % L) + L) % L); resetWorld(); greetEve(); save(); return game.sc.id; },
+    next: () => { nextEvening(); return game.sc.id; }, again: () => { tryAgain(); return game.sc.id; }, options: (id) => eveOptions(game.st, game.sc, id),
+    card: () => ($('lifeEnd').hidden ? null : $('lifeEnd').innerText), judged: game.judged, SCENARIOS,
+  };
+}
+$('lifeEndNext').onclick = () => nextEvening(); $('lifeEndAgain').onclick = () => tryAgain();
+$('lifeGateGo').onclick = () => { voice.engine.unlock(); arrive(); if (game.on) greetEve(); clock.started = true; PACE.playing = true; pace(); today.laidSig = null; showToday(); $('lifeGate').remove(); paint(); status(); showMind(); }; // the click is also what lets the browser play sound
 $('lifeGateRetry').onclick = () => location.reload();
 
 $('lifeModel').append(...Object.entries(MODELS).map(([id, label]) => { const o = el('option', null, label); o.value = id; return o; })); if (!MODELS[mind.model]) { const o = el('option', null, mind.model); o.value = mind.model; $('lifeModel').append(o); } $('lifeModel').value = mind.model;
@@ -534,7 +685,7 @@ $('lifeTalkHint').onclick = () => { const p = nearest(); if (p) openTalk(p); };
 for (const type of ['keydown', 'keyup', 'keypress']) $('lifeTalkInput').addEventListener(type, (e) => { // typing must not walk the player about
   e.stopPropagation(); if (type !== 'keydown') return;
   if (e.key === 'Enter') sayTo($('lifeTalkInput').value);
-  else if (/^[1-3]$/.test(e.key) && !$('lifeTalkInput').value) { const b = $('lifeTalkOptions').children[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } } // a number picks an offered answer, unless you are typing
+  else if (/^[1-4]$/.test(e.key) && !$('lifeTalkInput').value) { const b = $('lifeTalkOptions').children[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } } // a number picks an offered answer, unless you are typing
 });
 T.walk.free = true; // the mouse is never captured here: you drag to look, and can click anything on the page at any time
 T.walk.quiet = () => talk.open || performance.now() < (talk.closedAt || 0) + 600; // texgen opens its menu when the pointer lock is lost (which is what Esc does first in a browser): not while a conversation has the screen
@@ -570,4 +721,4 @@ $('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayT
 $('lifeReset').onclick = () => { localStorage.removeItem(STORE); location.reload(); };
 requestAnimationFrame(tick);
 prepare().catch((e) => gate.fail(e));
-window.__village = { clock, people, days, nextUp, awake, tradeOf, planPeople, STATS, TIMES, nudge, outcome, news, quest, askErrand, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };
+window.__village = { eve: eveHooks(), game, clock, people, days, nextUp, awake, tradeOf, planPeople, STATS, TIMES, nudge, outcome, news, quest, askErrand, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };

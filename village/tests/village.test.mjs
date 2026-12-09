@@ -150,3 +150,117 @@ test('the day plan from the model is cleaned: real places, plain actions, in ord
   assert.equal(model[1].thought, 'Soup!');
   assert.deepEqual(tidyDayPlan(null), {}); assert.deepEqual(tidyDayPlan({ Mira: 'soon' }), {});
 });
+
+// ---- Festival eve: the game written by hand (eve.js)
+const eve = await import('../eve.js');
+const { tidyProp: propName } = await import('../props.js');
+const ids = VILLAGERS.map((v) => v.id);
+
+test('every evening is complete: five jobs with different owners, facts for all seven, and every name and place real', () => {
+  assert.ok(eve.SCENARIOS.length >= 5); assert.equal(new Set(eve.SCENARIOS.map((s) => s.id)).size, eve.SCENARIOS.length);
+  for (const sc of eve.SCENARIOS) {
+    const at = `${sc.id}`; assert.ok(PLACES[sc.place] && sc.place !== 'home', at); assert.ok(sc.title && sc.what, at); assert.ok(propName(sc.prop), `${at} prop`);
+    assert.equal(sc.jobs.length, 5, at); assert.equal(new Set(sc.jobs.map((j) => j.who)).size, 5, `${at}: five owners`);
+    for (const j of sc.jobs) { assert.ok(ids.includes(j.who), `${at} ${j.who}`); assert.equal(propName(j.prop), j.prop, `${at} ${j.thing}: ${j.prop}`); assert.match(j.action, /^[a-z]+( [a-z]+){0,3}$/); assert.ok(j.thing.length > 5); }
+    assert.deepEqual(Object.keys(sc.people).sort(), [...ids].sort(), `${at}: all seven`);
+    const greeter = sc.people[sc.greeter]; assert.ok(eve.jobOf(sc, sc.greeter) && greeter.start >= eve.EVE.AGREE_AT, `${at}: the greeter is the easy first job`);
+    for (const id of ids) {
+      const f = sc.people[id], who = `${at}/${id}`; assert.ok(f.want && f.secret?.text && f.praise, who); assert.ok(Number.isInteger(f.start) && f.start > eve.EVE.COLD_AT && f.start <= 3, who);
+      assert.ok(ids.includes(f.grudge.with) && f.grudge.with !== id && f.grudge.why, `${who} grudge`); assert.ok(ids.includes(f.friend) && f.friend !== id && f.friend !== f.grudge.with, `${who} friend`);
+      if (f.secret.opens) { assert.ok(eve.jobOf(sc, f.secret.opens), `${who} secret opens a job owner`); assert.notEqual(f.secret.opens, id); }
+      if (!eve.jobOf(sc, id)) continue;
+      assert.ok(f.door?.words?.length && f.door.words.every((g) => g.length), `${who} door`); assert.ok(f.price, `${who} price`);
+      const p = f.price; if (p.kind === 'fetch') { assert.ok(p.item && (PLACES[p.from] || (ids.includes(p.from) && p.from !== id)), `${who} fetch`); }
+      else if (p.kind === 'word') assert.ok(ids.includes(p.to) && p.to !== id && p.says, `${who} word`);
+      else if (p.kind === 'makeup') { assert.equal(p.with, f.grudge.with, `${who} makes up with whom they quarrel`); assert.ok(f.grudge.feud, `${who} the quarrel is a feud`); }
+      else { assert.equal(p.kind, 'gossip'); assert.ok(ids.includes(p.from) && p.from !== id, `${who} gossip`); }
+    }
+    const kinds = new Set(sc.jobs.map((j) => sc.people[j.who].price.kind)); assert.ok(kinds.size >= 3, `${at}: a mix of favours`);
+    assert.ok(eve.welcome(sc).includes(sc.title) && sc.jobs.every((j) => eve.welcome(sc).includes(j.thing)));
+  }
+  assert.equal(eve.scenarioFor(1), 0); assert.equal(eve.scenarioFor(eve.SCENARIOS.length + 2), 1);
+  const lists = eve.SCENARIOS.map((s) => s.jobs.map((j) => j.who).sort().join()); assert.ok(new Set(lists).size >= 4, 'different mixes of owners');
+});
+
+test('the model\'s judgment is cleaned and clamped', () => {
+  assert.deepEqual(eve.tidyJudgment({ why: ' "Nice!" ', attitude: 7, verdict: 'AGREE', wants: 'tar', tells: 'yes' }), { why: 'Nice!', tone: '', insult: false, attitude: 2, verdict: 'agree', wants: '', tells: true });
+  assert.deepEqual(eve.tidyJudgment({ attitude: '-9', verdict: 'counter-offer', wants: ' a coil of rope ', tells: 'no' }), { why: '', tone: '', insult: false, attitude: -2, verdict: 'counter', wants: 'a coil of rope', tells: false });
+  assert.equal(eve.tidyJudgment({ tone: 'Insulting' }).attitude, -2); assert.equal(eve.tidyJudgment({ tone: 'winning', attitude: -2 }).attitude, 2); assert.equal(eve.tidyJudgment({ tone: 'polite' }).attitude, 1); assert.equal(eve.tidyJudgment({ tone: 'sarcastic' }).tone, '');
+  assert.equal(eve.tidyJudgment({ insult: 'yes', tone: 'plain' }).attitude, -2); assert.equal(eve.tidyJudgment({ insult: 'yes', tone: 'kind' }).attitude, 0); assert.equal(eve.tidyJudgment({ insult: 'yes', tone: 'pushy' }).attitude, -1); // a put-down the tone missed; a disagreement counts for nothing
+  assert.deepEqual(eve.tidyJudgment(null), { why: '', tone: '', insult: false, attitude: 0, verdict: 'refuse', wants: '', tells: false });
+  assert.equal(eve.tidyJudgment({ attitude: '+1.4', verdict: 'maybe' }).attitude, 1); assert.equal(eve.tidyJudgment({ attitude: 'lots' }).attitude, 0); assert.equal(eve.tidyJudgment({ verdict: 'maybe' }).verdict, 'refuse');
+  const m = eve.judgeMessages(eve.newEvening(0), eve.SCENARIOS[0], 'pip', 'You lazy fool'); assert.equal(m.length, 2); assert.ok(m[1].content.includes('You lazy fool') && m[1].content.includes('the benches'));
+  assert.deepEqual(eve.JUDGE.required, ['insult', 'tone', 'verdict', 'wants', 'tells', 'why']); assert.ok(m[0].content.includes('"tone":"insulting"'));
+});
+
+test('attitudes: the right words open a door, offered lines move slowly, kind words wear thin, rudeness costs', () => {
+  const sc = eve.SCENARIOS[0]; let st = eve.newEvening(0);
+  assert.equal(st.att.pip, -1); assert.equal(st.rel.bram.rowan, -2); assert.equal(st.rel.mira.ash, 2);
+  let o = eve.applyLine(st, sc, 'mira', { tag: 'ask', hour: 14 }); assert.equal(o.verdict, 'agree'); assert.equal(st.agreed.mira, 14); assert.match(o.steer, /Say yes: Mira will see to the fish soup/); assert.match(o.opening, /^(Yes|All right)/); assert.ok(o.opening.toLowerCase().includes('the fish soup')); // the greeter is easy
+  o = eve.applyLine(st, sc, 'pip', { tag: 'ask' }); assert.equal(o.verdict, 'refuse'); assert.equal(st.att.pip, -1); o = eve.applyLine(st, sc, 'pip', { tag: 'ask' }); assert.equal(st.att.pip, -2); // asking twice is pushy
+  st = eve.newEvening(0); o = eve.applyLine(st, sc, 'pip', { tag: 'say', line: 'I know about the bolts. Your secret is safe with me.', judgment: { attitude: 0, verdict: 'refuse', tells: 'no' } });
+  assert.equal(o.door, true); assert.equal(o.verdict, 'agree'); assert.equal(st.att.pip, 0); // a typed line on the right fact: no favour needed
+  assert.equal(eve.applyLine(eve.newEvening(0), sc, 'mira', { tag: 'say', line: 'Your soup is the best joke on the coast, you fool.', judgment: { tone: 'kind' } }).door, false); // said nastily, the right words open nothing
+  o = eve.applyLine(st, sc, 'rowan', { tag: 'ask' }); assert.equal(o.verdict, 'counter'); assert.equal(o.task.kind, 'fetch'); assert.equal(o.task.to, 'kit'); assert.match(o.steer, /dry kindling/);
+  o = eve.applyLine(st, sc, 'rowan', { tag: 'ask' }); assert.equal(o.remind, st.tasks[0]); assert.equal(st.tasks.length, 1); // asked again: reminded, no second task
+  for (let k = 0; k < 3; k++) eve.applyLine(st, sc, 'finn', { tag: 'flatter' }); assert.equal(st.att.finn, 1 + 1 + 0 - 1);
+  st = eve.newEvening(0); for (let k = 0; k < 5; k++) eve.applyLine(st, sc, 'finn', { tag: 'say', line: 'You are lovely', judgment: { attitude: 2 } }); assert.equal(st.att.finn, eve.EVE.MAX); st.att.finn = 1; eve.applyLine(st, sc, 'finn', { tag: 'say', line: 'You are lovely', judgment: { attitude: 2 } }); assert.equal(st.att.finn, 1); // clamped, and the fourth compliment counts for nothing
+  st = eve.newEvening(0); o = eve.applyLine(st, sc, 'kit', { tag: 'say', line: 'you are useless', judgment: { attitude: 1, verdict: 'agree' } }); assert.equal(o.delta, -2); // the rules catch what the model let through
+  st = eve.newEvening(0); o = eve.applyLine(st, sc, 'bram', { tag: 'say', line: 'Rowan is right, your boat was crooked.', judgment: { tone: 'polite' } }); assert.equal(o.delta, -1); assert.equal(eve.applyLine(eve.newEvening(0), sc, 'rowan', { tag: 'say', line: 'Light the bonfire now. I do not care about your wind.', judgment: { tone: 'polite' } }).delta, -1); assert.ok(eve.pushy('Light it now.'));
+  assert.equal(eve.applyLine(eve.newEvening(0), sc, 'mira', { tag: 'say', line: 'Your soup smells like old boots.', judgment: { insult: 'yes', tone: 'rude', verdict: 'counter' } }).verdict, 'refuse'); // no bargaining straight after a dig assert.ok(eve.sides('Rowan has a point', 'Rowan') && !eve.sides('Rowan is lovely', 'Rowan'));
+  st = eve.newEvening(0); o = eve.applyLine(st, sc, 'bram', { tag: 'say', line: 'Will you make the poles now?', judgment: { attitude: 2, verdict: 'agree' } }); assert.equal(o.verdict, 'counter'); assert.equal(o.task.kind, 'makeup'); // a quarrel comes first, however charming
+  assert.equal(eve.applyLine(st, sc, 'ash', { tag: 'news' }).reveal, null); eve.applyLine(st, sc, 'ash', { tag: 'want' }); assert.equal(eve.applyLine(st, sc, 'ash', { tag: 'news' }).reveal, 'secret'); assert.ok(st.known.includes('ash'));
+  assert.ok(!eve.asksJob('What would make tonight special for you?', 'the flower garlands') && eve.asksJob('Could you do the garlands?', 'the flower garlands') && eve.asksJob('Are the garlands coming along?', 'the flower garlands'));
+  assert.ok(eve.options(st, sc, 'ash').every((x) => !eve.hits(x.text, sc.people.ash.door.words)), 'offered lines never open the door');
+});
+
+test('favours: fetching, carrying word, making up and finding out each finish what was asked', () => {
+  const sc = eve.SCENARIOS[0], st = eve.newEvening(0);
+  eve.applyLine(st, sc, 'rowan', { tag: 'ask', hour: 14 }); let d = eve.deliverable(st, sc, 'kit'); assert.match(d.line, /Rowan needs an armful of dry kindling/);
+  let o = eve.deliver(st, sc, 'kit', d.task, 14.2); assert.equal(o.gave, 'an armful of dry kindling'); assert.ok(st.have.includes(o.gave)); d = eve.deliverable(st, sc, 'rowan'); assert.match(d.line, /Here is/);
+  o = eve.deliver(st, sc, 'rowan', d.task, 14.5); assert.equal(o.verdict, 'agree'); assert.equal(st.agreed.rowan, 14.5); assert.equal(st.have.length, 0); assert.match(st.how.rowan, /kindling/);
+  eve.applyLine(st, sc, 'mira', { tag: 'want' }); st.att.mira = 0; eve.applyLine(st, sc, 'mira', { tag: 'ask' }); assert.equal(eve.pickUp(st, 'jetty'), null); assert.ok(eve.pickUp(st, 'flowers')); assert.equal(eve.deliver(st, sc, 'mira', eve.deliverable(st, sc, 'mira').task, 15).verdict, 'agree'); // picked up at a place
+  eve.applyLine(st, sc, 'ash', { tag: 'ask' }); d = eve.deliverable(st, sc, 'kit'); assert.match(d.line, /sorry for scolding/); o = eve.deliver(st, sc, 'kit', d.task, 15); assert.deepEqual(o.settled, ['ash', 'kit']); assert.ok(eve.attends(st, sc, 'kit', 19)); // word that settles a feud
+  assert.equal(eve.deliver(st, sc, 'ash', eve.deliverable(st, sc, 'ash').task, 15.2).verdict, 'agree');
+  eve.applyLine(st, sc, 'bram', { tag: 'ask' }); d = eve.deliverable(st, sc, 'rowan'); assert.match(d.line, /Bram would like to make up/); o = eve.deliver(st, sc, 'rowan', d.task, 16); assert.deepEqual(o.settled, ['bram', 'rowan']); assert.equal(st.agreed.bram, 16); assert.ok(!eve.feuding(st, sc, 'bram') && !eve.feuding(st, sc, 'rowan'));
+  const s2 = eve.SCENARIOS[1], t2 = eve.newEvening(1); t2.att.rowan = 0; eve.applyLine(t2, s2, 'rowan', { tag: 'ask' }); assert.equal(eve.deliverable(t2, s2, 'rowan'), null); t2.att.mira = 3; assert.equal(eve.applyLine(t2, s2, 'mira', { tag: 'news' }).reveal, 'secret');
+  d = eve.deliverable(t2, s2, 'rowan'); assert.match(d.line, /plum wine/); assert.equal(eve.deliver(t2, s2, 'rowan', d.task, 17).verdict, 'agree'); // found out what Mira knew
+  const t3 = eve.newEvening(0); t3.att.kit = -1; eve.applyLine(t3, sc, 'rowan', { tag: 'ask' }); assert.equal(eve.deliver(t3, sc, 'kit', eve.deliverable(t3, sc, 'kit').task).gave, null); // someone who dislikes you will not hand it over
+});
+
+test('cold and feuds: an hour of silence, friends told, and who stays away from the gathering', () => {
+  const sc = eve.SCENARIOS[0], st = eve.newEvening(0);
+  assert.ok(!eve.attends(st, sc, 'bram', 19) && !eve.attends(st, sc, 'rowan', 19) && !eve.attends(st, sc, 'kit', 19) && eve.attends(st, sc, 'mira', 19)); // three feud tonight
+  const finnBefore = st.att.finn, kitBefore = st.att.kit; st.att.pip = -1;
+  const o = eve.applyLine(st, sc, 'pip', { tag: 'say', line: 'Shut up, you idiot', judgment: { attitude: -2, verdict: 'refuse' }, hour: 15 });
+  assert.ok(o.cold); assert.equal(st.att.pip, -3); assert.ok(eve.isCold(st, 'pip', 15.5)); assert.ok(!eve.isCold(st, 'pip', 16.01)); assert.match(o.opening, /Go away|Leave me be|Off with you/); assert.ok(o.steer.includes(o.opening));
+  assert.deepEqual(o.badmouthed.sort(), ['bram', 'finn']); assert.equal(st.att.finn, finnBefore - 1); assert.equal(st.att.kit, kitBefore); // his friend Finn, and Bram whose friend he is
+  st.cold.pip = 19.5; assert.ok(!eve.attends(st, sc, 'pip', 19));
+  const s2 = eve.newEvening(0); s2.att.bram = -2; s2.asked.bram = { ask: 1 }; assert.ok(eve.applyLine(s2, sc, 'bram', { tag: 'ask', hour: 16 }).cold); assert.ok(eve.isCold(s2, 'bram', 16.5)); // nagging can do it too
+  assert.equal(eve.standing(-3), 'hostile'); assert.equal(eve.standing(0), 'neutral'); assert.equal(eve.standing(2), 'warm');
+});
+
+test('the evening\'s score: jobs, guests and goodwill, with a reason for every islander', () => {
+  const sc = eve.SCENARIOS[0], st = eve.newEvening(0), all = Object.fromEntries(ids.map((id) => [id, true]));
+  for (const id of ids) st.att[id] = 5; const best = eve.scoreEvening(st, sc, all, all); assert.equal(best.total, best.max); assert.equal(best.total, 5 * 20 + 7 * 10 + 7 * 5 * 2); assert.equal(best.rating, 'A night the coast will talk about');
+  const flop = eve.newEvening(0); flop.att.pip = -4; flop.cold.pip = 19.5; flop.asked.bram = { ask: 1 }; eve.applyLine(flop, sc, 'rowan', { tag: 'ask' });
+  const came = { mira: true, ash: true, finn: true }, s = eve.scoreEvening(flop, sc, { mira: true }, came);
+  assert.equal(s.jobs, 1); assert.equal(s.guests, 3); assert.equal(s.goodwill, 3 + 0 + 0 + 1 - 4 + 1 + 0); assert.equal(s.total, 20 + 30 + 2 * s.goodwill); assert.equal(s.rating, 'A sorry evening');
+  const line = (id) => s.lines.find((l) => l.id === id).text;
+  assert.match(line('pip'), /turned them against you.*cold toward you/); assert.match(line('rowan'), /waiting for you to get an armful of dry kindling/); assert.match(line('bram'), /never won over; stayed away, still feuding with Rowan/); assert.match(line('ash'), /nobody asked/); assert.match(line('finn'), /^Finn: came/);
+  assert.equal(s.lines.length, 7); assert.ok(s.lines.find((l) => l.id === 'mira').good && !s.lines.find((l) => l.id === 'pip').good);
+});
+
+test('the decision is said first, in written words, and nothing the model adds may take it back', () => {
+  const sc = eve.SCENARIOS[0], st = eve.newEvening(0);
+  let o = eve.applyLine(st, sc, 'rowan', { tag: 'ask' }); assert.match(o.opening, /an armful of dry kindling from Kit/); assert.equal(eve.chip(st, sc, 'rowan', o), 'wants: armful of dry kindling from Kit');
+  o = eve.applyLine(st, sc, 'rowan', { tag: 'ask' }); assert.match(o.opening, /^(Not until|I told you)/);
+  o = eve.applyLine(st, sc, 'bram', { tag: 'ask' }); assert.match(o.opening, /Rowan and I make up/); assert.equal(eve.chip(st, sc, 'bram', o), 'wants: Rowan to make up');
+  o = eve.applyLine(st, sc, 'ash', { tag: 'ask' }); assert.match(o.opening, /you tell Kit that I am sorry for scolding over the poppies/); // word in her own mouth
+  o = eve.applyLine(st, sc, 'pip', { tag: 'ask' }); assert.equal(o.verdict, 'refuse'); assert.match(o.opening, /^(Not|No)/); assert.equal(eve.chip(st, sc, 'pip', o), 'refused');
+  o = eve.applyLine(st, sc, 'mira', { tag: 'ask' }); assert.equal(eve.chip(st, sc, 'mira', o), 'agreed'); assert.equal(eve.applyLine(st, sc, 'finn', { tag: 'grudge' }).opening, ''); // nothing decided, nothing written
+  for (const yes of ["I'll make sure the boat's ready.", 'Of course, right away.', 'Count on me.', 'It will be ready by dusk.']) { assert.ok(eve.reverses(yes, 'refuse'), yes); assert.ok(eve.reverses(yes, 'counter'), yes); }
+  for (const fine of ['I will do it once you bring the rope.', 'Only if Pip says sorry first.', 'The wind is up today.', 'No, I will not do it.']) assert.ok(!eve.reverses(fine, 'counter') || /^No/.test(fine), fine);
+  assert.ok(!eve.reverses('No, I will not do it.', 'refuse')); assert.ok(eve.reverses('No, I cannot do that.', 'agree')); assert.ok(!eve.reverses('I will start now.', 'agree'));
+  assert.equal(eve.verdictOf({ cold: true, notes: [] }), 'cold'); assert.equal(eve.verdictOf({ verdict: 'none', gave: 'x', notes: [] }), 'agree');
+});

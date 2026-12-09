@@ -1,20 +1,107 @@
-# Village life
+# Village life: Festival eve
 
 Open `/village/` on the local server. The page is texgen's world player showing Gullwind Coast (the Wind Waker study
 island), with a village running on top of it. Nothing is added to the world: its seven people are the island's own cast.
 
-Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is animated
-by hand. The loading screen only waits for the world, the voice and the five motions every body needs (a few seconds);
-the language model keeps loading after you go in, and until it is in everyone lives the plain day of their trade.
+It is a game. The structure is written, the words are generated. Each evening has a gathering at dusk and five things
+that must be ready for it, each one islander's job, and every islander has a want, a grudge and a secret for the evening.
+You have to talk them round. What an islander says, how they take what you say, how they sound and how they move comes
+from a model running in the page; what happens because of it is decided by plain rules in `eve.js`. The loading screen
+only waits for the world, the voice and the five motions every body needs (a few seconds); the language model keeps
+loading after you go in.
+
+## Festival eve
+
+You arrive at two in the afternoon. The evening's greeter walks up and says what tonight is, the five jobs and whose they
+are, and that people need talking round, starting with them (they are always an easy first yes). Dusk is at seven: the
+corner bar counts down to it and lists the five jobs (○ not started, … being done, ✓ ready) with how each owner feels
+about you. Five village hours take about 17 minutes at 1×; Pause stops the clock.
+
+**The evenings** (`eve.js` `SCENARIOS`) are written by hand: Lantern Night (the meadow), The Launch (the jetty), Harvest
+Supper (the big cottage), The Kite Contest (the hilltop), The Welcome Night (the jetty). They come round in turn, one a
+day, so the next evening is a different one, with different owners and different favours. For each of the seven
+islanders an evening says:
+
+- how they feel about you at the start (from -1 to 3), and who their friend is;
+- what they want tonight, their grudge (against whom and why; some grudges are feuds), and a secret;
+- for the five with a job: the **door** (the words that win them over at once, as groups of words that must all be in what
+  you type) and the **price** (the favour they ask in exchange): fetch something from a neighbour or a place, carry word to
+  someone, make up with the one they are feuding with, or find out what someone knows.
+
+Doors are found by talking: asking someone what they want often gives theirs away, and one islander's secret is often
+another's door ("Pip lost the bench bolts overboard" opens Pip).
+
+**Talking.** Walk up and press E. Two or three lines are offered each turn, chosen from the evening's facts: ask them to
+see to their job, ask what they make of their rival, ask what would make tonight good for them, pay a compliment (their own,
+written for them), ask for news, ask them to make up; and Goodbye from your second line. These move things by the rules
+alone and never contain a door: only words you type can open one. Whatever you type is judged by the model (below) and
+then by the rules.
+
+**Attitude.** Each islander's feeling toward you runs from -5 to 5 and is shown over their head (hostile, wary, neutral,
+friendly, warm, devoted). Asking someone who likes you (2 or more) gets a yes, unless they are feuding and their price is
+making up; someone neutral or friendly names their price; someone who dislikes you says no, and asking again is pushy
+(-1). Compliments work once, count for nothing the second time and annoy the third; kind words of your own wear thin
+after three. Typed lines that hit the door get a yes straight away; said nastily, the right words open nothing.
+
+**Favours** appear in the corner bar as tasks, and whoever they lead to is starred. Walking up to them, what you owe is the
+first thing said (as with the old errands): the neighbour hands the thing over if they do not dislike you, a place gives it
+up when you walk within a few metres, word is passed on (word of an apology settles that quarrel too), a feud ends if the
+other one does not dislike you. Bringing it back, or reporting back, gets the job done.
+
+**What you can see.** An islander who agrees goes and works at their job with its prop, and when it is ready it stands in
+its ring at the gathering place (five rings now). Two who make it up work side by side for a while ("planes a board with
+Rowan"), and talk about having made it up when they meet. Someone pushed to -3 turns **cold**: they tell you to go away,
+will not talk to you for an hour (their tag turns blue and says until when), and badmouth you: their friend, and anyone who
+counts them as a friend, likes you one point less. Cold islanders, and anyone still in a feud, stay at home at dusk.
+
+**The score.** When the gathering starts it is scored: 20 for each job ready, 10 for each islander who came, and twice the
+sum of everyone's feeling toward you (at most 240). Forty seconds or so into the gathering the clock stops and a card shows
+the score, a rating, one line per islander on what went right or wrong and why ("the benches not ready: still waiting for
+you to bring a bag of spare bolts to Pip; came; neutral (0)"), and your best (kept in `localStorage`). **Next evening**
+moves to the next day and scenario; tomorrow remembers how tonight went (the day's outcome in everyone's talk, each
+islander their own part in it, and anyone you treated very well or badly remembers that). **Try again** replays the same
+evening from the start.
+
+### What the model does in the game
+
+Two things, and nothing that decides the evening on its own.
+
+- **It judges a typed line** (`planner.judge`, a short JSON request held to `eve.js` `JUDGE`): whether it is an insult,
+  its tone in words (insulting, rude, pushy, plain, polite, kind, flattering, winning), whether the islander would agree,
+  ask for something or refuse, whether they would share gossip, and why. `tidyJudgment` cleans it: tone becomes -2 to 2, an
+  insult the tone missed counts as rude, a disagreement between the two counts for nothing. Then `applyLine` applies the
+  rules: a line with an insult word or one taking their rival's side ("Rowan is right about you") is rude whatever the
+  model said, a bossy one is pushy, no bargaining straight after a dig, the door, the thresholds above. Asked for a number
+  from -2 to 2, LFM2.5 1.2B answered -1 to everything; asked for a tone with no examples, it called nearly everything rude;
+  asked for a tone with worked examples, it called subtle digs "kind"; a plain yes/no "is this an insult" question catches
+  those, so the judgment has both. It takes about 1.5 s, while your own line is being spoken.
+- **It says the rest of the reply.** The conversation is the same streamed chat as before, but the islander is told
+  tonight's facts when it opens. When something was decided, the reply starts with an opening written in `eve.js`
+  (`opening`, a few per verdict, filled from the facts: "Only if Rowan and I make up first.", "Not tonight, not after
+  what you said.", "Yes, I will see to the fish soup."), which is shown and spoken first; the model is told it has said
+  that and carries on. Any sentence of its own that takes the decision back (a yes after a no or an only-if, unless it is
+  itself conditional) is dropped before it is shown or spoken (`reverses`). Left to a note alone, a model this small
+  softened a no into "I'll make sure the boat's ready". A chip beside the reply says the outcome (agreed, wants: rope
+  from Pip, refused, cold for an hour), and the rows under it say the rest (liked that, new task, you heard…).
+
+Offered lines cost only the reply; nothing else in the game asks the model anything. Islanders far away keep their trade
+day as before but act on the game: they go to their job when someone agreed, help whoever they made up with, and stay at
+home at dusk when cold or feuding.
+
+`window.__village.eve` has hooks for testing: `state()`, `judge(id, line)` (a preview: nothing changes), `say(id, line,
+tag)` (for real, without the panel), `deliver(id)`, `skipTo(hour)`, `frames(n)` (steps the village by hand: a hidden tab
+draws no frames), `scenario(n)`, `next()`, `again()`, `card()`, and `judged` (every judgment so far, raw and applied).
+`?eve=0` opens the old village without the game, where the model makes up the day's event and its three jobs.
 
 | Part | File | What it does |
 | --- | --- | --- |
-| Language model | `planner.js`, `llm-worker.js` | Plans the whole village's day in one request at dawn, and writes every conversation turn: their words, your reply options, what they do next. Runs in a worker. |
+| The game | `eve.js` | The evenings, written by hand, and the rules: attitudes, favours, cold and feuds, the score. No page and no model in it. |
+| Language model | `planner.js`, `llm-worker.js` | Judges what you type, says every conversation turn, plans the whole village's day in one request. Runs in a worker. |
 | Days | `day.js` | The plain day of each islander's trade (no model), and the clean-up of the model's day plan. |
 | Motion model | `../texgen/sprong.js` | Makes every motion from words with SprongMotion-14M, at the moment a body needs it, and fits it to the figure. |
 | Voice model | `voice.js`, `voice-worker.js` | Speaks every line with KittenTTS. |
 | Props | `props.js` | Builds the thing an islander works at (a cart, an anvil) from texgen's own props; the language model picks which. |
-| Scheduler | `life.js` | The plain part: the loading gate, the clock, who follows which day, walking people between places, the panel. |
+| Scheduler | `life.js` | The plain part: the loading gate, the clock, who follows which day, walking people between places, the panel, and where the game's rules meet the bodies (jobs, the card). |
 
 `coast.js` names the places on the island, who the islanders are (name, role, nature, dream, voice: the facts the language
 model is told), and the way between the meadow, the hill and the jetty. `index.html` borrows texgen's page (styles, import
@@ -104,7 +191,8 @@ engine (happy, curious, worried, proud…). The face shows it, and the mouth mov
 
 ## The day's event, and how a visit opens
 
-Each morning the language model invents one thing the whole village does together (`planner.event`: a title, a sentence, a place, an hour between 11 and 17), then its three jobs, then the day plan, which is told about it (so mornings are spent getting ready for it). It is shown in the corner bar and told to whoever you talk to. An hour ahead, each islander's own part in it is set aside (`joinFor` → `p.joining`: one of the gathering movements, no two the same, and the thought their plan gave that hour); when the hour comes they all set off for the place together and stay for two hours.
+In the game the day's event is the evening's gathering and its jobs are written (above); the greeter is written too. What
+follows is how it works with `?eve=0`. Each morning the language model invents one thing the whole village does together (`planner.event`: a title, a sentence, a place, an hour between 11 and 17), then its three jobs, then the day plan, which is told about it (so mornings are spent getting ready for it). It is shown in the corner bar and told to whoever you talk to. An hour ahead, each islander's own part in it is set aside (`joinFor` → `p.joining`: one of the gathering movements, no two the same, and the thought their plan gave that hour); when the hour comes they all set off for the place together and stay for two hours.
 
 "Enter the village" comes as soon as the world, the voice and the five body motions are ready; each islander is stood at their spot already at work on their trade day (`arrive()` finds the ground there by raycast). The language model loads in its worker meanwhile (a small line under the clock says how far it has got and when it is planning the day). Once it is in and the day is planned, the first islander within 12 m of you walks up, waves and tells you the news of the day in a line the model wrote for them (`planner.hail`), with word for you to carry. If you walk away before they reach you, the errand still shows in the corner. Talk to someone before the model is in and the conversation says it will answer once the model has loaded, with the percentage, and answers then.
 
@@ -154,12 +242,12 @@ speech recognition, which is not a model in this page.
 
 ## Checks
 
-`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, the routes, the trade day and the clean-up of the day plan. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
+`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, the routes, the trade day and the clean-up of the day plan, and the game: every evening complete and consistent (five owners, every name, place and prop real, a door and a price for each job, the greeter an easy yes), the clean-up and clamping of a judgment, attitudes (doors, worn-out compliments, rudeness caught by the rules), each kind of favour, cold and badmouthing, who stays away, and the score with a reason for every islander. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.
 
-## A day adds up
+## A day adds up (`?eve=0`)
 
-The day's event needs three things to be ready, each one islander's job, made up by the language model to suit the event and their trades (`planner.needs`). They are listed under the event in the corner: ○ not started, … being seen to, ✓ ready.
+In the game the jobs are five and need persuading (above). Without it, the day's event needs three things to be ready, each one islander's job, made up by the language model to suit the event and their trades (`planner.needs`). They are listed under the event in the corner: ○ not started, … being seen to, ✓ ready.
 
 - The first job is started on without anyone asking. The other two wait until somebody says something.
 - That somebody is you. An errand is sent first to whoever has not started ("tell Bram the ropes must be ready before the launch"), and delivering it sets them to work. So does saying it yourself: one of the offered lines is "Shouldn't you be seeing to …?", and any words of your own about getting ready, starting or hurrying do the same. The conversation shows "Bram will see to the ropes, thanks to you".

@@ -5,6 +5,7 @@
 import { PLACES } from './coast.js';
 import { PROP_NAMES, tidyProp } from './props.js';
 import { VILLAGERS } from './coast.js';
+import { JUDGE } from './eve.js';
 
 export const MODELS = {
   'LFM2.5-1.2B-Instruct-q4f16_1-MLC': 'LFM2.5 1.2B · fastest, about 2 s a turn',
@@ -43,7 +44,7 @@ const BACK = ['Answer in a few words, then ask the visitor something about thems
 // On an ordinary turn only the mood and the gesture are staged; the longer form is asked for when the visitor's words ask for something.
 const MOODED = { type: 'object', properties: { mood: { type: 'string', enum: MOODS }, does: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' } }, required: ['mood', 'does'] };
 /** A sentence that is a stage direction or about the speaker in the third person, not something said. */
-export function narrated(piece, name = '', talking = false) { const t = String(piece).replace(/^[\s"“'*(]+/, ''), third = /^(he|she|they) (is|was|\w+s)\b/i.test(t) || /^(he|she)('s| has| is)\b/i.test(t); // talking: in a conversation "She keeps the big cottage" is an answer about a neighbour, and only counts as narration when it describes a face or a body
+export function narrated(piece, name = '', talking = false) { const t = String(piece).replace(/^[\s"“'*(]+/, ''), third = /^(he|she|they) (is|was|\w+s|\w+ed)\b/i.test(t) || /^(he|she)('s| has| is)\b/i.test(t); // talking: in a conversation "She keeps the big cottage" is an answer about a neighbour, and only counts as narration when it describes a face or a body
   return (!!name && new RegExp(`^${name}\\b(?!\\s*[,!?.:])`, 'i').test(t)) || (third && (!talking || /\b(smil\w+|nod\w*|grin\w*|sigh\w*|gaz\w+|glanc\w+|looks? (up|down|at|away|over)|leans?|eyes|face|brow|voice|shoulders?|steps? (up|back|forward|closer))\b/i.test(t))) || (!!name && new RegExp(`\\b${name}'s\\b`, 'i').test(t)) || /^(smil|nodd?|grinn?|laugh|sigh|look|lean|wav|chuckl|paus)\w*ing\b/i.test(t) || /\b(here to (chat|help|assist)|how (can|may) I (help|assist)|happy to (help|assist)|glad to (help|assist) you|assist you|let me know if|as an AI)\b/i.test(t); } // or the voice of an assistant
 /** What the visitor asked for, as an action in the words they used: "Can you dance for me?" → "dances", "water your plants please" → "waters the plants". null when the words are about going somewhere, or are no plain request. The model's own choice of movement drifted ("waves hands" for a dance). */
 export function asAction(text) {
@@ -195,7 +196,7 @@ Nobody does the same thing twice in a day, and two people do the same thing only
    *  then what the visitor might answer, written from the visitor's side; then what the body does and what happens afterwards. */
   // A conversation is one continuous chat with the model. The model library keeps what it has already read as long as each request carries the last one on, so only the visitor's new line has to be read on each turn: reading the islander's whole description again was a second and a half with the picture standing still, every turn. Three things follow. What the islander is told about themselves is fixed when the conversation opens. Nothing else is asked of the model while it lasts (the village's own decisions wait: hold). And what used to be separate requests is either written in the same breath (the things the visitor might say back, on a line of their own after ">>") or worked out from the words (mood, gesture, what was asked for).
   let convo = null;
-  async function answer(v, { key = null, own = '', doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, stale = () => false, onSentence = () => {}, onSay = () => {} }) {
+  async function answer(v, { key = null, own = '', doing = '', time = '', neighbours = 'the other islanders', memory = '', today = '', lore = '', history = [], text = null, leave = false, wrap = false, facts = '', steer = '', decided = false, opening = '', keep = () => true, stale = () => false, onSentence = () => {}, onSay = () => {} }) {
     await load();
     const tail = /^Qwen3/.test(model) ? ' /no_think' : '', known = !!memory || history.length > 0;
     if (!convo || convo.key !== key || key == null) {
@@ -203,16 +204,17 @@ Nobody does the same thing twice in a day, and two people do the same thing only
       if (past[past.length - 1]?.role === 'user') past.pop();
       convo = { key, messages: [{ role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. Your dream: ${v.dream}. Your neighbours: ${neighbours}. It is ${time}.${today ? ` Today in the village: ${today}.` : ''} ${doing}
 You are a real person who lives here, with a body, a home, tools and a day's work: never an assistant, and you never mention a role, a task or helping.${lore ? `
-Things about your life: ${lore}` : ''}${own ? `
+Things about your life: ${lore}` : ''}${facts ? `
+${facts}` : ''}${own ? `
 The plain truth, which you do not hide when it comes up: ${own}` : ''}
 You are talking with a visitor to the island.${memory ? ` You have met them before. What you remember: ${memory}` : ''} ${known ? 'When they say hello, greet them like someone you know and ask how they are getting on.' : 'When they first say hello, greet them in a few words and ask who they are or what brings them to you.'}
-How you talk: the way neighbours talk over a fence. First answer exactly what the visitor just said: if they asked a question, your first sentence is the answer to that question; if they told you something, your first sentence is about that. Be particular: name a thing, a neighbour or a place, give one odd detail, have an opinion. No empty pleasantries, and do not repeat their words back to them. Then, most times, one short question back about them or about what they just said. When they ask you to do something or go somewhere, you never refuse and never say you are busy: you put down what you are doing, say yes in your own way and that you will do it right now. When they say goodbye, say goodbye in a few warm words.
-Only the words that come out of your mouth: two or three short sentences. No narration, nothing about how you move or look, never your own name, no quotation marks.
+How you talk: the way neighbours talk over a fence. First answer exactly what the visitor just said: if they asked a question, your first sentence is the answer to that question; if they told you something, your first sentence is about that. Be particular: name a thing, a neighbour or a place, give one odd detail, have an opinion. No empty pleasantries, and do not repeat their words back to them. Then, most times, one short question back about them or about what they just said. ${facts ? 'The visitor is trying to get everyone ready for tonight. You decide nothing yourself: after the visitor\'s words a note in brackets says what you do (agree, refuse, ask for something in return, share a secret). Say exactly that, in your own words and your own mood, and never agree to more than the note says. With no note, just talk.' : 'When they ask you to do something or go somewhere, you never refuse and never say you are busy: you put down what you are doing, say yes in your own way and that you will do it right now.'} When they say goodbye, say goodbye in a few warm words.
+Only the words that come out of your mouth: two or three short sentences. No narration, nothing about how you move or look, never your own name, no quotation marks.${facts ? '' : `
 After your words, on a new line, write >> and then two short lines the VISITOR could say to you next, with | between them: first the visitor's own answer to what you just asked or said (it starts with I, Yes or No), then a question the visitor asks you about something you just mentioned (it starts with What, Why, How, Who or Where). They are the visitor's words, not yours. Like this:
->> I came on the morning ferry. | What are you making there?` }, ...past] };
+>> I came on the morning ferry. | What are you making there?`}` }, ...past] };
     }
     const asked = text == null || leave ? null : (String(text).match(/[^.!?]+[.!?]*/g) || [text]).map((x) => x.trim()).reverse().find((x) => asAction(x)) || null; // "I am Sam. Can you dance for me?": the request is the sentence that asks
-    const wish = asked ? ` (${v.name} is glad to, and says so.)` : ''; // asked to do something their body is about to do: the words agree with it
+    const wish = steer ? ` ${steer}` : asked ? ` (${v.name} is glad to, and says so.)` : ''; // in the game the note says what was decided (eve.js steer) // asked to do something their body is about to do: the words agree with it
     convo.messages.push({ role: 'user', content: (text == null ? (known ? `Hello again, ${v.name}!` : 'Hello!') : text) + wish + tail });
     // Their words are handed on a sentence at a time while the model is still writing, so the voice can start early.
     const mark = { what: 'chat', start: performance.now() }; TRACE.push(mark); STATS.requests++; STATS.kinds.chat = (STATS.kinds.chat || 0) + 1; pace();
@@ -220,15 +222,17 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     let all = '', sent = 0; const said = [];
     const flat = (t) => /^\W*((oh,? )?(that'?s|that is|how|what a) (so |really |very )?(great|wonderful|nice|lovely|good|amazing|fantastic|interesting)( to hear)?|i'?m (so |really |very )?(excited|happy|glad|pleased|delighted)( to (meet|see|hear|have) (you|that|it))?( here)?|(it'?s )?(so )?(nice|good|great|lovely) to (meet|see) you|welcome( to the island)?|sounds (great|good|wonderful|nice|lovely|fun))\W*$/i.test(t); // says nothing: dropped unless it is all there is
     let spare = '';
-    const emit = (raw) => { if (flat(raw)) { spare ||= raw; return; } const piece = narrated(raw, v.name, true) ? '' : tidyReply(unquote(raw), v.name); if (piece && piece !== 'Hm.' && said.length < 3 && /[a-z]{2,}/i.test(piece)) { said.push(piece); onSentence(piece); } }; // stage directions are dropped a sentence at a time, before they are shown or spoken
-    const words = () => all.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').split('>>')[0].replace(/>\s*$/, ''); // what is said out loud stops where the suggestions begin
+    const plainly = (x) => String(x).toLowerCase().replace(/[^a-z ]/g, '').trim();
+    const emit = (raw) => { if (flat(raw)) { spare ||= raw; return; } const piece = narrated(raw, v.name, true) ? '' : tidyReply(unquote(raw), v.name); if (piece && piece !== 'Hm.' && said.length < 3 && /[a-z]{2,}/i.test(piece) && keep(piece) && !said.some((x) => plainly(x).includes(plainly(piece)) || plainly(piece).includes(plainly(x)))) { said.push(piece); onSentence(piece); } }; // keep: in the game, a sentence that takes back what was decided is dropped (eve.js reverses)
+    if (opening) { said.push(opening); onSentence(opening); } // in the game the decision is said first, in words written by hand (eve.js opening), and the model carries on from it // stage directions are dropped a sentence at a time, before they are shown or spoken
+    const words = () => all.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').split('>>')[0].split(/\b(?:Visitor|The visitor|You)\s*:/)[0].replace(/>\s*$/, ''); // what is said out loud stops where the suggestions begin, or where the model starts writing the visitor's part
     const flush = (last) => { const w = words(); for (;;) { const m = /[.!?…]+["”’']?(\s+|$)/.exec(w.slice(sent)); if (!m || (!last && sent + m.index + m[0].length >= w.length)) break; const raw = w.slice(sent, sent + m.index + m[0].length); sent += m.index + m[0].length; emit(raw); }
       if (last && sent < w.length) { const raw = w.slice(sent); sent = w.length; emit(raw); } };
     let done = false;
     for await (const chunk of stream) { mark.first ||= performance.now(); mark.end = performance.now(); mark.tokens = (mark.tokens || 0) + 1; all += chunk.choices[0]?.delta?.content || ''; if (!/<think>/.test(all) || /<\/think>/.test(all)) { if (all.includes('>>') && !done) { done = true; flush(true); } else if (!done) flush(false); } }
     if (!done) flush(true); if (!said.length && spare) { const piece = tidyReply(unquote(spare), v.name); said.push(piece); onSentence(piece); }
     mark.raw = all;
-    convo.messages.push({ role: 'assistant', content: all }); // exactly as it was written, so that the next turn carries this one on
+    convo.messages.push({ role: 'assistant', content: opening ? `${opening} ${all}` : all }); // exactly as it was written (after the opening, when there was one), so that the next turn carries this one on
     if (!said.length) { convo = null; throw new Error('Nothing was said out loud.'); } // all narration: the turn is asked again
     if (wrap && !stale()) { try { const out = await complete({ temperature: 0.8, top_p: 0.9, max_tokens: 32, messages: [ // a long talk is ended by them, in a line asked for on its own (the conversation is over after it, so nothing is lost by asking)
       { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. You are talking with a visitor. Only the words that come out of your mouth: one short sentence, in your own voice, no narration.` },
@@ -243,7 +247,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     const isRemark = (x) => (/\?\s*$/.test(x) && !/^\s*(can|could|will|would|shall|let'?s|why don'?t|how about|please)\b/i.test(x)) || /^\s*(tell|say|what|who|why|how|where|when|which|do you|did|is|are|hello|hi|hey|thanks?|thank you|yes|no|i am|i'm|my)\b/i.test(x); // a question or a remark is not a request
     const asks = (x) => !isRemark(x) && /\b(can you|could you|will you|would you|please|let'?s|let us|shall we|why don'?t|how about|you should|want you to|come|go|bring|show me|help|follow|take|make|try|give|fetch|water|build|dance|sing|sit|row|fish|cook|clean|pick|carry|meet|join|race|play|paint|sweep|dig|climb|mend|fix|do|show|jump|spin|wave|clap|bow|kneel|run|walk|throw|kick|stretch|hop|skip|lie down|sleep|eat|drink|draw|hammer|saw|chop|push|pull|lift|stand|turn around|cartwheel|juggle|march|salute|pray|cheer|laugh|cry)\b/i.test(x); // only words that ask for something can change what they do next
     const parts = text == null || leave ? [] : (String(text).match(/[^.!?]+[.!?]*/g) || [text]).map((x) => x.trim()), request = parts.some(asks);
-    const told = asked && asks(asked) ? asAction(asked) : null, full = request && !told; // asked for something their own words already name: no need to ask the model what and where
+    const told = asked && asks(asked) && !decided ? asAction(asked) : null, full = request && !told && !facts; // in the game (facts) the rules decide what follows a line: only a plain request in your own words ("dance for me") is still acted out, with no extra request to the model // asked for something their own words already name: no need to ask the model what and where
     let after = {};
     if (full) try { // asked for something that takes working out (where, and what it looks like): the one case that is still a request of its own, at the cost of reading the conversation again on the next turn
       const scene = [...convo.messages.slice(-5, -1).filter((m) => m.role !== 'system').map((m) => `${m.role === 'user' ? 'Visitor' : v.name}: ${m.content.split('>>')[0].trim()}`), `${v.name}: ${say}`].join('\n');
@@ -325,7 +329,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
   /** What an islander asks the visitor to go and tell a neighbour: one or two spoken sentences that name the neighbour. '' when the model would not write one. */
   /** Before the visitor is in the world: have the model's reading of each answer format done once, on the loading screen. The first use of a format holds the page for seconds (four, measured, for the suggested replies); after that it is there. */
   // One small job per format, so that a conversation started meanwhile goes ahead of the ones still to read. The day plan's own format is not read here: the plan is the next request anyway.
-  const warm = () => Promise.all(Object.entries({ AFTER, LORE, NEEDS, EVENT, PROP }).map(([name, schema]) => inTurn(async () => { await load(); const mark = { what: `warm ${name}`, start: performance.now() }; TRACE.push(mark); try { await engine.chat.completions.create({ max_tokens: 1, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [{ role: 'user', content: 'Reply with JSON.' }] }); } catch (e) { /* it will be read when it is first needed instead */ } mark.end = performance.now(); })));
+  const warm = () => Promise.all(Object.entries({ JUDGE, AFTER, LORE, PROP }).map(([name, schema]) => inTurn(async () => { await load(); const mark = { what: `warm ${name}`, start: performance.now() }; TRACE.push(mark); try { await engine.chat.completions.create({ max_tokens: 1, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [{ role: 'user', content: 'Reply with JSON.' }] }); } catch (e) { /* it will be read when it is first needed instead */ } mark.end = performance.now(); })));
   const errand = (v, to, { doing = '', theirs = '', today = '', about = '', seed = 1 } = {}) => inTurn(async () => {
     await load();
     for (let n = 0; n < 3; n++) {
@@ -337,6 +341,12 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     }
     return '';
   }, true); // asked for inside a conversation, where everything else waits
+  /** The game's judgment of one line the visitor typed: a short JSON answer (eve.js JUDGE; eve.js tidyJudgment cleans it). messages: eve.js judgeMessages. Asked inside a conversation, so it goes first. */
+  const judge = (messages) => inTurn(async () => {
+    await load();
+    const out = await complete({ temperature: 0.2, top_p: 0.9, max_tokens: 80, response_format: { type: 'json_object', schema: JSON.stringify(JUDGE) }, messages: messages.map((m, i) => (i === messages.length - 1 && /^Qwen3/.test(model) ? { ...m, content: m.content + ' /no_think' } : m)) }, 'judge');
+    return JSON.parse(jsonIn(out.choices[0].message.content));
+  }, true);
   /** Four small facts of one islander's life, as one string addressed to them ("You ..."). */
   const lore = (v, neighbours = '') => inTurn(async () => {
     await load();
@@ -367,5 +377,5 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
       { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] }, 'recall');
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, plan, chat, trace: TRACE, hold, warm, event, needs, thanks, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, plan, chat, judge, trace: TRACE, hold, warm, event, needs, thanks, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
 }
