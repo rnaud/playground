@@ -6,6 +6,7 @@ from PIL import Image
 d, n = sys.argv[1], int(sys.argv[2])
 px = []
 for f in sorted(glob.glob(f'{d}/*.png')):
+    if f.endswith('_n.png'): continue
     a = np.asarray(Image.open(f).convert('RGBA')); m = a[..., 3] > 127; p = a[..., :3][m]
     if len(p) > 40000: p = p[np.random.default_rng(1).choice(len(p), 40000, replace=False)]
     px.append(p)

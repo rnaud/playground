@@ -22,10 +22,13 @@ ap.add_argument('--row', action='store_true')
 ap.add_argument('--cols', default='')
 ap.add_argument('--bands', type=int, default=0, help='slice by empty row bands then column gaps of this many px')
 ap.add_argument('--splitwide', action='store_true')
+ap.add_argument('--normals', default='', help='an aligned normal map of the sheet (tools/align.py): cut and scaled the same, written as <name>_n.png')
 ap.add_argument('--anchor', default='head', help='head|center|bottom')
 a = ap.parse_args()
 
 im = Image.open(a.sheet).convert('RGB'); rgb = np.asarray(im).astype(np.float32) / 255
+nrm = np.asarray(Image.open(a.normals).convert('RGB')).astype(np.float32) / 255 * 2 - 1 if a.normals else None
+boxes_xy = []
 r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
 mx, mn = rgb.max(-1), rgb.min(-1); sat = (mx - mn) / np.maximum(mx, 1e-6)
 if a.key == 'magenta':
@@ -121,7 +124,7 @@ if a.bands:
             al = (alpha * soft)[y1:y2, x1:x2]; yy, xx = np.nonzero(al > 0.15)
             if len(yy) < 50: continue
             Y1, Y2, X1, X2 = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
-            crops.append((rgb[Y1:Y2, X1:X2], (alpha * soft)[Y1:Y2, X1:X2]))
+            crops.append((rgb[Y1:Y2, X1:X2], (alpha * soft)[Y1:Y2, X1:X2])); boxes_xy.append((Y1, Y2, X1, X2))
     order = []
 for n_, ys, xs, _c in order:
     m = np.isin(lab, n_)
@@ -131,15 +134,15 @@ for n_, ys, xs, _c in order:
     al = (alpha * full)[y1:y2, x1:x2]
     yy, xx = np.nonzero(al > 0.5)
     y1b, y2b, x1b, x2b = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
-    crops.append((rgb[y1b:y2b, x1b:x2b], (alpha * full)[y1b:y2b, x1b:x2b]))
+    crops.append((rgb[y1b:y2b, x1b:x2b], (alpha * full)[y1b:y2b, x1b:x2b])); boxes_xy.append((y1b, y2b, x1b, x2b))
 hs = [c[1].shape[0] for c in crops]
 ref = int(np.argmax(hs)) if a.ref < 0 else a.ref
 s = a.scale or a.h / hs[ref]
 
 frames = []
 allpx = []
-small = []
-for col, al in crops:
+small = []; nsmall = []
+for (col, al), (Y1, Y2, X1, X2) in zip(crops, boxes_xy):
     h, w = al.shape; nw, nh = max(1, round(w * s)), max(1, round(h * s))
     pre = np.dstack([col * al[..., None], al])  # premultiplied
     img = Image.fromarray((pre * 255).astype(np.uint8), 'RGBA').resize((nw, nh), Image.BOX)
@@ -151,13 +154,18 @@ for col, al in crops:
     rgbs[mag] = rgbs[mag].mean(-1, keepdims=True) * np.array([1.0, 0.96, 0.94])  # leftover key fringe -> grey
     lum = rgbs.mean(-1, keepdims=True); rgbs = lum + (rgbs - lum) * a.sat; rgbs = 0.5 + (rgbs - 0.5) * a.contrast
     small.append((np.clip(rgbs, 0, 1), keep)); allpx.append(rgbs[keep])
+    if nrm is not None:                         # the normals: the same crop, weighted by coverage, box-scaled, renormalised
+        nv = nrm[Y1:Y2, X1:X2] * al[..., None]; ns = np.zeros((nh, nw, 3), np.float32)
+        for c in range(3):
+            ns[..., c] = np.asarray(Image.fromarray(nv[..., c].astype(np.float32), 'F').resize((nw, nh), Image.BOX))
+        ns[..., 2] = np.maximum(ns[..., 2], 0.05); ns /= np.linalg.norm(ns, axis=-1, keepdims=True); nsmall.append(ns)
 # shared palette for the whole sheet so frames don't flicker
 pal_src = np.concatenate(allpx)[None]
 pimg = Image.fromarray((pal_src * 255).astype(np.uint8), 'RGB').quantize(a.colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
 pal = np.array(pimg.getpalette()[:a.colors * 3]).reshape(-1, 3)
 darkest = pal[np.argmin(pal.sum(1))]
 import os; os.makedirs(a.outdir, exist_ok=True)
-meta = []; outs = []
+meta = []; outs = []; nouts = []
 for i, (c, keep) in enumerate(small):
     q = Image.fromarray((c * 255).astype(np.uint8), 'RGB').quantize(palette=pimg, dither=Image.Dither.NONE).convert('RGB')
     out = np.dstack([np.asarray(q), keep * 255]).astype(np.uint8)
@@ -169,6 +177,12 @@ for i, (c, keep) in enumerate(small):
         kp = np.zeros(pad.shape[:2], bool); kp[1:-1, 1:-1] = k
         op = np.zeros_like(kp); op[1:] |= kp[:-1]; op[:-1] |= kp[1:]; op[:, 1:] |= kp[:, :-1]; op[:, :-1] |= kp[:, 1:]; op &= ~kp
         pad[op] = [*(darkest * 0.6).astype(int), 255]; out = pad; keep = kp | op
+        if nsmall:                              # the outline px face outward, the way the silhouette does
+            npd = np.zeros((out.shape[0], out.shape[1], 3), np.float32); npd[..., 2] = 1; npd[1:-1, 1:-1] = nsmall[i]
+            for yy, xx in zip(*np.nonzero(op)):
+                dx = int(kp[yy, max(0, xx - 1)]) - int(kp[yy, min(kp.shape[1] - 1, xx + 1)]); dy = int(kp[max(0, yy - 1), xx]) - int(kp[min(kp.shape[0] - 1, yy + 1), xx])
+                v = np.array([-dx * 0.6, dy * 0.6, 0.8]); npd[yy, xx] = v / np.linalg.norm(v)
+            nsmall[i] = npd
     h, w = keep.shape
     ys, xs = np.nonzero(keep)
     if a.anchor == 'head':
@@ -177,15 +191,20 @@ for i, (c, keep) in enumerate(small):
     else:
         bot = ys > ys.max() - max(2, h * 0.15); ax = xs[bot].mean()
     outs.append(out)
+    if nsmall: nouts.append(np.dstack([((nsmall[i] * 0.5 + 0.5) * 255).round(), keep * 255]).astype(np.uint8))
     bot = ys > ys.max() - max(2, h * 0.12)
     up = ys <= ys.min() + (ys.max() - ys.min()) * 0.62  # gun tip: furthest-forward opaque pixel in the upper body
     tx = int(xs[up].max()); ty = int(np.median(ys[up & (xs >= tx - 1)]))
     meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max()), 'tx': tx, 'ty': ty})
-if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]
+if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]; nouts = [nouts[i] for i in idx] if nouts else []
 W = sum(o.shape[1] + 1 for o in outs); H = max(o.shape[0] for o in outs)
 atlas = np.zeros((H, W, 4), np.uint8); x = 0
 for o, m in zip(outs, meta):
     atlas[:o.shape[0], x:x + o.shape[1]] = o; m['x'] = x; m['y'] = 0; x += o.shape[1] + 1
 Image.fromarray(atlas, 'RGBA').save(f'{a.outdir}/{a.name}.png')
+if nouts:
+    natl = np.zeros((H, W, 4), np.uint8); natl[..., 0:2] = 128; natl[..., 2] = 255
+    for o, m in zip(nouts, meta): natl[:o.shape[0], m['x']:m['x'] + o.shape[1]] = o
+    Image.fromarray(natl, 'RGBA').save(f'{a.outdir}/{a.name}_n.png')
 json.dump({'scale': round(s, 5), 'frames': meta}, open(f'{a.outdir}/{a.name}.json', 'w'))
 print(a.name, len(meta), 'frames, scale', round(s, 4), [(m['w'], m['h']) for m in meta])

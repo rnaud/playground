@@ -29,11 +29,18 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh-->  asset
   normals and is re-coloured from the swatch (crust on top, slate courses repeating down). Props are painted into the
   play layer. In `main.js` the actors are drawn from their atlases as runs of one colour through the lit batch. The
   run frame follows the distance covered, and a gloamling climbs up out of its pool, clipped at the ground.
-- **Normals.** `bumpNormals` in `art.js` reads each painting's luminance as height (blurred 3×3) and adds its slope to
-  the normal already there: the ground keeps a third of its procedural relief, props and backdrops keep their
-  silhouette bevel. That way the moon and the lantern pools pick out each stone, course and thorn. `?bump=0` turns it
-  off for an A/B, and `?view=normal` shows the normal buffer. The sprites stay flat-shaded, because the lit batch has
-  no per-pixel normals and the painting already holds their form.
+- **Normals.** Nano Banana 3 also drew a normal map for each static painting (ground, the props sheet, and the mid
+  and far layers), with the painting as reference: `art/prompts/normals.txt` → `art/raw/*_n.jpg`. `tools/align.py`
+  fits each map onto its painting. It searches shift and scale against the edges (or the silhouette, for the keyed
+  sheets), prints the fit, rejects a poor one, and checks that green points up on the tops of things (OpenGL
+  convention; none needed flipping). The fitted maps go to the git-ignored `art/normals/`. `slice.py --normals` and
+  `bg.py --normals` cut and scale them exactly like the colour art, into `assets/*_n.png`. In `art.js`, `mapNormal`
+  lays them over a third of the engine's own shape normals, with the slopes 1.6× steeper than drawn (`?ngain=`), and
+  mirrors red on the mirror-tiled backdrop tiles. Now the arches light as cylinders and each stone has a lit top and a
+  shaded seam. The thorns and arcs drawn on the play plane have no drawn map and fall back to `bumpNormals`, which
+  reads height from brightness. URL switches: `?normals=gen` (default), `?normals=lum` (brightness for everything),
+  `?normals=shape` (engine shape normals only), and `?view=normal` to see the normal buffer. Sprites, the moving
+  slab included, stay flat-shaded, because the lit batch has no per-pixel normals.
 - The painted albedo already holds the night, so the ambient light is near neutral and cool. Night-level fill made
   it mud.
 

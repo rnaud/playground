@@ -2,7 +2,7 @@
 import sys, argparse, numpy as np
 from PIL import Image
 ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('out'); ap.add_argument('h', type=int)
-ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default='')
+ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default=''); ap.add_argument('--normals', default='', help='aligned normal map: cut and scaled the same, written next to out as *_n.png')
 a = ap.parse_args()
 im = Image.open(a.src).convert('RGB')
 if a.crop:
@@ -23,3 +23,10 @@ q = Image.fromarray((c * 255).astype(np.uint8), 'RGB').quantize(a.colors, method
 out = np.dstack([np.asarray(q), (A > (0.6 if a.key else 0.5)) * 255]).astype(np.uint8)
 # seamless wrap: crossfade-free hard cut is fine for pixel art; trim 0
 Image.fromarray(out, 'RGBA').save(a.out); print(a.out, w, a.h)
+if a.normals:
+    N = Image.open(a.normals).convert('RGB')
+    if a.crop: N = N.crop((0, int(y0 * N.height), N.width, int(y1 * N.height)))
+    nv = (np.asarray(N).astype(np.float32) / 255 * 2 - 1) * al[..., None]; ns = np.zeros((a.h, w, 3), np.float32)
+    for c in range(3): ns[..., c] = np.asarray(Image.fromarray(nv[..., c], 'F').resize((w, a.h), Image.BOX))
+    ns[..., 2] = np.maximum(ns[..., 2], 0.05); ns /= np.linalg.norm(ns, axis=-1, keepdims=True)
+    Image.fromarray(np.dstack([((ns * 0.5 + 0.5) * 255).round(), (A > (0.6 if a.key else 0.5)) * 255]).astype(np.uint8), 'RGBA').save(a.out.replace('.png', '_n.png'))

@@ -1,0 +1,7 @@
+Convert the attached image into its tangent-space NORMAL MAP, the kind used for 2D sprite lighting in game engines (OpenGL convention: red = surface facing right, green = surface facing UP, blue = facing the viewer; a flat surface facing the viewer is the colour #8080FF).
+
+CRITICAL: keep exactly the same composition, framing, size and proportions as the attached image. Every object, every stone, crack, thorn, spike, edge and silhouette must stay in exactly the same position and shape, pixel for pixel, as if traced. Do not add, remove, move or redraw anything. Only replace the colours with surface-direction colours.
+
+Read the real 3D form of each thing: rounded thorns and arches are cylinders (their tops face up, their sides face left and right), stone blocks have flat fronts with bevelled edges and dark recessed seams between them, moss and grass are soft bumpy clumps, cracks are recessed. Ignore the painted lighting and colours: a dark stone is not a hole, a bright highlight is not a ridge.
+
+Every area that is solid flat magenta #FF00FF in the attached image (empty background) must become solid flat #8080FF. No text, no labels, no borders, no shading, no lighting, only the normal map.
