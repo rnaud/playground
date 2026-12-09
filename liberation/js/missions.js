@@ -1,13 +1,13 @@
 // Three missions: the streets of Montmartre, a Métro line under the city, and the quays of the Seine.
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop } from './world.js?v=4';
-import { IMG } from './assets.js?v=4';
-import { makeProp } from './props.js?v=4';
-import { sfx, music, voice } from './audio.js?v=4';
+import { G, W, GROUND, rnd, propTop } from './world.js?v=5';
+import { IMG } from './assets.js?v=5';
+import { makeProp } from './props.js?v=5';
+import { sfx, music, voice } from './audio.js?v=5';
 
 export const MISSIONS = [
   {
-    name: 'MISSION 1', sub: 'MONTMARTRE - 19 AOUT 1944', end: 4700, final: 'wave',
+    name: 'MISSION 1', sub: 'MONTMARTRE - 19 AOUT 1944', end: 4700, final: 'wave', light: 'day',
     far: 'bg_far', mid: [['bg_street', 0]], ground: 'ground2', midPar: 0.55,
     props: [
       ['lamp', 120], ['drum', 330], ['column', 300], ['car', 560], ['scaffold', 820], ['stall', 1040], ['crates', 1010], ['barricade', 1220], ['lamp', 1380],
@@ -34,7 +34,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'MISSION 2', sub: 'LE METRO - LIGNE 4', end: 3600, final: 'boss', boss: 'draisine', dark: true,
+    name: 'MISSION 2', sub: 'LE METRO - LIGNE 4', end: 3600, final: 'boss', boss: 'draisine', dark: true, light: 'metro',
     far: null, mid: [['metro_bg', 0]], ground: 'metro_ground', midPar: 0.8,
     props: [
       ['crates', 380], ['drum', 600], ['cratesOld', 820], ['sand', 1080], ['drum', 1260], ['crates', 1500], ['barricade', 1760],
@@ -54,7 +54,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'MISSION 3', sub: 'LA SEINE - 25 AOUT 1944', end: 4300, final: 'boss', boss: 'tank',
+    name: 'MISSION 3', sub: 'LA SEINE - 25 AOUT 1944', end: 4300, final: 'boss', boss: 'tank', light: 'dusk',
     far: 'bg_far', mid: [['bg_quai', 0]], ground: 'ground2', midPar: 0.55,
     props: [
       ['lamp', 160], ['car', 420], ['drum', 640], ['barricade', 900], ['lamp', 1100], ['sand', 1320], ['drum', 1480], ['scaffold', 1700],

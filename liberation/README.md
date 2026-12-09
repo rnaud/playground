@@ -29,6 +29,12 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh (slice.py
 9. **Sound.** Music is from **Lyria 3.5**: a title theme, one track per mission, a boss track, a victory piece, and short stingers for mission complete and game over. `tools/sound.mjs` calls the API and `tools/sounds.sh` lists every prompt. Asking for "acoustic orchestral instruments only, no synthesizers" mattered: without it, the Métro track came back as synthwave. The French voice callouts are from **Gemini 3.1 Flash TTS**: the announcer, hostages saying *merci*, both heroes, grunts and screams. Use the form `Direction: line`. Gemini 3.8 TTS reads the direction out loud. `tools/audio.sh` trims silence, matches loudness and writes MP3s to `assets/audio`. `tools/listen.mjs` asks a Gemini model what it hears in each file. It caught a broken fade filter that had silenced every voice, and a music track in the wrong style. In the game, `js/audio.js` crossfades the loops, ducks the music under callouts, and keeps the weapons and explosions synthesised, with a bigger room reverb in the Métro.
 10. **Fair enemy fire.** Ground shots, machine-gun nests, sidecars and boss guns fly flat at chest height, so crouching ducks under them and jumping clears them. Machine-gun rounds rise from the real muzzle into that lane. Snipers on scaffolding aim down at you, and every gun glints before it fires. Only 3 to 7 enemy bullets can be in the air at once (more in later missions and in co-op). Soldiers can't open fire within 24 frames of each other, only one grenade is in the air at a time, and grenades fizz for half a second before going off. You get an extra life at 20 000 points, then every 60 000. `tools/bot.js` is a test bot that runs, shoots, ducks and backs off. `window.__lib.speed` fast-forwards the game. The bot clears all three missions alone and in co-op.
 
+11. **Lighting with normal maps.** Every character frame, vehicle, sheet and background has a normal map painted by **Nano Banana 3**: `tools/normals.mjs` asks it to turn each source image into a tangent-space normal map at the same framing (121 images). `tools/align_normals.py` registers each one onto its source by matching the sprite's shape (overlap 0.90 to 0.99, with shifts of a few pixels at most) and flips any channel that points the wrong way: Nano Banana sometimes mirrors red. The truck's base frame came back that way. It then blends in a little silhouette rounding at the edges and flattens everything outside the sprite. `frames.py`, `slice.py` and `bg.py` take `--normals` and cut the normal maps exactly like the colour art, into `<name>_n.png` with the same layout. In the game, the world is drawn into two offscreen canvases at once (`js/lighting.js`, class `Dual`): colour, and the same draws with each sprite swapped for its normal map. Mirrored sprites use a copy with red inverted. Fire, explosions, muzzle flashes, tracers, glints and the far sky write a zero normal, so they glow instead of being lit. A WebGL shader then lights each pixel with an ambient, a sun and up to 32 point lights, in stepped bands like painted shading:
+   - **Montmartre** in an afternoon sun from the upper left.
+   - **The Métro**, dark and cold, lit by the ceiling lamps painted in the wall. They follow the wall's parallax.
+   - **The Seine** at dusk, with a low gold sun from the right and the street lamps lit.
+   Muzzle flashes, explosions, burning petrol, rockets and tracers light everything around them. The HUD sits on an unlit layer on top. `?light=0` turns the lighting off.
+
 To rebuild after editing prompts:
 
 ```
@@ -38,6 +44,7 @@ node tools/gen.mjs art/raw/enemy_a.jpg art/prompts/enemy_a.txt --aspect 21:9
 
 ```
 node tools/batch.mjs base && node tools/batch.mjs frames && node tools/batch.mjs derived   # frame-by-frame art (art/frames, not committed)
+node tools/normals.mjs && uv run --with pillow --with numpy tools/align_normals.py         # normal maps (art/normals, not committed)
 ./tools/build.sh
 ```
 
@@ -45,6 +52,6 @@ The code is split into modules in `js/`:
 - `world` holds the shared state.
 - `assets` loads the atlases. `input` reads the keyboard, gamepads and touch.
 - `player`, `enemies`, `combat`, `props` and `fx` are the game logic.
-- `missions` holds the scenery, props and spawn scripts. `hud` draws the HUD and screens. `main` runs the loop and the camera.
+- `missions` holds the scenery, props and spawn scripts. `hud` draws the HUD and screens. `lighting` lights the scene in WebGL. `main` runs the loop and the camera.
 
-`tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()`, `speed`, `audio()`, `record(ms)` (records the final mix) and the game state. Raw generated audio goes in `art/audio`, which is not committed.
+`tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()`, `speed`, `audio()`, `record(ms)` (records the final mix), `lit`, `lights()` (lights this frame), `scene` (force `'unlit'`, `'day'`, `'metro'` or `'dusk'`) and the game state. Raw generated audio goes in `art/audio`, which is not committed.

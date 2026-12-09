@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd } from './world.js?v=4';
-import { S } from './assets.js?v=4';
-import { sfx } from './audio.js?v=4';
+import { G, GROUND, GRAV, rnd } from './world.js?v=5';
+import { S } from './assets.js?v=5';
+import { sfx } from './audio.js?v=5';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 export function boom(x, y, big = 1, quiet = false) {
@@ -59,7 +59,7 @@ export function drawParts(front) {
       ctx.save(); ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(S.dust.img, f.x, f.y, f.w, f.h, -(w >> 1), -h, w, h); ctx.restore();
     }
     else if (p.k === 'debris') { ctx.fillStyle = p.c; const s = p.sz || 2; ctx.fillRect(x, y, s, s); }
-    else if (p.k === 'spark') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 1 + (p.t < 4), 1 + (p.t < 4)); }
+    else if (p.k === 'spark') { ctx.fillStyle = p.c; ctx.mode = 'emit'; ctx.fillRect(x, y, 1 + (p.t < 4), 1 + (p.t < 4)); ctx.mode = 'skip'; }
     else if (p.k === 'shell') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 2, 1); }
   }
 }

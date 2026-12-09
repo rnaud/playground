@@ -1,12 +1,15 @@
 """Background layer: key magenta (optional), resize to height, quantize. bg.py in out height [--key] [--colors N] [--crop y0,y1 fractions]"""
-import sys, argparse, numpy as np
+import os, sys, argparse, numpy as np
+sys.path.insert(0, os.path.dirname(__file__)); import nrm
 from PIL import Image
 ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('out'); ap.add_argument('h', type=int)
-ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default='')
+ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default=''); ap.add_argument('--normals', default='')
 a = ap.parse_args()
 im = Image.open(a.src).convert('RGB')
+NM = nrm.load(a.normals, im.size) if a.normals else None
 if a.crop:
-    y0, y1 = [float(v) for v in a.crop.split(',')]; im = im.crop((0, int(y0 * im.height), im.width, int(y1 * im.height)))
+    y0, y1 = [float(v) for v in a.crop.split(',')]; box = (0, int(y0 * im.height), im.width, int(y1 * im.height)); im = im.crop(box)
+    if NM is not None: NM = NM[box[1]:box[3]]
 rgb = np.asarray(im).astype(np.float32) / 255
 al = np.ones(rgb.shape[:2], np.float32)
 if a.key:
@@ -21,3 +24,4 @@ q = Image.fromarray((c * 255).astype(np.uint8), 'RGB').quantize(a.colors, method
 out = np.dstack([np.asarray(q), (A > 0.5) * 255]).astype(np.uint8)
 # seamless wrap: crossfade-free hard cut is fine for pixel art; trim 0
 Image.fromarray(out, 'RGBA').save(a.out); print(a.out, w, a.h)
+if NM is not None: Image.fromarray(nrm.to_rgba(nrm.down(NM, al, w, a.h), A > 0.5), 'RGBA').save(a.out[:-4] + '_n.png')

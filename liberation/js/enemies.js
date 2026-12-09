@@ -1,13 +1,13 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; two bosses: the Métro rail car and the tank at the Seine.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=4';
-import { S, spr } from './assets.js?v=4';
-import { boom, dust, smoke, sparks, debris, muzzle } from './fx.js?v=4';
-import { sfx, stopMusic, voice } from './audio.js?v=4';
-import { TYPES } from './types.js?v=4';
-import { bullet, blast } from './combat.js?v=4';
-import { playerBox, hitPlayer } from './player.js?v=4';
-import { makeProp } from './props.js?v=4';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=5';
+import { S, spr } from './assets.js?v=5';
+import { boom, dust, smoke, sparks, debris, muzzle } from './fx.js?v=5';
+import { sfx, stopMusic, voice } from './audio.js?v=5';
+import { TYPES } from './types.js?v=5';
+import { bullet, blast } from './combat.js?v=5';
+import { playerBox, hitPlayer } from './player.js?v=5';
+import { makeProp } from './props.js?v=5';
 
 // Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
@@ -165,7 +165,7 @@ TYPES.mg = {
 };
 
 // a pulsing glint where a gun is about to fire
-function glint(x, y) { const c = G.ctx, sx = Math.round(x - G.cam.x), sy = Math.round(y - G.cam.y); c.fillStyle = '#fff6c0'; c.fillRect(sx - 3, sy, 7, 1); c.fillRect(sx, sy - 3, 1, 7); c.fillStyle = '#ffffff'; c.fillRect(sx - 1, sy - 1, 3, 3); }
+function glint(x, y) { const c = G.ctx; c.mode = 'emit'; const sx = Math.round(x - G.cam.x), sy = Math.round(y - G.cam.y); c.fillStyle = '#fff6c0'; c.fillRect(sx - 3, sy, 7, 1); c.fillRect(sx, sy - 3, 1, 7); c.fillStyle = '#ffffff'; c.fillRect(sx - 1, sy - 1, 3, 3); c.mode = 'skip'; }
 
 // ---------- vehicles
 TYPES.sidecar = {

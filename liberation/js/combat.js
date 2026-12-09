@@ -1,11 +1,11 @@
 // Bullets, thrown and fired projectiles, fire on the ground, and area blasts.
-import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=4';
-import { S, spr } from './assets.js?v=4';
-import { boom, impact, sparks, smoke, dust } from './fx.js?v=4';
-import { sfx } from './audio.js?v=4';
-import { hurtProp, propBox } from './props.js?v=4';
-import { TYPES } from './types.js?v=4';
-import { hitPlayer, playerBox } from './player.js?v=4';
+import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=5';
+import { S, spr } from './assets.js?v=5';
+import { boom, impact, sparks, smoke, dust } from './fx.js?v=5';
+import { sfx } from './audio.js?v=5';
+import { hurtProp, propBox } from './props.js?v=5';
+import { TYPES } from './types.js?v=5';
+import { hitPlayer, playerBox } from './player.js?v=5';
 
 export const isFoe = e => TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
 export const boxOf = e => TYPES[e.k].box(e);
@@ -55,7 +55,7 @@ export function updateBullets() {
   G.bullets = G.bullets.filter(b => !b.dead);
 }
 export function drawBullets() {
-  const ctx = G.ctx;
+  const ctx = G.ctx; ctx.mode = 'emit'; // tracers glow: they stay bright in the dark
   for (const b of G.bullets) {
     const x = Math.round(b.x - G.cam.x), y = Math.round(b.y - G.cam.y);
     if (b.shell) { ctx.fillStyle = '#2a2420'; ctx.fillRect(x - 4, y - 3, 8, 6); ctx.fillStyle = '#6a5a48'; ctx.fillRect(x - 3, y - 2, 3, 2); ctx.fillStyle = '#ffb040'; ctx.fillRect(x + 3, y - 1, 2, 2); continue; }
@@ -68,6 +68,7 @@ export function drawBullets() {
       const d = Math.sign(b.vx) || 0; ctx.fillStyle = 'rgba(255,80,48,0.45)'; ctx.fillRect(x - d * 9 - (d > 0 ? 0 : 0), y - 1, 2, 2); ctx.fillRect(x - d * 6, y - 1, 2, 2);
       ctx.fillStyle = '#1a1020'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#ff5030'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ffe080'; ctx.fillRect(x - 1, y - 1, 2, 2); }
   }
+  ctx.mode = 'skip';
 }
 
 // ---------- projectiles & fire (entities)

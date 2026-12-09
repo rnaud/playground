@@ -1,20 +1,29 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, three missions, Montmartre to the Seine.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=4';
-import { loadAll, spr } from './assets.js?v=4';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=4';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=4';
-import { TYPES } from './types.js?v=4';
-import { updateParts, drawParts, shadow } from './fx.js?v=4';
-import { updateProps, drawProps } from './props.js?v=4';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=4';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=4';
-import './enemies.js?v=4';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=4';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=4';
-import { drawTextC } from './font.js?v=4';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=5';
+import { loadAll, spr } from './assets.js?v=5';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=5';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=5';
+import { TYPES } from './types.js?v=5';
+import { updateParts, drawParts, shadow } from './fx.js?v=5';
+import { updateProps, drawProps } from './props.js?v=5';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=5';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=5';
+import './enemies.js?v=5';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=5';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=5';
+import { drawTextC } from './font.js?v=5';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=5';
 
-const cv = document.getElementById('game'), ctx = cv.getContext('2d');
-cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false; G.ctx = ctx;
+// the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
+// ?light=0 (or no WebGL) draws straight to the page canvas as before.
+const cv = document.getElementById('game'); cv.width = W; cv.height = H;
+const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return x; };
+let lit = false;
+try { lit = !/[?&]light=0/.test(location.search) && initGL(cv); } catch (e) { console.warn('lighting off:', e); }
+let actx, nctx, ui, world;
+if (lit) { actx = mk(); nctx = mk(); ui = mk(); world = new Dual(actx, nctx); }
+else { actx = ui = world = cv.getContext('2d'); actx.imageSmoothingEnabled = false; }
+const ctx = ui; G.ctx = world;
 function fit() {
   const r = Math.min(innerWidth / W, innerHeight / H), s = Math.floor(r);
   const fs = s >= 1 && s / r > 0.8 ? s : r; // whole-pixel scale unless it would waste the screen
@@ -134,7 +143,9 @@ function drawShadows() {
 const behindTruck = e => e.behind && !e.behind.dead && !e.dying && e.x > e.behind.x - 92 && e.x < e.behind.x + 96;
 const isBack = e => { const t = TYPES[e.k]; return t?.back || t?.behindProps || t?.boss || e.k === 'hostage' || e.k === 'truck'; };
 function render() {
-  if (mode === 'title') { drawTitle(titleT); return; }
+  if (lit) { nctx.setTransform(1, 0, 0, 1, 0, 0); nctx.globalAlpha = 1; nctx.fillStyle = '#8080ff'; nctx.fillRect(0, 0, W, H); ui.clearRect(0, 0, W, H); }
+  if (mode === 'title') { G.ctx = ui; drawTitle(titleT); G.ctx = world; if (lit) present(actx.canvas, nctx.canvas, ui.canvas, 'unlit'); return; }
+  G.ctx = world;
   drawBackground();
   drawProps(true);
   drawParts(false);
@@ -146,12 +157,15 @@ function render() {
   for (const p of G.players) { if (p.veh) TYPES.traction.draw(p.veh); drawPlayer(p); }
   drawBullets(); drawParts(true);
   if (G.state === 'win' && T.win > 60) { const rise = Math.min(1, (T.win - 60) / 90); spr('items', 3, G.cam.x + W / 2 + 40, GROUND - 40 * rise + 10, false); }
+  G.ctx = ui;
   if (G.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.18 * G.flash})`; ctx.fillRect(0, 0, W, H); G.flash--; }
   drawHUD();
   if (G.state === 'tally') drawTally(T.tally, G.mission, MISSIONS[G.mi + 1]?.name);
   if (G.state === 'over') drawOver(T.over, T.cont);
   if (G.state === 'win') drawEnding(T.win);
   if (paused) drawTextC(ctx, 'PAUSE', W / 2, 120, '#fff', 3);
+  G.ctx = world;
+  if (lit) present(actx.canvas, nctx.canvas, ui.canvas, window.__lib.scene || G.mission.light || 'day');
 }
 
 let last = 0, acc = 0;
@@ -169,7 +183,7 @@ window.__lib = {
   start(two = false) { startGame(two); }, mission(i) { startMission(i); },
   warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
   god() { for (const p of G.players) { p.god = true; p.inv = 0; } },
-  get p2() { return p2Joined; }, speed: 1, audio: () => audioState(),
+  get p2() { return p2Joined; }, speed: 1, get lit() { return lit; }, lights: () => lightCount(), scene: null, audio: () => audioState(),
   record(ms) { return new Promise(ok => { const r = new MediaRecorder(tapMix()), ch = []; r.ondataavailable = e => ch.push(e.data); r.onstop = () => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(new Blob(ch, { type: r.mimeType })); }; r.start(); setTimeout(() => r.stop(), ms); }); },
 };
 

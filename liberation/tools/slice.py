@@ -2,7 +2,8 @@
 uv run --with pillow --with numpy tools/slice.py <sheet> <outdir> <name> --h <px for tallest-ref> [--ref N] [--colors 40] [--key magenta|green] [--outline]
 Each blob (connected component after dilation) becomes one frame, ordered in reading order.
 Writes <outdir>/<name>_<i>.png and <outdir>/<name>.json with anchors (bottom, head-centre x)."""
-import sys, json, argparse, numpy as np
+import os, sys, json, argparse, numpy as np
+sys.path.insert(0, os.path.dirname(__file__)); import nrm
 from PIL import Image
 from collections import deque
 ap = argparse.ArgumentParser()
@@ -21,6 +22,7 @@ ap.add_argument('--pick', default='')
 ap.add_argument('--row', action='store_true')
 ap.add_argument('--cols', default='')
 ap.add_argument('--bands', type=int, default=0, help='slice by empty row bands then column gaps of this many px')
+ap.add_argument('--normals', default='', help='aligned normal map of the sheet; writes <outdir>/<name>_n.png')
 ap.add_argument('--anchor', default='head', help='head|center|bottom')
 a = ap.parse_args()
 
@@ -42,6 +44,8 @@ if a.key == 'magenta':
 else:
     rgb[..., 1] = np.minimum(g, np.maximum(r, b) + 0.05)
 fg = alpha > 0.5
+NM = nrm.load(a.normals, (im.width, im.height)) if a.normals else None
+NC = lambda Y1, Y2, X1, X2: NM[Y1:Y2, X1:X2] if NM is not None else None
 
 # coarse labelling
 C = 4; H, W = fg.shape; ch, cw = H // C, W // C
@@ -107,7 +111,7 @@ if a.bands:
             al = (alpha * soft)[y1:y2, x1:x2]; yy, xx = np.nonzero(al > 0.15)
             if len(yy) < 50: continue
             Y1, Y2, X1, X2 = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
-            crops.append((rgb[Y1:Y2, X1:X2], (alpha * soft)[Y1:Y2, X1:X2]))
+            crops.append((rgb[Y1:Y2, X1:X2], (alpha * soft)[Y1:Y2, X1:X2], NC(Y1, Y2, X1, X2)))
     order = []
 for n_, ys, xs, _c in order:
     m = np.isin(lab, n_)
@@ -117,7 +121,7 @@ for n_, ys, xs, _c in order:
     al = (alpha * full)[y1:y2, x1:x2]
     yy, xx = np.nonzero(al > 0.5)
     y1b, y2b, x1b, x2b = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
-    crops.append((rgb[y1b:y2b, x1b:x2b], (alpha * full)[y1b:y2b, x1b:x2b]))
+    crops.append((rgb[y1b:y2b, x1b:x2b], (alpha * full)[y1b:y2b, x1b:x2b], NC(y1b, y2b, x1b, x2b)))
 hs = [c[1].shape[0] for c in crops]
 ref = int(np.argmax(hs)) if a.ref < 0 else a.ref
 s = a.scale or a.h / hs[ref]
@@ -125,7 +129,7 @@ s = a.scale or a.h / hs[ref]
 frames = []
 allpx = []
 small = []
-for col, al in crops:
+for col, al, ncrop in crops:
     h, w = al.shape; nw, nh = max(1, round(w * s)), max(1, round(h * s))
     pre = np.dstack([col * al[..., None], al])  # premultiplied
     img = Image.fromarray((pre * 255).astype(np.uint8), 'RGBA').resize((nw, nh), Image.BOX)
@@ -136,15 +140,15 @@ for col, al in crops:
     mag = (rgbs[..., 0] - rgbs[..., 1] > 0.12) & (rgbs[..., 2] - rgbs[..., 1] > 0.12) & (np.abs(rgbs[..., 0] - rgbs[..., 2]) < 0.25)
     rgbs[mag] = rgbs[mag].mean(-1, keepdims=True) * np.array([1.0, 0.96, 0.94])  # leftover key fringe -> grey
     lum = rgbs.mean(-1, keepdims=True); rgbs = lum + (rgbs - lum) * a.sat; rgbs = 0.5 + (rgbs - 0.5) * a.contrast
-    small.append((np.clip(rgbs, 0, 1), keep)); allpx.append(rgbs[keep])
+    small.append((np.clip(rgbs, 0, 1), keep, nrm.down(ncrop, al, nw, nh))); allpx.append(rgbs[keep])
 # shared palette for the whole sheet so frames don't flicker
 pal_src = np.concatenate(allpx)[None]
 pimg = Image.fromarray((pal_src * 255).astype(np.uint8), 'RGB').quantize(a.colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
 pal = np.array(pimg.getpalette()[:a.colors * 3]).reshape(-1, 3)
 darkest = pal[np.argmin(pal.sum(1))]
 import os; os.makedirs(a.outdir, exist_ok=True)
-meta = []; outs = []
-for i, (c, keep) in enumerate(small):
+meta = []; outs = []; nouts = []
+for i, (c, keep, nimg) in enumerate(small):
     q = Image.fromarray((c * 255).astype(np.uint8), 'RGB').quantize(palette=pimg, dither=Image.Dither.NONE).convert('RGB')
     out = np.dstack([np.asarray(q), keep * 255]).astype(np.uint8)
     if a.outline:
@@ -154,7 +158,8 @@ for i, (c, keep) in enumerate(small):
         pad = np.zeros((out.shape[0] + 2, out.shape[1] + 2, 4), np.uint8); pad[1:-1, 1:-1] = out
         kp = np.zeros(pad.shape[:2], bool); kp[1:-1, 1:-1] = k
         op = np.zeros_like(kp); op[1:] |= kp[:-1]; op[:-1] |= kp[1:]; op[:, 1:] |= kp[:, :-1]; op[:, :-1] |= kp[:, 1:]; op &= ~kp
-        pad[op] = [*(darkest * 0.6).astype(int), 255]; out = pad; keep = kp | op
+        pad[op] = [*(darkest * 0.6).astype(int), 255]; out = pad
+        pn = np.tile(nrm.FLAT, (*kp.shape, 1)); pn[1:-1, 1:-1] = nimg; nimg = nrm.outline(pn, kp, op); keep = kp | op
     h, w = keep.shape
     ys, xs = np.nonzero(keep)
     if a.anchor == 'head':
@@ -162,16 +167,17 @@ for i, (c, keep) in enumerate(small):
     elif a.anchor == 'center': ax = xs.mean()
     else:
         bot = ys > ys.max() - max(2, h * 0.15); ax = xs[bot].mean()
-    outs.append(out)
+    outs.append(out); nouts.append(nrm.to_rgba(nimg, keep))
     bot = ys > ys.max() - max(2, h * 0.12)
     up = ys <= ys.min() + (ys.max() - ys.min()) * 0.62  # gun tip: furthest-forward opaque pixel in the upper body
     tx = int(xs[up].max()); ty = int(np.median(ys[up & (xs >= tx - 1)]))
     meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max()), 'tx': tx, 'ty': ty})
-if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]
+if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; nouts = [nouts[i] for i in idx]; meta = [meta[i] for i in idx]
 W = sum(o.shape[1] + 1 for o in outs); H = max(o.shape[0] for o in outs)
-atlas = np.zeros((H, W, 4), np.uint8); x = 0
-for o, m in zip(outs, meta):
-    atlas[:o.shape[0], x:x + o.shape[1]] = o; m['x'] = x; m['y'] = 0; x += o.shape[1] + 1
+atlas = np.zeros((H, W, 4), np.uint8); natlas = np.zeros((H, W, 4), np.uint8); x = 0
+for o, no, m in zip(outs, nouts, meta):
+    atlas[:o.shape[0], x:x + o.shape[1]] = o; natlas[:o.shape[0], x:x + o.shape[1]] = no; m['x'] = x; m['y'] = 0; x += o.shape[1] + 1
 Image.fromarray(atlas, 'RGBA').save(f'{a.outdir}/{a.name}.png')
+if a.normals: Image.fromarray(natlas, 'RGBA').save(f'{a.outdir}/{a.name}_n.png')
 json.dump({'scale': round(s, 5), 'frames': meta}, open(f'{a.outdir}/{a.name}.json', 'w'))
 print(a.name, len(meta), 'frames, scale', round(s, 4), [(m['w'], m['h']) for m in meta])
