@@ -10,11 +10,24 @@
   canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
   a.back { position:fixed; left:10px; bottom:8px; color:#6a6070; font:12px system-ui, sans-serif; text-decoration:none; }
   a.back:hover { color:#ffcf5c; }
+  #touch { display:none; position:fixed; inset:0; pointer-events:none; user-select:none; -webkit-user-select:none; touch-action:none; }
+  #touch .dpad, #touch button { pointer-events:auto; touch-action:none; }
+  #touch .dpad { position:absolute; left:4vmin; bottom:6vmin; width:34vmin; height:34vmin; border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,255,.10) 0 30%, rgba(255,255,255,.18) 31% 100%); border:2px solid rgba(255,207,92,.45); }
+  #touch .dpad::before, #touch .dpad::after { content:''; position:absolute; left:50%; top:50%; background:rgba(255,255,255,.35); transform:translate(-50%,-50%); }
+  #touch .dpad::before { width:62%; height:20%; } #touch .dpad::after { width:20%; height:62%; }
+  #touch .btns { position:absolute; right:4vmin; bottom:6vmin; width:40vmin; height:34vmin; }
+  #touch button { position:absolute; width:15vmin; height:15vmin; border-radius:50%; border:2px solid rgba(255,207,92,.6); background:rgba(26,16,32,.55);
+    color:#ffcf5c; font:bold 3vmin system-ui, sans-serif; }
+  #touch button.on { background:rgba(255,207,92,.45); color:#1a1020; }
+  #touch [data-act=fire] { right:0; bottom:0; } #touch [data-act=jump] { right:17vmin; bottom:4vmin; } #touch [data-act=bomb] { right:6vmin; bottom:17vmin; }
+  #touch [data-act=start] { right:0; top:-48vh; width:12vmin; height:7vmin; border-radius:3vmin; font-size:2.4vmin; }
 </style>
 </head>
 <body>
 <canvas id="game" width="480" height="270"></canvas>
 <a class="back" href="../">← Playground</a>
-<script type="module" src="js/main.js?v=2"></script>
+<div id="touch"><div class="dpad"></div><div class="btns"><button data-act="fire">FEU</button><button data-act="jump">SAUT</button><button data-act="bomb">MOLO</button><button data-act="start">START</button></div></div>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

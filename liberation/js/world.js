@@ -1,0 +1,32 @@
+// Shared world state and helpers. Every module reads and writes the one G object.
+export const W = 480, H = 270, GROUND = 236, GRAV = 0.3;
+export const G = {
+  ctx: null, cam: { x: 0, y: 0 }, frame: 0, hitstop: 0, quake: 0,
+  players: [], ents: [], pendingBlasts: [], bullets: [], parts: [], popups: [], props: [], spawns: [],
+  mission: null, mi: 0, state: 'play', boss: null, lockX: null, banner: null, flash: 0,
+  hiscore: +(localStorage.getItem('liberation.hi') || 0), stats: { rescued: 0, kills: 0 },
+};
+export const rnd = (a, b) => a + Math.random() * (b - a);
+export const pick = a => a[Math.floor(Math.random() * a.length)];
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+// platforms: each solid prop has one or more top surfaces (absolute y)
+export function surfaceAt(x, yPrev, yNow) {
+  for (const p of G.props) if (p.tops && x > p.x0 && x < p.x1) for (const t of p.tops) if (yPrev <= t + 1 && yNow >= t) return t;
+  return GROUND;
+}
+export function propTop(x, below = -Infinity) {
+  let y = GROUND;
+  for (const p of G.props) if (p.tops && x > p.x0 && x < p.x1) for (const t of p.tops) if (t >= below - 1 && t < y) y = t;
+  return y;
+}
+export const alivePlayers = () => G.players.filter(p => p.active && !p.out);
+export function nearestPlayer(x, y = 0) {
+  let best = null, d = Infinity;
+  for (const p of G.players) if (p.active && !p.out && !p.dead) { const dd = Math.abs(p.x - x) + Math.abs(p.y - y) * 0.3; if (dd < d) { d = dd; best = p; } }
+  return best;
+}
+export const onScreen = (x, m = 10) => x > G.cam.x - m && x < G.cam.x + W + m;
+export function popup(x, y, text, c = '#ffe27a') { G.popups.push({ x, y, text, c, t: 0 }); }
+export function addScore(pl, n, x, y) { if (pl) pl.score += n; else for (const p of G.players) if (p.active) p.score += n; if (x != null) popup(x, y, String(n)); }

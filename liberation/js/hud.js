@@ -1,0 +1,115 @@
+// HUD, banners, title, tally, game over and the ending.
+import { G, W, H } from './world.js?v=3';
+import { S, IMG, ui } from './assets.js?v=3';
+import { drawText, drawTextC, textWidth } from './font.js?v=3';
+import { WEAPONS } from './player.js?v=3';
+import { TYPES } from './types.js?v=3';
+import { p2Joined } from './input.js?v=3';
+
+const ctx = () => G.ctx;
+function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
+function beret(x, y, c2) { const c = ctx(); c.fillStyle = '#1a1020'; c.fillRect(x - 1, y + 1, 12, 6); c.fillStyle = '#2c2c34'; c.fillRect(x, y + 2, 10, 4); c.fillRect(x + 2, y + 1, 6, 1); c.fillStyle = c2; c.fillRect(x + 1, y + 6, 8, 2); }
+
+function playerPanel(pl, right) {
+  const c = ctx(), x0 = right ? W - 132 : 6;
+  const px = right ? W - 32 : 6;
+  // portrait in a frame
+  c.fillStyle = '#1a1020'; c.fillRect(px - 1, 4, 28, 30); c.fillStyle = pl.id ? '#d04a3a' : '#3a6ad0'; c.fillRect(px, 5, 26, 28);
+  ui('portraits', pl.id, px, 5);
+  if (pl.out) { c.fillStyle = 'rgba(10,6,14,0.6)'; c.fillRect(px, 5, 26, 28); }
+  const tx = right ? x0 : x0 + 30;
+  drawText(c, (pl.id ? '2UP ' : '1UP ') + String(pl.score).padStart(7, '0'), tx, 6, pl.id ? '#ff9a8a' : '#ffe27a');
+  panel(tx - 2, 16, 98, 12);
+  const wp = WEAPONS[pl.veh ? 'heavy' : pl.weapon];
+  const arms = pl.veh ? 'AUTO' : pl.weapon === 'smg' ? '*' : String(pl.ammo);
+  drawText(c, pl.veh ? 'AUTO' : wp.name.slice(0, 4), tx, 19, '#ffcf5c'); drawText(c, pl.veh ? '' : arms, tx + 28, 19, pl.weapon === 'smg' ? '#fff' : '#ff9a3a');
+  drawText(c, 'MOLO', tx + 52, 19, '#ffcf5c'); drawText(c, String(pl.bombs), tx + 78, 19, '#fff');
+  for (let i = 0; i < Math.max(0, pl.lives); i++) beret(tx + i * 13, 31, pl.id ? '#d04a3a' : '#c03028');
+  if (pl.veh) { const v = pl.veh, bw = 40; c.fillStyle = '#1a1020'; c.fillRect(tx + 50, 32, bw + 2, 5); c.fillStyle = '#4ac05a'; c.fillRect(tx + 51, 33, Math.round(bw * v.hp / v.max), 3); }
+  if (pl.out && G.state === 'play') drawText(c, 'OUT', tx, 31, '#ff5030');
+}
+
+export function drawHUD() {
+  const c = ctx();
+  const [p1, p2] = G.players;
+  if (p1) playerPanel(p1, false);
+  if (p2) playerPanel(p2, true);
+  else if (!p2Joined && G.state === 'play' && (G.frame >> 5) % 2) drawText(c, 'PRESS 2 TO JOIN', W - 96, 8, '#c8c8d8');
+  drawTextC(c, 'HI ' + String(Math.max(G.hiscore, ...G.players.map(p => p.score))).padStart(7, '0'), W / 2, 6, '#c8c8d8');
+  drawTextC(c, 'OTAGES ' + G.stats.rescued, W / 2, 16, '#9fd8ff');
+  const b = G.boss;
+  if (b && !b.dying && b.st !== 'enter') {
+    const bw = 180, x = W / 2 - bw / 2, y = H - 14; c.fillStyle = '#1a1020'; c.fillRect(x - 2, y - 2, bw + 4, 8);
+    c.fillStyle = '#5a2020'; c.fillRect(x, y, bw, 4); c.fillStyle = b.hp < b.max * 0.4 && (G.frame >> 3) % 2 ? '#ffb040' : '#ff5030'; c.fillRect(x, y, Math.round(bw * b.hp / b.max), 4);
+    drawTextC(c, TYPES[b.k].name, W / 2, y - 11, '#ffcf5c');
+  }
+  if (G.banner) {
+    const bn = G.banner; bn.t++;
+    const show = bn.win ? Infinity : bn.small ? 70 : 160;
+    if (bn.t > show) G.banner = null;
+    else {
+      const n = Math.min(bn.text.length, Math.floor(bn.t / 3)), sc = bn.small ? 2 : 3, y = bn.small ? 58 : 70;
+      if (!bn.warn || (bn.t >> 3) % 2) drawTextC(c, bn.text.slice(0, n), W / 2, y, bn.warn ? '#ff5030' : bn.win ? '#ffffff' : '#ffcf5c', sc, '#1a1020');
+      if (bn.sub && bn.t > bn.text.length * 3 + 10) drawTextC(c, bn.sub, W / 2, y + 26, '#ffffff', 1);
+    }
+  }
+  for (const p of G.popups) drawTextC(c, p.text, Math.round(p.x - G.cam.x), Math.round(p.y - G.cam.y - p.t * 0.4), p.c, 1);
+  if (G.state === 'clear' && G.clearT > 40) drawTextC(c, 'MISSION COMPLETE!', W / 2, 90, '#ffcf5c', 3, '#1a1020');
+}
+
+function tricolour(x, y, w) { const c = ctx(), t = Math.round(w / 3); c.fillStyle = '#1f3c9a'; c.fillRect(x, y, t, 3); c.fillStyle = '#f4f0e8'; c.fillRect(x + t, y, t, 3); c.fillStyle = '#d02a2a'; c.fillRect(x + 2 * t, y, w - 2 * t, 3); }
+export function drawTitle(t) {
+  const c = ctx();
+  // slow push-in on the illustration
+  const z = 1 + Math.min(1, t / 400) * 0.04, img = IMG.title;
+  c.drawImage(img, Math.round(W / 2 - W * z / 2), Math.round(H / 2 - H * z / 2 + 6), Math.round(W * z), Math.round(H * z));
+  const gr = c.createLinearGradient(0, 0, 0, 70); gr.addColorStop(0, 'rgba(14,8,20,0.85)'); gr.addColorStop(1, 'rgba(14,8,20,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, 70);
+  const g2 = c.createLinearGradient(0, H - 80, 0, H); g2.addColorStop(0, 'rgba(14,8,20,0)'); g2.addColorStop(0.45, 'rgba(14,8,20,0.82)'); g2.addColorStop(1, 'rgba(14,8,20,0.92)'); c.fillStyle = g2; c.fillRect(0, H - 80, W, 80);
+  const drop = Math.max(0, 40 - t * 1.5);
+  drawTextC(c, 'LIBERATION', W / 2, 8 - drop, '#ffcf5c', 4, '#1a1020');
+  tricolour(W / 2 - 90, 40 - drop, 180);
+  drawTextC(c, 'PARIS  1944', W / 2, 46 - drop, '#ffffff', 1, '#1a1020');
+  if (t > 40) {
+    if ((t >> 5) % 2 === 0) drawTextC(c, 'PRESS 1 OR ENTER: 1 PLAYER    PRESS 2: 2 PLAYERS', W / 2, H - 52, '#ffffff', 1);
+    drawTextC(c, 'P1 ARROWS  Z FIRE  X JUMP  C MOLOTOV     P2 WASD  F G H', W / 2, H - 38, '#e8e0d0', 1);
+    drawTextC(c, 'UP AIMS HIGH - FIRE UP CLOSE: BAGUETTE - JUMP ON THE TRACTION TO DRIVE', W / 2, H - 27, '#9fd8ff', 1);
+    drawTextC(c, 'P PAUSE   M MUTE', W / 2, H - 15, '#8a8090', 1);
+  }
+  drawText(c, 'HI ' + String(G.hiscore).padStart(7, '0'), 6, H - 10, '#8a8090');
+}
+
+export function drawTally(t, m, next) {
+  const c = ctx();
+  c.fillStyle = 'rgba(12,8,16,0.82)'; c.fillRect(0, 0, W, H);
+  tricolour(W / 2 - 110, 40, 220);
+  drawTextC(c, m.name + ' TERMINEE', W / 2, 52, '#ffcf5c', 2);
+  drawTextC(c, m.sub, W / 2, 72, '#e8e0d0', 1);
+  const st = G.mstart || { rescued: 0, kills: 0 }, rows = [['OTAGES LIBERES', G.stats.rescued - st.rescued, 500], ['ENNEMIS', G.stats.kills - st.kills, 50]];
+  rows.forEach(([label, n, pts], i) => {
+    if (t < 30 + i * 30) return;
+    const shown = Math.min(n, Math.floor((t - 30 - i * 30) / 3));
+    drawText(c, label, W / 2 - 110, 100 + i * 18, '#ffffff');
+    drawText(c, String(shown).padStart(3, ' ') + ' X ' + pts, W / 2 + 20, 100 + i * 18, '#9fd8ff');
+  });
+  G.players.forEach((p, i) => { if (t > 100) drawTextC(c, (i ? '2UP ' : '1UP ') + String(p.score).padStart(7, '0'), W / 2 + (G.players.length > 1 ? (i ? 70 : -70) : 0), 150, i ? '#ff9a8a' : '#ffe27a', 1); });
+  if (t > 140 && (t >> 5) % 2 === 0) drawTextC(c, next ? 'PRESS FIRE: ' + next : 'PRESS FIRE', W / 2, 190, '#ffffff', 1);
+}
+
+export function drawOver(t, cont) {
+  const c = ctx();
+  c.fillStyle = 'rgba(10,6,14,0.62)'; c.fillRect(0, 0, W, H);
+  drawTextC(c, 'GAME OVER', W / 2, 90, '#ff5030', 4);
+  if (cont > 0) { drawTextC(c, 'CONTINUE? ' + Math.ceil(cont / 60), W / 2, 136, '#ffcf5c', 2); if ((t >> 4) % 2) drawTextC(c, 'PRESS FIRE', W / 2, 160, '#fff', 1); }
+}
+
+export function drawEnding(t) {
+  const c = ctx();
+  if (t > 200) {
+    c.fillStyle = 'rgba(12,8,16,0.55)'; c.fillRect(0, 112, W, 60);
+    const tot = G.players.reduce((a, p) => a + p.score, 0);
+    drawTextC(c, 'SCORE ' + tot + '   OTAGES ' + G.stats.rescued + '   ENNEMIS ' + G.stats.kills, W / 2, 124, '#ffe27a', 1);
+    drawTextC(c, 'MERCI, CAMARADES', W / 2, 140, '#ffffff', 1);
+    if (t > 300 && (t >> 5) % 2 === 0) drawTextC(c, 'PRESS FIRE', W / 2, 156, '#fff', 1);
+  }
+}
+export { textWidth };

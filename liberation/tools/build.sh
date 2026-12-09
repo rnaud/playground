@@ -30,3 +30,20 @@ S $R/fx_small.jpg  $O dust      --h 18 --ref 11 --pick 9,10,11,12,13 --bands 70
 S $R/fx_boom.jpg   $O boom2     --h 78 --ref 3 --pick 0,1,2,3,4,5,6,7 --bands 70 --cols 8,5
 S $R/fx_boom.jpg   $O smoke     --h 26 --ref 10 --pick 8,9,10,11,12 --bands 70 --cols 8,5
 B $R/ground2.jpg   $O/ground2.png 70 --crop 0,0.56
+# frame-by-frame sets (tools/jobs.mjs -> art/frames/<set>/*.png)
+F(){ uvx run -q --with pillow --with numpy tools/frames.py "$@"; }
+F art/frames/lucien   lucien   --h 64 --outline
+F art/frames/josette  josette  --h 64 --outline
+F art/frames/soldier  soldier  --h 58 --outline
+F art/frames/sidecar  sidecar  --w 110 --anchor canvas --outline
+F art/frames/truck    truck    --w 170 --anchor canvas --outline
+F art/frames/traction traction --w 120 --anchor canvas --outline
+F art/frames/draisine draisine --w 200 --anchor canvas --outline
+D=art/frames/sheets
+S $D/destructibles.png $O destr --h 120 --ref 3 --outline --gap 2 --row
+S $D/items2.png    $O items2    --h 24 --ref 0 --outline --gap 2 --row
+S $D/fire.png      $O fire      --h 26 --ref 0 --bands 40 --pick 0,1,2,3,4,5,6,7,8,9
+S $D/portraits.png $O portraits --h 26 --ref 0 --outline --gap 2 --row
+B $D/title.png     $O/title.png 270
+B $D/metro_bg.png  $O/metro_bg.png 212
+B $D/metro_ground.png $O/metro_ground.png 70 --crop 0.28,0.95

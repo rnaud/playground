@@ -1,0 +1,189 @@
+// The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=3';
+import { S, spr } from './assets.js?v=3';
+import { dust, muzzle, shell, boom, smoke, sparks } from './fx.js?v=3';
+import { sfx } from './audio.js?v=3';
+import { IN } from './input.js?v=3';
+import { TYPES } from './types.js?v=3';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=3';
+import { makeProp } from './props.js?v=3';
+
+const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown', 'runup0', 'runup1', 'runup2', 'runup3', 'runup4', 'runup5', 'runup6', 'runup7']);
+export const WEAPONS = {
+  smg: { name: 'STEN', cd: 9, hold: 12, speed: 7 },
+  heavy: { name: 'MITRAILLEUSE', cd: 5, hold: 5, speed: 8, ammo: 200 },
+  shotgun: { name: 'FUSIL', cd: 24, hold: 24, ammo: 30 },
+  rocket: { name: 'BAZOOKA', cd: 34, hold: 34, ammo: 15 },
+};
+export function newPlayer(id, x) {
+  return { id, ch: id ? 'josette' : 'lucien', active: true, out: false, x, y: -30, vx: 0, vy: 0, face: 1, ground: false, crouch: false, up: false,
+    anim: 0, shootT: 0, throwT: 0, meleeT: 0, fireCd: 0, autoT: 0, weapon: 'smg', ammo: 0, bombs: 10, dead: 0, inv: 120, lives: 3, score: 0, land: 0, veh: null, winT: 0 };
+}
+export function playerBox(pl) {
+  if (pl.veh) return { x0: pl.x - 44, x1: pl.x + 44, y0: pl.y - 44, y1: pl.y };
+  const h = pl.crouch && pl.ground ? 36 : 54; return { x0: pl.x - 9, x1: pl.x + 9, y0: pl.y - h, y1: pl.y };
+}
+export function hitPlayer(pl) {
+  if (pl.dead || pl.god || G.state !== 'play') return;
+  if (pl.veh) { const v = pl.veh; if (v.inv > 0) return; v.hp--; v.flash = 6; v.inv = 20; sfx.clank(); if (v.hp <= 0) wreckCar(pl); return; }
+  if (pl.inv > 0) return;
+  pl.dead = 1; pl.vy = -4.5; pl.vx = -1.6 * pl.face; pl.ground = false; pl.weapon = 'smg'; sfx.hurt(); G.hitstop = 6; G.quake = 8;
+}
+function wreckCar(pl) {
+  const v = pl.veh; pl.veh = null; v.dead = true;
+  boom(pl.x, pl.y - 10, 1.8); blast(pl.x, pl.y - 20, 60, 10, { by: pl });
+  G.props.push(makeProp('wreck', pl.x));
+  pl.vy = -6.5; pl.ground = false; pl.inv = 100; popup(pl.x, pl.y - 70, 'EJECT!', '#ffcf5c');
+}
+const tip = (pl, key, which = 't') => { const f = S[pl.ch].f[key]; return { x: pl.x + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
+const running = pl => pl.ground && pl.vx && !pl.crouch && pl.meleeT <= 0 && pl.throwT <= 0;
+const runIndex = pl => Math.floor(pl.anim / 4) % 8;
+
+// pick the authored frame for the current state
+export function pose(pl) {
+  if (pl.dead) return pl.ground ? (pl.dead > 30 ? 'dead0' : 'hurt1') : (pl.vy < -1 ? 'hurt0' : 'hurt1');
+  if (G.state === 'win' || G.state === 'tally' || G.state === 'clear') return (pl.winT >> 4) % 2 ? 'win1' : 'win0';
+  if (pl.meleeT > 0) return pl.meleeT > 11 ? 'melee0' : pl.meleeT > 5 ? 'melee1' : 'melee2';
+  if (pl.throwT > 0) return pl.throwT > 10 ? 'throw0' : pl.throwT > 5 ? 'throw1' : 'throw2';
+  if (!pl.ground) {
+    if (pl.downShot > 0) return 'jumpdown';
+    if (pl.up) return pl.shootT > 5 ? 'up1' : 'up0';
+    if (pl.shootT > 0) return pl.shootT > 6 ? 'shoot0' : 'shoot1';
+    return pl.vy < -1.5 ? 'jump0' : (pl.vy < 1.6 && Math.abs(pl.jumpDir) > 0.1 ? 'jump1' : 'jump2');
+  }
+  if (pl.land > 0) return 'land';
+  if (pl.crouch) return pl.shootT > 5 ? 'crouch1' : 'crouch0';
+  if (pl.vx) return (pl.up ? 'runup' : 'run') + runIndex(pl);
+  if (pl.up) return pl.shootT > 5 ? 'up1' : 'up0';
+  if (pl.shootT > 0) return pl.shootT > 7 ? 'shoot0' : pl.shootT > 4 ? 'shoot1' : 'shoot2';
+  return ['base', 'idle1', 'base', 'idle2'][Math.floor(pl.anim / 14) % 4];
+}
+
+export function updatePlayer(pl) {
+  if (!pl.active || pl.out) return;
+  const k = IN[pl.id].k, hit = IN[pl.id].hit;
+  if (pl.inv > 0) pl.inv--;
+  if (G.state !== 'play') { pl.winT++; pl.vx = 0; if (!pl.ground) { pl.vy += GRAV; pl.y = Math.min(GROUND, pl.y + pl.vy); if (pl.y >= GROUND) pl.ground = true; } return; }
+  if (pl.dead) {
+    pl.dead++; pl.vy += GRAV; pl.x += pl.vx; pl.y += pl.vy;
+    const gy = propTop(pl.x, pl.y - 10);
+    if (pl.y >= gy) { pl.y = gy; pl.vy = 0; pl.vx *= 0.8; if (!pl.ground) { dust(pl.x, pl.y, 6); sfx.land(); } pl.ground = true; }
+    if (pl.dead > 130) {
+      pl.lives--;
+      if (pl.lives < 0) { pl.out = true; return; }
+      Object.assign(pl, { dead: 0, x: G.cam.x + 70 + pl.id * 30, y: -30, vy: 0, vx: 0, ground: false, inv: 150, bombs: Math.max(pl.bombs, 5) });
+      for (const e of G.ents) if (isFoe(e) && Math.abs(e.x - pl.x) < 120 && !TYPES[e.k].boss) e.x += 90;
+    }
+    return;
+  }
+  if (pl.veh) return updateCar(pl, k, hit);
+  pl.up = k.up; pl.crouch = k.down && pl.ground;
+  const speed = pl.crouch ? 0.8 : 1.7;
+  pl.vx = (k.right ? speed : 0) - (k.left ? speed : 0);
+  if (pl.vx) pl.face = Math.sign(pl.vx);
+  if (pl.meleeT > 0 || pl.throwT > 0) pl.vx *= 0.3;
+  if (hit.jump && pl.ground) { pl.vy = -6.6; pl.ground = false; pl.jumpDir = pl.vx; sfx.jump(); dust(pl.x, pl.y, 3); }
+  pl.vy += GRAV; if (!k.jump && pl.vy < -2.5) pl.vy += 0.25;
+  const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
+  clampX(pl);
+  const was = pl.ground; pl.ground = false;
+  if (pl.vy >= 0) { const sy = surfaceAt(pl.x, prevY, pl.y); if (pl.y >= sy) { pl.y = sy; pl.vy = 0; pl.ground = true; } }
+  if (pl.ground && pl.y < GROUND && propTop(pl.x, pl.y - 2) > pl.y + 2) pl.ground = false;
+  if (pl.ground && !was) { pl.land = 5; dust(pl.x, pl.y, 4); sfx.land(); }
+  if (pl.land > 0) pl.land--;
+  if (pl.downShot > 0) pl.downShot--;
+  // get in the car
+  for (const e of G.ents) if (e.k === 'traction' && !e.rider && !e.dead && overlap(playerBox(pl), { x0: e.x - 30, x1: e.x + 30, y0: e.y - 40, y1: e.y }) && (pl.vy > 0 || k.down)) {
+    pl.veh = e; e.rider = pl; pl.x = e.x; pl.y = e.y; pl.face = 1; sfx.engine(); popup(pl.x, pl.y - 70, 'EN VOITURE!', '#9fd8ff'); return;
+  }
+  // fire / melee
+  if (pl.fireCd > 0) pl.fireCd--;
+  pl.autoT = k.fire ? pl.autoT + 1 : 0;
+  const Wp = WEAPONS[pl.weapon];
+  if ((hit.fire || (k.fire && pl.fireCd <= 0 && pl.autoT > 1)) && pl.fireCd <= 0 && pl.meleeT <= 0 && pl.throwT <= 0) {
+    const near = !pl.up && G.ents.find(e => isFoe(e) && !TYPES[e.k].boss && !TYPES[e.k].vehicle && Math.abs(e.x - (pl.x + pl.face * 18)) < (e.k === 'mg' ? 34 : 24) && Math.abs(e.y - pl.y) < 30);
+    if (near) { pl.meleeT = 16; pl.fireCd = 18; pl.meleeHit = near; sfx.swing(); }
+    else { fire(pl); pl.fireCd = hit.fire ? Wp.cd : Wp.hold; }
+  }
+  if (pl.meleeT > 0) {
+    if (pl.meleeT === 10 && pl.meleeHit && !pl.meleeHit.dying) { hurt(pl.meleeHit, 5, pl.face, 'melee', pl); sfx.thwack(); G.hitstop = 5; sparks(pl.meleeHit.x, pl.y - 30, 6, '#fff3c0'); }
+    pl.meleeT--;
+  }
+  if (pl.shootT > 0) pl.shootT--;
+  if (hit.bomb && pl.bombs > 0 && pl.throwT <= 0 && G.ents.filter(e => e.k === 'molotov' && e.by === pl).length < 2) { pl.throwT = 15; }
+  if (pl.throwT === 10) { pl.bombs--; sfx.throw(); G.ents.push({ k: 'molotov', by: pl, x: pl.x + pl.face * 10, y: pl.y - 50, vx: 3.1 * pl.face + pl.vx * 0.4, vy: -3.4, t: 0 }); }
+  if (pl.throwT > 0) pl.throwT--;
+  pl.anim++;
+}
+function clampX(pl) {
+  const minX = G.cam.x + 10, maxX = (G.lockX != null ? G.lockX + W - 14 : G.cam.x + W - 14);
+  pl.x = Math.max(minX, Math.min(maxX, pl.x));
+  for (const e of G.ents) if (e.k === 'mg' && !e.dying && pl.x > e.x - 40 && pl.x < e.x + 20) pl.x = e.x - 40;
+  for (const e of G.ents) if (e.k === 'truck' && !e.dying && pl.ground && pl.x > e.x - 84 && pl.x < e.x + 80) pl.x = e.x - 84;
+  if (G.boss && !G.boss.dying) { const fx = TYPES[G.boss.k].front(G.boss); if (pl.x > fx) pl.x = fx; }
+}
+function fire(pl) {
+  const wp = pl.weapon; pl.shootT = 10;
+  const down = !pl.ground && IN[pl.id].k.down;
+  if (down) pl.downShot = 8;
+  const key = pose(pl);
+  let dir = pl.up ? 'up' : down ? 'down' : (pl.face > 0 ? 'r' : 'l');
+  const t = tip(pl, key, dir === 'up' ? 'u' : dir === 'down' ? 'b' : 't');
+  const dx = dir === 'up' || dir === 'down' ? 0 : pl.face, dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+  if (wp === 'shotgun') {
+    for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.08 + rnd(-0.03, 0.03); const c = Math.cos(a), s = Math.sin(a); bullet({ mine: true, by: pl, x: t.x, y: t.y, vx: (dx * c - dy * s) * 7.5, vy: (dx * s + dy * c) * 7.5, dmg: 2, life: 13, pellet: true }); }
+    muzzle(t.x, t.y, dir, true, 7); sfx.shotgun(); G.quake = Math.max(G.quake, 3);
+  } else if (wp === 'rocket') {
+    G.ents.push({ k: 'rocket', by: pl, x: t.x, y: t.y, vx: dx * 2 || 0, vy: dy * 6, t: 0 }); muzzle(t.x, t.y, dir, true, 6); sfx.rocket();
+    if (dy) { G.ents[G.ents.length - 1].vx = 0; }
+  } else {
+    const heavy = wp === 'heavy', sp = WEAPONS[wp].speed, spr0 = heavy ? rnd(-0.07, 0.07) : 0;
+    bullet({ mine: true, by: pl, x: t.x, y: t.y, vx: dx * sp + (dy ? spr0 * sp : 0), vy: dy * sp + (dx ? spr0 * sp : 0), dmg: 1, heavy });
+    if (!BAKED.has(key) || heavy) muzzle(t.x, t.y, dir, heavy, heavy ? 4 : 6);
+    heavy ? sfx.heavy() : sfx.shot();
+    shell(pl.x, t.y + 4, pl.face);
+  }
+  if (WEAPONS[wp].ammo) { pl.ammo--; if (pl.ammo <= 0) { pl.weapon = 'smg'; popup(pl.x, pl.y - 70, 'STEN', '#ffffff'); } }
+}
+
+// ---------- the Traction: a commandeered car with mattresses on the roof
+TYPES.traction = {
+  update(e) { if (!e.rider) { e.t = (e.t || 0) + 1; e.vy = (e.vy || 0) + GRAV; e.y = Math.min(GROUND, e.y + e.vy); } },
+  draw(e) {
+    const pl = e.rider, moving = pl && pl.vx, fire = pl && pl.shootT > 6;
+    const key = fire ? 'fire' : e.hp <= 2 ? 'hurt' : (moving && (G.frame >> 3) % 2) ? 'drive1' : 'base';
+    spr('traction', key, e.x, e.y, pl ? pl.face < 0 : false, { white: e.flash > 0 && e.flash % 2 === 0 });
+    if (!pl && (G.frame >> 4) % 2) { G.ctx.fillStyle = '#ffe27a'; const x = Math.round(e.x - G.cam.x), y = Math.round(e.y - G.cam.y - 70); G.ctx.fillRect(x - 1, y, 3, 8); G.ctx.fillRect(x - 4, y + 5, 9, 2); G.ctx.fillRect(x - 3, y + 7, 7, 1); G.ctx.fillRect(x - 2, y + 8, 5, 1); }
+  },
+};
+function updateCar(pl, k, hit) {
+  const v = pl.veh; if (v.flash > 0) v.flash--; if (v.inv > 0) v.inv--;
+  pl.vx = (k.right ? 2.3 : 0) - (k.left ? 2.3 : 0); if (pl.vx) pl.face = Math.sign(pl.vx);
+  if (hit.jump && k.down) { pl.veh = null; v.rider = null; v.x = pl.x; pl.vy = -6; pl.ground = false; pl.inv = 40; return; }
+  if (hit.jump && pl.ground) { pl.vy = -4.6; pl.ground = false; sfx.jump(); }
+  pl.vy += GRAV; const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
+  const minX = G.cam.x + 46, maxX = (G.lockX != null ? G.lockX + W - 46 : G.cam.x + W - 46); pl.x = Math.max(minX, Math.min(maxX, pl.x));
+  if (G.boss && !G.boss.dying) { const fx = TYPES[G.boss.k].front(G.boss) - 42; if (pl.x > fx) pl.x = fx; }
+  for (const e of G.ents) if ((e.k === 'mg' || e.k === 'truck') && !e.dying && pl.x > e.x - (e.k === 'truck' ? 124 : 70) && pl.x < e.x + 20) pl.x = e.x - (e.k === 'truck' ? 124 : 70);
+  pl.ground = false; if (pl.vy >= 0 && pl.y >= GROUND) { if (prevY < GROUND - 4) { dust(pl.x - 30, GROUND, 5); dust(pl.x + 30, GROUND, 5); sfx.land(); } pl.y = GROUND; pl.vy = 0; pl.ground = true; }
+  v.x = pl.x; v.y = pl.y;
+  if (pl.vx && G.frame % 14 === 0) { sfx.engine(); smoke(pl.x - pl.face * 46, pl.y - 10, 0.4, true); }
+  if (v.hp <= 2 && G.frame % 8 === 0) smoke(pl.x + pl.face * 30, pl.y - 34, 0.6);
+  // run them over
+  const front = { x0: pl.x - 40, x1: pl.x + 44, y0: pl.y - 40, y1: pl.y };
+  for (const e of G.ents) if (isFoe(e) && !TYPES[e.k].vehicle && !TYPES[e.k].boss && e.k !== 'mg' && overlap(front, boxOf(e))) { hurt(e, 6, pl.face, 'melee', pl); sfx.crunch(); }
+  if (pl.fireCd > 0) pl.fireCd--;
+  if ((hit.fire || k.fire) && pl.fireCd <= 0) {
+    pl.fireCd = 6; pl.shootT = 8;
+    const f = S.traction.f.fire, tx = pl.x + (f.tx - f.ax) * pl.face, ty = pl.y - (f.ay - f.ty);
+    bullet({ mine: true, by: pl, x: tx, y: ty + rnd(-1, 1), vx: 8 * pl.face, vy: rnd(-0.15, 0.15), dmg: 2, heavy: true }); sfx.heavy(); shell(tx - pl.face * 20, ty, pl.face);
+  }
+  if (pl.shootT > 0) pl.shootT--;
+  if (hit.bomb && pl.bombs > 0) { pl.bombs--; sfx.throw(); G.ents.push({ k: 'molotov', by: pl, x: pl.x + pl.face * 10, y: pl.y - 50, vx: 3.4 * pl.face + pl.vx * 0.5, vy: -3.6, t: 0 }); }
+}
+
+export function drawPlayer(pl) {
+  if (!pl.active || pl.out || pl.veh) return;
+  if (pl.inv > 0 && !pl.dead && (G.frame >> 2) % 2) return;
+  spr(pl.ch, pose(pl), pl.x, pl.y, pl.face < 0);
+}

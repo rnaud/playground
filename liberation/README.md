@@ -1,8 +1,13 @@
 # Libération — Paris 1944
 
-An original run-and-gun arcade game: a French Resistance fighter battles from Montmartre to the Seine in August 1944. All the art was generated with **Nano Banana 3** (`gemini-nano-banana-3`) and then turned into pixel-art sprites by a small pipeline.
+An original run-and-gun arcade game: two Resistance fighters, Lucien and Josette, fight across Paris in August 1944 in three missions. **Montmartre** has sleeping and eating sentries, scaffolding snipers, cars and fuel drums that explode, sidecars, and trucks full of troops. **Le Métro** ends with an armoured rail car. **La Seine** ends with a heavy tank. All the art was generated with **Nano Banana 3** (`gemini-nano-banana-3`) and then turned into pixel-art sprites by a small pipeline.
 
-Controls: arrows or WASD move, `Z`/`J` fire, `X`/`K`/Space jump, `C`/`L` grenade, Up aims high, Down crouches (and fires downward in the air). Firing at a soldier who is close swings the baguette. `P` pauses and `M` mutes. Gamepads work too.
+Controls:
+- **Player 1:** arrows to move, `Z`/`J` fire, `X`/`K`/Space jump, `C`/`L` Molotov.
+- **Player 2:** press `2` to join, then WASD to move, `F` fire, `G` jump, `H` Molotov.
+- **Both players:** Up aims high. Down crouches, and fires downward in the air. Firing at a soldier who is close swings the baguette. Jump onto the Traction car to drive it: it has a mounted gun, and it runs soldiers over. Down+Jump gets out.
+- **Pickups:** crates give the heavy MG (H), shotgun (S), bazooka (R) and more Molotovs (M).
+- **Other:** `P` pauses and `M` mutes. Two gamepads work, and touch devices get on-screen controls.
 
 ## Sprite pipeline
 
@@ -19,6 +24,8 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh (slice.py
 
 7. **Grounding and motion.** The first ground was a flat wall of cobbles, so the characters looked pasted on. It's now a street seen from slightly above, with decor on the sidewalk, cover on the road, and a pixel blob shadow under everyone. The first run sheet looped only 3 distinct frames, and the gun jumped between hip and chest. The run is now 6 frames whose prompt fixes the upper body so only the legs move. The muzzle flash is drawn at a gun tip that `slice.py` measures in each frame, so you can run and shoot. Explosions (8 frames), smoke, dust and bullet impacts are authored sprite sheets, not rectangles. Effect sheets are cut with `--bands` (empty row bands, then column gaps) and `--cols` (even cells), because their faint wisps break blob detection.
 
+8. **Frame-by-frame animation.** Sheets drift: a pose in a sheet of six never quite matches its neighbours. So each character is now locked as one `base.png` on magenta, and every frame is a separate Nano Banana *edit* of that base ("same character, same colours, now the left foot forward…"). This gives 42 frames for each hero, 11 for the soldier and 4 for each vehicle. `tools/jobs.mjs` lists every edit, and `tools/batch.mjs <stage>` runs them 6 at a time, skipping frames that already exist. `tools/frames.py` downscales a whole folder by one shared factor taken from the base, quantises it to one shared palette (so colours never flicker between frames), anchors it on the head centre and the feet, measures the gun tip for forward, up and down shots, and packs an atlas keyed by frame name. Running while aiming up uses full-body frames (`runup0-7`) edited from the run frames, not a separate torso layered over the legs. One whole-body frame per state keeps the outline, the shading and the hand on the gun consistent. A split body would need a second rig and seam fixes for every pose.
+
 To rebuild after editing prompts:
 
 ```
@@ -26,4 +33,15 @@ node tools/gen.mjs art/raw/enemy_a.jpg art/prompts/enemy_a.txt --aspect 21:9
 ./tools/build.sh
 ```
 
-`tools/drive.mjs` plays the game in headless Chrome and takes screenshots. `window.__lib` exposes `warp(x)`, `god()` and state for tests.
+```
+node tools/batch.mjs base && node tools/batch.mjs frames && node tools/batch.mjs derived   # frame-by-frame art (art/frames, not committed)
+./tools/build.sh
+```
+
+The code is split into modules in `js/`:
+- `world` holds the shared state.
+- `assets` loads the atlases. `input` reads the keyboard, gamepads and touch.
+- `player`, `enemies`, `combat`, `props` and `fx` are the game logic.
+- `missions` holds the scenery, props and spawn scripts. `hud` draws the HUD and screens. `main` runs the loop and the camera.
+
+`tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()` and the game state.

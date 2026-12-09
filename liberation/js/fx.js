@@ -1,0 +1,72 @@
+// Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
+import { G, GROUND, GRAV, rnd } from './world.js?v=3';
+import { S } from './assets.js?v=3';
+import { sfx } from './audio.js?v=3';
+
+const P = (o) => G.parts.push({ t: 0, ...o });
+export function boom(x, y, big = 1, quiet = false) {
+  P({ k: 'boom', x, y, big });
+  for (let i = 0; i < 2 + big * 2; i++) P({ k: 'smoke', x: x + rnd(-14, 14) * big, y: y - rnd(20, 50) * big, vx: rnd(-0.3, 0.3), vy: rnd(-0.7, -0.3), t: -rnd(10, 22), life: rnd(50, 80), sc: big * rnd(0.8, 1.3) });
+  for (let i = 0; i < 6 * big; i++) P({ k: 'debris', x, y: y - 10, vx: rnd(-2.5, 2.5) * big, vy: rnd(-4, -1.5) * big, life: rnd(30, 60), c: Math.random() < 0.5 ? '#3a2f2a' : '#8a7a6a' });
+  G.quake = Math.max(G.quake, big > 1.5 ? 14 : 8); G.flash = Math.max(G.flash, big > 1.4 ? 3 : 0);
+  if (!quiet) sfx.boom(big);
+}
+export function smoke(x, y, sc = 1, light = false) { P({ k: 'smoke', x, y, vx: rnd(-0.2, 0.3), vy: rnd(-0.9, -0.4), life: rnd(50, 80), sc, light }); }
+export function sparks(x, y, n = 4, c = '#ffe27a') { for (let i = 0; i < n; i++) P({ k: 'spark', x, y, vx: rnd(-2, 2), vy: rnd(-2.5, 0.5), life: rnd(8, 16), c }); }
+export function debris(x, y, n, colors) { for (let i = 0; i < n; i++) P({ k: 'debris', x: x + rnd(-10, 10), y, vx: rnd(-3, 3), vy: rnd(-5, -1.5), life: rnd(40, 70), c: colors[i % colors.length], sz: Math.random() < 0.3 ? 3 : 2 }); }
+export function dust(x, y, n = 4) {
+  const k = n >= 5 ? 2 : 1;
+  for (let i = 0; i < k; i++) P({ k: 'dust', x: x + (i ? 6 : -6), y: y + 1, vx: i ? 0.25 : -0.25, vy: 0, life: 15, flip: !i, sc: n >= 6 ? 1.3 : 1 });
+}
+export const impact = (x, y) => P({ k: 'impact', x, y, life: 10 });
+export const muzzle = (x, y, dir, big = false, life = 6) => P({ k: 'muzzle', x, y, dir, big, life });
+export const shell = (x, y, face, c = '#e8b040') => P({ k: 'shell', x, y, vx: -face * rnd(0.6, 1.4), vy: rnd(-2.5, -1.5), life: 50, c });
+
+export function updateParts() {
+  for (const p of G.parts) {
+    p.t++;
+    if (p.k === 'boom') { if (p.t >= 24) p.dead = true; continue; }
+    if (p.k === 'muzzle') { if (p.t >= p.life) p.dead = true; continue; }
+    if (p.t < 0) continue;
+    p.x += p.vx || 0; p.y += p.vy || 0;
+    if (p.k === 'debris' || p.k === 'spark' || p.k === 'shell') { p.vy += GRAV * 0.8; if (p.y > GROUND + 2 && p.vy > 0) { p.y = GROUND + 2; p.vy *= -0.35; p.vx *= 0.6; } }
+    if (p.t > p.life) p.dead = true;
+  }
+  G.parts = G.parts.filter(p => !p.dead);
+}
+export function drawParts(front) {
+  const ctx = G.ctx, cam = G.cam;
+  for (const p of G.parts) {
+    if (p.t < 0) continue;
+    const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
+    if (p.k === 'smoke') {
+      if (front) continue;
+      const sh = S.smoke, i = Math.min(3, Math.floor(p.t / p.life * 4)), f = sh.f[i], sc = p.sc || 1;
+      ctx.globalAlpha = p.light ? 0.45 : Math.min(1, 1.6 * (1 - p.t / p.life));
+      ctx.drawImage(sh.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y - f.h * sc / 2), Math.round(f.w * sc), Math.round(f.h * sc)); ctx.globalAlpha = 1;
+      continue;
+    }
+    if (!front) continue;
+    if (p.k === 'boom') { const f = S.boom2.f[Math.min(7, Math.floor(p.t / 3))], sc = Math.round(p.big * 4) / 4; ctx.drawImage(S.boom2.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y + 6 - f.h * sc), Math.round(f.w * sc), Math.round(f.h * sc)); }
+    else if (p.k === 'muzzle') {
+      const sh = S.muzzle, f = sh.f[Math.min(3, Math.floor(p.t * 4 / p.life))], sc = p.big ? 1.5 : 1;
+      ctx.save(); ctx.translate(x, y); ctx.rotate({ r: 0, l: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[p.dir]); if (p.dir === 'l') ctx.scale(1, -1);
+      ctx.drawImage(sh.img, f.x, f.y, f.w, f.h, -2, Math.round(-f.h * sc / 2), Math.round(f.w * sc), Math.round(f.h * sc)); ctx.restore();
+    }
+    else if (p.k === 'impact') { const f = S.impact.f[Math.min(4, p.t >> 1)]; ctx.drawImage(S.impact.img, f.x, f.y, f.w, f.h, x - (f.w >> 1), y - (f.h >> 1), f.w, f.h); }
+    else if (p.k === 'dust') {
+      const f = S.dust.f[Math.min(4, Math.floor(p.t / 3))], sc = p.sc || 1, w = Math.round(f.w * sc * 0.8), h = Math.round(f.h * sc * 0.8);
+      ctx.save(); ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(S.dust.img, f.x, f.y, f.w, f.h, -(w >> 1), -h, w, h); ctx.restore();
+    }
+    else if (p.k === 'debris') { ctx.fillStyle = p.c; const s = p.sz || 2; ctx.fillRect(x, y, s, s); }
+    else if (p.k === 'spark') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 1 + (p.t < 4), 1 + (p.t < 4)); }
+    else if (p.k === 'shell') { ctx.fillStyle = p.c; ctx.fillRect(x, y, 2, 1); }
+  }
+}
+// soft pixel blob shadow on the surface below
+export function shadow(x, y, rx, surfaceY) {
+  const ctx = G.ctx, gy = surfaceY, k = Math.max(0.35, 1 - (gy - y) / 120), r = Math.round(rx * k), ry = Math.max(2, Math.round(r * 0.28));
+  ctx.fillStyle = `rgba(14,10,24,${0.42 * k})`;
+  const cx = Math.round(x - G.cam.x), cy = Math.round(gy - G.cam.y);
+  for (let j = -ry; j <= ry; j++) { const w = Math.round(r * Math.sqrt(1 - (j / (ry + 0.5)) ** 2)); ctx.fillRect(cx - w, cy + j, w * 2, 1); }
+}
