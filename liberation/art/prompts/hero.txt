@@ -1,0 +1,7 @@
+Character model sheet for an original 2D side-scrolling run-and-gun arcade game, 1990s Neo Geo arcade pixel art style: hand-drawn pixel art, chunky readable sprites, bold dark outlines, rich cel shading with 3-4 tones per material, slightly chibi proportions (big head about 1/3 of body height, big expressive face, oversized hands and boots), comedic and energetic.
+
+The character: a young French Resistance fighter in Paris, 1944. Black beret, rolled-up white shirt sleeves under a worn brown leather jacket, red neckerchief, tricolour FFI armband (blue-white-red) on the left arm, dark grey trousers tucked into scuffed boots, ammo satchel across the chest. Holds a Sten-style submachine gun. Determined grin, stubble.
+
+Show the SAME character, facing right, in a single row of 4 full-body poses, evenly spaced, same scale, feet on the same baseline: 1) standing idle holding gun, 2) mid-run stride, 3) aiming gun straight up, 4) crouching aiming forward.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no shadows on the background, no text, no labels, no grid lines. Generous empty margin around each pose so nothing touches or overlaps.

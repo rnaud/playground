@@ -1,0 +1,1 @@
+Pixel art texture for a 1990s arcade side-scrolling game: a wide seamless horizontally tileable strip of old grey-blue cobblestone pavement seen from the side, with a pale limestone curb along the top edge, a few loose stones and small puddles, darker towards the bottom. Bold dark outlines, rich shading. Fills the whole image edge to edge. No text.

@@ -1,0 +1,7 @@
+Original 2D side-scrolling run-and-gun arcade game sprite art, 1990s Neo Geo arcade pixel-art look: bold dark outlines, chunky readable shapes, rich cel shading with 3-4 tones per material, slightly chibi proportions (big head ~1/3 of body height, oversized hands and boots), comedic and energetic, exaggerated poses with strong squash and stretch. Large simple shapes and high contrast so it still reads when downscaled to 64 pixels tall.
+
+A comedic cartoon villain officer of a fictional occupying army: long dark leather greatcoat, tall peaked cap with no badge, monocle, tiny moustache, shiny riding boots, holding a small pistol. Plain clothing with no insignia, no badges, no emblems.
+
+Facing LEFT. A single row of 4 poses: 1) standing, pointing and shouting orders, 2) firing pistol to the left, 3) knocked back flailing, monocle flying, 4) lying defeated on the ground.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor line, no cast shadows, no text, no labels, no numbers, no grid lines, no frame borders. Generous empty magenta margin around each pose so no two poses touch or overlap. All poses at exactly the same scale, feet on one shared baseline, facing right.

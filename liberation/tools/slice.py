@@ -1,0 +1,144 @@
+"""Key, slice, downscale and pixelate a Nano Banana sprite sheet.
+uv run --with pillow --with numpy tools/slice.py <sheet> <outdir> <name> --h <px for tallest-ref> [--ref N] [--colors 40] [--key magenta|green] [--outline]
+Each blob (connected component after dilation) becomes one frame, ordered in reading order.
+Writes <outdir>/<name>_<i>.png and <outdir>/<name>.json with anchors (bottom, head-centre x)."""
+import sys, json, argparse, numpy as np
+from PIL import Image
+from collections import deque
+ap = argparse.ArgumentParser()
+ap.add_argument('sheet'); ap.add_argument('outdir'); ap.add_argument('name')
+ap.add_argument('--h', type=float, required=True, help='target pixel height of the reference frame')
+ap.add_argument('--ref', type=int, default=0, help='frame index whose height maps to --h (-1 = tallest)')
+ap.add_argument('--scale', type=float, default=0, help='explicit downscale factor (overrides --h)')
+ap.add_argument('--colors', type=int, default=64)
+ap.add_argument('--sat', type=float, default=1.25)
+ap.add_argument('--contrast', type=float, default=1.12)
+ap.add_argument('--key', default='magenta')
+ap.add_argument('--outline', action='store_true')
+ap.add_argument('--minarea', type=float, default=0.002)
+ap.add_argument('--gap', type=int, default=6, help='dilation in coarse px to join gun parts')
+ap.add_argument('--pick', default='')
+ap.add_argument('--row', action='store_true')
+ap.add_argument('--anchor', default='head', help='head|center|bottom')
+a = ap.parse_args()
+
+im = Image.open(a.sheet).convert('RGB'); rgb = np.asarray(im).astype(np.float32) / 255
+r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+mx, mn = rgb.max(-1), rgb.min(-1); sat = (mx - mn) / np.maximum(mx, 1e-6)
+if a.key == 'magenta':
+    keyness = np.clip((np.minimum(r, b) - g) / 0.6, 0, 1)  # magenta = high r,b low g
+    bg = (keyness > 0.55) & (np.abs(r - b) < 0.35)
+else:
+    keyness = np.clip((g - np.maximum(r, b)) / 0.6, 0, 1)
+    bg = keyness > 0.55
+alpha = 1 - np.clip((keyness - 0.25) / 0.35, 0, 1)
+alpha[bg] = 0
+# despill: pull the key colour out of edge pixels
+if a.key == 'magenta':
+    lim = g + 0.15
+    rgb[..., 0] = np.minimum(r, np.maximum(lim, g)); rgb[..., 2] = np.minimum(b, np.maximum(lim, g))
+else:
+    rgb[..., 1] = np.minimum(g, np.maximum(r, b) + 0.05)
+fg = alpha > 0.5
+
+# coarse labelling
+C = 4; H, W = fg.shape; ch, cw = H // C, W // C
+coarse = fg[:ch * C, :cw * C].reshape(ch, C, cw, C).any(axis=(1, 3))
+d = coarse.copy()
+for _ in range(a.gap):
+    e = d.copy(); e[1:] |= d[:-1]; e[:-1] |= d[1:]; e[:, 1:] |= d[:, :-1]; e[:, :-1] |= d[:, 1:]; d = e
+lab = np.zeros(d.shape, np.int32); n = 0; boxes = []
+for y0 in range(ch):
+    for x0 in range(cw):
+        if d[y0, x0] and not lab[y0, x0]:
+            n += 1; q = deque([(y0, x0)]); lab[y0, x0] = n; ys = [y0, y0]; xs = [x0, x0]; cnt = 0
+            while q:
+                y, x = q.popleft(); cnt += coarse[y, x]
+                ys[0] = min(ys[0], y); ys[1] = max(ys[1], y); xs[0] = min(xs[0], x); xs[1] = max(xs[1], x)
+                for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= yy < ch and 0 <= xx < cw and d[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n; q.append((yy, xx))
+            boxes.append([[n], ys, xs, cnt])
+big = [b for b in boxes if b[3] > a.minarea * ch * cw]
+for sb in boxes:
+    if sb in big or sb[3] < 3: continue
+    cy, cx = (sb[1][0] + sb[1][1]) / 2, (sb[2][0] + sb[2][1]) / 2
+    def dist(b): return max(0, b[2][0] - cx, cx - b[2][1]) + max(0, b[1][0] - cy, cy - b[1][1])
+    t = min(big, key=dist)
+    if dist(t) > 40: continue
+    t[0].append(sb[0][0]); t[1] = [min(t[1][0], sb[1][0]), max(t[1][1], sb[1][1])]; t[2] = [min(t[2][0], sb[2][0]), max(t[2][1], sb[2][1])]
+boxes = big
+# reading order: rows by vertical centre bands
+boxes.sort(key=lambda t: (t[1][0] + t[1][1]) / 2)
+rows = []
+for bx in boxes:
+    cy = (bx[1][0] + bx[1][1]) / 2
+    if rows and abs(cy - rows[-1][0]) < (bx[1][1] - bx[1][0]) * 0.5: rows[-1][1].append(bx)
+    else: rows.append([cy, [bx]])
+order = [bx for _, rr in rows for bx in sorted(rr, key=lambda t: t[2][0])]
+if a.row: order = sorted(boxes, key=lambda t: t[2][0])
+
+crops = []
+for n_, ys, xs, _c in order:
+    m = np.isin(lab, n_)
+    mfull = np.kron(m, np.ones((C, C), bool))
+    full = np.zeros_like(fg); full[:ch * C, :cw * C] = mfull
+    y1, y2, x1, x2 = ys[0] * C, (ys[1] + 1) * C, xs[0] * C, (xs[1] + 1) * C
+    al = (alpha * full)[y1:y2, x1:x2]
+    yy, xx = np.nonzero(al > 0.5)
+    y1b, y2b, x1b, x2b = y1 + yy.min(), y1 + yy.max() + 1, x1 + xx.min(), x1 + xx.max() + 1
+    crops.append((rgb[y1b:y2b, x1b:x2b], (alpha * full)[y1b:y2b, x1b:x2b]))
+hs = [c[1].shape[0] for c in crops]
+ref = int(np.argmax(hs)) if a.ref < 0 else a.ref
+s = a.scale or a.h / hs[ref]
+
+frames = []
+allpx = []
+small = []
+for col, al in crops:
+    h, w = al.shape; nw, nh = max(1, round(w * s)), max(1, round(h * s))
+    pre = np.dstack([col * al[..., None], al])  # premultiplied
+    img = Image.fromarray((pre * 255).astype(np.uint8), 'RGBA').resize((nw, nh), Image.BOX)
+    arr = np.asarray(img).astype(np.float32) / 255
+    A = arr[..., 3]; rgbs = arr[..., :3] / np.maximum(A[..., None], 1e-4)
+    keep = A > 0.45
+    mag = (rgbs[..., 0] - rgbs[..., 1] > 0.12) & (rgbs[..., 2] - rgbs[..., 1] > 0.12) & (np.abs(rgbs[..., 0] - rgbs[..., 2]) < 0.25)
+    rgbs[mag] = rgbs[mag].mean(-1, keepdims=True) * np.array([1.0, 0.96, 0.94])  # leftover key fringe -> grey
+    lum = rgbs.mean(-1, keepdims=True); rgbs = lum + (rgbs - lum) * a.sat; rgbs = 0.5 + (rgbs - 0.5) * a.contrast
+    small.append((np.clip(rgbs, 0, 1), keep)); allpx.append(rgbs[keep])
+# shared palette for the whole sheet so frames don't flicker
+pal_src = np.concatenate(allpx)[None]
+pimg = Image.fromarray((pal_src * 255).astype(np.uint8), 'RGB').quantize(a.colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+pal = np.array(pimg.getpalette()[:a.colors * 3]).reshape(-1, 3)
+darkest = pal[np.argmin(pal.sum(1))]
+import os; os.makedirs(a.outdir, exist_ok=True)
+meta = []; outs = []
+for i, (c, keep) in enumerate(small):
+    q = Image.fromarray((c * 255).astype(np.uint8), 'RGB').quantize(palette=pimg, dither=Image.Dither.NONE).convert('RGB')
+    out = np.dstack([np.asarray(q), keep * 255]).astype(np.uint8)
+    if a.outline:
+        k = keep; o = np.zeros_like(k)
+        o[1:] |= k[:-1]; o[:-1] |= k[1:]; o[:, 1:] |= k[:, :-1]; o[:, :-1] |= k[:, 1:]
+        o &= ~k
+        pad = np.zeros((out.shape[0] + 2, out.shape[1] + 2, 4), np.uint8); pad[1:-1, 1:-1] = out
+        kp = np.zeros(pad.shape[:2], bool); kp[1:-1, 1:-1] = k
+        op = np.zeros_like(kp); op[1:] |= kp[:-1]; op[:-1] |= kp[1:]; op[:, 1:] |= kp[:, :-1]; op[:, :-1] |= kp[:, 1:]; op &= ~kp
+        pad[op] = [*(darkest * 0.6).astype(int), 255]; out = pad; keep = kp | op
+    h, w = keep.shape
+    ys, xs = np.nonzero(keep)
+    if a.anchor == 'head':
+        top = ys.min(); band = ys < top + max(3, (ys.max() - top) * 0.3); ax = xs[band].mean()
+    elif a.anchor == 'center': ax = xs.mean()
+    else:
+        bot = ys > ys.max() - max(2, h * 0.15); ax = xs[bot].mean()
+    outs.append(out)
+    bot = ys > ys.max() - max(2, h * 0.12)
+    meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max())})
+if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]
+W = sum(o.shape[1] + 1 for o in outs); H = max(o.shape[0] for o in outs)
+atlas = np.zeros((H, W, 4), np.uint8); x = 0
+for o, m in zip(outs, meta):
+    atlas[:o.shape[0], x:x + o.shape[1]] = o; m['x'] = x; m['y'] = 0; x += o.shape[1] + 1
+Image.fromarray(atlas, 'RGBA').save(f'{a.outdir}/{a.name}.png')
+json.dump({'scale': round(s, 5), 'frames': meta}, open(f'{a.outdir}/{a.name}.json', 'w'))
+print(a.name, len(meta), 'frames, scale', round(s, 4), [(m['w'], m['h']) for m in meta])
