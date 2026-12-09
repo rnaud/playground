@@ -318,17 +318,17 @@ Besides the seven, Gullwind Isles has a few hundred islanders (250 to 450, about
   - The day is a short list: at home, at work (the place's own spots, then rings round it), lunch at home or at their gathering place, back to work, then the gathering place in the evening.
   - On a festival evening they set off in time to reach their place in the crowd by dusk.
   - Where someone is at any hour is a pure function of the hour. They walk the walk graph between steps at their own pace, with a sideways lane so a street is not one file, feet on the height grid.
-  - Nothing runs for someone nobody can see.
+  - Nobody indoors is drawn or moved.
 - **Three levels of detail** (`population.js`).
-  - **Dormant:** inside, out of sight or past 160 m. Nothing is done for them.
-  - **Crowd:** in sight. They are drawn by `crowd.js`, one instanced draw per body family, from vertex-animation textures baked on the loading screen from real texgen figures playing the village's own generated motions (stand, walk, talk, works with both hands, claps both hands).
+  - **Dormant:** indoors. Nothing is drawn for them.
+  - **Crowd:** everyone outdoors who is not near, at any distance and whichever way you look, so the island is always seen peopled and nobody appears as you turn or walk up. They are drawn by `crowd.js`, one instanced draw per body family, from vertex-animation textures baked on the loading screen from real texgen figures playing the village's own generated motions (stand, walk, talk, works with both hands, claps both hands).
     - Clothes, hair and skin multiply each vertex's colour by its role.
     - The face is texgen's painted face.
     - Lighting is the same two toon bands. They cast no shadows, only an instanced soft blob under each.
     - The bake takes about 75 ms a family and the textures about 13.5 MB of video memory. A crowd body is about 900 to 1200 triangles.
   - **Full:** the nearest nine (within 24 m in, 32 m out) become real texgen figures (`__texgen.spawnActor`), with the existing face, voice and conversation machinery. With the seven that is 16 full figures at most.
     - The swap is a 0.4 s ordered-dither cross-fade: texgen's `fade` uniform, with the exact complement drawn by the crowd copy.
-    - The island is looked at an eighth a frame; only the crowd and full levels are moved every frame.
+    - Everyone is placed every frame; a few hundred schedule lookups cost well under a millisecond.
   - `__village.pop.counts` gives counts per level and the update time. `__village.pop.crowd()` gives draws and triangles. `__village.pop.TIER` holds the thresholds.
 - **Backstories** (`backstory.js`).
   - Code chooses the bones: a rival from their neighbours or family, and one of the seven for the favour they ask.

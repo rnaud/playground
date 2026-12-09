@@ -124,7 +124,8 @@ export function makeCrowd(T, { clipName, CLIPS, cap = 512 } = {}) {
       const W0 = T.WAKER, wm = world()?.material.uniforms;
       const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { vat: { value: vat }, rows: { value: rows }, boxMin: { value: new THREE.Vector3(...lo) }, boxSize: { value: new THREE.Vector3(...size) }, lightDir: W0.direction, wwShade: W0.shade, wwLight: W0.light, wwThreshold: W0.threshold, wwSoftness: W0.softness, wwEnabled: W0.enabled, fogColor: W0.sky, fogRange: wm ? wm.fogRange : { value: new THREE.Vector2(1e5, 2e5) },
         expressionEye: { value: new THREE.Vector4(1, 0, 0.24, 0) }, expressionMouth: { value: new THREE.Vector4(0.28, 0, 0.025, 0) }, expressionDetail: { value: new THREE.Vector4(1, 0, 0, 0) }, expressionGaze: { value: new THREE.Vector2() }, expressionInk: { value: (ink || new THREE.Vector3(0.12, 0.19, 0.2)).clone() } } });
-      const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.raycast = () => {}; // its geometry stands at the origin: nothing may hit it there mesh.name = `crowd ${family}`; root.add(mesh);
+      const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.raycast = () => {}; // its geometry stands at the origin: nothing may hit it there
+      mesh.name = `crowd ${family}`; root.add(mesh);
       const slots = T.ASSETS[family].slots, col = (i) => (slots[i] && typeof slots[i] === 'object' && slots[i].colorA) || [0.8, 0.8, 0.8];
       const look = { family, mesh, geo, A, n: 0, clips, byId: Object.fromEntries(clips.map((c) => [c.id, c])), verts: n, tris: index.length / 3, rows, base: { main: col(0), second: col(1), hair: col(4), skin: col(2) }, H: fig.R.H, L: fig.R.L || 0.8, bytes: data.byteLength };
       looks.set(family, look); return look;
