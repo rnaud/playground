@@ -13,9 +13,48 @@ import { loadImg, loadAtlas, pixelAt } from './sprites.js';
 // ---- the painted art (Nano Banana 3 → tools/build.sh): backdrops, the ground swatch, props, the actors' atlases ---
 export const ART = Object.fromEntries(await Promise.all([
   ...['bg_sky', 'bg_far', 'bg_mid', 'ground'].map(async (n) => [n, await loadImg(n)]),
-  ...['hero_run', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab'].map(async (n) => [n, await loadAtlas(n)]),
+  ...['hero_run8', 'hero_climb', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab'].map(async (n) => [n, await loadAtlas(n)]),
 ]));
 const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets/palette.json', import.meta.url))).json());
+const BUMP = typeof location === 'undefined' || new URLSearchParams(location.search).get('bump') !== '0';   // ?bump=0: shape normals only (A/B)
+/**
+ * Per-pixel normals from the painting itself: its luminance is read as height (blurred 3×3 so the pixel grain does
+ * not boil), the slope of that height tilts each px's normal, and it is ADDED to the normal already there (the relief
+ * of the ground mass, the bevel computeNormals gives a silhouette). So the moon and the lantern pools catch each stone's
+ * edge and course, not only the outline of the mass. Neighbours that are empty count as level (the silhouette keeps
+ * the bevel it has). @param {any} P @param {number} x0 @param {number} y0 @param {number} w @param {number} h
+ * @param {number} k slope gain @param {number} [keep] share of the normal already there
+ */
+function bumpNormals(P, x0, y0, w, h, k, keep = 1) {
+  if (!BUMP) return;
+  const W = P.w, A = P.albedo, U = P.aux;
+  x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0);
+  const x1 = Math.min(P.w, x0 + w), y1 = Math.min(P.h, y0 + h), bw = x1 - x0, bh = y1 - y0;
+  if (bw < 3 || bh < 3) return;
+  const L = new Float32Array(bw * bh).fill(-1), B = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const i = ((y0 + y) * W + x0 + x) * 4;
+    if (U[i]) L[y * bw + x] = (0.3 * A[i] + 0.59 * A[i + 1] + 0.11 * A[i + 2]) / 255;
+  }
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const c = L[y * bw + x]; if (c < 0) continue;
+    let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
+      const v = L[yy * bw + xx]; if (v >= 0) { s += v; n++; }
+    }
+    B[y * bw + x] = s / n;
+  }
+  const at = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ c) => (x < 0 || y < 0 || x >= bw || y >= bh || L[y * bw + x] < 0 ? c : B[y * bw + x]);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    if (L[y * bw + x] < 0) continue;
+    const c = B[y * bw + x], i = ((y0 + y) * W + x0 + x) * 4;
+    let nx = keep * (U[i + 2] - 128) / 127 - k * (at(x + 1, y, c) - at(x - 1, y, c));
+    let ny = keep * (U[i + 3] - 128) / 127 - k * (at(x, y + 1, c) - at(x, y - 1, c));
+    const m = Math.hypot(nx, ny); if (m > 0.92) { nx *= 0.92 / m; ny *= 0.92 / m; }
+    U[i + 2] = Math.round(nx * 127 + 128); U[i + 3] = Math.round(ny * 127 + 128);
+  }
+}
 /** a mirror-tiled column of an image: the edges always meet @param {number} x @param {number} w */
 const mirror = (x, w) => { const m = ((x % (2 * w)) + 2 * w) % (2 * w); return m < w ? m : 2 * w - 1 - m; };
 /** paint an image across a whole layer, bottom-aligned and mirror-tiled, then give its silhouette a lit bevel
@@ -27,6 +66,7 @@ function paintBackdrop(L, im, shift = 0) {
     if (c >= 0) L.put(x, y0 + y, c);
   }
   L.computeNormals(0, 0, L.w, L.h, 2);
+  bumpNormals(L, 0, y0, L.w, im.h, 3);
 }
 /** recolour what is already painted (depth, normal, occluder stay) from the ground swatch: the crust at the top,
  * then the rock courses repeating down. `depth(x, y)` = px under the open air above. @param {any} P @param {(x: number, y: number) => number} depth
@@ -43,11 +83,13 @@ function tintGround(P, depth, x0, y0, w, h, rockOnly = 0) {
     if (c >= 0) P.tint(x, y, c);
   }
 }
-/** a sliced prop, its foot at (cx, footY) @param {any} P @param {any} A @param {number} cx @param {number} footY */
-function paintProp(P, A, cx, footY) {
+/** a sliced prop, its foot at (cx, footY); `bump` false when a later pass over the layer gives it its normals
+ * @param {any} P @param {any} A @param {number} cx @param {number} footY @param {boolean} [bump] */
+function paintProp(P, A, cx, footY, bump = true) {
   const f = A.frames[0], x0 = Math.round(cx - f.w / 2), y0 = footY - f.h;
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const c = pixelAt(A.img, f.x + x, f.y + y); if (c >= 0) P.put(x0 + x, y0 + y, c); }
   P.computeNormals(x0 - 1, y0 - 1, f.w + 2, f.h + 2, 2);
+  if (bump) bumpNormals(P, x0, y0, f.w, f.h, 4.5, 0.6);
 }
 
 export const FRAME = { width: 400, height: 300 };
@@ -158,7 +200,7 @@ export function bake(L, seed, view) {
         }
         tintGround(P, (_x, y) => 30 + (y % 40), 0, 0, s.w, s.h);       // the thorns and arcs in the swatch's slate
         for (const q of L.lanterns) {                                // a broken waystone wall behind each lantern: its light lands here
-          P.brush({ z: ZBACK, occ: 0 }); paintProp(P, ART.wall, q.x - 2, q.y + 3);
+          P.brush({ z: ZBACK, occ: 0 }); paintProp(P, ART.wall, q.x - 2, q.y + 3, false);   // its normals come with the ground's pass
         }
         // the ground from the grid: a relief body in its own shade, an up-facing lichen crust on top
         const body = shapeMask(s.solid, s.w, s.h);
@@ -167,6 +209,7 @@ export function bake(L, seed, view) {
           { ramp: ROCK, body: 7, pattern: patternSum(patternOf('courses', { cell: [px(46), px(13)], jitter: 0.45, tall: 0.3, seed: seed + 2 }), patternOf('grain', { cell: [px(30), px(7)], seed: seed + 1 })), wear: 0.35, vary: 0.5, occ: 255, seed: seed + 1 }, { z: Z.SURFACE });
         paintSurface(P, crust, formPlane({ pitch: 60 }), { ramp: LICHEN, body: 5, pattern: patternOf('clumps', { cell: px(6), seed }), occ: 255 }, { z: Z.SURFACE, ztest: false });
         tintGround(P, (x, y) => (s.solid[y * s.w + x] ? s.up[y * s.w + x] : -1), 0, 0, s.w, s.h);   // the painted moss crust and slate courses
+        bumpNormals(P, 0, 0, s.w, s.h, 5, 0.35);                         // each block, course and tuft takes the light (thorns too)
         // one-way ledges: a bevelled slab on two thin back posts
         for (const g of L.ledges) {
           const slab = shapeEdge(shapeRect(g.x, g.y, g.w, 4), { kind: 'chip', sides: 'bottom', seed: seed + g.x });
@@ -219,8 +262,8 @@ export const ENV = withUrlEnv(STACK.apply(mergeEnv({
   sky: { top: [0.004, 0.006, 0.02], bottom: [0.03, 0.08, 0.09] },
   // the painted albedo already holds the night (dark slate, moonlit rims): light it near neutral, cool, and let the
   // lanterns be what warms it
-  ambient: { near: [0.42, 0.48, 0.6], far: [0.55, 0.62, 0.72], form: 0.5 },
-  sun: { color: [0.62, 0.78, 1.0], intensity: 0.45, face: 0.45, wrap: 1, cast: { floor: 0.2, floorFar: 0.5 } },
+  ambient: { near: [0.3, 0.35, 0.46], far: [0.5, 0.57, 0.68], form: 0.5 },
+  sun: { color: [0.62, 0.78, 1.0], intensity: 0.8, face: 0.45, wrap: 1, cast: { floor: 0.2, floorFar: 0.5 } },
   gi: { sky: [0.05, 0.08, 0.11], skyBelow: 0.15, emissiveGain: 2 },
   rim: { plane: true, width: 1, color: [0.5, 0.68, 0.9], gain: 0.4 },
   areas: [],

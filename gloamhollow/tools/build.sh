@@ -6,7 +6,8 @@ S(){ uvx run -q --with pillow --with numpy tools/slice.py "$@"; }
 B(){ uvx run -q --with pillow --with numpy tools/bg.py "$@"; }
 O=assets; R=art/raw; mkdir -p $O
 S $R/hero_acts.jpg $O hero_acts --h 34 --ref 0 --outline --gap 0 --row --splitwide --colors 64 --sat 1.2
-S $R/hero_run.jpg  $O hero_run  --h 34 --ref 2 --outline --gap 0 --row --colors 64 --sat 1.2
+S $R/hero_run8.jpg $O hero_run8 --h 34 --ref 2 --outline --gap 0 --row --splitwide --colors 64 --sat 1.2
+S $R/hero_climb.jpg $O hero_climb --h 35 --ref 1 --outline --gap 0 --row --splitwide --colors 64 --sat 1.2
 S $R/gloam.jpg     $O gloam     --h 20 --ref 0 --outline --gap 2 --row --key green --colors 24 --minarea 0.004
 S $R/props.jpg     $O post      --h 50 --ref 0 --outline --gap 2 --row --colors 24 --pick 0
 S $R/props.jpg     $O plinth    --h 40 --ref 2 --outline --gap 2 --row --colors 32 --pick 2

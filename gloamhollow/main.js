@@ -80,11 +80,11 @@ const S_SPRITE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 0, emisGI: null, outline:
 const S_GSPRITE = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
 /** which painted frame the lamplighter shows @param {any} A anim @param {number} tick @param {number} flash @returns {[any, number]} */
 function heroFrame(A, tick, flash) {
-  if (A.state === 'climb') return [ART.hero_acts, 2];
+  if (A.state === 'climb') return [ART.hero_climb, Math.floor(A.y / 5) % 4];          // back view; hand over hand as it climbs
   if (A.state === 'jump') return [ART.hero_acts, 2];
   if (A.state === 'fall') return [ART.hero_acts, 3];
   if (flash > 0) return [ART.hero_acts, 4];
-  if (A.state === 'run') return [ART.hero_run, Math.floor(Math.abs(A.x) / 7) % 6];   // the stride follows the ground covered
+  if (A.state === 'run') return [ART.hero_run8, Math.floor(Math.abs(A.x) / 5) % 8];  // 8 frames; the stride follows the ground covered
   return [ART.hero_acts, tick % 300 > 270 ? 1 : 0];                                    // idle; now and then a look up
 }
 const S_BOLT = makeStyle({ z: Z.ACTOR - 0.01, occ: 0, emis: 255, emisGI: null, outline: null, shade: 'flat' });
@@ -342,7 +342,7 @@ function gameScene(app) {
       r.addLight({ x: deck.x + L.deck.w / 2, y: deck.y + 10, color: BOLT_COLOR, intensity: 0.7, radius: px(50), kind: 'plain' });
       if (!G.dead) {                                                 // the lamplighter carries a little light of their own
         const [HA, hi] = heroFrame(hero.anim, G.tick, G.flash);
-        b.style(S_SPRITE); drawSprite(b, HA, hi, hero.anim.x, hero.anim.y + 1, hero.anim.facing < 0 || (hero.anim.state === 'climb' && Math.floor(hero.anim.y / 6) % 2 === 1));
+        b.style(S_SPRITE); drawSprite(b, HA, hi, hero.anim.x, hero.anim.y + 1, hero.anim.state !== 'climb' && hero.anim.facing < 0);
         r.addLight({ x: hero.anim.x, y: hero.anim.y - 18, color: [0.85, 0.92, 1], intensity: 0.3, radius: px(44), kind: 'spark' });
       }
       life.draw(b, 1);
