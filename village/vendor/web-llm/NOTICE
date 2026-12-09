@@ -2,4 +2,5 @@ WebLLM 0.2.89 (@mlc-ai/web-llm), https://github.com/mlc-ai/web-llm
 Copyright the MLC AI contributors. Licensed under the Apache License, Version 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
 
-index.js is the published ESM bundle (lib/index.js) with its source-map comment removed; no other changes.
+index.js is the published ESM bundle (lib/index.js) with its source-map comment removed, and one local change for village/: a long prompt is read in smaller pieces with a
+rest between them (search for __llmPrefill; the rest itself is defined in village/llm-worker.js).

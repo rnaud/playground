@@ -3,17 +3,18 @@
 Open `/village/` on the local server. The page is texgen's world player showing Gullwind Coast (the Wind Waker study
 island), with a village running on top of it. Nothing is added to the world: its seven people are the island's own cast.
 
-Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is written
-or animated by hand, so the village waits behind a loading screen until all three models are in and the
-first few body motions exist.
+Everything an islander says, how they sound and how they move comes from a model running in the page. Nothing is animated
+by hand. The loading screen only waits for the world, the voice and the five motions every body needs (a few seconds);
+the language model keeps loading after you go in, and until it is in everyone lives the plain day of their trade.
 
 | Part | File | What it does |
 | --- | --- | --- |
-| Language model | `planner.js` | Decides what each islander does next, and writes every conversation turn: their words, their reaction, your reply options, what they do next. |
+| Language model | `planner.js`, `llm-worker.js` | Plans the whole village's day in one request at dawn, and writes every conversation turn: their words, your reply options, what they do next. Runs in a worker. |
+| Days | `day.js` | The plain day of each islander's trade (no model), and the clean-up of the model's day plan. |
 | Motion model | `../texgen/sprong.js` | Makes every motion from words with SprongMotion-14M, at the moment a body needs it, and fits it to the figure. |
 | Voice model | `voice.js`, `voice-worker.js` | Speaks every line with KittenTTS. |
 | Props | `props.js` | Builds the thing an islander works at (a cart, an anvil) from texgen's own props; the language model picks which. |
-| Scheduler | `life.js` | The plain part: the loading gate, the clock, walking people between places, the panel. |
+| Scheduler | `life.js` | The plain part: the loading gate, the clock, who follows which day, walking people between places, the panel. |
 
 `coast.js` names the places on the island, who the islanders are (name, role, nature, dream, voice: the facts the language
 model is told), and the way between the meadow, the hill and the jetty. `index.html` borrows texgen's page (styles, import
@@ -25,16 +26,34 @@ islander's face above the conversation band, and eases back when you leave. The 
 
 ## The language model
 
-[WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 (vendored in `vendor/web-llm`, Apache-2.0) on WebGPU; the model comes
-from Hugging Face and is cached by the browser.
+[WebLLM](https://github.com/mlc-ai/web-llm) 0.2.89 (vendored in `vendor/web-llm`, Apache-2.0) on WebGPU, in a Web Worker
+(`llm-worker.js`, through WebLLM's own `CreateWebWorkerMLCEngine`); the model comes from Hugging Face and is cached by the browser.
 
-**What they do.** Nobody has a day written in advance. Shortly before an islander finishes what they are doing, one
-request asks what they do next: a place, an action, a thought, a mood and how many hours it lasts, held to a JSON schema and
-cleaned afterwards (`tidyEntry`). The request says who they are, their dream, the time of day, what they have done so far
-today and what the others are doing right now, plus a handful of movement ideas in a different order each time. An answer
-that is one bare word, repeats something from today or copies a neighbour elsewhere is asked for again. From eight in the
-evening they are sent home; they sleep through the night and decide afresh after dawn. Each decision takes under a second.
-Only the day number and each islander's last few doings are kept in `localStorage`.
+**What they do.** Each islander follows a day: a list of steps, each with the hour it starts, a place, an action, a mood, a
+thought and the thing they work at. There are two kinds of day.
+
+- **The trade day** (`day.js` `tradeDay`) is plain code, no model: the islander's own trade from `coast.js`, shuffled by the
+  day number (so the same day is always the same, and the next one is different), an hour to two and a half at each thing
+  from six in the morning, home at eight in the evening, with a short thought from a handful of patterns.
+- **The day plan** is one request at dawn (`planner.plan`): for all seven islanders at once, four or five steps each
+  (`{ from, place, action, mood, thought, prop }`), held to a JSON schema. It is told who they are, part of their trade, the
+  day's event and when and where it is (so everyone's step at that hour is their part in it), and yesterday. `tidyDayPlan`
+  cleans it: a real place, following the action where the trade says (`placeFor`), a short plain action that a body can
+  do (not "thinks about bread", not two things at once), steps in order and at least half an hour apart, no thing twice
+  running, the morning covered from six, home at eight, and a step left more than three hours long gets the islander's own
+  trade in the middle. An islander whose plan is too thin keeps their trade day. It takes about 40 s with LFM2.5 1.2B while
+  the loading screen is up and about two minutes in the background (it is paced, see below); everyone lives their trade day
+  meanwhile.
+
+**Who the model works for.** An islander more than 20 m from you, or off screen, follows their trade day and costs the
+model nothing: no requests at all. One who is near and in sight, or talking with you, follows the day plan, and only they
+talk with each other, get their particulars written (`planner.lore`), or come over to greet you. The switch happens when the
+step they are on ends (`nextUp` in `life.js`), so coming into view never changes what someone is doing mid-task. What a
+conversation asks of them (do something on the spot, go somewhere, see to their job for the event, help or fetch for a
+neighbour) is done on top of the day, and when it is over they go back to the day's step for that hour. From eight in the
+evening they go home and sleep through the night.
+
+The day number, today's event and plan, and each islander's last few doings are kept in `localStorage`.
 
 **Conversations.** Nobody speaks to you because you walk past: an islander talks when you talk to them (E), and islanders talk to each other. The reply is prompted as one side of a conversation, not a self-portrait: the islander is told to talk with the visitor, to answer in a few words, and each turn to turn it back a different way (a question about you, your opinion, an invitation, a tease, a bit of news); a first greeting asks who you are instead of saying what they are doing. Sentences that come back as stage directions or in the third person (`narrated`) are dropped before they are shown or spoken, and a turn with nothing left is asked again. What you might say next is written in a request of its own, as the visitor, because asked of the scene's "director" it came back as narration or in the islander's voice; and only words that ask for something can change what the islander does next. Each turn is three short requests, and a fourth when a question back or a goodbye is added.
 
@@ -50,20 +69,27 @@ do), and three things you could say back. You can always type your own line inst
 for becomes what they are doing, at once. Each islander also keeps one sentence about each of your last three talks
 (another small request when you leave) and is told it the next time you come by.
 
-Tried through this page on an Apple laptop, seven islanders each:
+**Which model.** One engine does everything, because two WebLLM engines answering at once break each other: running
+Gemma for conversations next to LFM2.5 for the background would have meant two engines in one worker, taking turns and
+holding both in memory. LFM2.5 1.2B is the default (it was Gemma 4 E2B; the saved choice is kept under a new key, so
+everyone starts on the new default once). Gemma 4 E2B talks with more particulars and stays in the menu.
+
+Tried through this page on an Apple laptop, seven islanders each (an earlier version, one decision at a time):
 
 | Model | Time for a whole day (earlier version) | Notes |
 | --- | --- | --- |
 | LFM2.5 1.2B (default) | about 3 s | Most varied places and thoughts; 2 of 9 replies needed a second try. |
+| Gemma 4 E2B | | Richest talk, about 5 s a turn; three times slower in the background. |
 | Qwen3 0.6B | 3 to 9 s | Always valid, but repeats the same few actions and flat thoughts. |
 | Gemma 3 1B | 7 to 17 s | Slower; days often start at noon and stay in one place. |
 
 Pick another with the menu (the page reloads and waits for it), or `?model=<WebLLM model id>`.
 
-**Objects.** Once an activity is decided, a small request of its own asks which object it is done with, in the model's
-own words (asked to choose from a list, a small model picks the first entry every time). `props.js` matches the answer
-to one of 38 props texgen already knows how to build (hand cart, anvil, market stall, washing line, wood pile, rowing
-boat…), or to none. `props.js` builds the chosen one with texgen's own geometry
+**Objects.** Each step of the day plan names the object it is done with, in the model's own words (asked to choose from a
+list, a small model picks the first entry every time); a trade-day step, or anything asked for in a conversation, takes the
+object its own words name ("chops wood": a wood pile; `propOf`). `props.js` matches the words to one of 38 props texgen
+already knows how to build (hand cart, anvil, market stall, washing line, wood pile, rowing boat…), or to none. Only the
+day's event still asks the model for its object, when its title names nothing. `props.js` builds the chosen one with texgen's own geometry
 and procedural textures, shades each surface as sunlit or in shadow, and stands it in front of the islander while they
 work; it is cleared away when they move on.
 
@@ -78,19 +104,19 @@ engine (happy, curious, worried, proud…). The face shows it, and the mouth mov
 
 ## The day's event, and how a visit opens
 
-Each morning the language model invents one thing the whole village does together (`planner.event`: a title, a sentence, a place, an hour between 11 and 17). It is shown in the corner bar, told to every islander when they decide what to do (so mornings are spent getting ready for it) and told to whoever you talk to. An hour ahead, each islander's own part in it is worked out and held back (`decide(p, true)` → `p.joining`); when the hour comes they all set off for the place together and stay for two hours.
+Each morning the language model invents one thing the whole village does together (`planner.event`: a title, a sentence, a place, an hour between 11 and 17), then its three jobs, then the day plan, which is told about it (so mornings are spent getting ready for it). It is shown in the corner bar and told to whoever you talk to. An hour ahead, each islander's own part in it is set aside (`joinFor` → `p.joining`: one of the gathering movements, no two the same, and the thought their plan gave that hour); when the hour comes they all set off for the place together and stay for two hours.
 
-Nothing is decided on screen at the start. Behind the loading screen the event is planned, every islander's first activity is decided, its prop picked and its motion made; on "Enter the village" each is stood at their spot already at work (`arrive()` finds the ground there by raycast), and the nearest one walks up, waves and tells you the news of the day in a line the model wrote for them (`planner.hail`).
+"Enter the village" comes as soon as the world, the voice and the five body motions are ready; each islander is stood at their spot already at work on their trade day (`arrive()` finds the ground there by raycast). The language model loads in its worker meanwhile (a small line under the clock says how far it has got and when it is planning the day). Once it is in and the day is planned, the first islander within 12 m of you walks up, waves and tells you the news of the day in a line the model wrote for them (`planner.hail`), with word for you to carry. If you walk away before they reach you, the errand still shows in the corner. Talk to someone before the model is in and the conversation says it will answer once the model has loaded, with the percentage, and answers then.
 
 Over every head is the name, what they are doing in plain words (`→ the jetty` while walking, the action once there) and, for a few seconds as they set off, the thought behind it. The motion prompt and object lines stay under the debug box.
 
 ## Trades and places
 
-Each islander has a `trade` in `coast.js`: seven or eight things their work consists of, each with the place it is done (Finn mends a net at the jetty, Mira kneads dough at the big cottage). It is a repertoire, not a schedule: four of them, shuffled, are offered to the model each time it decides, next to a few general movements, and it may still think of something else. The place then follows from the action (`placeFor`: the trade first, then what the words are about), because the model is vague about where things are on this island.
+Each islander has a `trade` in `coast.js`: seven or eight things their work consists of, each with the place it is done (Finn mends a net at the jetty, Mira kneads dough at the big cottage). It is a repertoire, not a schedule: shuffled by the day it is the trade day, and five of them, shuffled, are offered to the model for the day plan, which may still think of something else. The place then follows from the action (`placeFor`: the trade first, then what the words are about), because the model is vague about where things are on this island.
 
 ## Villagers talking to each other
 
-When two islanders are at work within a few steps of each other and you are within 22 m, they talk: silently by default, as a bubble over the speaker one sentence at a time with the mouth moving, because nothing is spoken aloud unless you started it; the settings have a box to hear them. Who speaks first is given one thing to bring up (`opener` in `life.js`): the other's work, their own, an offer of a hand, a call for help, something to fetch, the day's event, what a third islander is doing right now, or you. Each of the four lines is then written by its speaker (`planner.aside`), who knows what both are doing and with which prop and answers the line before; the next is written while the last is being said. They face one another, speak in their own voices (quieter from further off) with the line in a bubble, and their tags read "talking with …".
+When two islanders are at work within a few steps of each other, both within 20 m of you and on screen, and the model is in, they talk: silently by default, as a bubble over the speaker one sentence at a time with the mouth moving, because nothing is spoken aloud unless you started it; the settings have a box to hear them. Who speaks first is given one thing to bring up (`opener` in `life.js`): the other's work, their own, an offer of a hand, a call for help, something to fetch, the day's event, what a third islander is doing right now, or you. Each of the four lines is then written by its speaker (`planner.aside`), who knows what both are doing and with which prop and answers the line before; the next is written while the last is being said. They face one another, speak in their own voices (quieter from further off) with the line in a bubble, and their tags read "talking with …".
 
 Talk has consequences: after an offer of help one takes up the other's work beside them; after "fetch me…" the other walks off to another place and comes back; unless the answer was a no. Each remembers what the other said, so you can ask them about it.
 
@@ -128,7 +154,7 @@ speech recognition, which is not a model in this page.
 
 ## Checks
 
-`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, and the routes. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
+`node --test village/tests/*.test.mjs` covers the islanders' facts, the clean-up of activities and conversation turns, the routes, the trade day and the clean-up of the day plan. The voice was checked in the browser by its numbers (length, level, no NaN) and its phonemes, not by ear.
 `window.__village` exposes the clock, the people and the model log for inspection.
 
 ## A day adds up
@@ -149,14 +175,19 @@ The day's event needs three things to be ready, each one islander's job, made up
 
 ## Frame rate comes first
 
-A language-model answer asked for all at once holds the page still until it is whole: measured, one frame in 5.5 seconds. Three things keep the picture moving:
+The picture itself is cheap (about 0.3 ms a frame, 252 draw calls, 47k triangles). What used to cost frames was the language model: it ran on the page's own thread, so every request was streamed and waited for a frame after each word, which held the frame rate to the model's speed whenever it was busy, and it was busy almost all the time (a decision and an object for each of seven islanders every hour or two, wherever they were).
 
-- **Written a word at a time.** Every request is streamed, and between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background.
-- **Read a piece at a time.** Reading a prompt is one long step for the graphics card (1.5 seconds for an islander's description). `vendor/web-llm/index.js` carries a small local patch: a prompt is read 48 words at a time with a frame in between (`globalThis.__llmPrefill`).
-- **A conversation is one continuous chat.** The library keeps what the model has already read as long as each request carries the last one on. So what an islander knows about themselves is fixed when the conversation opens, nothing else is asked of the model while it lasts (`planner.hold`: the village's own decisions wait), and each turn is a single request: the islander's words, then on a line of their own after `>>` two things you might say back. Mood and gesture are read from the words (`moodOf`, `gestureOf`). Each turn after the first now starts speaking in about 0.2 s where it was 1.6 s, and the worst frame in a conversation is about 70 ms where it was 600 ms three times a turn (and 4 s once).
-- **Answer formats are read on the loading screen** (`planner.warm`): the first use of a JSON format held the page for seconds.
+- **The model runs in a worker** (`llm-worker.js`). The page never waits for it: words arrive as messages, and a conversation's sentences still go to the voice the moment they are written.
+- **It shares the graphics card, so it is paced.** After each step of work (a word written, or a piece of a prompt read) the worker rests in proportion to how long that step took, so the model takes only its share of the card's time: 70% for a conversation, 25% for anything in the background once you are in the world, 60% behind the loading screen, all of it while the page is hidden (nothing is drawn then). The page tells the worker which (`pace()` in `planner.js`). A word takes about 17 to 20 ms of card time with LFM2.5 1.2B, so it can still cost the frame it lands in; pacing makes that one frame in four at most in the background.
+- **Read a piece at a time.** `vendor/web-llm/index.js` carries a small local patch: in the background a prompt is read 48 words at a time, and the worker rests between pieces in the same way (`globalThis.__llmPrefill`, defined in the worker: a time-based rest, no frames).
+- **Far less is asked.** One request plans everyone's day; nobody far away or out of sight asks the model for anything; objects come from the plan's own words. Before, every islander asked for a decision and an object every hour or two wherever they were (seven decisions in the first 1.8 village hours, with their objects and particulars behind them). Now a first day asks about eleven things in all (the event, its jobs and their objects, the day plan, the greeting and its errand, particulars for whoever is near), and then nothing until you talk to someone or two islanders near you start talking: measured, no requests at all in 2.1 village hours of standing at the landing.
+- **In sooner.** The gate used to wait for the model, the event, every islander's first decision, object and motion and the greeting: 209 s from opening the page with Gemma 4 E2B. Now it waits for the world, the voice and five motions: about 7 s.
+- **A conversation comes first.** A request for a conversation goes to the front of the queue, and a background request already being written is stopped where it is and asked again afterwards (`preempt`). While a conversation is open the village's own requests wait (`planner.hold`).
+- **A conversation is one continuous chat.** The library keeps what the model has already read as long as each request carries the last one on. So what an islander knows about themselves is fixed when the conversation opens, and each turn is a single request: the islander's words, then on a line of their own after `>>` two things you might say back. Mood and gesture are read from the words (`moodOf`, `gestureOf`).
+- **A hidden page keeps going.** The old pacing fell back to a timer when the page was hidden, which browsers slow to once a second: a decision took tens of seconds. The worker's rests are its own timers, which a hidden page does not slow, and the page thread no longer waits for anything.
+- **Answer formats are read once** (`planner.warm`) when the model is in, so the first use of a format is not a pause in a conversation.
 
-`planner.trace` records when every request started, when its first word came and when it ended, to match a stutter to its cause.
+`planner.trace` records when every request started, when its first word came and when it ended, and `STATS` in `planner.js` (`__village.STATS`) counts them by kind, to match a stutter to its cause.
 
 ## Mouths, voices, mouse
 

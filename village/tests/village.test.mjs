@@ -9,7 +9,7 @@ const { tidyTurn, tidyReply, tidyEntry, jsonIn, MODELS, DEFAULT_MODEL } = await 
 test('every villager has a home, a voice and the facts the language model is told about them', () => {
   for (const v of VILLAGERS) { assert.equal(v.home.length, 4); assert.ok(v.voice && v.rate > 0.5); for (const key of ['name', 'role', 'nature', 'dream']) assert.ok(v[key], `${v.id}.${key}`); }
   const planner = readFileSync(new URL('../planner.js', import.meta.url), 'utf8'), life = readFileSync(new URL('../life.js', import.meta.url), 'utf8');
-  assert.ok(!/WRITTEN|writtenPlan|tidyPlan/.test(planner + life), 'no hand-written or pre-written days'); // every line a villager says comes from the model
+  assert.ok(!/WRITTEN|writtenPlan/.test(planner + life), 'no hand-written days'); // a day is the model's plan, or the islander's own trade shuffled (day.js); never a schedule written out by hand
 });
 
 test('an activity from the model is cleaned, and refused when it names no real place or action', () => {
@@ -117,4 +117,36 @@ test('in a conversation, a sentence about a neighbour is an answer, not narratio
   assert.equal(moodOf('What colours do you use?'), 'curious');
   assert.equal(gestureOf('Goodbye, and safe travels.'), 'waves a hand');
   assert.equal(gestureOf('Yes, I will do it now.'), 'nods');
+});
+
+test('the trade day: the same for the same day, different the next, every step from the trade, home at eight', async () => {
+  const { tradeDay, entryAt, DAY_START, HOME_AT } = await import('../day.js');
+  for (const v of VILLAGERS) {
+    const a = tradeDay(v, 3), b = tradeDay(v, 3), c = tradeDay(v, 4);
+    assert.deepEqual(a, b); assert.notDeepEqual(a.map((e) => e.action), c.map((e) => e.action));
+    assert.equal(a[0].from, DAY_START); const last = a[a.length - 1]; assert.equal(last.from, HOME_AT); assert.equal(last.place, 'home');
+    for (let i = 0; i < a.length - 1; i++) {
+      const e = a[i]; assert.ok(v.trade.some(([w, at]) => w === e.action && at === e.place), `${v.id}: ${e.action} at ${e.place}`);
+      assert.ok(a[i + 1].from > e.from && a[i + 1].from - e.from <= 2.5); assert.ok(e.thought.length > 5); if (i) assert.notEqual(e.action, a[i - 1].action);
+    }
+    assert.equal(entryAt(a, 12).entry, a.filter((e) => e.from <= 12).pop()); assert.equal(entryAt(a, 21).until, 24);
+  }
+  assert.equal(tradeDay(VILLAGERS[1], 1).find((e) => e.action === 'casts a fishing line')?.prop ?? '', ''); // a fishing line is not a washing line
+});
+
+test('the day plan from the model is cleaned: real places, plain actions, in order, home at eight; a thin plan is left out', async () => {
+  const { tidyDayPlan } = await import('../day.js');
+  const out = tidyDayPlan({
+    Mira: [{ from: 14, place: 'meadow', action: 'Stirs a pot, slowly.', mood: 'giddy', thought: ' "Soup!" ', prop: 'a big cauldron' }, { from: 5, place: 'moon', action: 'kneads dough', mood: 'happy', thought: 'Bread first.', prop: 'nothing' },
+      { from: 9, place: 'cottage', action: 'thinks about bread', mood: 'happy', thought: '', prop: '' }, { from: 14, place: 'cottage', action: 'beats a rug', mood: 'happy', thought: 'Dust!', prop: '' }, { from: 16, place: 'flowers', action: 'picks flowers', mood: 'proud', thought: 'For the table.', prop: 'flowers' }],
+    Finn: [{ from: 8, place: 'jetty', action: 'mends a net', mood: 'happy', thought: '', prop: '' }], // only one usable step: Finn keeps his trade day
+    Nobody: [{ from: 8, place: 'jetty', action: 'mends a net' }],
+  });
+  assert.deepEqual(Object.keys(out), ['mira']);
+  const model = out.mira.filter((e) => !e.trade), filled = out.mira.filter((e) => e.trade);
+  assert.deepEqual(model.map((e) => [e.from, e.place, e.action, e.mood, e.prop]), [[6, 'cottage', 'kneads dough', 'happy', ''], [14, 'cottage', 'stirs a pot', 'neutral', 'clay pot'], [16, 'flowers', 'picks flowers', 'proud', 'flowers'], [20, 'home', 'sits down', 'sleepy', '']]); // the place follows the action (her trade); 'thinks about bread' is no movement; the second step at 14 is dropped
+  assert.ok(filled.some((e) => e.from > 7 && e.from < 14) && filled.every((e) => VILLAGERS[0].trade.some(([w]) => w === e.action))); // eight hours of kneading: her trade fills the middle
+  for (let i = 1; i < out.mira.length; i++) assert.ok(out.mira[i].from > out.mira[i - 1].from && out.mira[i].action !== out.mira[i - 1].action);
+  assert.equal(model[1].thought, 'Soup!');
+  assert.deepEqual(tidyDayPlan(null), {}); assert.deepEqual(tidyDayPlan({ Mira: 'soon' }), {});
 });

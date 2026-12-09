@@ -7,8 +7,8 @@ import { PROP_NAMES, tidyProp } from './props.js';
 import { VILLAGERS } from './coast.js';
 
 export const MODELS = {
-  'gemma-4-E2B-it-q4f16_1-MLC': 'Gemma 4 E2B · richest talk, about 5 s a turn',
   'LFM2.5-1.2B-Instruct-q4f16_1-MLC': 'LFM2.5 1.2B · fastest, about 2 s a turn',
+  'gemma-4-E2B-it-q4f16_1-MLC': 'Gemma 4 E2B · richest talk, about 5 s a turn',
   'Qwen3-0.6B-q4f16_1-MLC': 'Qwen3 0.6B',
   'LFM2.5-350M-q4f16_1-MLC': 'LFM2.5 350M',
   'Qwen3.5-0.8B-q4f16_1-MLC': 'Qwen3.5 0.8B',
@@ -19,26 +19,18 @@ export const MODELS = {
   'Llama-3.2-3B-Instruct-q4f16_1-MLC': 'Llama 3.2 3B',
   'Qwen3.5-4B-q4f16_1-MLC': 'Qwen3.5 4B',
 };
-export const DEFAULT_MODEL = 'gemma-4-E2B-it-q4f16_1-MLC'; // of those tried in real conversations, the one whose islanders have particulars and talk back; LFM2.5 1.2B is three times faster and much flatter
+export const DEFAULT_MODEL = 'LFM2.5-1.2B-Instruct-q4f16_1-MLC'; // one engine does everything (two engines answering at once break each other): LFM2.5 1.2B, three times faster than Gemma 4 E2B, so the background work it does is small; Gemma 4 E2B talks better and stays in the menu
 const PLACE_IDS = Object.keys(PLACES);
 /** The faces texgen's expression engine can show (texgen/emotions.js). */
 export const MOODS = ['neutral', 'happy', 'amused', 'curious', 'surprised', 'worried', 'sad', 'angry', 'scared', 'shy', 'sleepy', 'proud'];
 const tidyMood = (m) => (MOODS.includes(m) ? m : 'neutral');
 
-const NEXT = { type: 'object', properties: { place: { type: 'string', enum: PLACE_IDS }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, thought: { type: 'string', maxLength: 110 }, mood: { type: 'string', enum: MOODS }, hours: { type: 'integer', minimum: 1, maximum: 3 }, },
-  required: ['place', 'action', 'thought', 'mood', 'hours'] };
-const DECIDE = `You decide the next thing one villager does, on a small island with a harbour. Reply with JSON only:
-- "place": where they go now, one of ${PLACE_IDS.join(', ')}. Usually somewhere other than where they just were; it can be where a neighbour is, to join them.
-- "action": what their body does there, 2 to 5 words starting with a verb, something a mime could act out. Pick what fits their work, their mood and the place. No names, no speech. Never something they have already done today, and not what a neighbour is doing unless they go to join them.
-- "thought": one short sentence they might say out loud, in their own voice, about their work, a neighbour, the weather or their dream.
-- "mood": how they feel, one of ${MOODS.join(', ')}.
-- "hours": how long they stay at it, 1 to 3.`;
 
-// Movements the motion model acts out well. A few, in a different order each time, go with each request as a nudge: a small model handed one fixed list picks its first word every time.
-const MOVES = ['sweeps the floor', 'hammers a nail', 'saws a plank', 'digs with a shovel', 'rows a boat', 'pulls a rope', 'lifts a heavy box', 'carries a basket', 'picks flowers', 'stirs a pot', 'waves both arms', 'bows deeply', 'dances', 'stretches both arms', 'sits down', 'kneels down', 'crouches low', 'climbs a ladder', 'throws a stone', 'points ahead', 'looks around', 'claps hands', 'jumps up and down', 'casts a fishing line', 'wipes a table', 'scrubs the ground', 'paints a wall', 'kicks a ball', 'balances on one leg', 'spins around', 'chops wood', 'pushes a cart', 'drinks from a cup', 'plays a drum', 'shades eyes and looks far', 'skips along', 'swings a sword'];
 export const GATHER = ['claps both hands', 'dances on the spot', 'raises a cup', 'waves both arms', 'sings out loud', 'eats from a bowl', 'cheers with raised fists', 'bows low', 'sways side to side', 'beats a drum', 'hands out food', 'points out to sea', 'stamps both feet', 'spins around'];
+// The whole village's day in one request: for each islander, by name, four or five things in order, each from an hour.
+const STEP = { type: 'object', properties: { from: { type: 'integer', minimum: 6, maximum: 19 }, place: { type: 'string', enum: PLACE_IDS.filter((id) => id !== 'home') }, action: { type: 'string', pattern: '^[a-z]+( [a-z]+){1,3}$' }, mood: { type: 'string', enum: MOODS }, thought: { type: 'string', maxLength: 80 }, prop: { type: 'string', maxLength: 20 } }, required: ['from', 'place', 'action', 'mood', 'thought', 'prop'] };
+const planSchema = (bounded) => ({ type: 'object', properties: Object.fromEntries(VILLAGERS.map((v) => [v.name, { type: 'array', items: STEP, ...(bounded ? { minItems: 3, maxItems: 5 } : {}) }])), required: VILLAGERS.map((v) => v.name) });
 function shuffled(list, seed) { const all = list.slice(), out = []; let x = (seed >>> 0) || 1; while (all.length) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out; }
-function someMoves(seed, n = 7, from = MOVES) { const all = from.slice(), out = []; let x = (seed >>> 0) || 1; while (out.length < n) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(all.splice(x % all.length, 1)[0]); } return out.join(', '); }
 
 const line = { type: 'string', maxLength: 90 };
 // After the islander has spoken, one request stages the rest of the turn: how they feel, what their body does, whether the visitor asked for something (and then what they go and do), and three things the visitor might say back.
@@ -125,44 +117,67 @@ export function tidyTurn(raw, name = '') {
   return { say, mood: tidyMood(raw?.mood), does: /^[a-z]{3,}/.test(does) ? does : null, options: options.slice(0, 3), then };
 }
 
-/** load() fetches the model; next(villager, …) decides what they do now; chat(villager, …) is one conversation turn. onStatus(text, fraction) reports the download. */
+/** load() starts the model in its worker; plan(…) writes everyone's day; chat(villager, …) is one conversation turn. onStatus(text, fraction) reports the download. */
 // One request at a time across every model on the page: an engine holds a single conversation state, and two WebLLM engines answering at once trip over each other's grammar objects.
-let turns = Promise.resolve(), loads = Promise.resolve();
+let loads = Promise.resolve();
 const inLoad = (fn) => { const run = loads.then(fn, fn); loads = run.catch(() => {}); return run; };
-// Writing must never take the picture away. Asked for all at once, an answer holds the page still until it is whole (one frame in five seconds, measured); asked for a word at a time, the model only goes on to the next word when it is asked to, so between words the world gets its frames: one after each word of a conversation, two after each word of anything in the background.
-const frame = () => new Promise((r) => { if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) requestAnimationFrame(() => r()); else setTimeout(r, 0); });
-export const PACE = { playing: false }; // until the visitor is in the world there is only a loading screen to keep moving: a frame every few words is enough
-if (typeof globalThis !== 'undefined') globalThis.__llmPrefill = { size: 48, breathe: () => (PACE.playing ? frame() : null) }; // the same goes for reading: a prompt is read 48 words at a time with a frame in between (see the note in vendor/web-llm/index.js)
-let foreground = false; // a conversation turn is being written: it gets the shorter pause
+// Writing must never take the picture away. The model runs in a worker (llm-worker.js), so the page itself never waits for it; but it shares the graphics card with the picture, so the worker rests after each step of work in proportion to how long the step took. share: the part of the card's time it may take.
+export const SHARE = { talk: 0.7, background: 0.25, gate: 0.6 }; // a conversation on screen; anything else while you are in the world; before you are (the loading screen has little to draw). A hidden page draws nothing: then the model has the card to itself.
+export const PACE = { playing: false }; // set when the visitor is in the world
+let foreground = false; // a conversation (or an errand asked for inside one) is being written
+const workers = new Set(); let sentShare = new WeakMap();
+const shareNow = () => (typeof document !== 'undefined' && document.hidden ? 1 : !PACE.playing ? SHARE.gate : foreground ? SHARE.talk : SHARE.background);
+/** Tell the model's worker how much of the card it may take now. Called when a request starts, and whenever the page is hidden or shown. */
+export function pace() { const share = shareNow(); for (const w of workers) if (sentShare.get(w) !== share) { sentShare.set(w, share); w.postMessage({ kind: 'village:pace', content: { share } }); } }
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', pace);
 export const TRACE = []; // when each request ran, for finding what a stutter was: { what, start, first, end, tokens } in page milliseconds
-async function completeWith(engine, params) { const mark = { what: String(params.messages[0].content).slice(0, 40), start: performance.now() }; TRACE.push(mark); if (TRACE.length > 200) TRACE.shift(); const stream = await engine.chat.completions.create({ ...params, stream: true }); let text = '', tokens = 0;
-  for await (const chunk of stream) { text += chunk.choices[0]?.delta?.content || ''; tokens++; mark.first ||= performance.now(); if (!PACE.playing) { if (tokens % 6 === 0) await frame(); continue; } await frame(); if (!foreground) await frame(); }
-  mark.end = performance.now(); mark.tokens = tokens;
+export const STATS = { requests: 0, tokens: 0, preempted: 0, kinds: {} }; // how much the model has been asked, since the page opened
+const PREEMPTED = 'preempted';
+let current = null; // the job running now
+/** One streamed request. A background request gives way when a conversation needs the model: it is stopped where it is and asked again later. */
+async function completeWith(engine, params, kind = '') { const mark = { what: kind || String(params.messages[0].content).slice(0, 40), start: performance.now() }; TRACE.push(mark); if (TRACE.length > 200) TRACE.shift(); STATS.requests++; STATS.kinds[mark.what] = (STATS.kinds[mark.what] || 0) + 1; pace();
+  const job = current, stream = await engine.chat.completions.create({ ...params, stream: true }); let text = '', tokens = 0, stopped = false;
+  for await (const chunk of stream) { text += chunk.choices[0]?.delta?.content || ''; tokens++; mark.first ||= performance.now(); if (job?.preempt && !stopped) { stopped = true; engine.interruptGenerate(); } }
+  mark.end = performance.now(); mark.tokens = tokens; STATS.tokens += tokens;
+  if (stopped) { mark.preempted = true; STATS.preempted++; throw new Error(PREEMPTED); }
   return { choices: [{ message: { content: text } }], usage: { completion_tokens: tokens } }; }
 const jobs = []; let working = false;
 let held = false; // a conversation is open: only its own requests run, everything else waits for it to end
-async function work() { if (working) return; working = true; for (;;) { const k = held ? jobs.findIndex((x) => x.urgent) : 0; if (k < 0 || !jobs.length) break; const job = jobs.splice(k, 1)[0]; try { job.resolve(await job.fn()); } catch (e) { job.reject(e); } } working = false; }
+async function work() { if (working) return; working = true;
+  for (;;) { const k = held ? jobs.findIndex((x) => x.urgent) : 0; if (k < 0 || !jobs.length) break; const job = jobs.splice(k, 1)[0]; current = job; job.preempt = false; foreground = job.urgent; pace();
+    try { job.resolve(await job.fn()); } catch (e) { if (e?.message === PREEMPTED && !job.urgent) { const at = jobs.findIndex((x) => !x.urgent); jobs.splice(at < 0 ? jobs.length : at, 0, job); } else job.reject(e); } } // given way to a conversation: back in the queue, first of the background
+  current = null; foreground = false; working = false; }
 /** Keep the model for the conversation (true), or let the village's own requests run again (false). */
-export const hold = (on) => { held = !!on; if (!held) work(); };
-/** One request at a time, in order; urgent ones (a conversation with you) go to the front, ahead of what the village is thinking about in the background. */
-const inTurn = (fn, urgent = false) => new Promise((resolve, reject) => { jobs[urgent ? 'unshift' : 'push']({ fn, resolve, reject, urgent }); work(); });
+export const hold = (on) => { held = !!on; if (held && current && !current.urgent) current.preempt = true; if (!held) work(); };
+/** One request at a time, in order; urgent ones (a conversation with you) go to the front, ahead of what the village is thinking about in the background, and a background request already being written stops for them. */
+const inTurn = (fn, urgent = false) => new Promise((resolve, reject) => { jobs[urgent ? 'unshift' : 'push']({ fn, resolve, reject, urgent }); if (urgent && current && !current.urgent) current.preempt = true; work(); });
 export function makePlanner({ model = DEFAULT_MODEL, onStatus = () => {} } = {}) {
   let engine = null, loading = null;
-  const complete = (params) => completeWith(engine, params);
+  const complete = (params, kind) => completeWith(engine, params, kind);
   const load = () => (loading ||= inLoad(async () => {
     if (!hasWebGPU()) throw new Error('This browser has no WebGPU, which the language model needs.');
-    const webllm = await import('./vendor/web-llm/index.js?v=3');
-    engine = await webllm.CreateMLCEngine(model, { initProgressCallback: (p) => onStatus(p.text, p.progress) });
+    const webllm = await import('./vendor/web-llm/index.js?v=4');
+    const worker = new Worker(new URL('./llm-worker.js' + new URL(import.meta.url).search, import.meta.url), { type: 'module' }); workers.add(worker); pace(); // the worker carries this file's version, so both are always from the same deploy
+    engine = await webllm.CreateWebWorkerMLCEngine(worker, model, { initProgressCallback: (p) => onStatus(p.text, p.progress) });
   }).catch((e) => { loading = null; throw e; }));
-  const next = (v, o) => inTurn(() => decide(v, o)), chat = (v, o) => inTurn(async () => { foreground = true; try { return await answer(v, o); } finally { foreground = false; } }, true);
-  /** What this villager does now. time: the time of day in words; done: what they have done so far today; around: what the others are doing right now; late: the day is ending. */
-  async function decide(v, { day = 1, time = '', done = '', around = '', late = false, today = '', join = null, seed = 1 } = {}) {
+  const chat = (v, o) => inTurn(() => answer(v, o), true);
+  /** Everyone's day, in one request: { Name: [{ from, place, action, mood, thought, prop }] } as the model wrote it (day.js tidyDayPlan makes it safe). today: the day's event in words; hour/place: when and where it is; past: yesterday. */
+  const plan = ({ day = 1, today = '', hour = null, place = null, past = '', seed = 1 } = {}) => inTurn(async () => {
     await load();
-    const user = `Villager: ${v.name}, ${v.role}. Nature: ${v.nature}. Their dream: ${v.dream}. It is ${time} on day ${day}.${done ? ` So far today they: ${done}.` : ' They have just got up.'}${around ? ` Right now on the island: ${around}.` : ''}${today ? ` Today in the village: ${today}.${join ? ' It has begun and they are there with everyone. Their action is their own part in it: something a person does at such a gathering, with the others. Their thought is about the gathering itself and the people at it, not about their work or their dream.' : ' Until then they get one thing ready for it, in their own line of work, somewhere that suits the task.'}` : ''}${late ? ' The day is ending: they go home.' : ''}${join ? ' Movements people make at a gathering: ' + someMoves(seed, 5, GATHER) + '.' : ` Things ${v.name} often does: ${shuffled(v.trade || [], seed).slice(0, 4).map(([w, at]) => `${w} (${PLACES[at].label})`).join(', ')}. Or something else, like: ${someMoves(seed, 3)}.`} What does ${v.name} do next?${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
-    const started = performance.now(), out = await complete({ messages: [{ role: 'system', content: DECIDE }, { role: 'user', content: user }], temperature: 0.9, top_p: 0.95, max_tokens: 160, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(NEXT) } });
-    const entry = tidyEntry(JSON.parse(jsonIn(out.choices[0].message.content))); if (late) entry.place = 'home'; else if (join) entry.place = join; else entry.place = placeFor(entry.action, v) || entry.place;
-    return { entry, seconds: (performance.now() - started) / 1000 };
-  }
+    const people = VILLAGERS.map((v) => `${v.name}, ${v.role}: ${v.nature}; dreams ${v.dream.replace(/^to /, 'of ')}. Often: ${shuffled(v.trade || [], seed + v.name.length).slice(0, 5).map(([w, at]) => `${w} (${at})`).join(', ')}.`).join('\n');
+    const system = `You plan one day on a small island with a harbour for the seven people who live there. Reply with JSON only: for each person, by name, the 4 or 5 things they do today, in order from morning to evening. Each has:
+"from": the hour it starts, 6 to 19.
+"place": where, one of ${PLACE_IDS.filter((id) => id !== 'home').map((id) => `${id} (${PLACES[id].label})`).join(', ')}.
+"action": what their body does there, 2 to 4 plain words starting with a verb, something a mime could act out, like "mends a net". Mostly their own work.
+"mood": one of ${MOODS.join(', ')}.
+"thought": one short sentence they might say out loud then, in their own voice.
+"prop": the one object they work at, in one or two words, or "nothing".
+Nobody does the same thing twice in a day, and two people do the same thing only when one goes to help the other.`;
+    const user = `Day ${day}.${past ? ` Yesterday: ${past}.` : ''}${today ? ` Today in the village: ${today}${hour != null ? ` At ${hour} o'clock everyone goes to ${PLACES[place]?.label || place} for it: each person's step from ${hour} is what they do there. Before that, each gets one thing ready for it in their own line of work.` : ''}` : ''}\nThe people:\n${people}${/^Qwen3/.test(model) ? ' /no_think' : ''}`;
+    const started = performance.now(); let out = null;
+    for (const bounded of [true, false]) { try { out = await complete({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.85, top_p: 0.95, max_tokens: 2000, seed: seed >>> 0, response_format: { type: 'json_object', schema: JSON.stringify(planSchema(bounded)) } }, 'plan'); break; } catch (e) { if (e.message === PREEMPTED || !bounded) throw e; } } // a grammar that cannot count items: asked again without the bounds
+    return { raw: JSON.parse(jsonIn(out.choices[0].message.content)), seconds: (performance.now() - started) / 1000, tokens: out.usage.completion_tokens };
+  });
   /** One reply held to a JSON schema, for other makers that share this model (maker.js builds objects with it). Returns the parsed reply and how long it took. */
   const json = (messages, schema, { seed = 1, temperature = 0.5, max_tokens = 700 } = {}) => inTurn(async () => {
     await load();
@@ -200,7 +215,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     const wish = asked ? ` (${v.name} is glad to, and says so.)` : ''; // asked to do something their body is about to do: the words agree with it
     convo.messages.push({ role: 'user', content: (text == null ? (known ? `Hello again, ${v.name}!` : 'Hello!') : text) + wish + tail });
     // Their words are handed on a sentence at a time while the model is still writing, so the voice can start early.
-    const mark = { what: 'WORDS', start: performance.now() }; TRACE.push(mark);
+    const mark = { what: 'chat', start: performance.now() }; TRACE.push(mark); STATS.requests++; STATS.kinds.chat = (STATS.kinds.chat || 0) + 1; pace();
     const stream = await engine.chat.completions.create({ stream: true, temperature: 0.75, top_p: 0.92, max_tokens: 140, messages: convo.messages });
     let all = '', sent = 0; const said = [];
     const flat = (t) => /^\W*((oh,? )?(that'?s|that is|how|what a) (so |really |very )?(great|wonderful|nice|lovely|good|amazing|fantastic|interesting)( to hear)?|i'?m (so |really |very )?(excited|happy|glad|pleased|delighted)( to (meet|see|hear|have) (you|that|it))?( here)?|(it'?s )?(so )?(nice|good|great|lovely) to (meet|see) you|welcome( to the island)?|sounds (great|good|wonderful|nice|lovely|fun))\W*$/i.test(t); // says nothing: dropped unless it is all there is
@@ -210,14 +225,14 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     const flush = (last) => { const w = words(); for (;;) { const m = /[.!?…]+["”’']?(\s+|$)/.exec(w.slice(sent)); if (!m || (!last && sent + m.index + m[0].length >= w.length)) break; const raw = w.slice(sent, sent + m.index + m[0].length); sent += m.index + m[0].length; emit(raw); }
       if (last && sent < w.length) { const raw = w.slice(sent); sent = w.length; emit(raw); } };
     let done = false;
-    for await (const chunk of stream) { mark.first ||= performance.now(); mark.end = performance.now(); mark.tokens = (mark.tokens || 0) + 1; await frame(); all += chunk.choices[0]?.delta?.content || ''; if (!/<think>/.test(all) || /<\/think>/.test(all)) { if (all.includes('>>') && !done) { done = true; flush(true); } else if (!done) flush(false); } }
+    for await (const chunk of stream) { mark.first ||= performance.now(); mark.end = performance.now(); mark.tokens = (mark.tokens || 0) + 1; all += chunk.choices[0]?.delta?.content || ''; if (!/<think>/.test(all) || /<\/think>/.test(all)) { if (all.includes('>>') && !done) { done = true; flush(true); } else if (!done) flush(false); } }
     if (!done) flush(true); if (!said.length && spare) { const piece = tidyReply(unquote(spare), v.name); said.push(piece); onSentence(piece); }
     mark.raw = all;
     convo.messages.push({ role: 'assistant', content: all }); // exactly as it was written, so that the next turn carries this one on
     if (!said.length) { convo = null; throw new Error('Nothing was said out loud.'); } // all narration: the turn is asked again
     if (wrap && !stale()) { try { const out = await complete({ temperature: 0.8, top_p: 0.9, max_tokens: 32, messages: [ // a long talk is ended by them, in a line asked for on its own (the conversation is over after it, so nothing is lost by asking)
       { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. You are talking with a visitor. Only the words that come out of your mouth: one short sentence, in your own voice, no narration.` },
-      { role: 'user', content: text == null ? 'Hello!' : text }, { role: 'assistant', content: said.join(' ') }, { role: 'user', content: `(You have chatted long enough and your work is waiting. Tell the visitor you must get back to work now, and say goodbye.)${tail}` }] });
+      { role: 'user', content: text == null ? 'Hello!' : text }, { role: 'assistant', content: said.join(' ') }, { role: 'user', content: `(You have chatted long enough and your work is waiting. Tell the visitor you must get back to work now, and say goodbye.)${tail}` }] }, 'wrap');
       const line = (String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').match(/[^.!?…]+[.!?…]+/g) || []).map((x) => x.trim()).find((x) => x.length > 8); if (line) emit(line); } catch (e) { /* the reply stands as it is */ } convo = null; }
     const say = said.join(' '); onSay(say);
     if (stale()) return { ...tidyTurn({ say, options: [] }, v.name), over: false }; // nothing is staged for a turn that has been overtaken
@@ -239,7 +254,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
 "place": where ${v.name} does what was asked: one of ${PLACE_IDS.join(', ')}; or "here" if it can be done on the spot or nothing was asked.
 "action": the body movement for what was asked, 2 to 4 plain words starting with a verb, like "waters the plants" or "rows a boat". If nothing was asked, what ${v.name} carries on doing.
 "thought": one short sentence ${v.name} might say while doing it.` },
-        { role: 'user', content: `${scene}\n\nThe visitor's last line: "${text}"${tail}` }] })).choices[0].message.content));
+        { role: 'user', content: `${scene}\n\nThe visitor's last line: "${text}"${tail}` }] }, 'after')).choices[0].message.content));
     } catch (e) { /* the words stand on their own */ }
     if (told) { after.asked = 'yes'; after.action = told; if (!PLACES[after.place]) after.place = 'here'; if (!after.thought) after.thought = `As the visitor asked.`; } // the movement is what they asked for, in their own words
     if (/^(go|goes|gos|going|walks?|comes?|heads?|moves?|joins?|follows?)\b/.test(String(after.action || ''))) after.action = 'looks around'; // getting there is not what they do there
@@ -256,7 +271,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
 - "what": one short sentence, under 25 words, saying what will happen and what needs doing before it.
 - "place": where everyone gathers, the one that suits it: ${PLACE_IDS.filter((id) => id !== 'home').map((id) => `${id} (${PLACES[id].label})`).join(', ')}. Anything to do with boats, fish or the sea is at the jetty.
 - "hour": the hour it starts, 11 to 17.` },
-      { role: 'user', content: `Day ${day}.${yesterday ? ` Yesterday was: ${yesterday}. Today is something different.` : ''} It could be ${ideas.join(', ')}, or something else. What happens today?` }] });
+      { role: 'user', content: `Day ${day}.${yesterday ? ` Yesterday was: ${yesterday}. Today is something different.` : ''} It could be ${ideas.join(', ')}, or something else. What happens today?` }] }, 'event');
     const e = JSON.parse(jsonIn(out.choices[0].message.content)), clean = (t, n) => String(t || '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
     if (!PLACES[e.place] || clean(e.title, 40).length < 3) throw new Error('The day could not be planned.');
     if (/\b(boats?|fish\w*|ships?|sail\w*|sea|harbour|nets?|catch|tide)\b/i.test(`${e.title} ${e.what}`)) e.place = 'jetty'; // the model is vague about where the water is
@@ -270,7 +285,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
 "who": the islander's name.
 "thing": what has to be ready, named plainly in 2 to 5 words, like "the painted boats", "bread for everyone" or "the long table".
 "action": the body movement of getting it ready, 2 to 4 plain words beginning with a verb that ends in s, like "paints a boat" or "kneads dough".` },
-      { role: 'user', content: `Today: ${e.title}, at ${PLACES[e.place].label}. ${e.what} What has to be ready, and whose job is each?` }] });
+      { role: 'user', content: `Today: ${e.title}, at ${PLACES[e.place].label}. ${e.what} What has to be ready, and whose job is each?` }] }, 'needs');
     const raw = JSON.parse(jsonIn(out.choices[0].message.content)), list = [];
     for (const k of ['first', 'second', 'third']) { const n = raw[k], v = VILLAGERS.find((x) => x.name === n?.who), thing = String(n?.thing || '').replace(/["“”.]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/ (is |are )?(ready|prepared|set|done)$/, ''), action = tidyAction(n?.action);
       if (v && thing.length > 5 && /^[a-z]{3,} [a-z]/.test(action) && !list.some((x) => x.who === v.id)) list.push({ who: v.id, thing, action }); }
@@ -281,7 +296,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     await load();
     const out = await complete({ temperature: 0.8, max_tokens: 90, messages: [
       { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}. A visitor has just stepped ashore. Only the words you say out loud, in your own voice: two short sentences that welcome them and tell them what is happening in the village today, and where.` },
-      { role: 'user', content: `Today in the village: ${today}. Call out to the visitor:` }] });
+      { role: 'user', content: `Today in the village: ${today}. Call out to the visitor:` }] }, 'hail');
     return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
   });
   /** What an islander walks over to say to the visitor at the gathering, when their job was only ready because the visitor said something. */
@@ -289,7 +304,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     await load();
     const out = await complete({ temperature: 0.8, max_tokens: 60, messages: [
       { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. ${v.name} is ${v.nature}. Earlier today a visitor reminded you to see to ${thing}, your job for ${title}. You did, and it was ready in time. Now ${title} has begun and you see the visitor. Only the words you say out loud, in your own voice: two short sentences to the visitor, owning that it would not have been ready without them, with one particular detail about ${thing}. Plain words, the way you would say it over a fence: no flattery, no blessings.` },
-      { role: 'user', content: 'Say it to the visitor:' }] });
+      { role: 'user', content: 'Say it to the visitor:' }] }, 'thanks');
     return tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
   });
   /** One line said by one islander to another in the middle of their work. said: the exchange so far, [{ who: name, text }]; opener: what the first line is to be about. Each line is written as its speaker, who knows what both of them are doing, so the talk stays on it. */
@@ -301,7 +316,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     if (!said.length) messages.push({ role: 'user', content: `(${opener} Say it to ${to.name} in your own words:)` });
     else { const mine = said[0].who === v.name; if (mine) messages.push({ role: 'user', content: `(${opener})` }); for (const l of said) messages.push({ role: l.who === v.name ? 'assistant' : 'user', content: l.text }); }
     for (let n = 0; n < 2; n++) {
-      const out = await complete({ temperature: 0.8, top_p: 0.95, max_tokens: 45, seed: (seed + n) >>> 0, messages });
+      const out = await complete({ temperature: 0.8, top_p: 0.95, max_tokens: 45, seed: (seed + n) >>> 0, messages }, 'aside');
       const line = tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name).match(/[^.!?…]+[.!?…]*/g)?.slice(0, 2).join('').trim() || '';
       if (line.length > 3 && !told(line) && !said.some((l) => l.text.toLowerCase() === line.toLowerCase())) return line;
     }
@@ -309,13 +324,14 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
   });
   /** What an islander asks the visitor to go and tell a neighbour: one or two spoken sentences that name the neighbour. '' when the model would not write one. */
   /** Before the visitor is in the world: have the model's reading of each answer format done once, on the loading screen. The first use of a format holds the page for seconds (four, measured, for the suggested replies); after that it is there. */
-  const warm = () => inTurn(async () => { await load(); for (const schema of [AFTER, LORE, NEEDS, EVENT, PROP, NEXT]) { try { await engine.chat.completions.create({ max_tokens: 1, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [{ role: 'user', content: 'Reply with JSON.' }] }); } catch (e) { /* it will be read when it is first needed instead */ } } });
+  // One small job per format, so that a conversation started meanwhile goes ahead of the ones still to read. The day plan's own format is not read here: the plan is the next request anyway.
+  const warm = () => Promise.all(Object.entries({ AFTER, LORE, NEEDS, EVENT, PROP }).map(([name, schema]) => inTurn(async () => { await load(); const mark = { what: `warm ${name}`, start: performance.now() }; TRACE.push(mark); try { await engine.chat.completions.create({ max_tokens: 1, response_format: { type: 'json_object', schema: JSON.stringify(schema) }, messages: [{ role: 'user', content: 'Reply with JSON.' }] }); } catch (e) { /* it will be read when it is first needed instead */ } mark.end = performance.now(); })));
   const errand = (v, to, { doing = '', theirs = '', today = '', about = '', seed = 1 } = {}) => inTurn(async () => {
     await load();
     for (let n = 0; n < 3; n++) {
       const out = await complete({ temperature: 0.8, top_p: 0.95, max_tokens: 90, seed: (seed + n) >>> 0, messages: [
         { role: 'system', content: `You are ${v.name}, ${v.role} on a small island with a harbour. You are ${v.nature}. You are a real person with a body and a day's work: right now you are ${doing}.${today ? ` Today in the village: ${today}.` : ''} A friendly visitor is standing with you. You need word taken to your neighbour ${to.name}, ${to.role}, who is ${theirs}. You speak straight to the visitor as "you". Say one or two short sentences, beginning with the words "Could you find ${to.name} and tell them", then the one particular thing ${to.name} must hear: ${about || 'something to do with your work or with today'}. Nothing else.` },
-        { role: 'user', content: `Ask the visitor to carry your message to ${to.name}:` }] });
+        { role: 'user', content: `Ask the visitor to carry your message to ${to.name}:` }] }, 'errand');
       const line = tidyReply(String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, ''), v.name);
       if (line.length > 15 && new RegExp(`\\b${to.name}\\b`).test(line) && !/visitor|\bI say\b|["“”]/i.test(line)) return line;
     }
@@ -330,7 +346,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
 "friend": which neighbour they are closest to, and the small thing that binds them.
 "grudge": a small running quarrel they have with another neighbour, and what it is about.
 "memory": one thing that happened to them on this island years ago that they still tell people about.` },
-      { role: 'user', content: `The person: ${v.name}, ${v.role}. ${v.name} is ${v.nature}. Dream: ${v.dream}. Neighbours: ${neighbours}.` }] });
+      { role: 'user', content: `The person: ${v.name}, ${v.role}. ${v.name} is ${v.nature}. Dream: ${v.dream}. Neighbours: ${neighbours}.` }] }, 'lore');
     const raw = JSON.parse(jsonIn(out.choices[0].message.content));
     const label = { treasure: 'What you are proudest of', friend: 'Your closest friend', grudge: 'Your running quarrel', memory: 'A story you tell' };
     return ['treasure', 'friend', 'grudge', 'memory'].map((k) => [k, String(raw[k] || '').replace(/\s+/g, ' ').trim().replace(/[.]+$/, '')]).filter(([, t]) => t.length > 8).map(([k, t]) => `${label[k]}: ${t}.`).join(' ');
@@ -340,7 +356,7 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     await load();
     const out = await complete({ temperature: 0.3, max_tokens: 24, response_format: { type: 'json_object', schema: JSON.stringify(PROP) }, messages: [
       { role: 'system', content: `A villager is about to do something. Name the one object, standing on the ground beside them, that they would use or work at for it, in one or two plain words. If the action needs only their own body, answer "nothing". Reply with JSON only: {"prop": ...}` },
-      { role: 'user', content: `${v.name}, ${v.role}, is about to: ${action}${place ? ` (at ${PLACES[place]?.label || place})` : ''}. Which object?` }] });
+      { role: 'user', content: `${v.name}, ${v.role}, is about to: ${action}${place ? ` (at ${PLACES[place]?.label || place})` : ''}. Which object?` }] }, 'prop');
     return tidyProp(JSON.parse(jsonIn(out.choices[0].message.content)).prop);
   });
   /** One sentence to remember a conversation by, for the next time this visitor comes. */
@@ -348,8 +364,8 @@ After your words, on a new line, write >> and then two short lines the VISITOR c
     await load();
     const out = await complete({ temperature: 0.3, max_tokens: 50, messages: [
       { role: 'system', content: `You are ${v.name}. Note down this short talk in one sentence, as your own memory of it: what the visitor told you or asked for, and what you answered or promised. Past tense, calling yourself "I". Begin with the words "The visitor".` },
-      { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] });
+      { role: 'user', content: lines.map((h) => `${h.who === 'you' ? 'Visitor' : v.name}: ${h.text}`).join('\n') }] }, 'recall');
     return String(out.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0].slice(0, 160);
   });
-  return { model, load, next, chat, trace: TRACE, hold, warm, event, needs, thanks, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
+  return { model, load, plan, chat, trace: TRACE, hold, warm, event, needs, thanks, hail, aside, errand, lore, prop, recall, json, text, get ready() { return !!engine; } };
 }

@@ -12499,7 +12499,7 @@ class LLMChatPipeline {
                         promptTokenIds = chunks.flatMap((chunk) => chunk.tokenIds);
                     }
                     for (let i = 0; i < chunks.length; i++) {
-                        if (i > 0 && globalThis.__llmPrefill && globalThis.__llmPrefill.breathe) { yield this.device.sync(); yield globalThis.__llmPrefill.breathe(); } // local patch (village/): a frame for the page between pieces of a long prompt
+                        if (i > 0 && globalThis.__llmPrefill && globalThis.__llmPrefill.breathe) { yield this.device.sync(); yield globalThis.__llmPrefill.breathe(); } // local patch (village/): a rest between pieces of a long prompt, measured in time by village/llm-worker.js
                         const chunk = chunks[i];
                         const previousLength = this.filledKVCacheLength;
                         const embeddings = (_a = chunk.embeddings) !== null && _a !== void 0 ? _a : this.getArtifactTextEmbeddings(chunk.tokenIds);
@@ -12523,7 +12523,7 @@ class LLMChatPipeline {
                     if (hasImageInput && this.image_embed === undefined) {
                         throw new CannotFindImageEmbedError();
                     }
-                    // Local patch (village/): read a prompt in smaller pieces and give the page a frame between them, so a long prompt is not one long freeze. globalThis.__llmPrefill = { size, breathe }.
+                    // Local patch (village/): read a prompt in smaller pieces with a rest between them, so a long prompt never holds the graphics card for long. globalThis.__llmPrefill = { size, breathe }: size 0 keeps the library's own piece size; breathe() is awaited after each piece once the card has finished it (village/llm-worker.js rests in proportion to how long the piece took).
                     const __pre = globalThis.__llmPrefill;
                     const [chunks, chunkLens] = getChunkedPrefillInputData(inputData, __pre && __pre.size > 0 && !hasImageInput ? Math.min(this.prefillChunkSize, __pre.size) : this.prefillChunkSize, getEmbedSize);
                     for (let i = 0; i < chunks.length; i++) {
