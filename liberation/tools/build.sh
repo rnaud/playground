@@ -35,6 +35,13 @@ B $R/ground2.jpg   $O/ground2.png 70 --crop 0,0.56 --normals art/normals_al/raw/
 F(){ uvx run -q --with pillow --with numpy tools/frames.py "$@"; }
 F art/frames/lucien   lucien   --h 64 --outline --normals art/normals_al/frames/lucien
 F art/frames/josette  josette  --h 64 --outline --normals art/normals_al/frames/josette
+# held-weapon variants (tools/weapons.mjs), at exactly the heroes' scale
+F art/frames/lucien_heavy lucien_heavy --h 64 --outline --scale-from assets/lucien.json --normals art/normals_al/frames/lucien_heavy
+F art/frames/lucien_shotgun lucien_shotgun --h 64 --outline --scale-from assets/lucien.json --normals art/normals_al/frames/lucien_shotgun
+F art/frames/lucien_rocket lucien_rocket --h 64 --outline --scale-from assets/lucien.json --normals art/normals_al/frames/lucien_rocket
+F art/frames/josette_heavy josette_heavy --h 64 --outline --scale-from assets/josette.json --normals art/normals_al/frames/josette_heavy
+F art/frames/josette_shotgun josette_shotgun --h 64 --outline --scale-from assets/josette.json --normals art/normals_al/frames/josette_shotgun
+F art/frames/josette_rocket josette_rocket --h 64 --outline --scale-from assets/josette.json --normals art/normals_al/frames/josette_rocket
 F art/frames/soldier  soldier  --h 58 --outline --normals art/normals_al/frames/soldier
 F art/frames/sidecar  sidecar  --w 110 --anchor canvas --outline --normals art/normals_al/frames/sidecar
 F art/frames/truck    truck    --w 170 --anchor canvas --outline --normals art/normals_al/frames/truck

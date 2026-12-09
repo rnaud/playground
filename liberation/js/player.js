@@ -1,14 +1,21 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=8';
-import { S, spr } from './assets.js?v=8';
-import { dust, muzzle, shell, boom, smoke, sparks } from './fx.js?v=8';
-import { sfx, voice } from './audio.js?v=8';
-import { IN } from './input.js?v=8';
-import { TYPES } from './types.js?v=8';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=8';
-import { makeProp } from './props.js?v=8';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=9';
+import { S, spr } from './assets.js?v=9';
+import { dust, muzzle, shell, boom, smoke, sparks } from './fx.js?v=9';
+import { sfx, voice } from './audio.js?v=9';
+import { IN } from './input.js?v=9';
+import { TYPES } from './types.js?v=9';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=9';
+import { makeProp } from './props.js?v=9';
 
-const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown', 'runup0', 'runup1', 'runup2', 'runup3', 'runup4', 'runup5', 'runup6', 'runup7']);
+const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown']); // frames with the muzzle flash painted in
+// the weapon in hand: <hero>_<weapon> sheets hold every gun-holding pose; idle breaths use the base pose, and
+// melee, throw, hurt, dead and win poses keep the Sten
+const ALIAS = { idle1: 'base', idle2: 'base' };
+export function sheetFor(pl, key) {
+  if (pl.weapon !== 'smg') { const n = `${pl.ch}_${pl.weapon}`, sh = S[n]; const k = sh && (sh.f[key] ? key : ALIAS[key]); if (k && sh.f[k]) return [n, k]; }
+  return [pl.ch, key];
+}
 export const WEAPONS = {
   smg: { name: 'STEN', cd: 9, hold: 12, speed: 7 },
   heavy: { name: 'MITRAILLEUSE', cd: 5, hold: 5, speed: 8, ammo: 200 },
@@ -37,7 +44,7 @@ function wreckCar(pl) {
   G.props.push(makeProp('wreck', pl.x));
   pl.vy = -6.5; pl.ground = false; pl.inv = 100; popup(pl.x, pl.y - 70, 'EJECT!', '#ffcf5c');
 }
-const tip = (pl, key, which = 't') => { const f = S[pl.ch].f[key]; return { x: pl.x + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
+const tip = (pl, key, which = 't') => { const [n, k] = sheetFor(pl, key), f = S[n].f[k]; return { x: pl.x + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
 const running = pl => pl.ground && pl.vx && !pl.crouch && pl.meleeT <= 0 && pl.throwT <= 0;
 const runIndex = pl => Math.floor(pl.anim / 4) % 8;
 
@@ -159,7 +166,7 @@ TYPES.traction = {
     if (pl) { // whoever is driving sits in the window, gun out over the bonnet
       const ctx = G.ctx, d = flip ? -1 : 1, sx = Math.round(e.x - G.cam.x), sy = Math.round(e.y - G.cam.y) + bob;
       ctx.save(); ctx.beginPath(); const wx0 = d > 0 ? sx - 30 : sx + 30 - 50; ctx.rect(wx0, sy - 46, 50, 15); ctx.clip();
-      spr(pl.ch, pl.shootT > 4 ? 'shoot1' : 'base', e.x + d * 1, e.y + 4 + bob, flip, { sc: 0.75 });
+      spr(...sheetFor(pl, pl.shootT > 4 ? 'shoot1' : 'base'), e.x + d * 1, e.y + 4 + bob, flip, { sc: 0.75 });
       ctx.restore();
       ctx.fillStyle = '#1a1020'; ctx.fillRect(d > 0 ? sx + 8 : sx - 28, sy - 35, 20, 3); ctx.fillStyle = '#4a4650'; ctx.fillRect(d > 0 ? sx + 9 : sx - 27, sy - 34, 18, 1);
     }
@@ -195,5 +202,6 @@ function updateCar(pl, k, hit) {
 export function drawPlayer(pl) {
   if (!pl.active || pl.out || pl.veh) return;
   if (pl.inv > 0 && !pl.dead && (G.frame >> 2) % 2) return;
-  spr(pl.ch, pose(pl), pl.x, pl.y, pl.face < 0);
+  const [n, k] = sheetFor(pl, pose(pl));
+  spr(n, k, pl.x, pl.y, pl.face < 0);
 }

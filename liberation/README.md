@@ -35,6 +35,8 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh (slice.py
    - **The Seine** at dusk, with a low gold sun from the right and the street lamps lit.
    Muzzle flashes, explosions, burning petrol, rockets and tracers light everything around them. The HUD sits on an unlit layer on top. `?light=0` turns the lighting off.
 
+12. **One body through the run, and the weapon in your hands.** The first run cycle had frames that tipped the gun down or hunched the body, and patching single frames left the hips sliding under a rigid torso. Now each hero's 8 run frames are edits of ONE good original frame (Lucien's `run3`, Josette's `run6`), changing only the legs. The head, torso and gun stay put while the legs run, as in classic arcade sprites. Each run-and-aim-up frame is the same aim-up upper body on that run frame's legs (two-image edits: upper body from the first, legs from the second). The heavy machine gun, shotgun and bazooka each have their own set of the 29 gun-holding poses (`tools/weapons.mjs`), built at exactly the hero's scale (`frames.py --scale-from`). `sheetFor()` in `player.js` draws, and fires from, the weapon you're holding.
+
 To rebuild after editing prompts:
 
 ```
@@ -44,6 +46,7 @@ node tools/gen.mjs art/raw/enemy_a.jpg art/prompts/enemy_a.txt --aspect 21:9
 
 ```
 node tools/batch.mjs base && node tools/batch.mjs frames && node tools/batch.mjs derived   # frame-by-frame art (art/frames, not committed)
+node tools/weapons.mjs run && node tools/weapons.mjs runup && node tools/weapons.mjs weapons && node tools/weapons.mjs weapons2   # run cycle + held weapons
 node tools/normals.mjs && uv run --with pillow --with numpy tools/align_normals.py         # normal maps (art/normals, not committed)
 ./tools/build.sh
 ```

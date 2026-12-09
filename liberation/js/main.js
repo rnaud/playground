@@ -1,18 +1,18 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, three missions, Montmartre to the Seine.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=8';
-import { loadAll, spr } from './assets.js?v=8';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=8';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=8';
-import { TYPES } from './types.js?v=8';
-import { updateParts, drawParts, shadow } from './fx.js?v=8';
-import { updateProps, drawProps } from './props.js?v=8';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=8';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=8';
-import './enemies.js?v=8';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=8';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=8';
-import { drawTextC } from './font.js?v=8';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=8';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=9';
+import { loadAll, spr } from './assets.js?v=9';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=9';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=9';
+import { TYPES } from './types.js?v=9';
+import { updateParts, drawParts, shadow } from './fx.js?v=9';
+import { updateProps, drawProps } from './props.js?v=9';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=9';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=9';
+import './enemies.js?v=9';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=9';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=9';
+import { drawTextC } from './font.js?v=9';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=9';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.
@@ -31,7 +31,7 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
-const SHEETS = ['lucien', 'josette', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
+const SHEETS = ['lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
   'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'boom2', 'smoke', 'dust', 'impact', 'muzzle'];
 const IMAGES = ['bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
 

@@ -17,9 +17,9 @@ const SCENE = 'Convert the attached 2D side-scrolling game background into its t
 
 const J = [];
 const add = (src, prompt, aspect, size) => J.push({ src, out: path.join('art/normals', src.replace(/^art\//, '').replace(/\.jpe?g$/i, '.png')), prompt, refs: [src], aspect, size });
-for (const set of ['lucien', 'josette', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine']) {
+for (const set of ['lucien', 'josette', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', ...['lucien', 'josette'].flatMap(h => ['heavy', 'shotgun', 'rocket'].map(w => `${h}_${w}`))]) {
   const dir = `art/frames/${set}`;
-  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort()) add(`${dir}/${f}`, SPRITE, set.length && ['lucien', 'josette', 'soldier'].includes(set) ? '1:1' : '16:9', '1K');
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.png')).sort()) add(`${dir}/${f}`, SPRITE, /^(lucien|josette|soldier)/.test(set) ? '1:1' : '16:9', '1K');
 }
 for (const s of ['enemy_b', 'officer', 'hostage', 'tank', 'props', 'enemy_run']) add(`art/raw/${s}.jpg`, SHEET, '21:9', '2K');
 add('art/frames/sheets/destructibles.png', SHEET, '21:9', '2K');

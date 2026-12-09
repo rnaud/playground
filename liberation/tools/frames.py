@@ -16,6 +16,7 @@ ap.add_argument('--h', type=float, default=0); ap.add_argument('--w', type=float
 ap.add_argument('--anchor', default='head'); ap.add_argument('--outline', action='store_true')
 ap.add_argument('--colors', type=int, default=64); ap.add_argument('--sat', type=float, default=1.2); ap.add_argument('--contrast', type=float, default=1.1)
 ap.add_argument('--normals', default='', help='dir of aligned normal maps (same frame names); writes assets/<out>_n.png')
+ap.add_argument('--scale-from', default='', help='take the downscale factor from another atlas json, so variant sets match its size exactly')
 ap.add_argument('--only', default='', help='comma list of frame names to include (default all)')
 a = ap.parse_args()
 
@@ -53,7 +54,7 @@ if a.only: keepn = a.only.split(','); files = [f for f, n in zip(files, names) i
 data = {n: key(f) for n, f in zip(names, files)}
 brgb, bal = data['base']; ys, xs = np.nonzero(bal > 0.5)
 bh, bw = ys.max() - ys.min() + 1, xs.max() - xs.min() + 1
-s = a.h / bh if a.h else a.w / bw
+s = json.load(open(a.scale_from))['scale'] if a.scale_from else a.h / bh if a.h else a.w / bw
 canvas_anchor = ((xs.min() + xs.max()) / 2, ys.max() + 1)
 
 small = {}; allpx = []

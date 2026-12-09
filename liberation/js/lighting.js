@@ -4,7 +4,7 @@
 //    mid-grey (a zero normal) for things that glow: fire, explosions, muzzle flashes, tracers, which then ignore the lighting)
 //  - ui: HUD and screens, composited on top unlit
 // A fragment shader lights albedo with ambient + a sun + up to 32 point lights (flashes, fire, lamps), N·L per pixel.
-import { G, W, H } from './world.js?v=8';
+import { G, W, H } from './world.js?v=9';
 
 const NORM = new WeakMap(); // colour image/canvas -> { n, f } normal images (f = mirrored: red channel inverted)
 export const register = (img, n, f) => NORM.set(img, { n, f: f || n });
