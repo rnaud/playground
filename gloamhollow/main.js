@@ -7,7 +7,7 @@ import {
   createApp, Z, clamp, makeStyle, font, FONT_UI, FONT_BOLD, scaleFont,
   createParticles, createTilemap, createMoverWorld, createPlatformer, createPilot, createRide, createVirtualInput, createCamera,
   createHero, createPlan, GAITS, createWind, createLife, bridgeLife, createCollider, defineEmitters,
-  createBlades, createHanger, createLamp, createAmbience, createCloudDrift, boxesOverlap,
+  createBlades, createHanger, materialId, createLamp, createAmbience, createCloudDrift, boxesOverlap,
 } from './engine/pixelcore.js';
 import { makeLevel, makeRoute } from './level.js';
 import { drawSprite } from './sprites.js';
@@ -76,8 +76,11 @@ function drawDark(b, x, y, k, q, seed, pool, eyes, face) {
   if (eyes) { const ex = Math.round(x2 + face * 1), ey = Math.round(y2 - 1); b.style(S_EYE); b.rect(ex - 2, ey, 2, 2, EYE); b.rect(ex + 2, ey, 2, 2, EYE); }
 }
 // the painted actors: lit like everything else, flat-shaded (the painting holds their form), no extra outline
-const S_SPRITE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
-const S_GSPRITE = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
+// receive < 1: the painted figures already carry their light and shade, so the key and the lamps only add a share of
+// themselves on top of the fill. At full share a lantern drove every pale px of the kid into the lit clamp, one flat tone.
+const ACTOR_MAT = materialId({ receive: 0.25 });
+const S_SPRITE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat', mat: ACTOR_MAT });
+const S_GSPRITE = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat', mat: ACTOR_MAT });
 /** which painted frame the lamplighter shows @param {any} A anim @param {number} tick @param {number} flash @returns {[any, number]} */
 function heroFrame(A, tick, flash) {
   if (A.state === 'climb') return [ART.hero_climb, Math.floor(A.y / 5) % 4];          // back view; hand over hand as it climbs
@@ -86,6 +89,24 @@ function heroFrame(A, tick, flash) {
   if (flash > 0) return [ART.hero_acts, 4];
   if (A.state === 'run') return [ART.hero_run8, Math.floor(Math.abs(A.x) / 5) % 8];  // 8 frames; the stride follows the ground covered
   return [ART.hero_acts, tick % 300 > 270 ? 1 : 0];                                    // idle; now and then a look up
+}
+// the painted lantern (props sheet), hung from the swinging kit: its glass panes swap to the lamp's warm tones and glow
+// when it is lit; the iron stays dark against them
+const LANTERN_F = ART.lantern.frames[0], S_LANTERN = makeStyle({ z: Z.PROP - 0.02, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
+const S_PANE = makeStyle({ z: Z.PROP - 0.021, occ: 0, emis: 230, emisGI: null, outline: null, shade: 'flat' });
+const GLASS = (() => {                                             // the commonest colour of the cage body = the glass
+  const n = new Map(), r = ART.lantern.runs[0][0];
+  for (let k = 0; k < r.length; k += 4) if (r[k + 1] > -LANTERN_F.ay + 6) n.set(r[k + 3], (n.get(r[k + 3]) || 0) + r[k + 2]);
+  return [...n].sort((a, b) => b[1] - a[1])[0][0];
+})();
+/** @param {any} b @param {number} x top centre @param {number} y @param {number} ang swing @param {boolean} lit */
+function drawLantern(b, x, y, ang, lit) {
+  const r = ART.lantern.runs[0][0], f = LANTERN_F, ax = Math.round(x - f.w / 2) + f.ax, ay = Math.round(y) + f.ay, lean = Math.round(ang * f.h * 0.4);
+  for (let k = 0; k < r.length; k += 4) {
+    const dy = r[k + 1], row = dy + f.ay, sx = ax + r[k] + Math.round(lean * row / f.h), sy = ay + dy;
+    if (lit && r[k + 3] === GLASS && row > 5) { b.style(S_PANE); for (let i = 0; i < r[k + 2]; i++) b.pixel(sx + i, sy, row > 7 && row < 11 ? WARM[3] : WARM[2]); }
+    else { b.style(S_LANTERN); b.rect(sx, sy, r[k + 2], 1, r[k + 3]); }
+  }
 }
 const S_BOLT = makeStyle({ z: Z.ACTOR - 0.01, occ: 0, emis: 255, emisGI: null, outline: null, shade: 'flat' });
 const S_DECK = makeStyle({ z: Z.PROP, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
@@ -118,9 +139,9 @@ function gameScene(app) {
     if (g < 0 || b - a < 12) continue;
     life.add(createBlades({ x: a * 8 + 10, y: g * 8, w: (b - a) * 8 - 20, colors: LICHEN.slice(2, 7), preset: 'grass', seed: seed + a }));
   }
-  const lanterns = L.lanterns.map((q, i) => life.add(createHanger({ x: q.x + 9, y: q.y - 44, len: 8, preset: 'lantern',
-    colors: [ROCK[2], ROCK[5], ROCK[8], WARM[2]],
-    light: { color: LAMP_COLOR, radius: px(130), intensity: 1.35, model: 'flame', lit: false, important: true, name: 'lantern' + i } })));
+  const lanterns = L.lanterns.map((q, i) => { const k = life.add(createHanger({ x: q.x + 9, y: q.y - 44, len: 8, preset: 'lantern',
+    colors: [ROCK[2], ROCK[5], ROCK[8], WARM[2]], bob: { w: LANTERN_F.w, h: LANTERN_F.h, draw: (b, x, y, ang) => drawLantern(b, x, y, ang, k.lit) },
+    light: { color: LAMP_COLOR, radius: px(130), intensity: 1.35, model: 'flame', lit: false, important: true, name: 'lantern' + i } })); return k; });
   const beacon = life.add(createLamp({ x: L.beacon.x, y: L.beacon.y - 36, color: LAMP_COLOR, intensity: 2.4, radius: px(230), model: 'flame',
     lit: false, flame: true, colors: [WARM[0], WARM[1], WARM[3], WARM[4]], important: true, name: 'beacon' }));
   const amb = life.add(createAmbience(ps, [
@@ -331,9 +352,9 @@ function gameScene(app) {
         const fi = g.wind > 0 ? 4 : !a.grounded ? 5 : moving ? Math.floor(ph * 4) % 4 : 0, flip = p.turn < 0;
         const GA = ART.gloam, f = GA.frames[fi], drop = Math.round((1 - form) * f.h);
         b.style(S_GSPRITE); drawSprite(b, GA, fi, x, y + 1, flip, { clip: y + 2, drop });
-        if (drop < f.h - 6) {                                      // two lit eyes at the snout
-          const ex = (f.tx - 4 - f.ax) * (flip ? -1 : 1), ey = f.ty - f.ay + 1 + drop;
-          b.style(S_EYE); b.rect(x + ex - 1, y + ey, 2, 1, EYE); b.rect(x + ex + (flip ? -3 : 2), y + ey, 1, 1, EYE);
+        if (f.ex !== undefined && f.ey - f.ay + drop < 0) {     // the lit eye, where the painting put it (slice.py finds the pink)
+          const ex = flip ? f.w - 1 - f.ex - (f.w - 1 - f.ax) : f.ex - f.ax, ey = f.ey - f.ay + 1 + drop;
+          b.style(S_EYE); b.rect(x + ex - 1, y + ey, 2, 1, EYE);
         }
       }
       const SL = ART.slab.frames[0];                                 // the floating painted slab, its rune glowing underneath
@@ -342,7 +363,8 @@ function gameScene(app) {
       r.addLight({ x: deck.x + L.deck.w / 2, y: deck.y + 10, color: BOLT_COLOR, intensity: 0.7, radius: px(50), kind: 'plain' });
       if (!G.dead) {                                                 // the lamplighter carries a little light of their own
         const [HA, hi] = heroFrame(hero.anim, G.tick, G.flash);
-        b.style(S_SPRITE); drawSprite(b, HA, hi, hero.anim.x, hero.anim.y + 1, hero.anim.state !== 'climb' && hero.anim.facing < 0);
+        const rung = hero.anim.state === 'climb' ? L.ladders.find((d) => Math.abs(d.x + 4 - hero.anim.x) < 10) : null;   // on a ladder: on its centre line
+        b.style(S_SPRITE); drawSprite(b, HA, hi, rung ? rung.x + 4 : hero.anim.x, hero.anim.y + 1, hero.anim.state !== 'climb' && hero.anim.facing < 0);
         r.addLight({ x: hero.anim.x, y: hero.anim.y - 18, color: [0.85, 0.92, 1], intensity: 0.3, radius: px(44), kind: 'spark' });
       }
       life.draw(b, 1);

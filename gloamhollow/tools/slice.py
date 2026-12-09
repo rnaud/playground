@@ -141,7 +141,7 @@ s = a.scale or a.h / hs[ref]
 
 frames = []
 allpx = []
-small = []; nsmall = []
+small = []; nsmall = []; eyes = []
 for (col, al), (Y1, Y2, X1, X2) in zip(crops, boxes_xy):
     h, w = al.shape; nw, nh = max(1, round(w * s)), max(1, round(h * s))
     pre = np.dstack([col * al[..., None], al])  # premultiplied
@@ -154,6 +154,9 @@ for (col, al), (Y1, Y2, X1, X2) in zip(crops, boxes_xy):
     rgbs[mag] = rgbs[mag].mean(-1, keepdims=True) * np.array([1.0, 0.96, 0.94])  # leftover key fringe -> grey
     lum = rgbs.mean(-1, keepdims=True); rgbs = lum + (rgbs - lum) * a.sat; rgbs = 0.5 + (rgbs - 0.5) * a.contrast
     small.append((np.clip(rgbs, 0, 1), keep)); allpx.append(rgbs[keep])
+    # glowing eyes (hot pink in the painting): where they sit, in the frame's px, before the palette loses them
+    pk = (col[..., 0] > 0.7) & (col[..., 1] < 0.45) & (col[..., 2] > 0.4) & (col[..., 0] > col[..., 2]) & (al > 0.5)
+    eyes.append((float(np.nonzero(pk)[1].mean() * s), float(np.nonzero(pk)[0].mean() * s), int(pk.sum())) if pk.sum() >= 4 else None)
     if nrm is not None:                         # the normals: the same crop, weighted by coverage, box-scaled, renormalised
         nv = nrm[Y1:Y2, X1:X2] * al[..., None]; ns = np.zeros((nh, nw, 3), np.float32)
         for c in range(3):
@@ -196,6 +199,7 @@ for i, (c, keep) in enumerate(small):
     up = ys <= ys.min() + (ys.max() - ys.min()) * 0.62  # gun tip: furthest-forward opaque pixel in the upper body
     tx = int(xs[up].max()); ty = int(np.median(ys[up & (xs >= tx - 1)]))
     meta.append({'w': w, 'h': h, 'ax': round(float(ax)), 'ay': h, 'fl': int(xs[bot].min()), 'fr': int(xs[bot].max()), 'tx': tx, 'ty': ty})
+    if eyes[i]: o_ = 1 if a.outline else 0; meta[-1]['ex'] = round(eyes[i][0] + o_); meta[-1]['ey'] = round(eyes[i][1] + o_)
 if a.pick: idx = [int(v) for v in a.pick.split(',')]; outs = [outs[i] for i in idx]; meta = [meta[i] for i in idx]; nouts = [nouts[i] for i in idx] if nouts else []
 W = sum(o.shape[1] + 1 for o in outs); H = max(o.shape[0] for o in outs)
 atlas = np.zeros((H, W, 4), np.uint8); x = 0

@@ -41,6 +41,18 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh-->  asset
   reads height from brightness. URL switches: `?normals=gen` (default), `?normals=lum` (brightness for everything),
   `?normals=shape` (engine shape normals only), and `?view=normal` to see the normal buffer. Sprites, the moving
   slab included, stay flat-shaded, because the lit batch has no per-pixel normals.
+- **Figures under the lanterns.** The sprites take only a quarter of the key, bounce and lamp light on top of their
+  fill (`materialId({ receive: 0.25 })` in `main.js`), and the lit clamp is 0.9. At full share with the clamp at
+  0.65, a lantern drove every pale px of the kid (hair, skin, scarf) into one flat peach.
+- **The lantern** is the painted one from the props sheet, drawn by the swinging hanger kit (`bob.draw`). When it is
+  lit, its glass colour swaps to the lamp's warm tones and glows (emissive), and the iron stays dark against it.
+- **Gloamling eyes** come from the painting: `slice.py` finds the hot-pink px in each frame before the palette loses
+  them and stores `ex`/`ey`.
+- **Sky:** `bg.py --smooth` blurs the gradient (not the moon or cloud edges) before quantising, so the model's dither
+  no longer turns into dotted bands under the palette.
+- **Waiting on credits:** prompts for `thorns`, `bg_mid2`, `bg_mid3`, `gloam_rise`, `gloam_melt` and `hero_hurt` are in
+  `art/prompts/`, but they have not been generated yet (the Gemini project's prepaid credits ran out). `lantern.txt`
+  is there too, but the lantern from the props sheet is used instead.
 - The painted albedo already holds the night, so the ambient light is near neutral and cool. Night-level fill made
   it mud.
 

@@ -13,7 +13,7 @@ import { loadImg, loadAtlas, pixelAt } from './sprites.js';
 // ---- the painted art (Nano Banana 3 → tools/build.sh): backdrops, the ground swatch, props, the actors' atlases ---
 export const ART = Object.fromEntries(await Promise.all([
   ...['bg_sky', 'bg_far', 'bg_mid', 'ground'].map(async (n) => [n, await loadImg(n)]),
-  ...['hero_run8', 'hero_climb', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab'].map(async (n) => [n, await loadAtlas(n)]),
+  ...['hero_run8', 'hero_climb', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab', 'lantern'].map(async (n) => [n, await loadAtlas(n)]),
 ]));
 const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets/palette.json', import.meta.url))).json());
 // where the painted art's normals come from (A/B on the URL): gen = the normal maps Nano Banana 3 drew for each painting
@@ -302,5 +302,5 @@ export const ENV = withUrlEnv(STACK.apply(mergeEnv({
   lights: { wobble: 0.2, dither: 0.02 },
   grade: { dither: 0.04, ditherFar: 0 },
   frame: [0.012, 0.016, 0.026], toe: [0.02, 0.022, 0.03, 5], actorLight: [0.45, 0.47, 0.55],
-  litClamp: 0.65, emissiveGain: 0.5,
+  litClamp: 1.1, emissiveGain: 0.5,
 }, KEY)));

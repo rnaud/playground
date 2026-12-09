@@ -2,7 +2,7 @@
 import sys, argparse, numpy as np
 from PIL import Image
 ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('out'); ap.add_argument('h', type=int)
-ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default=''); ap.add_argument('--normals', default='', help='aligned normal map: cut and scaled the same, written next to out as *_n.png')
+ap.add_argument('--key', action='store_true'); ap.add_argument('--colors', type=int, default=96); ap.add_argument('--crop', default=''); ap.add_argument('--smooth', type=int, default=0, help='blur radius (output px) for a gradient whose painted dither turns to dotted bands under the palette'); ap.add_argument('--normals', default='', help='aligned normal map: cut and scaled the same, written next to out as *_n.png')
 a = ap.parse_args()
 im = Image.open(a.src).convert('RGB')
 if a.crop:
@@ -16,6 +16,12 @@ w = round(im.width * a.h / im.height)
 pre = np.dstack([rgb * al[..., None], al])
 sm = np.asarray(Image.fromarray((pre * 255).astype(np.uint8), 'RGBA').resize((w, a.h), Image.BOX)).astype(np.float32) / 255
 A = sm[..., 3]; c = sm[..., :3] / np.maximum(A[..., None], 1e-4)
+if a.smooth:   # a soft blur, kept off strong edges (the moon's rim, the cloud edges): flattens the dots, keeps the shapes
+    from PIL import ImageFilter
+    bl = np.asarray(Image.fromarray((c * 255).astype(np.uint8), 'RGB').filter(ImageFilter.GaussianBlur(a.smooth))).astype(np.float32) / 255
+    g = np.abs(np.diff(c.mean(-1), axis=0, prepend=c[:1].mean(-1))) + np.abs(np.diff(c.mean(-1), axis=1, prepend=c[:, :1].mean(-1)))
+    gs = np.asarray(Image.fromarray((np.clip(g * 4, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))).astype(np.float32) / 255
+    k = np.clip((gs - 0.25) / 0.3, 0, 1)[..., None]; c = bl * (1 - k) + c * k
 mag = (c[..., 0] - c[..., 1] > 0.08) & (c[..., 2] - c[..., 1] > 0.08)   # leftover key fringe -> the cool grey of the rock
 c[mag] = c[mag].min(-1, keepdims=True) * np.array([0.9, 1.0, 1.05]) if a.key else c[mag]
 lum = c.mean(-1, keepdims=True); c = np.clip(lum + (c - lum) * 1.15, 0, 1)
