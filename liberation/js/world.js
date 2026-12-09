@@ -29,4 +29,7 @@ export function nearestPlayer(x, y = 0) {
 }
 export const onScreen = (x, m = 10) => x > G.cam.x - m && x < G.cam.x + W + m;
 export function popup(x, y, text, c = '#ffe27a') { G.popups.push({ x, y, text, c, t: 0 }); }
-export function addScore(pl, n, x, y) { if (pl) pl.score += n; else for (const p of G.players) if (p.active) p.score += n; if (x != null) popup(x, y, String(n)); }
+// an extra life at 20 000, 60 000, then every 60 000
+const nextLife = s => s < 20000 ? 20000 : 60000 * Math.floor((s + 60000) / 60000);
+function give(p, n) { const before = p.score; p.score += n; if (p.score >= nextLife(before) && !p.out) { p.lives++; popup(p.x, p.y - 80, '1UP!', '#9fe29a'); G.onExtraLife?.(p); } }
+export function addScore(pl, n, x, y) { if (pl) give(pl, n); else for (const p of G.players) if (p.active) give(p, n); if (x != null) popup(x, y, String(n)); }

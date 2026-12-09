@@ -38,6 +38,7 @@ try {
     else if (cmd === 'tap') { await key('keydown', a); await sleep(60); await key('keyup', a); }
     else if (cmd === 'hold') { await key('keydown', a); await sleep(+b); await key('keyup', a); }
     else if (cmd === 'shot') { const c = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(outdir, a + '.png'), Buffer.from(c.data, 'base64')); console.log('shot', a); }
+    else if (cmd === 'save') { const r = await send('Runtime.evaluate', { expression: s.slice(5 + a.length + 1), awaitPromise: true, returnByValue: true }); const v = r.result?.value || ''; writeFileSync(join(outdir, a), Buffer.from(v.split(',')[1] || '', 'base64')); console.log('saved', a, v.length); }
     else if (cmd === 'eval') { const r = await send('Runtime.evaluate', { expression: s.slice(5), returnByValue: true }); console.log('eval', JSON.stringify(r.result?.value ?? r.exceptionDetails?.exception?.description)); }
   }
   const e = await send('Runtime.evaluate', { expression: `(document.getElementById('err')||{}).textContent`, returnByValue: true });

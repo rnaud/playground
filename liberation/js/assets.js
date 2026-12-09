@@ -1,7 +1,7 @@
 // Sprite atlases: <name>.png + <name>.json. Old sheets list frames in an array, new ones in a dict by name.
-import { G } from './world.js?v=3';
+import { G } from './world.js?v=4';
 export const S = {}, IMG = {};
-const V = 3;
+const V = 4;
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + src)); i.src = src; });
 function whiteOf(img) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;

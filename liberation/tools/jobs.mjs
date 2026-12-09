@@ -114,6 +114,11 @@ export function jobs(stage) {
     V('draisine', 'hurt', 'the rail car badly damaged: dented armour plates hanging off, glowing holes, smoking, sparks');
     V('draisine', 'wreck', 'the rail car destroyed: burnt black, turret blown off and lying on top, smoking, nobody in it');
   }
+  if (stage === 'empty') { // the Traction with nobody in it, so the game can seat Lucien or Josette in the window
+    for (const name of ['base', 'drive1', 'hurt'])
+      add(`${F}/traction_empty/${name}.png`, ['Edit the attached vehicle sprite. Redraw the SAME car at EXACTLY the same size and position, same art style, same colours, same mattresses, on the same flat magenta #FF00FF background.',
+        'Change only this: remove the driver completely. The car is empty: through the side windows you see only the dark grey interior and the back of an empty seat. No person, no arms, no gun.', NOMARK + ' ' + KEY].join('\n\n'), [`${F}/traction/${name}.png`], '16:9');
+  }
   if (stage === 'derived') {
     for (const id of Object.keys(CHARS)) for (let i = 0; i < 8; i++)
       add(`${F}/${id}/runup${i}.png`, ['Edit the attached running sprite. Redraw the SAME character in EXACTLY the same running pose, size and position on the same flat magenta #FF00FF background: keep the legs, feet, body and head exactly as they are.',

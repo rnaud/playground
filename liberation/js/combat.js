@@ -1,11 +1,11 @@
 // Bullets, thrown and fired projectiles, fire on the ground, and area blasts.
-import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=3';
-import { S, spr } from './assets.js?v=3';
-import { boom, impact, sparks, smoke, dust } from './fx.js?v=3';
-import { sfx } from './audio.js?v=3';
-import { hurtProp, propBox } from './props.js?v=3';
-import { TYPES } from './types.js?v=3';
-import { hitPlayer, playerBox } from './player.js?v=3';
+import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=4';
+import { S, spr } from './assets.js?v=4';
+import { boom, impact, sparks, smoke, dust } from './fx.js?v=4';
+import { sfx } from './audio.js?v=4';
+import { hurtProp, propBox } from './props.js?v=4';
+import { TYPES } from './types.js?v=4';
+import { hitPlayer, playerBox } from './player.js?v=4';
 
 export const isFoe = e => TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
 export const boxOf = e => TYPES[e.k].box(e);
@@ -19,7 +19,7 @@ export function blast(x, y, r, dmg, o = {}) {
     } else if (e.k === 'hostage' && Math.abs(e.x - x) < r) TYPES.hostage.free(e, o.by);
   }
   for (const p of [...G.props]) if (p.hp && !p.dead) { const b = propBox(p); const cx = Math.max(b.x0, Math.min(x, b.x1)), cy = Math.max(b.y0, Math.min(y, b.y1)); if (Math.hypot(cx - x, cy - y) < r) hurtProp(p, dmg, 'boom'); }
-  if (o.hurtsPlayers) for (const pl of G.players) if (pl.active && !pl.dead && Math.abs(pl.x - x) < r - 6 && Math.abs(pl.y - 20 - y) < r) hitPlayer(pl);
+  if (o.hurtsPlayers) for (const pl of G.players) if (pl.active && !pl.dead && Math.abs(pl.x - x) < r - 6 && Math.abs(pl.y - 20 - y) < r) hitPlayer(pl, o.src || 'blast');
 }
 export function updatePending() {
   for (const b of G.pendingBlasts) if (--b.t <= 0) { b.done = true; blast(b.x, b.y, b.r, b.dmg, { hurtsPlayers: false }); }
@@ -31,11 +31,12 @@ export function bullet(o) { G.bullets.push({ life: 80, dmg: 1, ...o }); }
 export function updateBullets() {
   for (const b of G.bullets) {
     b.life--; if (b.shell) b.vy += GRAV;
+    if (b.lane != null) b.y += (b.lane - b.y) * 0.22; // enemy MG rounds rise from the muzzle into the chest-height lane
     b.x += b.vx; b.y += b.vy;
     if (b.life <= 0 || b.x < G.cam.x - 30 || b.x > G.cam.x + W + 30 || b.y < -30) { b.dead = true; continue; }
     if (b.shell) {
       let hitP = null; for (const pl of G.players) if (pl.active && !pl.dead && overlap({ x0: b.x - 6, x1: b.x + 6, y0: b.y - 6, y1: b.y + 6 }, playerBox(pl))) hitP = pl;
-      if (b.y >= GROUND - 4 || hitP) { b.dead = true; boom(b.x, Math.min(b.y, GROUND - 4), 1.4); blast(b.x, b.y - 10, 34, 0, { hurtsPlayers: true }); }
+      if (b.y >= GROUND - 4 || hitP) { b.dead = true; boom(b.x, Math.min(b.y, GROUND - 4), 1.4); blast(b.x, b.y - 10, 34, 0, { hurtsPlayers: true, src: 'shell' }); }
       continue;
     }
     const bb = { x0: b.x - 3, x1: b.x + 3, y0: b.y - 2, y1: b.y + 2 };
@@ -47,7 +48,7 @@ export function updateBullets() {
       if (!b.dead) for (const p of G.props) if (p.hp && !p.d.blastOnly && overlap(bb, propBox(p))) { b.dead = true; hurtProp(p, b.dmg, 'gun'); impact(b.x, b.y); sfx.clank(); break; }
       if (!b.dead && b.y > GROUND) { b.dead = true; impact(b.x, GROUND); }
     } else {
-      for (const pl of G.players) if (pl.active && !pl.dead && overlap(bb, playerBox(pl))) { b.dead = true; hitPlayer(pl); break; }
+      for (const pl of G.players) if (pl.active && !pl.dead && overlap(bb, playerBox(pl))) { b.dead = true; hitPlayer(pl, b.src || 'bullet'); break; }
       if (b.y > GROUND) b.dead = true;
     }
   }
@@ -63,7 +64,9 @@ export function drawBullets() {
       ctx.fillStyle = c;
       if (Math.abs(b.vx) >= Math.abs(b.vy)) { ctx.fillRect(x - (b.vx > 0 ? len - 1 : 0), y - 1, len, th); ctx.fillStyle = '#fff'; ctx.fillRect(x + (b.vx > 0 ? -1 : 0), y - 1, 2, 2); }
       else { ctx.fillRect(x - 1, y - (b.vy < 0 ? 0 : len - 1), th, len); }
-    } else { ctx.fillStyle = '#ff5030'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ffe080'; ctx.fillRect(x - 1, y - 1, 2, 2); }
+    } else { // enemy rounds: big, outlined and trailed so you can read their lane
+      const d = Math.sign(b.vx) || 0; ctx.fillStyle = 'rgba(255,80,48,0.45)'; ctx.fillRect(x - d * 9 - (d > 0 ? 0 : 0), y - 1, 2, 2); ctx.fillRect(x - d * 6, y - 1, 2, 2);
+      ctx.fillStyle = '#1a1020'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#ff5030'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ffe080'; ctx.fillRect(x - 1, y - 1, 2, 2); }
   }
 }
 
@@ -73,9 +76,11 @@ TYPES.grenade = { // enemy stick grenade
     g.t++; g.vy += GRAV; g.x += g.vx; g.y += g.vy;
     const gy = propTop(g.x, g.y - 8);
     if (g.y >= gy && g.vy > 0) { g.y = gy; if (g.bounces++ < 1) { g.vy = -g.vy * 0.4; g.vx *= 0.6; sfx.clank(); } else g.fuse = (g.fuse || 0) + 1; }
-    let hit = g.fuse > 20;
-    for (const pl of G.players) if (pl.active && !pl.dead && overlap({ x0: g.x - 4, x1: g.x + 4, y0: g.y - 4, y1: g.y + 4 }, playerBox(pl))) hit = true;
-    if (hit) { g.dead = true; boom(g.x, g.y, 1); blast(g.x, g.y - 10, 34, 0, { hurtsPlayers: true }); }
+    // it lands, bounces once, then fizzes for half a second (time to step away) before it goes off
+    let hit = g.fuse > 30;
+    if (g.t > 12 && !g.bounces) for (const pl of G.players) if (pl.active && !pl.dead && overlap({ x0: g.x - 3, x1: g.x + 3, y0: g.y - 3, y1: g.y + 3 }, playerBox(pl))) hit = true;
+    if (g.fuse > 0 && g.fuse % 4 === 0) sparks(g.x, g.y - 8, 1, '#ffb040');
+    if (hit) { g.dead = true; boom(g.x, g.y, 1); blast(g.x, g.y - 10, 28, 0, { hurtsPlayers: true, src: 'grenade' }); }
   },
   draw(g) {
     const f = S.items.f[2]; const ctx = G.ctx;

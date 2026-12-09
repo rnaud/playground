@@ -1,9 +1,9 @@
 // Three missions: the streets of Montmartre, a Métro line under the city, and the quays of the Seine.
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop } from './world.js?v=3';
-import { IMG } from './assets.js?v=3';
-import { makeProp } from './props.js?v=3';
-import { sfx, startMusic } from './audio.js?v=3';
+import { G, W, GROUND, rnd, propTop } from './world.js?v=4';
+import { IMG } from './assets.js?v=4';
+import { makeProp } from './props.js?v=4';
+import { sfx, music, voice } from './audio.js?v=4';
 
 export const MISSIONS = [
   {
@@ -96,7 +96,7 @@ export function spawn(s) {
       ? { k: 'tank', x: s.x, y: GROUND + 2, hp: 320, max: 320 }
       : { k: 'draisine', x: s.x, y: GROUND + 2, hp: 260, max: 260 };
     Object.assign(b, { t: 0, st: 'enter', cd: 90, flash: 0, anim: 0 });
-    G.lockX = cam.x; G.boss = b; G.ents.push(b); sfx.alarm(); startMusic(true);
+    G.lockX = cam.x; G.boss = b; G.ents.push(b); sfx.alarm(); music('boss'); voice('danger');
     G.banner = { text: 'DANGER!', sub: s.type === 'tank' ? 'CHAR LOURD' : 'DRAISINE BLINDEE', t: 0, warn: true };
     return;
   }

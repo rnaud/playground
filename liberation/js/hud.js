@@ -1,13 +1,17 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=3';
-import { S, IMG, ui } from './assets.js?v=3';
-import { drawText, drawTextC, textWidth } from './font.js?v=3';
-import { WEAPONS } from './player.js?v=3';
-import { TYPES } from './types.js?v=3';
-import { p2Joined } from './input.js?v=3';
+import { G, W, H } from './world.js?v=4';
+import { S, IMG, ui } from './assets.js?v=4';
+import { drawText, drawTextC, textWidth } from './font.js?v=4';
+import { WEAPONS } from './player.js?v=4';
+import { TYPES } from './types.js?v=4';
+import { p2Joined } from './input.js?v=4';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
+function head(id, x, y) { // a life: the fighter's face from the portrait, in a little dark ring
+  const c = ctx(), f = S.portraits.f[id]; c.fillStyle = '#1a1020'; c.fillRect(x - 1, y - 1, 12, 12); c.fillStyle = id ? '#d04a3a' : '#3a6ad0'; c.fillRect(x, y, 10, 10);
+  c.drawImage(S.portraits.img, f.x + 2, f.y + 1, f.w - 4, f.w - 4, x, y, 10, 10);
+}
 function beret(x, y, c2) { const c = ctx(); c.fillStyle = '#1a1020'; c.fillRect(x - 1, y + 1, 12, 6); c.fillStyle = '#2c2c34'; c.fillRect(x, y + 2, 10, 4); c.fillRect(x + 2, y + 1, 6, 1); c.fillStyle = c2; c.fillRect(x + 1, y + 6, 8, 2); }
 
 function playerPanel(pl, right) {
@@ -24,7 +28,8 @@ function playerPanel(pl, right) {
   const arms = pl.veh ? 'AUTO' : pl.weapon === 'smg' ? '*' : String(pl.ammo);
   drawText(c, pl.veh ? 'AUTO' : wp.name.slice(0, 4), tx, 19, '#ffcf5c'); drawText(c, pl.veh ? '' : arms, tx + 28, 19, pl.weapon === 'smg' ? '#fff' : '#ff9a3a');
   drawText(c, 'MOLO', tx + 52, 19, '#ffcf5c'); drawText(c, String(pl.bombs), tx + 78, 19, '#fff');
-  for (let i = 0; i < Math.max(0, pl.lives); i++) beret(tx + i * 13, 31, pl.id ? '#d04a3a' : '#c03028');
+  for (let i = 0; i < Math.min(6, Math.max(0, pl.lives)); i++) head(pl.id, tx + i * 12, 30);
+  if (pl.lives > 6) drawText(c, 'x' + pl.lives, tx + 74, 33, '#fff');
   if (pl.veh) { const v = pl.veh, bw = 40; c.fillStyle = '#1a1020'; c.fillRect(tx + 50, 32, bw + 2, 5); c.fillStyle = '#4ac05a'; c.fillRect(tx + 51, 33, Math.round(bw * v.hp / v.max), 3); }
   if (pl.out && G.state === 'play') drawText(c, 'OUT', tx, 31, '#ff5030');
 }

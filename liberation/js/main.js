@@ -1,17 +1,17 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, three missions, Montmartre to the Seine.
-import { G, W, H, GROUND, propTop } from './world.js?v=3';
-import { loadAll, spr } from './assets.js?v=3';
-import { initAudio, startMusic, stopMusic, victoryTune, toggleMute } from './audio.js?v=3';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=3';
-import { TYPES } from './types.js?v=3';
-import { updateParts, drawParts, shadow } from './fx.js?v=3';
-import { updateProps, drawProps } from './props.js?v=3';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=3';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=3';
-import './enemies.js?v=3';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=3';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=3';
-import { drawTextC } from './font.js?v=3';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=4';
+import { loadAll, spr } from './assets.js?v=4';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=4';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=4';
+import { TYPES } from './types.js?v=4';
+import { updateParts, drawParts, shadow } from './fx.js?v=4';
+import { updateProps, drawProps } from './props.js?v=4';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=4';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=4';
+import './enemies.js?v=4';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=4';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=4';
+import { drawTextC } from './font.js?v=4';
 
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false; G.ctx = ctx;
@@ -22,7 +22,7 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
-const SHEETS = ['lucien', 'josette', 'soldier', 'sidecar', 'truck', 'traction', 'draisine', 'destr', 'items2', 'fire', 'portraits',
+const SHEETS = ['lucien', 'josette', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
   'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'boom2', 'smoke', 'dust', 'impact', 'muzzle'];
 const IMAGES = ['bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
 
@@ -36,6 +36,7 @@ function startGame(two) {
   G.players = [newPlayer(0, 60)]; if (two) G.players.push(newPlayer(1, 90));
   G.stats = { rescued: 0, kills: 0 };
   startMission(0);
+  voice(two ? 'josette' : 'lucien');
 }
 function startMission(i) {
   Object.assign(G, { ents: [], bullets: [], parts: [], popups: [], pendingBlasts: [], cam: { x: 0, y: 0 }, boss: null, lockX: null, state: 'play', flash: 0, quake: 0, hitstop: 0 });
@@ -43,16 +44,17 @@ function startMission(i) {
   const m = MISSIONS[i];
   G.banner = { text: m.name, sub: m.sub, t: 0 }; G.mstart = { ...G.stats };
   for (const p of G.players) Object.assign(p, { x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, weapon: p.weapon });
-  startMusic(false);
+  music(['m1', 'm2', 'm3'][i]); setRoom(!!m.dark); G.missionT = 0;
 }
+G.onExtraLife = () => sfx.coin();
 G.onBossDown = () => {
-  if (G.mi === MISSIONS.length - 1) { G.state = 'win'; T.win = 0; victoryTune(); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
-  else { G.state = 'clear'; T.clear = 0; }
+  if (G.mi === MISSIONS.length - 1) { G.state = 'win'; T.win = 0; music('win'); voice('win'); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
+  else { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
 };
 function joinP2() {
   setP2(true);
   const p = newPlayer(1, G.cam.x + 70); G.players.push(p);
-  G.banner = { text: 'JOSETTE REJOINT!', t: 0, small: true };
+  G.banner = { text: 'JOSETTE REJOINT!', t: 0, small: true }; voice('josette');
 }
 
 function updateCamera() {
@@ -69,7 +71,7 @@ function update() {
   poll();
   if (sys.mute) { sys.mute = false; toggleMute(); }
   if (mode === 'title') {
-    titleT++;
+    titleT++; music('title');
     if (titleT > 20 && IN[1].hit.start) startGame(true);
     else if (titleT > 20 && (IN[0].hit.start || IN[0].hit.fire || IN[0].hit.jump)) startGame(false);
     return;
@@ -81,24 +83,25 @@ function update() {
   const anyFire = IN[0].hit.fire || IN[0].hit.start || IN[1].hit.fire || IN[1].hit.start;
 
   if (G.state === 'play' && !G.players[1] && IN[1].hit.start) joinP2();
-  if (G.state === 'play' && G.players.every(p => p.out)) { G.state = 'over'; T.over = 0; T.cont = 600; stopMusic(); saveHi(); }
+  if (G.state === 'play' && G.players.every(p => p.out)) { G.state = 'over'; T.over = 0; T.cont = 600; music('over'); voice('over'); saveHi(); }
   if (G.state === 'over') {
-    T.over++; if (T.cont > 0) T.cont--;
+    T.over++; if (T.cont > 0) T.cont--; if (T.over === 150) voice('cont');
     if (T.over > 40 && T.cont > 0 && anyFire) { // insert coin: back in, score reset
       G.state = 'play';
       for (const p of G.players) Object.assign(p, { out: false, lives: 3, score: 0, dead: 0, x: G.cam.x + 70 + p.id * 30, y: -30, vy: 0, inv: 150, bombs: 10, weapon: 'smg' });
-      startMusic(!!G.boss);
+      music(G.boss ? 'boss' : ['m1', 'm2', 'm3'][G.mi]);
     } else if (T.cont <= 0 && T.over > 120) { mode = 'title'; titleT = 0; }
     return;
   }
-  if (G.state === 'clear') { if (++T.clear > 200) { G.state = 'tally'; T.tally = 0; const st = G.mstart; const bonus = (G.stats.rescued - st.rescued) * 500 + (G.stats.kills - st.kills) * 50; for (const p of G.players) if (!p.out) p.score += bonus; } }
+  if (G.state === 'clear') { if (++T.clear > 200) { G.state = 'tally'; T.tally = 0; const st = G.mstart; const bonus = (G.stats.rescued - st.rescued) * 500 + (G.stats.kills - st.kills) * 50; for (const p of G.players) if (!p.out) addScore(p, bonus); } }
   if (G.state === 'tally') { T.tally++; if (T.tally > 140 && anyFire) startMission(G.mi + 1); return; }
   if (G.state === 'win') { T.win++; if (T.win > 300 && anyFire) { mode = 'title'; titleT = 0; stopMusic(); } }
 
   updateCamera();
+  if (G.state === 'play' && ++G.missionT === 150) voice('go');
   while (G.spawns.length && G.spawns[0].at <= G.cam.x) spawn(G.spawns.shift());
   // a mission without a boss ends when its locked final wave is gone
-  if (G.state === 'play' && G.mission.final === 'wave' && G.lockX != null && !G.spawns.length && !G.ents.some(e => TYPES[e.k]?.enemy && !e.dying)) { G.state = 'clear'; T.clear = 0; stopMusic(); }
+  if (G.state === 'play' && G.mission.final === 'wave' && G.lockX != null && !G.spawns.length && !G.ents.some(e => TYPES[e.k]?.enemy && !e.dying)) { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
 
   for (const p of G.players) updatePlayer(p);
   for (const e of G.ents) {
@@ -127,6 +130,8 @@ function drawShadows() {
     else if (e.k === 'grenade' || e.k === 'molotov') shadow(e.x, e.y, 4, propTop(e.x, e.y - 4));
   }
 }
+// troops climbing out of a truck walk behind it until they come round its bonnet
+const behindTruck = e => e.behind && !e.behind.dead && !e.dying && e.x > e.behind.x - 92 && e.x < e.behind.x + 96;
 const isBack = e => { const t = TYPES[e.k]; return t?.back || t?.behindProps || t?.boss || e.k === 'hostage' || e.k === 'truck'; };
 function render() {
   if (mode === 'title') { drawTitle(titleT); return; }
@@ -134,9 +139,10 @@ function render() {
   drawProps(true);
   drawParts(false);
   drawShadows();
+  for (const e of G.ents) if (behindTruck(e)) TYPES[e.k].draw(e);
   for (const e of G.ents) if (isBack(e)) TYPES[e.k].draw(e);
   drawProps(false);
-  for (const e of G.ents) if (!isBack(e) && TYPES[e.k]?.draw && !(e.k === 'traction' && e.rider)) TYPES[e.k].draw(e);
+  for (const e of G.ents) if (!isBack(e) && !behindTruck(e) && TYPES[e.k]?.draw && !(e.k === 'traction' && e.rider)) TYPES[e.k].draw(e);
   for (const p of G.players) { if (p.veh) TYPES.traction.draw(p.veh); drawPlayer(p); }
   drawBullets(); drawParts(true);
   if (G.state === 'win' && T.win > 60) { const rise = Math.min(1, (T.win - 60) / 90); spr('items', 3, G.cam.x + W / 2 + 40, GROUND - 40 * rise + 10, false); }
@@ -150,7 +156,8 @@ function render() {
 
 let last = 0, acc = 0;
 function loop(t) {
-  acc += Math.min(100, t - last); last = t;
+  const k = window.__lib.speed || 1; // tests can fast-forward
+  acc += Math.min(100, t - last) * k; last = t;
   while (acc >= 1000 / 60) { update(); acc -= 1000 / 60; }
   render();
   requestAnimationFrame(loop);
@@ -162,7 +169,8 @@ window.__lib = {
   start(two = false) { startGame(two); }, mission(i) { startMission(i); },
   warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
   god() { for (const p of G.players) { p.god = true; p.inv = 0; } },
-  get p2() { return p2Joined; },
+  get p2() { return p2Joined; }, speed: 1, audio: () => audioState(),
+  record(ms) { return new Promise(ok => { const r = new MediaRecorder(tapMix()), ch = []; r.ondataavailable = e => ch.push(e.data); r.onstop = () => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(new Blob(ch, { type: r.mimeType })); }; r.start(); setTimeout(() => r.stop(), ms); }); },
 };
 
 setupTouch();

@@ -1,15 +1,29 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; two bosses: the Métro rail car and the tank at the Seine.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=3';
-import { S, spr } from './assets.js?v=3';
-import { boom, dust, smoke, sparks, debris, muzzle } from './fx.js?v=3';
-import { sfx, stopMusic } from './audio.js?v=3';
-import { TYPES } from './types.js?v=3';
-import { bullet, blast } from './combat.js?v=3';
-import { playerBox, hitPlayer } from './player.js?v=3';
-import { makeProp } from './props.js?v=3';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=4';
+import { S, spr } from './assets.js?v=4';
+import { boom, dust, smoke, sparks, debris, muzzle } from './fx.js?v=4';
+import { sfx, stopMusic, voice } from './audio.js?v=4';
+import { TYPES } from './types.js?v=4';
+import { bullet, blast } from './combat.js?v=4';
+import { playerBox, hitPlayer } from './player.js?v=4';
+import { makeProp } from './props.js?v=4';
 
-const fireAt = (x, y, vx, vy = 0) => { bullet({ mine: false, x, y, vx, vy, life: 260 }); sfx.enemyShot(); };
+// Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
+// jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
+export const LANE = GROUND - 42;
+export const fireBudget = () => 3 + G.mi + (G.players.filter(p => p.active && !p.out).length > 1 ? 2 : 0);
+const liveShots = () => G.bullets.reduce((n, b) => n + (!b.mine && !b.shell ? 1 : 0), 0);
+export const canFire = (extra = 0) => liveShots() + extra < fireBudget();
+// no point-blank shots from foot soldiers or vehicles: up close you get the chance to swing the baguette instead
+const pointBlank = (x, y) => G.players.some(p => p.active && !p.dead && !p.out && Math.abs(p.x - x) < 40 && Math.abs(p.y - 30 - y) < 50);
+const fireAt = (x, y, vx, vy = 0, src = '?', lane) => { if (!canFire() || (src !== 'tank' && src !== 'draisine' && pointBlank(x, y))) return false; bullet({ mine: false, x, y, vx, vy, life: 260, src, lane }); sfx.enemyShot(); G.dbg && (G.dbg.shots[src] = (G.dbg.shots[src] || 0) + 1); return true; };
+const flat = (e, dir, speed, src) => fireAt(e.x + dir * 30, LANE, dir * speed, 0, src);
+function aimed(e, P, speed, src) { // from a perch: straight at the player's chest
+  if (Math.abs(P.x - e.x) < 64) return false; // too close below the perch: hold fire
+  const x = e.x + e.face * 26, y = e.y - 40, dx = P.x - x, dy = (P.y - 34) - y, d = Math.hypot(dx, dy) || 1;
+  return fireAt(x, y, dx / d * speed, dy / d * speed, src);
+}
 
 // ---------- foot soldiers
 function soldierBox(e) { return { x0: e.x - 11, x1: e.x + 11, y0: e.y - 54, y1: e.y }; }
@@ -55,14 +69,15 @@ TYPES.soldier = {
       case 'gag': // eating, napping: wakes when you get close
         if (on && adx < 110) { e.st = 'alert'; e.t = 0; alertNear(e.x, 120); }
         break;
-      case 'alert': if (e.t === 1) { e.vy = -2.6; e.y -= 1; sfx.yelp(); } if (e.t > 34) { e.st = 'idle'; e.cd = rnd(6, 30); } break;
+      case 'alert': if (e.t === 1) { e.vy = -2.6; e.y -= 1; sfx.alert(); } if (e.t > 34) { e.st = 'idle'; e.cd = rnd(6, 30); } break;
       case 'idle':
         if (!on) break;
         if (--e.cd < 0) {
           const r = Math.random();
-          if (e.nade && adx > 60 && adx < 260) { e.st = 'throw'; e.t = 0; }
+          if (e.nade && adx > 80 && adx < 240 && !G.ents.some(g => g.k === 'grenade')) { e.st = 'throw'; e.t = 0; } // one grenade in the air at a time
           else if (!e.perch && (adx > 210 || (r < 0.28 && adx > 90))) { e.st = 'advance'; e.t = 0; e.targetX = P.x - e.face * rnd(110, 170); }
-          else { e.st = 'shoot'; e.t = 0; }
+          else if (G.frame - (G.lastVolley || -99) < 24 || !canFire(1) || (e.behind && !e.behind.dead && e.x > e.behind.x - 92)) e.cd = rnd(8, 20); // stagger: no two soldiers open fire together
+          else { e.st = 'shoot'; e.t = 0; G.lastVolley = G.frame; }
         }
         break;
       case 'advance': case 'retreat': {
@@ -72,7 +87,7 @@ TYPES.soldier = {
         break;
       }
       case 'shoot':
-        if (e.t === 24) { fireAt(e.x + e.face * 30, e.y - 38, e.face * 2.3); }
+        if (e.t === 28) { const ok = e.y < GROUND - 4 ? aimed(e, P, 1.8, 'sniper') : flat(e, e.face, 2.3, 'soldier'); if (!ok) e.t = 20; }
         if (e.t > 58) { e.st = 'idle'; e.cd = rnd(50, 110); }
         break;
       case 'throw':
@@ -97,7 +112,7 @@ TYPES.soldier = {
       case 'gag': return spr('soldier', e.gag + ((e.anim >> (e.gag === 'nap' ? 5 : 4)) % 2), e.x, e.y, fl, { white: w });
       case 'alert': return spr('soldier', 'alert', e.x, e.y, fl, { white: w });
       case 'advance': case 'retreat': return spr('enemy_run', Math.floor(e.anim / (e.st === 'retreat' ? 4 : 5)) % 6, e.x, e.y, (e.runFace || e.face) > 0, { white: w });
-      case 'shoot': return spr('soldier', e.t < 24 ? 'aim0' : e.t < 30 ? 'aim1' : e.t < 50 ? 'aim2' : 'aim0', e.x, e.y, fl, { white: w });
+      case 'shoot': spr('soldier', e.t < 28 ? 'aim0' : e.t < 34 ? 'aim1' : e.t < 50 ? 'aim2' : 'aim0', e.x, e.y, fl, { white: w }); if (e.y < GROUND - 4 && e.t < 28 && (e.t >> 2) % 2) glint(e.x + e.face * 26, e.y - 40); return;
       case 'throw': return spr('enemy_b', 0, e.x, e.y, fl, { white: w });
       case 'panic': return spr('enemy_b', 3, e.x, e.y, (e.pdir || 1) > 0, { white: w, dy: -Math.abs(Math.sin(e.t * 0.35)) * 4 });
       default: return spr('soldier', 'base', e.x, e.y, fl, { white: w });
@@ -115,7 +130,7 @@ TYPES.officer = {
     e.face = P.x < e.x ? -1 : 1;
     if (e.st === 'idle' && --e.cd < 0) { e.st = Math.random() < 0.35 ? 'order' : 'shoot'; e.t = 0; e.shots = 3; }
     if (e.st === 'order' && e.t > 50) { e.st = 'shoot'; e.t = 0; e.shots = 3; for (const o of G.ents) if (o.k === 'soldier' && o.st === 'idle') o.cd = Math.min(o.cd, 10); }
-    if (e.st === 'shoot') { if (e.t % 16 === 0 && e.shots-- > 0) fireAt(e.x + e.face * 30, e.y - 40, e.face * 2.8); if (e.shots <= 0 && e.t > 60) { e.st = 'idle'; e.cd = rnd(60, 120); } }
+    if (e.st === 'shoot') { if (e.t % 18 === 0 && e.shots > 0 && (e.y < GROUND - 4 ? aimed(e, P, 2.4, 'officer') : flat(e, e.face, 2.5, 'officer'))) e.shots--; if (e.shots <= 0 && e.t > 60) { e.st = 'idle'; e.cd = rnd(60, 120); } }
   },
   draw(e) {
     if (e.delay > 0) return; if (e.dying && e.dying > 80 && (e.dying >> 2) % 2) return;
@@ -138,13 +153,19 @@ TYPES.mg = {
   update(e) {
     e.t++; if (e.flash > 0) e.flash--; if (e.dying) { if (++e.dying > 30) e.dead = true; return; }
     const P = nearestPlayer(e.x); if (!P || !onScreen(e.x, 0)) return;
-    if (--e.cd < 0) { e.burst = 6; e.cd = 130; }
-    if (e.burst > 0 && e.t % 7 === 0) { e.burst--; fireAt(e.x - 26, e.y - 44 + (e.burst % 2), -3, 0.35 + rnd(-0.05, 0.05)); }
+    // a 36-frame wind-up (the gunner's barrel glints) before each 4-shot burst at chest height
+    if (--e.cd === 36) e.warn = 36;
+    if (e.warn > 0) e.warn--;
+    if (e.cd < 0) { e.burst = 4; e.cd = 150; }
+    if (e.burst > 0 && e.t % 8 === 0 && fireAt(e.x - 26, LANE, -2.8, 0, 'mg')) e.burst--;
     e.shooting = e.burst > 0;
   },
-  draw(e) { if (!e.dying) spr('soldier', e.shooting && (e.t % 7) < 3 ? 'aim1' : 'aim0', e.x + 6, e.y - 16, false, { white: e.flash > 0 && e.flash % 2 === 0 }); },
+  draw(e) { if (e.dying) return; spr('soldier', e.shooting && (e.t % 8) < 3 ? 'aim1' : 'aim0', e.x + 6, e.y - 16, false, { white: e.flash > 0 && e.flash % 2 === 0 }); if (e.warn > 0 && (e.warn >> 2) % 2) glint(e.x - 28, LANE); },
   behindProps: true,
 };
+
+// a pulsing glint where a gun is about to fire
+function glint(x, y) { const c = G.ctx, sx = Math.round(x - G.cam.x), sy = Math.round(y - G.cam.y); c.fillStyle = '#fff6c0'; c.fillRect(sx - 3, sy, 7, 1); c.fillRect(sx, sy - 3, 1, 7); c.fillStyle = '#ffffff'; c.fillRect(sx - 1, sy - 1, 3, 3); }
 
 // ---------- vehicles
 TYPES.sidecar = {
@@ -158,18 +179,24 @@ TYPES.sidecar = {
     }
   },
   update(e) {
+    if (e.delay > 0) { e.delay--; e.x = G.cam.x + W + 70; return; }
     e.t++; if (e.flash > 0) e.flash--;
     if (e.dying) { e.dying++; if (e.dying % 8 === 0 && e.dying < 120) smoke(e.x + rnd(-20, 20), e.y - 30, 0.8); if (e.dying > 200) e.dead = true; return; }
     const tx = G.cam.x + W - 120;
     if (e.x > tx + 2) { e.x -= 2.2; if (G.frame % 10 === 0) sfx.engine(); }
     else { e.x = Math.max(G.cam.x + W / 2, Math.min(tx, e.x + Math.sin(e.t * 0.03) * 0.6)); }
-    if (--e.cd < 0) { e.burst = 5; e.cd = 120; }
-    if (e.burst > 0 && e.t % 6 === 0) { e.burst--; const f = S.sidecar.f.fire; fireAt(e.x - (f.ax - (f.w - f.tx)) - 10, e.y - (f.ay - f.ty) + 6, -3.2, rnd(-0.05, 0.25)); }
+    if (--e.cd === 30) e.warn = 30;
+    if (e.warn > 0) e.warn--;
+    if (e.cd < 0) { e.burst = 4; e.cd = 150; }
+    const P = nearestPlayer(e.x); if (P && e.x <= tx + 2 && Math.abs(P.x - e.x) > 30) e.face = P.x < e.x ? -1 : 1; // turns to face you
+    if (e.burst > 0 && e.t % 7 === 0 && fireAt(e.x + (e.face || -1) * 30, e.y - 35, (e.face || -1) * 3, 0, 'sidecar', LANE)) e.burst--;
   },
   draw(e) {
-    if (e.dying) return spr('sidecar', 'wreck', e.x, e.y, false, { alpha: e.dying > 170 ? (200 - e.dying) / 30 : 1 });
+    if (e.delay > 0) return;
+    if (e.dying) return spr('sidecar', 'wreck', e.x, e.y, e.face > 0, { alpha: e.dying > 170 ? (200 - e.dying) / 30 : 1 });
     const key = e.burst > 0 && e.t % 6 < 3 ? 'fire' : (e.t >> 3) % 2 ? 'drive1' : 'base';
-    spr('sidecar', key, e.x, e.y + ((e.t >> 2) % 2), false, { white: e.flash > 0 && e.flash % 2 === 0 });
+    spr('sidecar', key, e.x, e.y + ((e.t >> 2) % 2), e.face > 0, { white: e.flash > 0 && e.flash % 2 === 0 });
+    if (e.warn > 0 && (e.warn >> 2) % 2) glint(e.x + (e.face || -1) * 31, e.y - 35);
   },
 };
 TYPES.truck = {
@@ -188,7 +215,7 @@ TYPES.truck = {
     const tx = e.stopX ?? G.cam.x + W - 100;
     if (e.st === 'enter') { e.x -= 1.6; if (G.frame % 12 === 0) { sfx.engine(); smoke(e.x + 86, e.y - 8, 0.5, true); } if (e.x <= tx) { e.st = 'unload'; e.t = 0; } }
     if (e.st === 'unload' && e.t % 40 === 20 && e.dropped < e.troops) {
-      e.dropped++; G.ents.push({ k: 'soldier', enemy: true, x: e.x + 70, y: e.y - 40, vy: -2.5, vx: 0, t: 0, anim: 0, hp: 1, face: -1, st: 'advance', targetX: e.x + 10 - e.dropped * 28, cd: 30, nade: e.dropped === 2 });
+      e.dropped++; G.ents.push({ k: 'soldier', enemy: true, x: e.x + 80, y: e.y - 46, vy: -2.2, vx: 0, t: 0, anim: 0, hp: 1, face: -1, st: 'advance', targetX: e.x - 112 - e.dropped * 26, cd: 30, nade: e.dropped === 2, behind: e }); // off the tailgate, then round behind the truck
       sfx.land();
     }
   },
@@ -225,17 +252,18 @@ TYPES.tank = {
       e.x += e.dir * (rage ? 0.7 : 0.45); if (e.x < minX) e.dir = 1; if (e.x > maxX) e.dir = -1;
       if (--e.cd <= 0) { e.st = Math.random() < 0.55 ? 'cannon' : 'mg'; e.ct = 0; e.cd = rage ? 95 : 140; }
       if (e.st === 'cannon') { e.ct++; if (e.ct === 24) { lobShell(e, e.x - 6, e.y - 102); e.recoil = 8; } if (e.ct > 40) e.st = 'fight'; }
-      if (e.st === 'mg') { e.ct++; if (e.ct % 6 === 0 && e.ct < 60) fireAt(e.x + 18, e.y - 46, -3.2, rnd(-0.1, 0.25)); if (e.ct > 70) e.st = 'fight'; }
+      if (e.st === 'mg') { e.ct++; if (e.ct > 20 && e.ct % 8 === 0 && e.ct < 70) fireAt(e.x + 18, e.y - 46, -3, 0, 'tank', LANE); if (e.ct > 80) e.st = 'fight'; }
       if (e.recoil > 0) e.recoil--;
       if (e.t % 4 === 0) smoke(e.x + 190, e.y - 70, 0.3, true);
       if (rage && e.t % 6 === 0) smoke(e.x + rnd(80, 160), e.y - rnd(80, 100), rnd(0.6, 1));
-      for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x + 14, x1: e.x + 190, y0: e.y - 60, y1: e.y })) hitPlayer(p);
+      for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x + 14, x1: e.x + 190, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram');
     }
   },
   draw(e) {
     const fire = e.st === 'cannon' && e.ct >= 24 && e.ct < 32, i = e.dying ? 2 : fire ? 1 : (e.hp < e.max * 0.4 ? 2 : 0);
     const rearX = e.x + 200 + (e.recoil > 0 ? 3 : 0);
     spr('tank', i, rearX, e.y, false, { anchor: 'rear', white: e.flash > 2 ? 0.35 : 0, dark: e.dying > 120 });
+    if (!e.dying && e.st === 'mg' && e.ct <= 20 && (e.ct >> 2) % 2) glint(e.x + 16, e.y - 46);
   },
   shadow: e => [e.x + 104, 104],
 };
@@ -251,16 +279,17 @@ TYPES.draisine = {
     e.x += e.dir * (rage ? 1 : 0.6); if (e.x < minX) e.dir = 1; if (e.x > maxX) e.dir = -1;
     if (--e.cd <= 0) { e.st = pick(rage ? ['cannon', 'mg', 'troops'] : ['cannon', 'mg', 'mg']); e.ct = 0; e.cd = rage ? 100 : 150; }
     e.ct = (e.ct || 0) + 1;
-    if (e.st === 'cannon' && e.ct === 22) { lobShell(e, e.x - 70, e.y - 104); muzzle(e.x - 92, e.y - 104, 'l', true, 8); }
-    if (e.st === 'mg' && e.ct % 7 === 0 && e.ct < 63) { fireAt(e.x - 92, e.y - 52, -3.3, rnd(-0.05, 0.3)); muzzle(e.x - 92, e.y - 52, 'l', false, 4); }
+    if (e.st === 'cannon' && e.ct === 22) { lobShell(e, e.x - 80, e.y - 95); }
+    if (e.st === 'mg' && e.ct > 20 && e.ct % 8 === 0 && e.ct < 72 && fireAt(e.x - 97, e.y - 56, -3, 0, 'draisine', LANE)) muzzle(e.x - 97, e.y - 56, 'l', false, 4);
     if (e.st === 'troops' && e.ct === 10) { for (let i = 0; i < 2; i++) G.ents.push({ k: 'soldier', enemy: true, x: e.x - 20 + i * 30, y: e.y - 120, vy: -3, vx: 0, t: 0, anim: 0, hp: 1, face: -1, st: 'advance', targetX: e.x - 140 - i * 40, cd: 30 }); }
     if (e.ct > 70) e.st = 'fight';
     if (rage && e.t % 7 === 0) { smoke(e.x + rnd(-60, 60), e.y - rnd(80, 110), rnd(0.5, 0.9)); if (Math.random() < 0.3) sparks(e.x + rnd(-60, 60), e.y - rnd(30, 90), 3); }
-    for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 90, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p);
+    for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 84, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram'); // only touches you once you're pinned to the screen edge
   },
   draw(e) {
     const key = e.dying ? (e.dying > 120 ? 'wreck' : 'hurt') : e.st === 'cannon' && e.ct >= 22 && e.ct < 30 ? 'fire' : e.hp < e.max * 0.4 ? 'hurt' : 'base';
     spr('draisine', key, e.x, e.y + ((e.t >> 3) % 2 && !e.dying ? 1 : 0), false, { white: e.flash > 2 ? 0.35 : 0, dark: e.dying > 120 && key !== 'wreck' });
+    if (!e.dying && e.st === 'mg' && e.ct <= 20 && (e.ct >> 2) % 2) glint(e.x - 98, e.y - 56);
   },
   shadow: e => [e.x, 100],
 };
@@ -290,7 +319,7 @@ TYPES.item = {
     if (it.t > 900) it.dead = true;
   },
   take(it, p) {
-    it.dead = true; sfx.pickup();
+    it.dead = true; sfx.pickup(); if (['heavy', 'shotgun', 'rocket', 'bombs'].includes(it.type)) voice(it.type);
     const WEAP = { heavy: 200, shotgun: 30, rocket: 15 };
     if (WEAP[it.type]) { p.weapon = it.type; p.ammo = WEAP[it.type]; G.banner = { text: { heavy: 'MITRAILLEUSE!', shotgun: 'FUSIL A POMPE!', rocket: 'BAZOOKA!' }[it.type], t: 0, small: true }; }
     if (it.type === 'bombs') { p.bombs += 10; popup(it.x, it.y - 30, 'MOLOTOV +10', '#9fe29a'); }
