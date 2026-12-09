@@ -1,18 +1,18 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, three missions, Montmartre to the Seine.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=5';
-import { loadAll, spr } from './assets.js?v=5';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=5';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=5';
-import { TYPES } from './types.js?v=5';
-import { updateParts, drawParts, shadow } from './fx.js?v=5';
-import { updateProps, drawProps } from './props.js?v=5';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=5';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=5';
-import './enemies.js?v=5';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=5';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=5';
-import { drawTextC } from './font.js?v=5';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=5';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=6';
+import { loadAll, spr } from './assets.js?v=6';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=6';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=6';
+import { TYPES } from './types.js?v=6';
+import { updateParts, drawParts, shadow } from './fx.js?v=6';
+import { updateProps, drawProps } from './props.js?v=6';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=6';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=6';
+import './enemies.js?v=6';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=6';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=6';
+import { drawTextC } from './font.js?v=6';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=6';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.

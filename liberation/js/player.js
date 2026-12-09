@@ -1,12 +1,12 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=5';
-import { S, spr } from './assets.js?v=5';
-import { dust, muzzle, shell, boom, smoke, sparks } from './fx.js?v=5';
-import { sfx, voice } from './audio.js?v=5';
-import { IN } from './input.js?v=5';
-import { TYPES } from './types.js?v=5';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=5';
-import { makeProp } from './props.js?v=5';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=6';
+import { S, spr } from './assets.js?v=6';
+import { dust, muzzle, shell, boom, smoke, sparks } from './fx.js?v=6';
+import { sfx, voice } from './audio.js?v=6';
+import { IN } from './input.js?v=6';
+import { TYPES } from './types.js?v=6';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=6';
+import { makeProp } from './props.js?v=6';
 
 const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown', 'runup0', 'runup1', 'runup2', 'runup3', 'runup4', 'runup5', 'runup6', 'runup7']);
 export const WEAPONS = {

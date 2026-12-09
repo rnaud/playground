@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd } from './world.js?v=5';
-import { S } from './assets.js?v=5';
-import { sfx } from './audio.js?v=5';
+import { G, GROUND, GRAV, rnd } from './world.js?v=6';
+import { S } from './assets.js?v=6';
+import { sfx } from './audio.js?v=6';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 export function boom(x, y, big = 1, quiet = false) {

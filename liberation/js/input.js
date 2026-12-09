@@ -1,5 +1,5 @@
 // Per-player input: keyboard (shared), gamepads 0/1, and on-screen touch controls for player 1.
-import { initAudio } from './audio.js?v=5';
+import { initAudio } from './audio.js?v=6';
 const raw = new Set();
 const ACTIONS = ['left', 'right', 'up', 'down', 'fire', 'jump', 'bomb', 'start'];
 const K1 = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyZ: 'fire', KeyJ: 'fire', KeyX: 'jump', KeyK: 'jump', Space: 'jump', KeyC: 'bomb', KeyL: 'bomb', Enter: 'start', Digit1: 'start' };

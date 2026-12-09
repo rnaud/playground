@@ -1,9 +1,9 @@
 // Three missions: the streets of Montmartre, a Métro line under the city, and the quays of the Seine.
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop } from './world.js?v=5';
-import { IMG } from './assets.js?v=5';
-import { makeProp } from './props.js?v=5';
-import { sfx, music, voice } from './audio.js?v=5';
+import { G, W, GROUND, rnd, propTop } from './world.js?v=6';
+import { IMG } from './assets.js?v=6';
+import { makeProp } from './props.js?v=6';
+import { sfx, music, voice } from './audio.js?v=6';
 
 export const MISSIONS = [
   {
