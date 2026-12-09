@@ -10,6 +10,7 @@ import { CHARACTERS, restyle, vary } from './characters.js';
 import { MONSTERS } from './monsters.js';
 import { hash, util, MATERIALS, OVERLAYS } from './texgen.js';
 import { COAST_DEF } from './waker-world.js';
+import { ISLES_DEF } from './waker-isles.js';
 import { BIOMES, buildOutdoor, buildIndoor } from './worldgen.js';
 
 const { sstep } = util;
@@ -36,6 +37,8 @@ function world(def) {
       seed, rnd: (i) => hash(i, 77, seed),
       /** Where the player starts, for a world that works it out as it is built. */
       spawnAt(x, z, yaw = 0) { spawn = [x, z, yaw]; },
+      /** How far the world reaches from the middle (the player is put back at the start beyond it); terraces set it themselves. */
+      extent(h) { half = h; },
       /** Add raw geometry with a texture. opt.ao: [y0, y1] range for the darker base, opt.double for cutouts. */
       add(geometry, spec, opt = {}) {
         geometry.computeBoundingBox(); const b = geometry.boundingBox, ao = opt.ao || [b.min.y, b.max.y];
@@ -286,6 +289,7 @@ const pathTo = (pts, r0, r1) => (x, z) => { let d = 1e9; for (let i = 0; i < pts
 
 export const WORLDS = {
   waker_coast: world(COAST_DEF),
+  waker_isles: world(ISLES_DEF),
   village: world({
     label: 'Village green', style: 'sm64', sky: 0x7db4e8, fog: [90, 260], lighting: 'camera', view: [[40, 48, 82], [0, 3, 0]], spawn: [-2, 6, 0.3],
     light: { sun: [1, 1, 0.96], shade: [0.42, 0.44, 0.58] },

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { CLIPS } from '../texgen/anim.js';
 import { sprongEngine, retarget, makeClip } from '../texgen/sprong.js';
-import { PLACES, VILLAGERS, route, zoneOf } from './coast.js';
+import { PLACES, VILLAGERS, route, zoneOf, WORLD, island, setIsland, newSeed } from './coast.js';
 import { MODELS, DEFAULT_MODEL, GATHER, PACE, STATS, pace, makePlanner, hasWebGPU, placeFor, performOf } from './planner.js';
 import { tradeDay, tidyDayPlan, entryAt, propOf, HOME_AT } from './day.js';
 import { makeVoice } from './voice.js';
@@ -18,6 +18,7 @@ import { buildProp, tidyProp } from './props.js';
 import { reverses, chip, verdictOf, EVE, SCENARIOS, scenarioFor, jobOf, newEvening, standing, isCold, attends, feuding, applyLine, deliverable, deliver, pickUp, judgeMessages, options as eveOptions, facts as eveFacts, scoreEvening, welcome } from './eve.js';
 
 const $ = (id) => document.getElementById(id), T = window.__texgen, Q = new URLSearchParams(location.search);
+if (T.state.asset === WORLD) setIsland(T.state.wseed); // the bigger island round the coast: its walk graph is how people get about
 const DAWN = 6, DUSK = 22, HOUR = EVE.HOUR; // seconds of real time per village hour by day (the evening from 14:00 to dusk at 19:00 is about 17 minutes); the night goes by eight times faster. DUSK here is bedtime; the gathering is at EVE.DUSK
 const STORE = 'village-life-v4', wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clock = { day: 1, hour: EVE.START, speed: 1, started: false };
@@ -141,7 +142,7 @@ function propFor(p, a, entry, ry) {
   const reach = 0.3 + mesh.userData.depth; // within arm's length
   mesh.position.set(a.x + Math.sin(ry) * reach, a.y, a.z + Math.cos(ry) * reach); mesh.rotation.y = ry + Math.PI; T.scene.add(mesh); // facing them
 }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ eve: game.on ? game.st : null, hour: clock.hour, day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ isle: island()?.seed ?? null, eve: game.on ? game.st : null, hour: clock.hour, day: clock.day, model: mind.model, event: today.event, plan: days.plan, past: today.past || '', pastNeeds: today.pastNeeds || [], quest: quest.ask ? { from: quest.from.id, to: quest.to.id, ask: quest.ask, done: quest.done } : { done: quest.done }, people: Object.fromEntries(people.map((p) => [p.id, { history: p.history.slice(-5), memory: p.memory || [], lore: p.lore || '' }])) })); } catch (e) { /* storage full or off */ } };
 
 // ---- every motion is made from words: one clip per distinct description, shared by everyone who does it
 const clipName = (words) => 'life:' + words, promptFor = (words) => `a person ${words}`; // the model was trained on plain descriptions of a person, so the words are phrased as one
@@ -207,7 +208,7 @@ function act(p, a, dt, ctx) {
   else if (!p.entry || clock.hour >= p.entry.until) begin(p, p.coming || nextUp(p)); // what someone asked of them, else the next step of their day
   const entry = p.entry; if (!night && !entry) { p.state = 'idle'; return { speed: 0, clip: moving(p, BODY.stand) }; } // just up, making up their mind
   const to = spot(p, entry ? entry.place : 'home', entry); if (p.thing && p.thing.entry !== entry) propFor(p, a, null, 0); // moving on: what they were working at is cleared away
-  if (p.reroute) { p.reroute = false; p.walking = 0; p.way = route(zoneOf(a.y), to.zone).map(([x, z]) => ({ x: x + (p.i - 3) * 0.3, z })); } // somewhere new to be: work out the way there from where they are
+  if (p.reroute) { p.reroute = false; p.walking = 0; p.way = (island() ? route(a, to) : route(zoneOf(a.y), to.zone)).map(([x, z]) => ({ x: x + (p.i - 3) * 0.3, z })); } // somewhere new to be: work out the way there from where they are
   const next = p.way[0] || to, dx = next.x - a.x, dz = next.z - a.z, far = Math.hypot(dx, dz);
   const pace = Math.min(2.2, Math.max(0.5, motions.stride * (a.fig?.R.L || 0.8))); // metres a second for this body, so the feet do not slide
   if (p.way.length && far < 0.7) { p.way.shift(); p.walking = 0; return { speed: pace, yaw: a.yaw, clip: moving(p, BODY.walk) }; }
@@ -564,6 +565,12 @@ function startEvening(n) {
   today.event = { title: sc.title, what: sc.what, place: sc.place, hour: EVE.DUSK, day: clock.day, prop: sc.prop, eve: sc.id, needs: sc.jobs.map((j) => ({ who: j.who, thing: j.thing, action: j.action, prop: j.prop, state: 'todo', by: null })) };
 }
 const setSpeed = (s) => { clock.speed = s; for (const o of document.querySelectorAll('#lifeSpeed button')) o.classList.toggle('on', +o.dataset.speed === s); };
+/** Live on another island from now on: the world is rebuilt for its number (the seven come back with it: adopt finds them) and the address remembers it.
+ *  The full path is written because this page's <base> would send a bare #hash to texgen/. */
+function newIsland(seed) {
+  const on = T.walk.on; setIsland(seed); T.state.wseed = seed; T.setAsset(WORLD); if (on) T.setWalk(true);
+  history.replaceState(null, '', `${location.pathname}${location.search}#asset=${WORLD}&wseed=${seed}`); adopt();
+}
 /** Everyone back to the start of an evening: nothing in hand, nobody on their way anywhere, each at their afternoon's work. */
 function resetWorld() {
   if (talk.open) closeTalk(); $('lifeEnd').hidden = true; game.card = false; quest.ask = ''; showQuest();
@@ -577,6 +584,7 @@ function nextEvening() {
   if (e) { today.past = `${e.title}${r ? ` (the visitor's evening: ${r.rating.toLowerCase()})` : ''}. ${outcome().replace(/Not ready (yet|in time)/, 'Never ready')}`; today.pastNeeds = (e.needs || []).map((n) => ({ ...n, title: e.title }));
     for (const p of people) { const a = game.st?.att[p.id]; if (a >= 2 || a <= -2) p.memory = [...(p.memory || []), a >= 2 ? `At ${e.title} the visitor treated you well, and you liked them for it.` : `At ${e.title} the visitor was rude to you, and you have not forgotten it.`].slice(-3); } }
   clock.day++; clock.hour = EVE.START; days.plan = null; for (const p of people) p.log = [];
+  if (island()) newIsland(newSeed()); // a new evening, a new island round the old village
   startEvening(scenarioFor(clock.day)); resetWorld(); greetEve(); save(); modelDay();
 }
 /** The same evening again, from the start, as if it had not happened. */
@@ -726,7 +734,7 @@ $('lifeTalkClose').onclick = closeTalk; $('lifeTalkSend').onclick = () => { sayT
   const Hear = window.SpeechRecognition || window.webkitSpeechRecognition, mic = $('lifeTalkMic');
   if (!Hear) mic.hidden = true; else mic.onclick = () => { const r = new Hear(); r.lang = 'en-US'; r.interimResults = false; mic.classList.add('on'); r.onresult = (e) => sayTo(e.results[0][0].transcript); r.onend = r.onerror = () => mic.classList.remove('on'); r.start(); };
 }
-$('lifeReset').onclick = () => { localStorage.removeItem(STORE); location.reload(); };
+$('lifeReset').onclick = () => { localStorage.removeItem(STORE); if (island()) history.replaceState(null, '', `${location.pathname}${location.search}#asset=${WORLD}&wseed=${newSeed()}`); location.reload(); }; // starting over rolls a new island too
 requestAnimationFrame(tick);
 prepare().catch((e) => gate.fail(e));
 window.__village = { eve: eveHooks(), game, clock, people, days, nextUp, awake, tradeOf, planPeople, STATS, TIMES, nudge, outcome, news, quest, askErrand, gossip, chatter, today, planDay, arrive, motions, mind, voice, talk, gate, buildProp, THREE, openTalk, closeTalk, sayTo, turn, setVoice, PLACES, BODY };

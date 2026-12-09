@@ -279,3 +279,20 @@ test('asking someone to act something out is understood as a movement, and askin
   assert.equal(performOf('come to the jetty'), null);
   assert.equal(performOf('Will you see to the lantern poles before dusk?', 'the lantern poles'), null);
 });
+
+test('on Gullwind Isles the same places are reached over the island walk graph, and the rest of the island too', async () => {
+  const { setIsland, island } = await import('../coast.js');
+  const plan = setIsland(4044); assert.equal(island(), plan);
+  try {
+    for (const [a, b] of [['cottage', 'lookout'], ['jetty', 'hilltop'], ['lookout', 'jetty'], ['oldtree', 'flowers']]) {
+      const A = PLACES[a], B = PLACES[b], y = (P) => (P.zone === 'high' ? 7.6 : P.zone === 'dock' ? 0.56 : 1.6);
+      const way = route({ x: A.at[0], y: y(A), z: A.at[1] }, { x: B.at[0], y: y(B), z: B.at[1], zone: B.zone });
+      assert.ok(way.length > 0 && way.every((p) => p.length === 2), `${a} to ${b}`);
+      assert.ok(way.every(([x, z]) => Math.hypot(x, z) < 34), `${a} to ${b} stays in the old village`);
+    }
+    const quay = plan.places.find((q) => q.id === 'quay'), there = route({ x: -6.6, y: 1.6, z: 6.6 }, { x: quay.at[0], y: quay.y, z: quay.at[1] });
+    assert.ok(there.length > 3 && Math.hypot(...there[there.length - 1]) > 30, 'out to the harbour');
+    assert.equal(zoneOf(7.6, -3.2, -9.2), 'high'); assert.match(zoneOf(1.6, quay.at[0], quay.at[1]), /^(harbour|market):1\.6$/);
+    assert.deepEqual(route('low', 'high').length, 4); // the coast's own way still works by zone
+  } finally { setIsland(null); }
+});

@@ -1,7 +1,19 @@
 // The village is Gullwind Coast, texgen's Wind Waker study island, exactly as texgen builds it: nothing is added to
-// the world. This file only says who its seven people are, where on the island things happen, and how to get from
-// one part of it to another (the meadow, the hill reached by the graded path, and the jetty down at the water).
+// the world. Since Gullwind Isles (texgen/waker-isles.js) it is the old core of a much bigger island made from a number;
+// the seven people and their places are still the core's, and the rest of the island is there to walk to.
+// This file says who the seven are, where things happen, and how to get from one place to another: over the island's
+// walk graph when there is one (texgen/isles-plan.js), else over the coast's three parts (meadow, hill, jetty).
 import { COAST_ROUTE } from '../texgen/waker-world.js';
+import { planIsles } from '../texgen/isles-plan.js';
+
+/** The world the village lives in, and how a number becomes an island. */
+export const WORLD = 'waker_isles';
+export const newSeed = () => 1 + Math.floor(Math.random() * 99999);
+let ISLAND = null;
+/** The island being lived on (a plan from planIsles), or null on the plain coast. */
+export const island = () => ISLAND;
+/** Live on the island made from this number (null: the plain coast). Returns its plan. */
+export function setIsland(seed) { ISLAND = seed == null ? null : typeof seed === 'object' ? seed : planIsles(seed); return ISLAND; }
 
 /** Where things happen. at: where someone stands to be "at" the place; ry: the way they face there; zone: which part of the island; spread: how far apart people stand. */
 export const PLACES = {
@@ -30,10 +42,17 @@ export const VILLAGERS = [
 ];
 
 const R = COAST_ROUTE.map(([x, , z]) => [x, z]), RAMP = [R[3], R[4], R[5], R[6]], JETTY = [[2, 20], [2, 27]];
-/** Which part of the island a height belongs to. */
-export const zoneOf = (y) => (y > 7 ? 'high' : y > 1.95 ? 'ramp' : y < 1.2 ? 'dock' : 'low');
-/** The points to walk through, in order, to get from one part of the island to another (the destination itself is not included). */
+const inCore = (x, z) => Math.hypot(x, z) < 27;
+/** Which part of the island a height belongs to: in the old village, its high ground, the ramp, the meadow or the jetty; given x and z on the
+ *  bigger island, outside the old village, the district it is in ('harbour', 'fields', ...) with its level ('fields:3.2'). */
+export const zoneOf = (y, x, z) => (x != null && ISLAND && !inCore(x, z) ? `${ISLAND.districtAt(x, z)}:${ISLAND.levelAt(x, z).y ?? 'sea'}` : y > 7 ? 'high' : y > 1.95 ? 'ramp' : y < 1.2 ? 'dock' : 'low');
+/** The points to walk through, in order, to get from one place to another (the destination itself is not included).
+ *  Zones ('low', 'high', 'ramp', 'dock'): the coast's own three-part way. Spots ({ x, y, z }): over the island's walk graph, as [x, z] pairs. */
 export function route(from, to) {
+  if (typeof from === 'object' && from) {
+    if (ISLAND) return ISLAND.route(from, to).map(([x, , z]) => [x, z]);
+    return route(zoneOf(from.y), to.zone || zoneOf(to.y ?? 1.6));
+  }
   if (from === to) return [];
   if (from === 'ramp') return to === 'high' ? [R[5], R[6]] : [R[3], ...route('low', to)];
   if (from === 'low') return to === 'high' ? RAMP.slice() : JETTY.slice();

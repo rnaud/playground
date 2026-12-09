@@ -289,3 +289,15 @@ The picture itself is cheap (about 0.3 ms a frame, 252 draw calls, 47k triangles
 ## Standing on the ground
 
 A villager placed in front of you stands on the surface nearest your own height (`groundNear`), not on a layer buried under it. Walking only follows the ground within half a metre, so someone placed on a buried layer would stay inside the ground for good; as a safety net, twice a second anyone with a walkable surface just above their feet is lifted onto it (`unbury`).
+
+## Gullwind Isles (`#asset=waker_isles&wseed=N`)
+
+The village now opens on a generated island round the old coast (see `texgen/WIND_WAKER.md`, "Gullwind Isles").
+
+- **Choosing the island.** `index.html` uses the island number the saved day was lived on (`isle` in `village-life-v4`), or a new random one. `#asset=waker_coast` still opens the plain coast.
+- **Changing the island.** A new evening and Start over each roll a new island. `life.js` `newIsland()` rebuilds the world with `T.setAsset`, and the seven islanders come back with it.
+- **Getting about.**
+  - `coast.js` `setIsland(seed)` loads the plan.
+  - `route(from, to)` with spot objects (`{x,y,z}`) walks the island's walk graph. With zone names, or with no island, it falls back to the coast's three zones.
+  - `zoneOf(y, x, z)` names `district:level` outside the old village and `low`/`high`/`dock` inside it.
+  The named places and the seven villagers are where they always were, in the middle.

@@ -141,3 +141,36 @@ The [coastal cast study](CAST.md) adds eight original silhouette families, sixte
 Twelve facial moods and eleven matching gestures now accompany greeting, conversation and listening. Seven coastal residents share six body families and react to the player and one another. Expression and cast workshop visits preserve current-world progress; the earlier rebuild limitation still applies to changing worlds or seeds. Facial shading is per actor even when materials are shared. The [visual study](studies/wind-waker/#cast) includes the cast comparison and continuous performance recording.
 
 The subsequent torso audit decodes six original neutral-pose body meshes and samples their cross-sections. It corrects the too-high waist and overlapping, elliptical torso/pelvis construction in all coastal figures, including the earlier Mariner and Islander. See the [torso findings and measurements](CAST.md#torso-correction-why-the-first-pass-looked-inflated).
+
+## Gullwind Isles: a generated island round the coast (8 December)
+
+`#asset=waker_isles&wseed=N` builds a seeded island of 160–230 m with the hand-made Gullwind Coast (`waker_coast`, unchanged) at its middle. With no `wseed`, a random one is picked and written into the address.
+
+- `isles-plan.js` is pure data and needs no three.js. `planIsles(seed)` is deterministic. It has three random streams: layout, buildings and dressing.
+  - Layout: an outline that follows the core coast across the bay, then terraces (a headland with one or two tiers, field shelves) with graded ramps, the cove, and an islet with a footbridge.
+  - Buildings: frontage along streets, hamlets, and specials (a long quay with jetties, the market ring, the green, a windmill, a lighthouse and a beacon).
+  - Dressing: trees, rocks, boats, stalls, lamps and so on.
+- The plan's districts:
+  - `core`, `harbour`, `market`, `green`, `cove`, `fields`, `orchard`, `headland` and `islet`;
+  - 120–250 homes, each with a door;
+  - workplaces tagged with trades from `TRADES`, and gathering places;
+  - a walk graph (nodes `{id,x,y,z,kind}`, edges `[a,b,len]`, `spawn`);
+  - a 0.5 m height grid (`heights {x0,z0,step,n,data}`) with `heightAt(x,z)`, plus `route(from,to)` and `nearestNode`.
+- `planData(p)` is the JSON-safe export.
+- `validatePlan(p)` checks the plan:
+  - every edge can be walked (no step over 0.5 m per 0.5 m, nothing in the way);
+  - every home and place can be reached from the spawn, and every district has somewhere to be;
+  - the home count is within range.
+  If a seed fails, it is retried with the next attempt; seeds 1–100 all pass within 7 attempts.
+- `waker-isles.js` builds the world.
+  - The core's own build runs through a proxy that batches its statics.
+  - New ground is drawn as cliffs, quay walls, beaches and terraces. Roads and ramps are ribbons; the bridge and the jetties are built from parts.
+  - Buildings and props are made by `waker-isles-models.js`: 12 house kinds with swept roofs, plus boats, a windmill, a lighthouse, a beacon, stalls, carts, fences, lamps, haystacks, beehives, fruit trees and more. Their colours come from a palette picked per seed.
+  - Everything merges by material and 64 m chunk: about 310–320 draw calls in an aerial of the whole island, 150–230 at ground level, and 140–165k triangles (people excluded).
+- `tests/isles.test.mjs` covers:
+  - the core matching `waker-world.js`;
+  - determinism;
+  - reachability over 16 seeds;
+  - the height grid;
+  - routes into the old village;
+  - the world build.
