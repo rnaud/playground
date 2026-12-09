@@ -10,7 +10,8 @@ import {
   createBlades, createHanger, createLamp, createAmbience, createCloudDrift, boxesOverlap,
 } from './engine/pixelcore.js';
 import { makeLevel, makeRoute } from './level.js';
-import { FRAME, S, px, STACK, ENV, bake, ROCK, LICHEN, WARM, SHADE, BOLT, EYE, SKIN, COAT, LEGS, HAIR, SCARF, STAR, LAMP_COLOR, BOLT_COLOR } from './art.js';
+import { drawSprite } from './sprites.js';
+import { ART, FRAME, S, px, STACK, ENV, bake, ROCK, LICHEN, WARM, SHADE, BOLT, EYE, SKIN, COAT, LEGS, HAIR, SCARF, STAR, LAMP_COLOR, BOLT_COLOR } from './art.js';
 
 // ---- the hero: a body plan with game states, a face and a scarf ----------------------------------------------------
 let groundUnder = (/** @type {number} */ _x, /** @type {number} */ _y) => NaN;
@@ -74,8 +75,20 @@ function drawDark(b, x, y, k, q, seed, pool, eyes, face) {
   if (k > 0.3 && k < 0.95) b.capsule(x1 + face * r1, y1 + 2, x1 + face * (r1 + 1), y1 + 5 + 2 * wob(3), 1, 0.6, SHADE[1]);   // a drip
   if (eyes) { const ex = Math.round(x2 + face * 1), ey = Math.round(y2 - 1); b.style(S_EYE); b.rect(ex - 2, ey, 2, 2, EYE); b.rect(ex + 2, ey, 2, 2, EYE); }
 }
+// the painted actors: lit like everything else, flat-shaded (the painting holds their form), no extra outline
+const S_SPRITE = makeStyle({ z: Z.ACTOR, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
+const S_GSPRITE = makeStyle({ z: Z.ACTOR + 0.004, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
+/** which painted frame the lamplighter shows @param {any} A anim @param {number} tick @param {number} flash @returns {[any, number]} */
+function heroFrame(A, tick, flash) {
+  if (A.state === 'climb') return [ART.hero_acts, 2];
+  if (A.state === 'jump') return [ART.hero_acts, 2];
+  if (A.state === 'fall') return [ART.hero_acts, 3];
+  if (flash > 0) return [ART.hero_acts, 4];
+  if (A.state === 'run') return [ART.hero_run, Math.floor(Math.abs(A.x) / 7) % 6];   // the stride follows the ground covered
+  return [ART.hero_acts, tick % 300 > 270 ? 1 : 0];                                    // idle; now and then a look up
+}
 const S_BOLT = makeStyle({ z: Z.ACTOR - 0.01, occ: 0, emis: 255, emisGI: null, outline: null, shade: 'flat' });
-const S_DECK = makeStyle({ z: Z.PROP, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'bevel' });
+const S_DECK = makeStyle({ z: Z.PROP, occ: 0, emis: 0, emisGI: null, outline: null, shade: 'flat' });
 const S_RUNE = makeStyle({ z: Z.PROP, occ: 0, emis: 200, emisGI: null, outline: null, shade: 'flat' });
 const BIG = scaleFont(FONT_BOLD, 2);
 const TEXT = 0xcfe0e0, DIM = 0x7c96a0, GOLD = 0xffd9a0;
@@ -209,7 +222,7 @@ function gameScene(app) {
       let fire = !demo && input && input.pressed('attack');
       if (demo) for (const g of gloams) { const dx = g.ctl.anim.x - A.x; if (g.age > calm && dx * A.facing > 0 && Math.abs(dx) < 130 && Math.abs(g.ctl.anim.y - A.y) < 22) fire = true; }
       if (fire && G.fireCd <= 0 && !G.won && A.state !== 'climb') {
-        bolts.push({ x: A.x + A.facing * 9, y: A.y - 11, vx: A.facing * 300, life: 0.7 });
+        bolts.push({ x: A.x + A.facing * 12, y: A.y - 15, vx: A.facing * 300, life: 0.7 });
         G.fireCd = 0.28; G.flash = 4; app.audio.play('blip', { x: A.x, y: A.y, gain: 0.6 });
       }
     }
@@ -313,13 +326,23 @@ function gameScene(app) {
         p.look = g.wind > 0 ? -2 : moving ? 3 * surge : Math.sin(hq * 0.05 + g.seed) * 1.5;
         p.breath = Math.sin(hq * 0.1 + g.seed);
         if (form < 1) drawDark(b, x, y, 0, hq, g.seed, 8 * (1 - form), false, face);   // the last of the pool under its feet
-        GLOAM.build(); GLOAM.draw(r, x, y);
+        // the painted beast: a lope from 4 held frames, coiled before a spring, stretched in the air; it climbs up out of
+        // the pool (drawn lower and clipped at the ground) as it forms
+        const fi = g.wind > 0 ? 4 : !a.grounded ? 5 : moving ? Math.floor(ph * 4) % 4 : 0, flip = p.turn < 0;
+        const GA = ART.gloam, f = GA.frames[fi], drop = Math.round((1 - form) * f.h);
+        b.style(S_GSPRITE); drawSprite(b, GA, fi, x, y + 1, flip, { clip: y + 2, drop });
+        if (drop < f.h - 6) {                                      // two lit eyes at the snout
+          const ex = (f.tx - 4 - f.ax) * (flip ? -1 : 1), ey = f.ty - f.ay + 1 + drop;
+          b.style(S_EYE); b.rect(x + ex - 1, y + ey, 2, 1, EYE); b.rect(x + ex + (flip ? -3 : 2), y + ey, 1, 1, EYE);
+        }
       }
-      b.style(S_DECK); b.rect(deck.x, deck.y, L.deck.w, L.deck.h, ROCK[10]); b.rect(deck.x + 2, deck.y + L.deck.h, L.deck.w - 4, 2, ROCK[6]);
-      b.style(S_RUNE); b.rect(deck.x + 6, deck.y + L.deck.h + 2, L.deck.w - 12, 1, BOLT[1]);
+      const SL = ART.slab.frames[0];                                 // the floating painted slab, its rune glowing underneath
+      b.style(S_DECK); drawSprite(b, ART.slab, 0, deck.x + L.deck.w / 2 - SL.w / 2 + SL.ax, deck.y + SL.h - 1, false);
+      b.style(S_RUNE); b.rect(deck.x + 4, deck.y + SL.h - 3, L.deck.w - 8, 1, BOLT[2]);
       r.addLight({ x: deck.x + L.deck.w / 2, y: deck.y + 10, color: BOLT_COLOR, intensity: 0.7, radius: px(50), kind: 'plain' });
       if (!G.dead) {                                                 // the lamplighter carries a little light of their own
-        HERO.draw(r);
+        const [HA, hi] = heroFrame(hero.anim, G.tick, G.flash);
+        b.style(S_SPRITE); drawSprite(b, HA, hi, hero.anim.x, hero.anim.y + 1, hero.anim.facing < 0 || (hero.anim.state === 'climb' && Math.floor(hero.anim.y / 6) % 2 === 1));
         r.addLight({ x: hero.anim.x, y: hero.anim.y - 18, color: [0.85, 0.92, 1], intensity: 0.3, radius: px(44), kind: 'spark' });
       }
       life.draw(b, 1);

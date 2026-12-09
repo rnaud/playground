@@ -3,11 +3,52 @@
 import {
   setFrame, bakeScene, layerStack, Z, OCC_CAST, mergeEnv, withUrlEnv, keyLight,
   rampFrom, buildPalette, registerPalette, hexToLinear, mixRamps, valueNoise, hash1,
-  shapeRect, shapePoly, shapeEllipse, shapeOp, shapeEdge, shapeFill, shapeFn, shapeMask, shapeProfile, shapeCurve,
-  formFlat, formPlane, formRound, formBevel, formRelief, patternOf, patternSum, paintSurface, bakeOcclusion,
-  skyGradient, starField, discBody, lampTones,
+  shapeRect, shapePoly, shapeOp, shapeEdge, shapeFill, shapeFn, shapeMask, shapeProfile, shapeCurve,
+  formPlane, formRound, formBevel, formRelief, patternOf, patternSum, paintSurface, bakeOcclusion,
+  skyGradient, starField, lampTones,
 } from './engine/pixelcore.js';
 import { TILE_PX, floorY } from './level.js';
+import { loadImg, loadAtlas, pixelAt } from './sprites.js';
+
+// ---- the painted art (Nano Banana 3 → tools/build.sh): backdrops, the ground swatch, props, the actors' atlases ---
+export const ART = Object.fromEntries(await Promise.all([
+  ...['bg_sky', 'bg_far', 'bg_mid', 'ground'].map(async (n) => [n, await loadImg(n)]),
+  ...['hero_run', 'hero_acts', 'gloam', 'post', 'plinth', 'wall', 'slab'].map(async (n) => [n, await loadAtlas(n)]),
+]));
+const ART_COLORS = /** @type {number[]} */ (await (await fetch(new URL('./assets/palette.json', import.meta.url))).json());
+/** a mirror-tiled column of an image: the edges always meet @param {number} x @param {number} w */
+const mirror = (x, w) => { const m = ((x % (2 * w)) + 2 * w) % (2 * w); return m < w ? m : 2 * w - 1 - m; };
+/** paint an image across a whole layer, bottom-aligned and mirror-tiled, then give its silhouette a lit bevel
+ * @param {any} L @param {import('./sprites.js').Img} im @param {number} [shift] */
+function paintBackdrop(L, im, shift = 0) {
+  const y0 = L.h - im.h;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < L.w; x++) {
+    const c = pixelAt(im, mirror(x + shift, im.w), y);
+    if (c >= 0) L.put(x, y0 + y, c);
+  }
+  L.computeNormals(0, 0, L.w, L.h, 2);
+}
+/** recolour what is already painted (depth, normal, occluder stay) from the ground swatch: the crust at the top,
+ * then the rock courses repeating down. `depth(x, y)` = px under the open air above. @param {any} P @param {(x: number, y: number) => number} depth
+ * @param {number} x0 @param {number} y0 @param {number} w @param {number} h @param {number} [rockOnly] skip the crust rows */
+function tintGround(P, depth, x0, y0, w, h, rockOnly = 0) {
+  const T = ART.ground, crust = 14;
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    if (!P.has(x, y)) continue;
+    let d = depth(x, y);
+    if (d < 0) continue;
+    d += rockOnly;
+    if (d >= T.h) d = crust + ((d - crust) % (T.h - crust));
+    const c = pixelAt(T, ((x % T.w) + T.w) % T.w, d);
+    if (c >= 0) P.tint(x, y, c);
+  }
+}
+/** a sliced prop, its foot at (cx, footY) @param {any} P @param {any} A @param {number} cx @param {number} footY */
+function paintProp(P, A, cx, footY) {
+  const f = A.frames[0], x0 = Math.round(cx - f.w / 2), y0 = footY - f.h;
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const c = pixelAt(A.img, f.x + x, f.y + y); if (c >= 0) P.put(x0 + x, y0 + y, c); }
+  P.computeNormals(x0 - 1, y0 - 1, f.w + 2, f.h + 2, 2);
+}
 
 export const FRAME = { width: 400, height: 300 };
 export const S = setFrame(FRAME.width, FRAME.height), px = S.px;
@@ -33,7 +74,7 @@ const FILL = [0.045, 0.06, 0.09];
 const LIT = mixRamps([ROCK.slice(5, 16), LICHEN.slice(2, 8)], [0.7, 1.5].map((k) => LAMP_COLOR.map((c) => c * k)), { fill: FILL, steps: 8 });
 registerPalette('gloam', buildPalette({
   ramps: [ROCK, LICHEN, WARM, SKYT, MOON, STAR, SHADE, BOLT, SKIN, COAT, LEGS, HAIR, SCARF, ...LIT],
-  colors: [EYE, ...lampTones(LAMP_HEX)],
+  colors: [EYE, ...lampTones(LAMP_HEX), ...ART_COLORS],
 }));
 
 // ---- planes -----------------------------------------------------------------------------------------------------
@@ -85,45 +126,16 @@ export function bake(L, seed, view) {
       { name: 'sky', paint(ctx) {
         const K = ctx.layers.sky;
         skyGradient(K, 0, 0, K.w, K.h, SKYT, { seam: 4, warp: 6, curve: 1.3, glow: { x: K.w * 0.68, y: K.h * 0.2, r: K.h * 0.6, ry: K.h * 0.4, steps: 2 }, seed });
-        const mx = Math.round(K.w * 0.68), my = Math.round(K.h * 0.2), mr = px(24);
+        const mx = Math.round(K.w * 0.68), my = Math.round(K.h * 0.2), mr = px(24);   // the painted moon's place: no stars on it
         stars = starField(K, 0, 0, K.w, Math.round(K.h * 0.6), STAR, { density: 9, emis: 50, seed,
           mask: (x, y) => (x - mx) ** 2 + (y - my) ** 2 > (mr * 2.4) ** 2 });
-        discBody(K, mx, my, mr, MOON, { light: [-0.5, -0.4], phase: 0.18, spots: 5, seed });
+        const SK = ART.bg_sky;                                      // the painted night: its moon, clouds and stars
+        for (let y = 0; y < K.h; y++) for (let x = 0; x < K.w; x++) { const c = pixelAt(SK, Math.min(SK.w - 1, x + 150), Math.min(SK.h - 1, y)); if (c >= 0) K.tint(x, y, c); }
       } },
-      { name: 'far', paint(ctx) {                                  // a ridge of spires, in the far layer's own px
-        const F = ctx.layers.far, top = new Int16Array(F.w);
-        for (let x = 0; x < F.w; x++) {
-          const n = valueNoise((x * 0.035) / S.k, 1, seed), spire = Math.max(0, 1 - Math.abs(2 * n - 1) * 2.6) ** 1.5;
-          const h = 0.3 + 0.16 * valueNoise((x * 0.008) / S.k, 0, seed) + 0.22 * spire * valueNoise((x * 0.004) / S.k, 7, seed);
-          top[x] = Math.round(F.h * (1 - h));
-        }
-        const ridge = shapeFn(0, 0, F.w, F.h, (x, y) => (y >= top[x] ? 1 : 0));
-        paintSurface(F, ridge, formRelief({ shape: ridge, round: px(30), bumps: [[0.014 / S.k, S.len(12)], [0.05 / S.k, S.len(5)]], seed }),
-          { ramp: ROCK, body: 10, pattern: patternOf('streaks', { cell: [px(4), px(40)], along: 'v', seed: seed + 5 }), detail: STACK.planes[1].detail, seed });
-        for (let i = 0, x = px(40); x < F.w; i++) {                 // far bramble arcs against the sky
-          const span = px(120) + Math.round(hash1(i, seed + 40) * px(140)), dir = hash1(i + 1, seed + 40) < 0.5 ? 1 : -1;
-          arc(F, dir > 0 ? x : x + span, F.h * 0.7, span * dir, F.h * (0.3 + 0.2 * hash1(i + 2, seed + 40)), px(7), seed + 40 + i,
-            { ramp: ROCK, body: 9, detail: STACK.planes[1].detail, seed: seed + i });
-          x += span + px(60) + Math.round(hash1(i + 3, seed + 40) * px(160));
-        }
-      } },
-      { name: 'mid', paint(ctx) {                                  // giant leaning thorns; calm gaps between clusters
-        const M = ctx.layers.mid, detail = STACK.planes[0].detail;
-        for (let i = 0, x = px(30); x < M.w; i++) {
-          const big = hash1(i + 3, seed) < 0.4, h = Math.round(M.h * (big ? 0.62 + 0.25 * hash1(i, seed) : 0.25 + 0.2 * hash1(i, seed)));
-          const w = Math.round(h * (0.2 + 0.1 * hash1(i + 11, seed))), lean = Math.round((hash1(i + 20, seed) - 0.35) * h * 0.5);
-          thorn(M, x, M.h, h, w, lean, seed + i, rock(big ? 6 : 7, 'streaks', [px(4), px(30)], seed + i, { detail, occ: 0 }));
-          if (big && hash1(i + 31, seed) < 0.6)                     // a smaller one crossing its foot the other way
-            thorn(M, x + Math.round(w * 0.5), M.h, Math.round(h * 0.45), Math.round(w * 0.6), -Math.round(lean * 0.8) - px(10), seed + i + 500,
-              rock(7, 'streaks', [px(4), px(30)], seed + i + 500, { detail, occ: 0 }));
-          x += w + px(30) + Math.round(hash1(i + 7, seed) * px(110));
-        }
-        for (let i = 0, x = px(10); x < M.w; i++) {                 // great arcs that bow across the sky
-          const span = px(170) + Math.round(hash1(i, seed + 60) * px(190)), dir = hash1(i + 1, seed + 60) < 0.5 ? 1 : -1;
-          arc(M, dir > 0 ? x : x + span, M.h, span * dir, M.h * (0.45 + 0.4 * hash1(i + 2, seed + 60)), px(13), seed + 60 + i,
-            rock(6, 'streaks', [px(4), px(30)], seed + 60 + i, { detail, occ: 0 }));
-          x += Math.round(span * 0.7) + px(80) + Math.round(hash1(i + 3, seed + 60) * px(200));
-        }
+      { name: 'far', paint(ctx) { paintBackdrop(ctx.layers.far, ART.bg_far, 160); } },   // the painted ridge of spires and arches
+      { name: 'mid', paint(ctx) {                                  // the painted giant thorns and bramble arches
+        const M = ctx.layers.mid;
+        M.brush({ occ: 0 }); paintBackdrop(M, ART.bg_mid, 0);
       } },
       { name: 'surface', paint(ctx) {
         const P = ctx.layers.surface, s = /** @type {NonNullable<typeof ctx.surface>} */ (ctx.surface);
@@ -144,10 +156,9 @@ export function bake(L, seed, view) {
             arc(P, x, fy, span, px(30) + Math.round(hash1(i + 1, seed + 80) * px(50)), px(6), seed + 80 + i, rock(8, 'none', [8, 8], seed + i, { occ: 0 }), ZBACK);
           x += span + px(90) + Math.round(hash1(i + 2, seed + 80) * px(220));
         }
+        tintGround(P, (_x, y) => 30 + (y % 40), 0, 0, s.w, s.h);       // the thorns and arcs in the swatch's slate
         for (const q of L.lanterns) {                                // a broken waystone wall behind each lantern: its light lands here
-          const w = px(84), h = px(50) + Math.round(hash1(q.x, seed) * px(16)), x0 = q.x - px(30);
-          const wall = shapeEdge(shapeEdge(shapeRect(x0, q.y - h, w, h + 2), { kind: 'chip', sides: 'top', amp: px(14), cell: px(12), share: 0.7, seed: seed + q.x }), { kind: 'wobble', sides: 'left', amp: 2, seed });
-          paintSurface(P, wall, formFlat({ origin: [x0, q.y - h] }), rock(10, 'courses', [px(16), px(8)], seed + q.x, { occ: 0, wear: 0.4 }), { z: ZBACK });
+          P.brush({ z: ZBACK, occ: 0 }); paintProp(P, ART.wall, q.x - 2, q.y + 3);
         }
         // the ground from the grid: a relief body in its own shade, an up-facing lichen crust on top
         const body = shapeMask(s.solid, s.w, s.h);
@@ -155,30 +166,26 @@ export function bake(L, seed, view) {
         paintSurface(P, body, formRelief({ surface: s, round: px(8), bumps: [[0.02 / S.k, S.len(9)], [0.06 / S.k, S.len(4)]], seed }),
           { ramp: ROCK, body: 7, pattern: patternSum(patternOf('courses', { cell: [px(46), px(13)], jitter: 0.45, tall: 0.3, seed: seed + 2 }), patternOf('grain', { cell: [px(30), px(7)], seed: seed + 1 })), wear: 0.35, vary: 0.5, occ: 255, seed: seed + 1 }, { z: Z.SURFACE });
         paintSurface(P, crust, formPlane({ pitch: 60 }), { ramp: LICHEN, body: 5, pattern: patternOf('clumps', { cell: px(6), seed }), occ: 255 }, { z: Z.SURFACE, ztest: false });
+        tintGround(P, (x, y) => (s.solid[y * s.w + x] ? s.up[y * s.w + x] : -1), 0, 0, s.w, s.h);   // the painted moss crust and slate courses
         // one-way ledges: a bevelled slab on two thin back posts
         for (const g of L.ledges) {
           const slab = shapeEdge(shapeRect(g.x, g.y, g.w, 4), { kind: 'chip', sides: 'bottom', seed: seed + g.x });
           paintSurface(P, slab, formBevel(slab, { width: 1 }), rock(9, 'none', [8, 8], seed, { occ: 0 }), { z: Z.PROP });
+          tintGround(P, (x, y) => (y - g.y >= 0 && y - g.y < 6 && x >= g.x && x < g.x + g.w ? y - g.y : -1), g.x, g.y, g.w, 6, 6);
           P.brush({ z: ZBACK, occ: 0 });
           for (const q of [g.x + 4, g.x + g.w - 6]) P.rect(q, g.y + 4, 2, g.floor - g.y - 4, ROCK[5]);
         }
         // the ladder: two rails and rungs, behind the climber
         P.brush({ z: ZBACK - 0.02, occ: 0 });
         for (const d of L.ladders) {
-          P.rect(d.x + 1, d.y - 2, 1, d.h + 2, ROCK[9]); P.rect(d.x + 6, d.y - 2, 1, d.h + 2, ROCK[9]);
-          for (let y = d.y + 2; y < d.y + d.h; y += 5) P.rect(d.x + 1, y, 6, 1, ROCK[8]);
+          P.rect(d.x + 1, d.y - 2, 1, d.h + 2, ROCK[5]); P.rect(d.x + 6, d.y - 2, 1, d.h + 2, ROCK[5]);
+          for (let y = d.y + 2; y < d.y + d.h; y += 5) P.rect(d.x + 1, y, 6, 1, ROCK[6]);
         }
         // lantern crook posts (fixtures: occ 0, or the post casts a black wedge)
         P.brush({ z: Z.PROP, occ: 0 });
-        for (const q of L.lanterns) { P.rect(q.x - 1, q.y - 46, 2, 46, ROCK[4]); P.rect(q.x - 1, q.y - 46, 12, 2, ROCK[4]); P.rect(q.x + 1, q.y - 44, 2, 2, ROCK[4]); }
-        // the beacon: a stepped plinth and a bowl (form casters: they throw a shadow on what is behind)
-        const b = L.beacon, step = (/** @type {number} */ w, /** @type {number} */ y, /** @type {number} */ h) => {
-          const r = shapeRect(b.x - w / 2, y, w, h);
-          paintSurface(P, r, formBevel(r, { width: 2 }), rock(8, 'courses', [px(14), px(7)], seed + w, { occ: OCC_CAST }), { z: Z.PROP });
-        };
-        step(44, b.y - 8, 8); step(30, b.y - 24, 16);
-        const bowl = shapeOp(shapeEllipse(b.x, b.y - 30, 15, 9), shapeRect(b.x - 16, b.y - 40, 32, 10), 'sub');
-        paintSurface(P, bowl, formRound({ of: 'dome', box: [bowl.x, bowl.y, bowl.w, bowl.h] }), rock(9, 'none', [8, 8], seed, { occ: 0, light: { gloss: 0.4 } }), { z: Z.PROP });
+        for (const q of L.lanterns) paintProp(P, ART.post, q.x + 5, q.y);   // the painted iron crook: its curl ends over the lantern
+        // the beacon: the painted stepped plinth and its fire bowl
+        P.brush({ z: Z.PROP, occ: 0 }); paintProp(P, ART.plinth, L.beacon.x, L.beacon.y + 1);
         P.brush({ z: Z.SURFACE, occ: 255, emis: 0 });
         bakeOcclusion(P); bakeOcclusion(ctx.layers.mid);
       } },
@@ -210,14 +217,16 @@ const KEY = keyLight({ azimuth: 120, elevation: 55 });
 export const ENV = withUrlEnv(STACK.apply(mergeEnv({
   palette: 'gloam',
   sky: { top: [0.004, 0.006, 0.02], bottom: [0.03, 0.08, 0.09] },
-  ambient: { near: FILL, far: [0.07, 0.1, 0.13], form: 0.6 },
-  sun: { color: [0.62, 0.78, 1.0], intensity: 0.5, face: 0.45, wrap: 1, cast: { floor: 0.2, floorFar: 0.5 } },
+  // the painted albedo already holds the night (dark slate, moonlit rims): light it near neutral, cool, and let the
+  // lanterns be what warms it
+  ambient: { near: [0.42, 0.48, 0.6], far: [0.55, 0.62, 0.72], form: 0.5 },
+  sun: { color: [0.62, 0.78, 1.0], intensity: 0.45, face: 0.45, wrap: 1, cast: { floor: 0.2, floorFar: 0.5 } },
   gi: { sky: [0.05, 0.08, 0.11], skyBelow: 0.15, emissiveGain: 2 },
-  rim: { plane: true, width: 2, color: [0.5, 0.68, 0.9], gain: 1.2 },
+  rim: { plane: true, width: 1, color: [0.5, 0.68, 0.9], gain: 0.4 },
   areas: [],
   bloom: { threshold: 0.9, intensity: 1.4, radius: S.len(8), halo: 0.1, quant: 0.05, glow: { gain: 1.2, radius: S.len(7), window: S.len(9) } },
   lights: { wobble: 0.2, dither: 0.02 },
   grade: { dither: 0.04, ditherFar: 0 },
-  frame: [0.012, 0.016, 0.026], toe: [0.02, 0.022, 0.03, 5], actorLight: [0.14, 0.16, 0.2],
+  frame: [0.012, 0.016, 0.026], toe: [0.02, 0.022, 0.03, 5], actorLight: [0.45, 0.47, 0.55],
   litClamp: 0.65, emissiveGain: 0.5,
 }, KEY)));

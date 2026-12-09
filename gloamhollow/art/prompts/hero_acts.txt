@@ -1,0 +1,7 @@
+Original 2D side-view cinematic platformer art, late-1990s PlayStation-era painterly pixel art look: a moonlit night, cool teal-indigo slate stone, warm amber lantern light as the only warm accent, bold dark outlines, chunky readable shapes, rich 3-4 tone shading per material, strong silhouettes, atmospheric and a little eerie but charming. Character sprite art, chibi proportions, exaggerated squash and stretch.
+
+Use the attached image as the exact character model: the same lamplighter kid (shaggy moon-white hair, crimson red hooded coat, long cream scarf, slate-blue trousers, chunky brown boots, small brass wick-pole on the back). Keep face, colours and proportions identical.
+
+A single row of 6 poses, in strict order: 1) idle standing, relaxed, breathing, 2) idle standing, eyes looking up, 3) jump rising: arms up, legs tucked, 4) falling: arms flailing up, legs dangling, 5) casting: one arm thrust straight forward, palm open, a tiny cyan spark at the fingertips, 6) climbing a ladder seen from the side: both hands raised gripping above, one knee up.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor line, no cast shadows, no text, no labels, no numbers, no grid lines, no frame borders. Generous empty magenta margin around each pose so no two poses touch or overlap. All poses at exactly the same scale, feet on one shared baseline, facing right.

@@ -1,0 +1,7 @@
+Original 2D side-view cinematic platformer art, late-1990s PlayStation-era painterly pixel art look: a moonlit night, cool teal-indigo slate stone, warm amber lantern light as the only warm accent, bold dark outlines, chunky readable shapes, rich 3-4 tone shading per material, strong silhouettes, atmospheric and a little eerie but charming. Creature sprite art, exaggerated cartoon animation.
+
+An original creature, the gloamling: a squat hunched beast made of living shadow and ink, deep violet-black glossy hide with dim purple highlights where moonlight touches its wet back, a row of small thorn spikes down its spine, a blunt head with two small glowing hot-pink magenta eyes, long knuckle-walking front limbs and short back legs, wisps of black smoke trailing off it. It is the size of a dog. No collar, no clothing, no accessories, nothing orange: only shadow hide, thorns and the two pink eyes. Facing right.
+
+A single row of 6 frames, in strict order: 1) loping run, gathering, front limbs reaching, 2) loping run, front limbs planted, back legs swinging under, 3) loping run, surging forward, body stretched long, 4) loping run, back legs landing, 5) crouched coiled ready to spring, 6) leaping, fully stretched in the air.
+
+Background: solid flat pure bright green #00FF00 everywhere, no gradient, no floor line, no cast shadows, no text, no labels, no numbers. Generous empty green margin around each pose so no two poses touch. All poses at exactly the same scale, feet on one shared baseline.

@@ -16,3 +16,8 @@ mood were taken: a small figure in a large hostile night landscape, creatures
 made of shadow, an energy shot, one-touch death with a quick retry. The hero,
 the gloamlings, the thorn canyon, the lantern mechanic, the level, the name and
 every pixel are original; nothing from that game (or any other) is used.
+
+## Generated art
+
+The painted sprites and backdrops in `art/` and `assets/` were generated with Nano Banana 3 (Google Gemini) from
+the original prompts in `art/prompts/`, then sliced and palette-reduced by `tools/`.

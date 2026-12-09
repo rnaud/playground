@@ -32,4 +32,8 @@
   lit top / shaded body) · lantern pool (no rings) · hero (reads off the background, face) · gloamling (dark body,
   two eyes).
 - **Out of scope:** no characters, creatures, levels, names, art or music from *Heart of Darkness* or any other
-  game; no sprite sheets; one level only; no boss.
+  game; one level only; no boss.
+- **2026-12-09, painted art:** the backdrops, ground, props, hero and gloamlings are now Nano Banana 3 paintings cut
+  into pixel atlases (see README). The engine's light, haze and palette snap still run over them. The ambient is
+  raised to near neutral because the albedo carries the night itself. The hero is drawn about 34 px tall, the
+  gloamlings about 20 px.
