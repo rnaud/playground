@@ -10,6 +10,21 @@
   body { display:flex; align-items:center; justify-content:center; }
   canvas { image-rendering:pixelated; image-rendering:crisp-edges; background:#140a14; touch-action:none; }
   #loading { position:fixed; color:#f4e3c4; font:14px ui-monospace, Menlo, monospace; }
+  body.touch.portrait { flex-direction:column; justify-content:center; box-sizing:border-box; padding-top:env(safe-area-inset-top); padding-bottom:min(240px, 36vh); }
+  #touch { position:fixed; inset:auto 0 0 0; height:min(240px, 36vh); pointer-events:none; user-select:none; -webkit-user-select:none; }
+  body:not(.portrait) #touch { inset:0; height:auto; }
+  #dpad { position:absolute; left:max(18px, env(safe-area-inset-left)); bottom:max(22px, env(safe-area-inset-bottom)); width:150px; height:150px; border-radius:50%;
+    background:rgba(244,227,196,.10); border:2px solid rgba(244,227,196,.28); pointer-events:auto; touch-action:none; }
+  #dpad span { position:absolute; width:0; height:0; border:9px solid transparent; }
+  #dpad .u { left:66px; top:10px; border-bottom-color:rgba(244,227,196,.45); } #dpad .d { left:66px; bottom:10px; border-top-color:rgba(244,227,196,.45); }
+  #dpad .l { top:66px; left:10px; border-right-color:rgba(244,227,196,.45); } #dpad .r { top:66px; right:10px; border-left-color:rgba(244,227,196,.45); }
+  #dpad i { position:absolute; left:47px; top:47px; width:56px; height:56px; border-radius:50%; background:rgba(201,138,106,.55); border:2px solid rgba(244,227,196,.5); }
+  #btns { position:absolute; right:max(18px, env(safe-area-inset-right)); bottom:max(22px, env(safe-area-inset-bottom)); width:170px; height:150px; pointer-events:none; }
+  #btns button, #bM { position:absolute; border-radius:50%; font:700 22px ui-monospace, Menlo, monospace; color:#1c1020; pointer-events:auto; touch-action:none; border:3px solid #f4e3c4; }
+  #bA { right:0; top:10px; width:80px; height:80px; background:#f4b6a0; } #bB { left:0; bottom:0; width:70px; height:70px; background:#a8f0ec; }
+  #btns button.on { filter:brightness(1.3); transform:scale(.94); }
+  #bM { right:max(14px, env(safe-area-inset-right)); top:max(10px, env(safe-area-inset-top)); width:36px; height:36px; font-size:16px; background:rgba(244,227,196,.6); border-width:2px; }
+  body.touch.portrait #bM { top:auto; bottom:calc(min(240px, 36vh) + 6px); }
   a.back { position:fixed; left:10px; top:8px; color:#8a7090; font:12px system-ui, sans-serif; text-decoration:none; }
 </style>
 </head>
@@ -17,6 +32,6 @@
 <a class="back" href="../">← Playground</a>
 <div id="loading">Loading Qanat…</div>
 <canvas id="game" width="512" height="432"></canvas>
-<script type="module" src="main.js?v=1"></script>
+<script type="module" src="main.js?v=2"></script>
 </body>
 </html>

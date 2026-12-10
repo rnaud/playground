@@ -1,8 +1,9 @@
 // Qanat: a small top-down adventure in the desert of Hiraeth.
-import { ROOMS, NPCS, FOES, TALK, SIGNS, DOORS, TILE, COLS, ROWS, WALK } from './world.js?v=1';
-import { MAPS } from './maps.js?v=1';
-import { drawText, drawTextC, textW, wrap } from './font.js?v=1';
-import { init as audioInit, sfx, music, tick as musicTick, toggleMute } from './audio.js?v=1';
+import { ROOMS, NPCS, FOES, TALK, SIGNS, DOORS, TILE, COLS, ROWS, WALK, BIKE_AT, HOME } from './world.js?v=2';
+import { MAPS } from './maps.js?v=2';
+import { FINE } from './maps16.js?v=2';
+import { drawText, drawTextC, textW, wrap } from './font.js?v=2';
+import { init as audioInit, sfx, music, tick as musicTick, toggleMute } from './audio.js?v=2';
 
 const W = 512, PH = 384, HUD = 48, H = PH + HUD;
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
@@ -10,23 +11,39 @@ cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
 const Q = new URLSearchParams(location.search);
 
 // ------------------------------------------------------------------ assets
-const SHEETS = ['hero', 'hero_acts', 'npcs', 'foes', 'boss', 'props'];
+const SHEETS = ['hero', 'hero_acts', 'hero_walk', 'hero_more', 'npcs', 'npcs2', 'ilo_walk', 'cast2', 'foes', 'boss', 'props'];
 const A = {}, IMG = {};
-const AX = { hero_acts: { 0: 24, 1: 14, 2: 26, 3: 17, 4: 20, 6: 13, 7: 20 }, hero: { 7: 24 }, boss: { 1: 61, 3: 57 } };
+const AX = { hero_acts: { 0: 24, 1: 14, 2: 26, 3: 17, 4: 20, 6: 13, 7: 20 }, hero: { 7: 24 }, boss: { 1: 61, 3: 57 },
+  // the new sheets keep the torso still from frame to frame (measured, not the feet: a stride moves the feet)
+  hero_walk: { 0: 14, 1: 15, 2: 14, 3: 14, 4: 13, 5: 13, 6: 13, 7: 13, 8: 12, 9: 11, 10: 12, 11: 11 },
+  hero_more: { 0: 24, 1: 21, 2: 35, 5: 29 }, cast2: { 1: 24, 4: 14, 5: 15, 6: 17, 7: 16, 8: 15, 9: 16 } };
 function load(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
 async function loadAll() {
   for (const s of SHEETS) {
-    IMG[s] = await load(`assets/${s}.png?v=1`);
-    A[s] = (await (await fetch(`assets/${s}.json?v=1`)).json()).frames;
+    IMG[s] = await load(`assets/${s}.png?v=2`);
+    A[s] = (await (await fetch(`assets/${s}.json?v=2`)).json()).frames;
     for (const [k, v] of Object.entries(AX[s] || {})) A[s][k].ax = v;
   }
-  for (const id of [...Object.keys(ROOMS), 'o:1,0_lit', 'c:1,1_wet']) IMG['room:' + id] = await load(`assets/rooms/${id.replace(/[:,]/g, '_')}.png?v=1`);
+  for (const id of [...Object.keys(ROOMS), 'o:1,0_lit', 'c:1,1_wet']) IMG['room:' + id] = await load(`assets/rooms/${id.replace(/[:,]/g, '_')}.png?v=2`);
 }
 function spr(sheet, i, x, y, flip = false) {
   const f = A[sheet][i]; if (!f) return;
   x = Math.round(x); y = Math.round(y);
   if (flip) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.drawImage(IMG[sheet], f.x, f.y, f.w, f.h, -(f.w - f.ax), y - f.ay, f.w, f.h); ctx.restore(); }
   else ctx.drawImage(IMG[sheet], f.x, f.y, f.w, f.h, x - f.ax, y - f.ay, f.w, f.h);
+}
+function sprSquash(sheet, i, x, y, flip, k) { // k rows removed, spread evenly: the feet stay planted
+  const f = A[sheet][i]; if (!f) return; if (!k) return spr(sheet, i, x, y, flip);
+  x = Math.round(x); y = Math.round(y); const step = f.h / (k + 1);
+  ctx.save(); if (flip) { ctx.translate(x, 0); ctx.scale(-1, 1); x = 0; }
+  const dx = flip ? -(f.w - f.ax) : x - f.ax;
+  let dy = y - f.ay + k, r0 = 0;
+  for (let j = 1; j <= k + 1; j++) {
+    const r1 = j <= k ? Math.round(j * step) : f.h; const n = r1 - r0 - (j <= k ? 1 : 0);
+    if (n > 0) ctx.drawImage(IMG[sheet], f.x, f.y + r0, f.w, n, dx, dy, f.w, n);
+    dy += n; r0 = r1;
+  }
+  ctx.restore();
 }
 function sprC(sheet, i, cx, cy) { const f = A[sheet][i]; ctx.drawImage(IMG[sheet], f.x, f.y, f.w, f.h, Math.round(cx - f.w / 2), Math.round(cy - f.h / 2), f.w, f.h); }
 function shadow(x, y, rx, ry = rx * 0.4) { // a crisp pixel ellipse
@@ -48,35 +65,49 @@ function pollPad() {
   for (const k in st) { if (st[k] && !padPrev[k]) { pressed[k] = true; audioInit(); } if (st[k] !== padPrev[k]) keys[k] = st[k]; }
   padPrev = st;
 }
-// touch: a d-pad on the left half, A/B on the right
-const touches = new Map();
-function touchKeys() {
-  const r = cv.getBoundingClientRect(), st = {};
-  for (const t of touches.values()) {
-    const x = (t.x - r.left) / r.width, y = (t.y - r.top) / r.height;
-    if (x < 0.5) { const dx = x - t.ox, dy = y - t.oy; if (Math.hypot(dx, dy) > 0.03) st[Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')] = true; }
-    else st[x > 0.78 ? 'a' : 'b'] = true;
+// touch: an on-screen d-pad and two buttons, shown once the screen is touched (or on coarse pointers)
+let touchUI = false;
+function setKey(k, on) { if (on && !keys[k]) pressed[k] = true; keys[k] = on; }
+function buildTouch() {
+  if (touchUI) return; touchUI = true; document.body.classList.add('touch');
+  const ui = document.createElement('div'); ui.id = 'touch';
+  ui.innerHTML = `<div id="dpad"><span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span><i></i></div>
+    <div id="btns"><button id="bB" aria-label="Throw fluid">X</button><button id="bA" aria-label="Talk or strike">Z</button></div>
+    <button id="bM" aria-label="Mute">♪</button>`;
+  document.body.appendChild(ui);
+  const dp = ui.querySelector('#dpad'), knob = dp.querySelector('i'); let dpId = null;
+  const dirFrom = e => {
+    const r = dp.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy), dead = r.width * 0.12;
+    const st = { up: false, down: false, left: false, right: false };
+    if (d > dead) { const a = Math.atan2(dy, dx), s = Math.PI / 8; // 8 ways
+      if (a > -3 * s && a < 3 * s) st.right = true; if (a > 5 * s || a < -5 * s) st.left = true;
+      if (a > s && a < 7 * s) st.down = true; if (a < -s && a > -7 * s) st.up = true; }
+    const k = Math.min(d, r.width * 0.32) / (d || 1); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    for (const key in st) setKey(key, st[key]);
+  };
+  const dpEnd = () => { dpId = null; knob.style.transform = ''; for (const key of ['up', 'down', 'left', 'right']) setKey(key, false); };
+  dp.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); dpId = e.pointerId; dp.setPointerCapture(e.pointerId); dirFrom(e); });
+  dp.addEventListener('pointermove', e => { if (e.pointerId === dpId) dirFrom(e); });
+  dp.addEventListener('pointerup', dpEnd); dp.addEventListener('pointercancel', dpEnd);
+  for (const [id, k] of [['bA', 'a'], ['bB', 'b'], ['bM', 'mute']]) {
+    const el = ui.querySelector('#' + id);
+    el.addEventListener('pointerdown', e => { e.preventDefault(); audioInit(); el.classList.add('on'); setKey(k, true); if (k === 'a' && mode === 'title') setKey('start', true); });
+    const up = () => { el.classList.remove('on'); setKey(k, false); setKey('start', false); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
   }
-  return st;
+  fit();
 }
-let tPrev = {};
-for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) cv.addEventListener(ev, e => {
-  e.preventDefault(); audioInit(); const r = cv.getBoundingClientRect();
-  for (const t of e.changedTouches) {
-    if (ev === 'touchend' || ev === 'touchcancel') touches.delete(t.identifier);
-    else { const o = touches.get(t.identifier); touches.set(t.identifier, { x: t.clientX, y: t.clientY, ox: o ? o.ox : (t.clientX - r.left) / r.width, oy: o ? o.oy : (t.clientY - r.top) / r.height }); }
-  }
-  const st = touchKeys(); for (const k of ['up', 'down', 'left', 'right', 'a', 'b']) { if (st[k] && !tPrev[k]) pressed[k] = true; keys[k] = !!st[k] || keys[k] && !tPrev[k]; if (!st[k] && tPrev[k]) keys[k] = false; }
-  tPrev = st;
-}, { passive: false });
+addEventListener('touchstart', () => buildTouch(), { passive: true, once: true });
+if (matchMedia('(pointer: coarse)').matches || Q.has('touch')) addEventListener('DOMContentLoaded', buildTouch), setTimeout(buildTouch, 0);
 
 // ------------------------------------------------------------------ state
 const SAVE = 'qanat.save.v1';
 let F = {};                       // story flags
 const P = { x: 0, y: 0, dir: 'down', hp: 6, maxhp: 6, walkT: 0, act: null, actT: 0, inv: 0, kbx: 0, kby: 0, magic: 0, lastUse: 0, hold: null };
-let room = null, map = null, ents = [], parts = [], shots = [], orbs = [];
+let room = null, map = null, fine = null, ents = [], parts = [], shots = [], orbs = [];
 let mode = 'title', T = 0, hitstop = 0, quake = 0, fade = 0, fadeTo = 0, banner = null, scene = null, waitT = 0, dialog = null;
 let scroll = null, entryPos = null, endT = 0, startTime = 0, deaths = 0;
+let fol = null, trail = [];   // someone walking with you (Ilo, Oum), and the path they follow
 
 const DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const AREA_NAME = { desert: 'The desert', city: 'Qanat', cave: 'Inside the giant', hearth: "The Givers' Hearth" };
@@ -86,24 +117,29 @@ function rid(p, x, y) { return `${p}:${x},${y}`; }
 function parse(id) { const [p, xy] = id.split(':'); const [x, y] = xy.split(',').map(Number); return { p, x, y }; }
 
 // ------------------------------------------------------------------ the map
+// two grids: map is the 32 px tile codes the interactions read; fine is the 16 px cells the bodies collide with
+const CELL = TILE / 2;
 function tileAt(tx, ty) { return map[ty]?.[tx]; }
-function solidTile(tx, ty) {
-  if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) {
+function cellAt(cx, cy) { return fine[cy]?.[cx]; }
+function solidCell(cx, cy) {
+  const tx = Math.floor(cx / 2), ty = Math.floor(cy / 2);
+  if (cx < 0 || cy < 0 || cx >= COLS * 2 || cy >= ROWS * 2) {
     const { p, x, y } = parse(room);
     const n = rid(p, x + (tx < 0 ? -1 : tx >= COLS ? 1 : 0), y + (ty < 0 ? -1 : ty >= ROWS ? 1 : 0));
     if (MAPS[n]) return false;
     return !(DOORS[room] || []).some(d => d.y === ROWS - 1 && ty >= ROWS && tx >= d.x && tx < d.x + d.w);
   }
-  const c = tileAt(tx, ty);
+  const c = cellAt(cx, cy);
   if (WALK.has(c)) return c === 'd' ? !F.hearthOpen : false;
   if (c === 'g') return !F.shortcut;
   if (c === 'G') return !F.grille;
-  if (room === 'h:0,0' && ty === ROWS - 1 && tx >= 7 && tx <= 8 && bossAlive()) return true;
   return true;
 }
+const solidPx = (x, y) => solidCell(Math.floor(x / CELL), Math.floor(y / CELL));
+const cellPx = (x, y) => cellAt(Math.floor(x / CELL), Math.floor(y / CELL));
 function boxFree(x0, y0, x1, y1, self) {
-  for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 0.01) / TILE); ty++)
-    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 0.01) / TILE); tx++) if (solidTile(tx, ty)) return false;
+  for (let cy = Math.floor(y0 / CELL); cy <= Math.floor((y1 - 0.01) / CELL); cy++)
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor((x1 - 0.01) / CELL); cx++) if (solidCell(cx, cy)) return false;
   for (const e of ents) if (e.solid && e !== self && !e.dead) { const b = e.solid; if (x1 > e.x + b[0] && x0 < e.x + b[2] && y1 > e.y + b[1] && y0 < e.y + b[3]) return false; }
   return true;
 }
@@ -135,9 +171,22 @@ function bossAlive() { return ents.some(e => e.kind === 'boss' && !e.dead); }
 function prop(id, i, tx, ty, extra = {}) { return { type: 'prop', id, i, x: tx * TILE, y: ty * TILE, ...extra }; }
 
 function enterRoom(id, x, y, dir) {
-  room = id; map = MAPS[id].slice(); ents = []; shots = []; orbs = []; parts = [];
+  room = id; map = MAPS[id].slice(); fine = FINE[id]; ents = []; shots = []; orbs = []; parts = [];
   P.x = x; P.y = y; if (dir) P.dir = dir; entryPos = { id, x, y, dir: P.dir };
-  for (const n of NPCS[id] || []) ents.push({ type: 'npc', ...n, x: n.x * TILE, y: n.y * TILE, solid: [-10, -10, 10, 2], hop: 0, ph: Math.random() * 90 | 0 });
+  const npc = (n, x, y) => ents.push({ type: 'npc', sheet: 'npcs', ...n, x: x * TILE, y: y * TILE, solid: [-10, -10, 10, 2], hop: 0, ph: Math.random() * 90 | 0 });
+  for (const n of NPCS[id] || []) {
+    if (n.id === 'oum' && (F.oumHome || F.fol === 'oum')) continue;
+    if (n.id === 'ilo' && (F.fol === 'ilo' || F.iloWait && !F.bead)) continue;
+    npc(n, n.x, n.y);
+  }
+  if (F.oumHome && id === HOME.oum[0]) npc({ id: 'oum', frame: 8, name: 'Oum' }, HOME.oum[1], HOME.oum[2]);
+  if (F.iloWait && !F.bead && id === HOME.iloWait[0]) npc({ id: 'ilo', frame: 6, name: 'Ilo' }, HOME.iloWait[1], HOME.iloWait[2]);
+  // the procession walks the pilgrims' road west to Qanat until the tree is lit, then stands under it
+  if (id === 'o:2,1' && !F.treeLit) for (let k = 0; k < 3; k++) ents.push({ type: 'npc', id: 'pilgrim', name: 'A pilgrim', sheet: 'cast2', frame: 4 + k * 2, walker: true, x: (14.6 - k * 1.3) * TILE, y: (5.9 + (k % 2) * 0.7) * TILE, hop: 0, ph: k * 23, wt: 40 + k * 50 });
+  if (id === 'o:1,0' && F.treeLit) for (let k = 0; k < 3; k++) npc({ id: 'pilgrim', name: 'A pilgrim', sheet: 'cast2', frame: 4 + k * 2 }, 8.6 + k * 1.1, 9.5 + (k % 2) * 0.3);
+  if (!F.ride && (F.bikeAt ? F.bikeAt[0] === id : id === BIKE_AT[0])) { const b = F.bikeAt || [0, BIKE_AT[1] * TILE, BIKE_AT[2] * TILE]; ents.push({ type: 'prop', id: 'bike', x: b[1], y: b[2], solid: [-22, -8, 22, 0] }); }
+  if (F.fol) { if (!fol || fol.who !== F.fol) fol = { who: F.fol, x: x, y: y, dir: P.dir, walkT: 0 }; const [dx, dy] = DIRV[P.dir]; fol.x = Math.max(12, Math.min(W - 12, x - dx * 26)); fol.y = Math.max(30, Math.min(PH - 4, y - dy * 26)); trail = []; }
+  else fol = null;
   if (id === 'o:1,2' && F.treeLit) for (const [nid, fr, tx, ty] of [['nour', 0, 7.2, 8.6], ['ama', 1, 8.4, 8.8], ['hessa', 3, 9.6, 8.6]]) ents.push({ type: 'npc', id: nid + 'Ship', frame: fr, x: tx * TILE, y: ty * TILE, solid: [-10, -10, 10, 2], hop: 0, ph: tx * 9 | 0, name: { nour: 'Nour', ama: 'Ama', hessa: 'Hessa' }[nid] });
   for (const [k, tx, ty] of FOES[id] || []) if (!(k === 'boss' && F.bossDead)) ents.push(foe(k, tx, ty));
   // things
@@ -162,10 +211,12 @@ function enterRoom(id, x, y, dir) {
 }
 
 // ------------------------------------------------------------------ dialogue and scenes
+const HOME_TONGUE = new Set(['A recording', 'The ship']); // everyone else speaks Qanati, read through the translator
+const LAG = 14;
 function say(name, lines) { // lines: string or array; returns when closed
   const pages = [];
   for (const l of [].concat(lines)) { const ws = wrap(l, W - 72); for (let i = 0; i < ws.length; i += 3) pages.push(ws.slice(i, i + 3)); }
-  dialog = { name, pages, i: 0, ch: 0 };
+  dialog = { name, pages, i: 0, ch: 0, eng: 0, tr: !!name && !HOME_TONGUE.has(name) };
 }
 function* talk(name, lines) { say(name, lines); while (dialog) yield 1; }
 function* wait(n) { for (let i = 0; i < n; i++) yield 1; }
@@ -249,18 +300,25 @@ function lineFor(id) {
 }
 function interact() {
   for (const e of ents) {
-    if (e.dead || !near(e)) continue;
+    if (e.dead || !near(e, e.id === 'bike' ? 40 : 26)) continue;
     if (e.type === 'npc') {
-      e.hop = 8;
+      e.hop = 8; e.talking = 90;
       if (e.id.endsWith('Ship')) { startScene(ending()); return true; }
       const [lines, act] = lineFor(e.id);
       if (e.id === 'nour' && !F.battery) { startScene((function* () { yield* talk('Nour', lines); })()); return true; }
       startScene((function* () {
         yield* talk(e.name, lines);
         if (act === 'knowHearth') F.knowHearth = true;
+        if (act === 'follow' && !F.fol) { F.fol = e.id; e.dead = true; fol = { who: e.id, x: e.x, y: e.y, dir: 'down', walkT: 0 }; trail = []; sfx.item(); }
+        if (act === 'giveBike' && !F.bike) { F.bike = true; sfx.item(); }
+        if (act === 'bead' && !F.bead) { F.bead = true; e.hop = 10; yield* hold('cast2', 3, null, ["Ilo's lucky bead! A drop of blue glass on a string. Your battery fills faster."]); yield* talk('Ilo', ['I am going home to tell everybody I was brave.']); F.iloWait = false; e.home = [room, -1.5, e.y / TILE]; e.solid = null; }
         if (act === 'giveDrum' && !F.drumBack) { F.drumBack = true; P.maxhp += 2; P.hp = P.maxhp; yield* hold('props', 5, null, ['A heart container! Your life grows by one heart.']); }
       })());
       return true;
+    }
+    if (e.id === 'bike') {
+      if (!F.bike) { startScene(talk(null, ['A hoverbike, its paint worn to the metal at the grips. Its cell is dry as a bone, and it does not stir.'])); return true; }
+      e.dead = true; F.ride = true; F.bikeAt = null; sfx.hum(); burst(P.x, P.y - 6, 'dust', 10); P.hop = 6; return true;
     }
     if (e.id === 'chest' && e.i === 0) { startScene(openChest(e)); return true; }
     if (e.id === 'heartchest' && e.i === 0) { startScene((function* () { e.i = 1; sfx.open(); yield* wait(30); F.heart1 = true; P.maxhp += 2; P.hp = P.maxhp; yield* hold('props', 5, null, ['The makers\' chest opens for one who fell from the sky. Inside: a heart container! Your life grows by one heart.']); })()); return true; }
@@ -311,7 +369,8 @@ function updateHero() {
   if (P.act === 'hurt') { P.actT++; moveBody(P, Math.round(P.kbx), Math.round(P.kby)); P.kbx *= 0.8; P.kby *= 0.8; if (P.actT > 12) P.act = null; checkExits(); return; }
   if (P.act === 'hold') return;
   // magic refills: a second after the last use, then the whole bar in three
-  if (F.filled && T - P.lastUse > 60) P.magic = Math.min(3, P.magic + 3 / 180);
+  if (F.filled && T - P.lastUse > (F.bead ? 24 : 60)) P.magic = Math.min(3, P.magic + 3 / (F.bead ? 110 : 180));
+  if (P.hop > 0) P.hop--;
   if (P.act === 'swing') {
     P.actT++;
     if (P.actT >= 5 && P.actT <= 12) {
@@ -332,18 +391,63 @@ function updateHero() {
   if (dx || dy) {
     if (dx && !dy) P.dir = dx < 0 ? 'left' : 'right'; else if (dy && !dx) P.dir = dy < 0 ? 'up' : 'down';
     else if (!((P.dir === 'left' && dx < 0) || (P.dir === 'right' && dx > 0) || (P.dir === 'up' && dy < 0) || (P.dir === 'down' && dy > 0))) P.dir = dy < 0 ? 'up' : 'down';
-    const sp = 2.5, n = dx && dy ? 0.7071 : 1;
+    const sp = F.ride ? 4 : 2.5, n = dx && dy ? 0.7071 : 1;
     P.fx = (P.fx || 0) + dx * sp * n; P.fy = (P.fy || 0) + dy * sp * n;
     const mx = Math.trunc(P.fx), my = Math.trunc(P.fy); P.fx -= mx; P.fy -= my;
-    moveBody(P, mx, my, PB, true); P.walkT++;
-    if (P.walkT % 16 === 1) parts.push({ ...part(P.x, P.y - 1, 'dust'), life: 14, vy: -0.2 });
+    const ox = P.x, oy = P.y; moveBody(P, mx, my, PB, true); P.walkT++;
+    if (P.x !== ox || P.y !== oy) trail.push([P.x, P.y, P.dir]);
+    if (F.ride) { if (P.walkT % 3 === 0) parts.push({ ...part(P.x - DIRV[P.dir][0] * 16, P.y - 4, 'fluid'), life: 12, vx: -DIRV[P.dir][0] * 1.2, vy: -0.3 }); }
+    else if (P.walkT % 16 === 1 || P.walkT % 16 === 9) parts.push({ ...part(P.x + (P.walkT % 16 === 1 ? -4 : 4), P.y - 1, 'dust'), life: 14, vy: -0.2 }); // a puff at each footfall
   } else P.walkT = 0;
+  if (F.ride && (pressed.a || pressed.b)) { dismount(); return; }
   if (pressed.a) { if (!interact() && F.pole) { P.act = 'swing'; P.actT = 0; sfx.swing(); } }
   else if (pressed.b) {
     if (F.filled && P.magic >= 1) { P.act = 'cast'; P.actT = 0; P.magic -= 1; P.lastUse = T; }
     else if (F.filled) sfx.blip();
   }
   checkExits();
+}
+function dismount() {
+  F.ride = false; const [dx, dy] = DIRV[P.dir];
+  const b = { type: 'prop', id: 'bike', x: Math.max(30, Math.min(W - 30, P.x)), y: Math.max(40, Math.min(PH - 12, P.y)), solid: [-22, -8, 22, 0] };
+  F.bikeAt = [room, b.x, b.y]; ents.push(b); sfx.clank(); P.hop = 6;
+  // step off to whichever side is free
+  for (const [sx, sy] of [[-dy * 30, dx * 30], [dy * 30, -dx * 30], [0, 22], [0, -22], [-dx * 34, -dy * 34]]) if (free(P, P.x + sx, P.y + sy)) { P.x += sx; P.y += sy; break; }
+}
+// someone walking with you keeps to the path you walked, a few steps behind, at their own pace
+function updateFollower() {
+  if (!fol) return;
+  const pace = fol.who === 'oum' ? 1.5 : 2.6;
+  while (trail.length > 400) trail.shift();
+  const gap = Math.hypot(P.x - fol.x, P.y - fol.y);
+  let moved = false;
+  if (gap > 30) {
+    let budget = pace;
+    while (budget > 0 && trail.length) {
+      const [tx, ty, d] = trail[0], dd = Math.hypot(tx - fol.x, ty - fol.y);
+      if (Math.hypot(P.x - tx, P.y - ty) < 26) break;
+      if (dd <= budget) { fol.x = tx; fol.y = ty; fol.dir = d; budget -= dd; trail.shift(); moved = true; }
+      else { fol.x += (tx - fol.x) / dd * budget; fol.y += (ty - fol.y) / dd * budget; fol.dir = d; budget = 0; moved = true; }
+    }
+  }
+  fol.walkT = moved ? fol.walkT + 1 : 0;
+  if (scene || dialog) return;
+  // arrivals
+  const inside = P.x > 64 && P.x < W - 64 && P.y > 64 && P.y < PH - 40 && Math.hypot(P.x - fol.x, P.y - fol.y) < 70;
+  if (inside && fol.who === 'ilo' && room === HOME.iloWait[0]) startScene(iloArrives());
+  if (inside && fol.who === 'oum' && room === HOME.oum[0]) startScene(oumArrives());
+}
+function* iloArrives() {
+  yield* wait(20); yield* talk('Ilo', ['There it is... its mouth really IS a door!', 'I will wait right here. Then you tell me EVERYTHING.']);
+  F.fol = null; F.iloWait = true; ents.push({ type: 'npc', sheet: 'npcs', id: 'ilo', frame: 6, name: 'Ilo', x: fol.x, y: fol.y, solid: [-10, -10, 10, 2], hop: 6, ph: 0, home: HOME.iloWait }); fol = null;
+}
+function* oumArrives() {
+  yield* wait(20);
+  yield* talk('Ama', ['Oum! Who left you out in the dunes? I will have words with the Speaker.']);
+  yield* talk('Oum', ['Nobody left me. I stopped to look at the sky.', 'Here, child. My cord: a knot for every walk to the tree. Forty-one. Tie one on for yours.']);
+  F.fol = null; F.oumHome = true; P.maxhp += 2; P.hp = P.maxhp;
+  ents.push({ type: 'npc', sheet: 'npcs', id: 'oum', frame: 8, name: 'Oum', x: fol.x, y: fol.y, solid: [-10, -10, 10, 2], hop: 6, ph: 0, home: HOME.oum }); fol = null;
+  yield* hold('cast2', 2, null, ["Oum's knotted cord! It keeps a walker going: your life grows by one heart."]);
 }
 function strike(e) {
   e.hitT = 14;
@@ -395,8 +499,8 @@ function updateShots() {
         if (s.vx > 0) { e.rolling = true; e.solid = null; sfx.rumble(); } else e.wob = 14;
       }
     }
-    const tx = Math.floor(s.x / TILE), ty = Math.floor(s.y / TILE);
-    if (!s.dead && (s.t > 70 || s.x < 0 || s.y < 0 || s.x > W || s.y > PH || (tileAt(tx, ty) && !WALK.has(tileAt(tx, ty)) && !'~vT'.includes(tileAt(tx, ty)) && solidTile(tx, ty) && s.t > 3))) {
+    const sc = cellPx(s.x, s.y);
+    if (!s.dead && (s.t > 70 || s.x < 0 || s.y < 0 || s.x > W || s.y > PH || (sc && !WALK.has(sc) && !'~vT'.includes(sc) && solidPx(s.x, s.y) && s.t > 3))) {
       s.dead = true; burst(s.x, s.y, 'fluid', 8); sfx.splash();
     }
   }
@@ -413,7 +517,16 @@ function* openSeal(flag) {
 function updateFoes() {
   for (const e of ents) {
     if (e.type === 'pickup') { e.t++; if (Math.abs(e.x - P.x) < 14 && Math.abs(e.y - P.y) < 16) { e.dead = true; P.hp = Math.min(P.maxhp, P.hp + 2); sfx.heart(); } if (e.t > 600) e.dead = true; continue; }
-    if (e.type === 'npc') { if (e.hop > 0) e.hop--; continue; }
+    if (e.type === 'npc') {
+      if (e.hop > 0) e.hop--; if (e.talking > 0) e.talking--;
+      if (e.home) { const tx = e.home[1] * TILE, ty = e.home[2] * TILE, d = Math.hypot(tx - e.x, ty - e.y); // walk to where they belong
+        if (d < 1.5) { e.x = tx; e.y = ty; e.home = null; e.walkT = 0; } else { e.x += (tx - e.x) / d; e.y += (ty - e.y) / d; e.walkT = (e.walkT || 0) + 1; } }
+      if (e.walker && !(dialog || e.talking > 0)) { // the procession: west along the road, then round again from the east
+        e.wt++; e.x -= 0.45; e.walkT = (e.walkT || 0) + 1; e.y += Math.sin(e.wt * 0.02) * 0.08;
+        if (e.x < -24) { e.x = 14.6 * TILE; e.wt = 0; }
+      }
+      continue;
+    }
     if (e.id === 'ball' && e.rolling) {
       e.vx = Math.min(3, e.vx + 0.1); e.x += e.vx; e.rot = (e.rot || 0) + e.vx;
       if (T % 6 === 0) parts.push(part(e.x - 8, e.y - 2, 'dust'));
@@ -458,7 +571,7 @@ function updateFoes() {
   for (const o of orbs) {
     o.x += o.vx; o.y += o.vy; o.t++;
     if (Math.abs(o.x - P.x) < 10 && o.y > P.y - 40 && o.y < P.y) { o.dead = true; hurt(1, o.x, o.y); }
-    const tx = Math.floor(o.x / TILE), ty = Math.floor(o.y / TILE); if (o.t > 300 || o.x < 0 || o.x > W || o.y < 0 || o.y > PH || (o.t > 10 && solidTile(tx, ty) && tileAt(tx, ty) !== '~')) o.dead = true;
+    if (o.t > 300 || o.x < 0 || o.x > W || o.y < 0 || o.y > PH || (o.t > 10 && solidPx(o.x, o.y) && cellPx(o.x, o.y) !== '~')) o.dead = true;
   }
   orbs = orbs.filter(o => !o.dead);
   ents = ents.filter(e => !e.dead || e.kind === 'boss' && e.st !== 'gone');
@@ -481,7 +594,7 @@ function updateBoss(e) {
     if (e.t % 3 !== 0) moveBody(e, Math.sign(dx) * (Math.abs(dx) > 8 ? 1 : 0), Math.sign(dy) * (Math.abs(dy) > 30 ? 1 : 0), e.foot);
     if (e.t % 30 === 0) { sfx.creak(); quake = 2; }
     if (e.t > (e.hp > 3 ? 120 : 80)) { e.st = 'raise'; e.t = 0; }
-  } else if (e.st === 'raise') { if (e.t > 40) { e.st = 'stamp'; e.t = 0; sfx.stamp(); quake = 14; e.ring = 0; const n = e.hp > 3 ? 6 : 10; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; orbs.push({ x: e.x, y: e.y - 10, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, t: 0 }); } } }
+  } else if (e.st === 'raise') { if (e.t > 40) { e.st = 'stamp'; e.t = 0; sfx.stamp(); quake = 14; e.ring = 0; const n = e.hp > 3 ? 6 : 10; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, p = part(e.x + Math.cos(a) * 40, e.y - 4 + Math.sin(a) * 18, 'puff'); p.vx = Math.cos(a) * 2.2; p.vy = Math.sin(a) * 1 - 0.4; p.life = 26; parts.push(p); } for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; orbs.push({ x: e.x, y: e.y - 10, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, t: 0 }); } } }
   else if (e.st === 'stamp') {
     e.ring = e.t * 4;
     const d = Math.hypot(dx, (dy) * 1.6); if (e.ring < 150 && Math.abs(d - e.ring) < 12) hurt(1, e.x, e.y);
@@ -499,12 +612,16 @@ function checkExits() {
     const tx = Math.floor(P.x / TILE), ty = Math.floor((P.y - 4) / TILE);
     if (d.needs && !F[d.needs]) continue;
     const inX = P.x >= d.x * TILE + 2 && P.x <= (d.x + d.w) * TILE - 2;
-    if (d.y === ROWS - 1 ? (inX && P.y > ROWS * TILE - 6) : (inX && ty === d.y && keys.up)) { doorTo(d); return; }
+    if (d.y === ROWS - 1 ? (inX && P.y > ROWS * TILE - 6) : (inX && ty === d.y && keys.up)) {
+      if (fol && d.y !== ROWS - 1) { P.y += 6; startScene(talk(fol.who === 'oum' ? 'Oum' : 'Ilo', [fol.who === 'oum' ? 'Not in there, child. Take me home first.' : 'I am not allowed in!'])); return; }
+      if (F.ride) { dismount(); return; }
+      doorTo(d); return;
+    }
     void tx;
   }
   const dirs = [[P.x < 6 && keys.left || P.x < 2, -1, 0], [P.x > W - 6 && keys.right || P.x > W - 2, 1, 0], [P.y < 14 && keys.up || P.y < 10, 0, -1], [P.y > PH - 2 && keys.down || P.y > PH, 0, 1]];
-  for (const [c, dx, dy] of dirs) if (c && MAPS[rid(p, x + dx, y + dy)]) { startScroll(rid(p, x + dx, y + dy), dx, dy); return; }
-  P.x = Math.max(8, Math.min(W - 8, P.x)); P.y = Math.max(12, Math.min(PH, P.y));
+  for (const [c, dx, dy] of dirs) if (c && MAPS[rid(p, x + dx, y + dy)] && !(room === 'h:0,0' && dy > 0 && bossAlive())) { startScroll(rid(p, x + dx, y + dy), dx, dy); return; }  // no running from the guardian
+  P.x = Math.max(8, Math.min(W - 8, P.x)); P.y = Math.max(12, Math.min(room === 'h:0,0' && bossAlive() ? PH - 4 : PH, P.y));
 }
 function doorTo(d) {
   startScene((function* () { fadeTo = 1; yield* wait(22); enterRoom(d.to, d.at[0] * TILE, d.at[1] * TILE, d.dir); fadeTo = 0; yield* wait(10); })());
@@ -538,12 +655,17 @@ function update() {
   if (quake > 0) quake--; if (flash > 0) flash--; if (banner && banner.t > 0) banner.t--;
   if (shipGlow > 0 && shipGlow < 60) shipGlow++;
   if (dialog) {
-    const pg = dialog.pages[dialog.i], len = pg.join(' ').length;
-    if (dialog.ch < len) { dialog.ch += keys.a ? 3 : 1; if (T % 3 === 0) sfx.blip(); if (pressed.a && dialog.ch > 2) dialog.ch = len; }
-    else if (pressed.a || pressed.b) { dialog.i++; dialog.ch = 0; if (dialog.i >= dialog.pages.length) dialog = null; }
+    const pg = dialog.pages[dialog.i], len = pg.join(' ').length, sp = keys.a ? 3 : 1;
+    const done = dialog.ch >= len && (!dialog.tr || dialog.eng >= len);
+    if (!done) {
+      dialog.ch = Math.min(len, dialog.ch + sp); dialog.eng = dialog.tr ? Math.min(dialog.ch, dialog.eng + (dialog.ch - dialog.eng > LAG || dialog.ch >= len ? sp : 0)) : dialog.ch;
+      if (T % 3 === 0) sfx.blip(dialog.tr);
+      if (pressed.a && dialog.ch > 2) dialog.ch = dialog.eng = len;
+    } else if (pressed.a || pressed.b) { dialog.i++; dialog.ch = dialog.eng = 0; if (dialog.i >= dialog.pages.length) dialog = null; }
   } else if (scene) { const r = scene.next(); if (r.done) scene = null; }
   if (!dialog && !scene) updateHero();
   else if (P.act === 'swing' || P.act === 'hurt') { P.actT++; if (P.actT > 18) P.act = null; }
+  updateFollower();
   if (!dialog && (!scene || bossAlive() || room === 'h:0,1')) { updateFoes(); updateShots(); }
   // wading in the filled pool
   if (!scene && room === 'c:1,1' && F.wet && !F.filled && tileAt(Math.floor(P.x / TILE), Math.floor((P.y - 4) / TILE)) === 'v') startScene(fill());
@@ -591,41 +713,57 @@ function pixEll(cx, cy, rx, ry) { for (let j = -ry; j <= ry; j++) { const w = Ma
 
 function heroFrame() {
   const d = P.dir, fl = d === 'left';
+  if (F.ride && P.act !== 'hold') return ['hero_more', d === 'down' ? 3 : d === 'up' ? 4 : 5, fl];
   if (P.act === 'hold') return ['hero', 6, false];
   if (P.act === 'hurt') return ['hero', 7, P.kbx > 0];
   if (P.act === 'swing') {
-    const early = P.actT < 5;
-    if (d === 'down') return ['hero_acts', early ? 0 : 1, false];
-    if (d === 'up') return early ? ['hero', 2, false] : ['hero_acts', 2, false];
-    return early ? ['hero', 4, fl] : ['hero_acts', 3, fl];
+    // anticipation: the pole drawn back (hero_more 0-2), then the thrust, then the follow-through
+    if (P.actT < 5) return ['hero_more', d === 'down' ? 0 : d === 'up' ? 1 : 2, fl];
+    if (d === 'down') return ['hero_acts', P.actT < 7 ? 0 : 1, false];
+    return ['hero_acts', d === 'up' ? 2 : 3, fl];
   }
   if (P.act === 'cast') return ['hero_acts', d === 'down' ? 4 : d === 'up' ? 5 : 6, fl];
-  const step = P.walkT ? (P.walkT >> 3) % 4 : 0;
-  if (d === 'down') return ['hero', step % 2 ? 1 : 0, step === 3];
-  if (d === 'up') return ['hero', step % 2 ? 3 : 2, step === 3];
-  return ['hero', step % 2 ? 5 : 4, fl];
+  if (!P.walkT) return ['hero', d === 'down' ? 0 : d === 'up' ? 2 : 4, fl];
+  const step = ((P.walkT - 1) / 7 | 0) % 4;               // four steps, seven ticks each
+  return ['hero_walk', (d === 'down' ? 0 : d === 'up' ? 4 : 8) + step, fl];
 }
 function drawEnts(list, ox, oy, withHero) {
   const items = list.filter(e => !e.dead || e.kind === 'boss' && e.st === 'die').map(e => ({ y: e.y, e }));
-  if (withHero) items.push({ y: P.y, hero: true });
+  if (withHero) { items.push({ y: P.y, hero: true }); if (fol) items.push({ y: fol.y, fol: true }); }
   items.sort((a, b) => a.y - b.y);
   ctx.save(); ctx.translate(ox, oy + HUD);
   for (const it of items) {
     if (it.hero) { drawHero(); continue; }
+    if (it.fol) { drawPerson(fol.who, fol.x, fol.y, fol.dir, fol.walkT); continue; }
     const e = it.e;
     if (e.type === 'npc') {
-      const bob = ((T + e.ph) % 80 < 40 ? 0 : 1) + (e.hop > 4 ? 2 : e.hop > 0 ? 1 : 0);
-      shadow(e.x, e.y - 1, 11); spr('npcs', e.frame, e.x, e.y - bob);
+      const lift = e.hop > 4 ? 2 : 0, sq = e.hop > 0 && e.hop <= 4 ? 2 : 0;   // a little hop, a squash as they land
+      shadow(e.x, e.y - 1, 11);
+      if (e.home) drawPerson(e.id, e.x, e.y, e.x > e.home[1] * TILE + 1 ? 'left' : e.x < e.home[1] * TILE - 1 ? 'right' : e.y < e.home[2] * TILE ? 'down' : 'up', e.walkT);
+      else if (e.walker) { ctx.globalAlpha = Math.min(1, e.wt / 40); sprSquash('cast2', e.frame + ((e.walkT >> 4) % 2), e.x, e.y - lift, true, sq); ctx.globalAlpha = 1; } // they come round the rock
+      else if (e.sheet === 'npcs') sprSquash((T + e.ph) % 110 < 55 ? 'npcs' : 'npcs2', e.frame, e.x, e.y - lift, false, sq);
+      else sprSquash(e.sheet, e.frame, e.x, e.y - lift, false, sq || ((T + e.ph) % 90 < 45 ? 0 : 1)); // one frame: it breathes a row
     } else if (e.type === 'pickup') { if (e.t < 500 || T % 8 < 4) { shadow(e.x, e.y, 6); spr('props', 4, e.x, e.y - 2 - Math.abs(Math.sin(e.t * 0.1)) * 4); } }
     else if (e.type === 'prop') drawProp(e);
     else if (e.type === 'foe') drawFoe(e);
   }
   ctx.restore();
 }
+function drawPerson(who, x, y, dir, walkT) { // Ilo walks with her own frames; Oum keeps her pace with a nod
+  shadow(x, y - 1, 10);
+  if (who === 'ilo') {
+    if (!walkT) return spr('npcs', 6, x, y);
+    const st = (walkT >> 3) % 2; return spr('ilo_walk', (dir === 'down' ? 0 : dir === 'up' ? 2 : 4) + st, x, y, dir === 'left');
+  }
+  const fr = { oum: 8 }[who] ?? 0;
+  sprSquash(walkT && (walkT >> 4) % 2 ? 'npcs2' : 'npcs', fr, x, y, dir === 'left', walkT && (walkT >> 3) % 2 ? 1 : 0);
+}
 function drawHero() {
   if (P.inv > 0 && P.act !== 'hurt' && (T >> 2) % 2) return;
-  shadow(P.x, P.y - 1, 10);
-  const [sh, i, fl] = heroFrame(); spr(sh, i, P.x, P.y, fl);
+  const lift = F.ride ? 3 + ((T >> 4) % 2) : P.hop > 3 ? 2 : 0, sq = !F.ride && P.hop > 0 && P.hop <= 3 ? 2 : 0;
+  shadow(P.x, P.y - 1, F.ride ? 18 : 10);
+  const [sh, i, fl] = heroFrame(); sprSquash(sh, i, P.x, P.y - lift, fl, sq);
+  if (F.ride) { ctx.fillStyle = (T >> 2) % 2 ? '#a8f0ec' : '#b48cff'; pixEll(P.x, P.y - 1, 10, 2); }
   if (P.act === 'hold' && P.hold) { const f = A[P.hold[0]][P.hold[1]]; spr(P.hold[0], P.hold[1], P.x, P.y - 62 - (f.h > 26 ? 4 : 0)); }
 }
 function drawProp(e) {
@@ -640,6 +778,7 @@ function drawProp(e) {
     if (e.i === 0 && (T % 120) < 30) { ctx.fillStyle = 'rgba(200,255,230,0.7)'; const k = (T % 120); ctx.fillRect(e.x - 12 + k, e.y - 16, 2, 2); }
     return;
   }
+  if (id === 'bike') { shadow(e.x, e.y - 1, 22, 6); spr('cast2', 1, e.x, e.y - (F.bike ? 2 + ((T >> 4) % 2) : 0)); return; }
   spr('props', e.i, e.x + sx, e.y);
 }
 function drawFoe(e) {
@@ -663,10 +802,11 @@ function drawFoe(e) {
   shadow(e.x, e.y - 1, e.kind === 'moth' ? 8 : 14);
   const sx = e.stun > 0 && e.stun < 40 ? ((e.stun >> 1) % 2 ? 1 : -1) : 0;
   const rise = e.st === 'rear' ? 2 : 0;
-  spr('foes', fr, e.x + sx, e.y - z - rise, fl);
-  if (flashOn) { ctx.globalCompositeOperation = 'lighter'; spr('foes', fr, e.x, e.y - z, fl); ctx.globalCompositeOperation = 'source-over'; }
+  const sq = e.flash > 6 ? 3 : e.flash > 3 ? 1 : 0;          // struck: squashed by whole rows, then back
+  sprSquash('foes', fr, e.x + sx, e.y - z - rise, fl, sq);
+  if (flashOn) { ctx.globalCompositeOperation = 'lighter'; sprSquash('foes', fr, e.x, e.y - z, fl, sq); ctx.globalCompositeOperation = 'source-over'; }
 }
-const PCOL = { dust: '#f3d6ae', water: '#7ae8e0', jade: '#9effc8', spark: '#fff2b0', ember: '#ffb860', fluid: '#a6f0ff', wind: 'rgba(255,240,215,0.55)', mote: 'rgba(230,200,255,0.6)', pour: '#8ff0ff' };
+const PCOL = { dust: '#f3d6ae', water: '#7ae8e0', jade: '#9effc8', spark: '#fff2b0', ember: '#ffb860', fluid: '#a6f0ff', wind: 'rgba(255,240,215,0.55)', mote: 'rgba(230,200,255,0.6)', pour: '#8ff0ff', puff: '#fff3dc' };
 const FLAME = ['#7ff3ea', '#b48cff', '#ffe49a', '#ff9ed2', '#c8fff6'];
 function drawParts(list, ox, oy) {
   ctx.save(); ctx.translate(ox, oy + HUD);
@@ -675,7 +815,7 @@ function drawParts(list, ox, oy) {
     if (p.kind === 'wind') { ctx.fillStyle = PCOL.wind; ctx.fillRect(p.x | 0, p.y | 0, 6, 1); continue; }
     if (p.kind === 'flame') { ctx.fillStyle = FLAME[(p.x * 7 | 0) % 5]; const s = k > 0.6 ? 3 : k > 0.3 ? 2 : 1; ctx.fillRect(p.x | 0, p.y | 0, s, s + 1); continue; }
     ctx.fillStyle = p.kind === 'fluid' ? FLAME[(p.t + (p.x | 0)) % 3 ? 0 : 1] : PCOL[p.kind] || '#fff';
-    const s = k > 0.5 ? 2 : 1; ctx.fillRect(p.x | 0, p.y | 0, s, s);
+    const s = p.kind === 'puff' ? (k > 0.6 ? 4 : k > 0.3 ? 3 : 2) : k > 0.5 ? 2 : 1; ctx.fillRect(p.x | 0, p.y | 0, s, s);
   }
   for (const s of shots) { const wob = (T >> 2) % 2; spr('props', 11, s.x, s.y + 9 + wob); }
   for (const o of orbs) { ctx.fillStyle = '#c8ffe4'; pixEll(o.x, o.y, 5, 5); ctx.fillStyle = '#4fe0a8'; pixEll(o.x, o.y, 3, 3); }
@@ -713,9 +853,15 @@ function drawDialog() {
   const pg = dialog.pages[dialog.i]; const y0 = PH + HUD - 96;
   ctx.fillStyle = '#1c1020'; ctx.fillRect(16, y0, W - 32, 84); ctx.fillStyle = '#f4e3c4'; ctx.fillRect(18, y0 + 2, W - 36, 2); ctx.fillRect(18, y0 + 80, W - 36, 2); ctx.fillRect(18, y0 + 2, 2, 80); ctx.fillRect(W - 20, y0 + 2, 2, 80);
   if (dialog.name) { const w = textW(dialog.name, 1) + 14; ctx.fillStyle = '#c98a6a'; ctx.fillRect(28, y0 - 10, w, 14); drawText(ctx, dialog.name, 35, y0 - 7, '#1c1020', 1); }
-  let left = dialog.ch;
-  pg.forEach((line, i) => { const s = line.slice(0, Math.max(0, left)); left -= line.length + 1; drawText(ctx, s, 34, y0 + 14 + i * 22, '#fbf1dc', 2, '#5a3050'); });
-  if (dialog.ch >= pg.join(' ').length && (T >> 4) % 2) { ctx.fillStyle = '#f4b6a0'; ctx.fillRect(W - 40, y0 + 68, 8, 4); ctx.fillRect(W - 38, y0 + 72, 4, 2); }
+  let left = dialog.ch, eng = dialog.eng;
+  pg.forEach((line, i) => {
+    const s = line.slice(0, Math.max(0, left));
+    drawText(ctx, s, 34, y0 + 14 + i * 22, '#fbf1dc', 2, '#5a3050', dialog.tr ? { from: Math.max(0, eng), col: '#8fe8dc' } : null);
+    left -= line.length + 1; eng -= line.length + 1;
+  });
+  if (dialog.tr && dialog.eng < dialog.ch) { ctx.fillStyle = (T >> 3) % 2 ? '#8fe8dc' : '#4a8a88'; ctx.fillRect(W - 46, y0 + 8, 4, 4); drawText(ctx, 'translating', W - 112, y0 + 7, '#6aa8a4', 1); }
+  const pdone = dialog.ch >= pg.join(' ').length && (!dialog.tr || dialog.eng >= dialog.ch);
+  if (pdone && (T >> 4) % 2) { ctx.fillStyle = '#f4b6a0'; ctx.fillRect(W - 40, y0 + 68, 8, 4); ctx.fillRect(W - 38, y0 + 72, 4, 2); }
 }
 function draw() {
   ctx.fillStyle = '#140a14'; ctx.fillRect(0, 0, W, H);
@@ -779,10 +925,14 @@ function drawEnd() {
 
 // ------------------------------------------------------------------ loop
 function fit() {
-  const d = devicePixelRatio || 1, m = Math.min(innerWidth / W, innerHeight / H);
+  const d = devicePixelRatio || 1, portrait = innerHeight > innerWidth;
+  const aw = innerWidth - (touchUI && !portrait ? 2 * Math.min(190, innerWidth * 0.2) : 0);
+  const ah = innerHeight - (touchUI && portrait ? Math.min(240, innerHeight * 0.36) : 0);
+  const m = Math.min(aw / W, ah / H);
   let sc = Math.floor(m * d) / d;                  // whole device pixels per game pixel
-  if (sc < 1 || sc < m * 0.8) sc = m;              // too much lost: fill the window instead
+  if (sc < 1 || sc < m * 0.8) sc = m;              // too much lost: fill the space instead
   cv.style.width = Math.floor(W * sc) + 'px'; cv.style.height = Math.floor(H * sc) + 'px';
+  document.body.classList.toggle('portrait', portrait);
 }
 addEventListener('resize', fit); fit();
 let last = 0, acc = 0;
@@ -797,4 +947,4 @@ loadAll().then(() => {
   if (Q.has('play') || Q.has('room')) startGame(null);
   requestAnimationFrame(frame);
 }).catch(e => { document.getElementById('loading').textContent = 'Could not load: ' + e.message; });
-window.__qanat = { get F() { return F; }, P, get room() { return room; }, get mode() { return mode; }, get ents() { return ents; }, setFlags: o => Object.assign(F, o), go: (id, x, y) => enterRoom(id, x * TILE, y * TILE) };
+window.__qanat = { get F() { return F; }, get dialog() { return dialog; }, get scene() { return !!scene; }, get fol() { return fol; }, P, get room() { return room; }, get mode() { return mode; }, get ents() { return ents; }, setFlags: o => Object.assign(F, o), go: (id, x, y) => enterRoom(id, x * TILE, y * TILE) };

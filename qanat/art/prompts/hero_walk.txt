@@ -1,0 +1,8 @@
+$STYLE
+
+A walk-cycle sprite sheet of EXACTLY the same hero as the attached sprite sheet (same character, same outfit, same pixel size, pixel density, outline weight and scale), for a top-down game. Twelve frames in three rows, four frames each, a smooth bouncy walk with arms swinging opposite to the legs, the head bobbing one pixel down on the passing frames:
+Row 1, facing down toward the viewer: 1) left foot forward contact, 2) passing (legs together, body slightly lower), 3) right foot forward contact, 4) passing.
+Row 2, facing up, back to the viewer: the same four steps.
+Row 3, facing right in side view: 1) left leg forward stride, 2) passing, 3) right leg forward stride, 4) passing.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

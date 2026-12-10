@@ -1,0 +1,7 @@
+$STYLE
+
+More poses of EXACTLY the same hero as the attached sprite sheet (same character, outfit, pixel size, pixel density, outline weight and scale), for a top-down game.
+Row 1, wind-up poses before a strike with his long bone staff (anticipation, coiled, staff pulled far back, body leaning away): 1) facing down, staff drawn back over his shoulder, 2) facing up (back view), staff drawn back low, 3) facing right, staff pulled back behind him.
+Row 2, the hero riding a small hoverbike: a rounded cream and teal scooter with no wheels, a glowing cyan-violet fluid glow underneath it, small handlebars. 4) riding toward the viewer (down), 5) riding away (up, back view), 6) riding to the right in side view.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

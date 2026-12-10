@@ -32,7 +32,7 @@ export const sfx = {
   kill: () => { noise(0.3, 0.3, 600); tone(500, 0.25, 'square', 0.12, -400); },
   shoot: () => { tone(600, 0.18, 'sine', 0.25, 500); tone(900, 0.12, 'triangle', 0.1, 300, 0.03); },
   splash: () => noise(0.18, 0.25, 1800),
-  blip: () => tone(820, 0.03, 'square', 0.05),
+  blip: alien => alien ? tone(300 + Math.random() * 260, 0.06, 'triangle', 0.07, -60) : tone(820, 0.03, 'square', 0.05),
   open: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.18, 0, i * 0.09)),
   item: () => [392, 494, 587, 784, 988].forEach((f, i) => tone(f, 0.35, 'triangle', 0.18, 0, i * 0.11)),
   heart: () => tone(880, 0.12, 'triangle', 0.15, 200),

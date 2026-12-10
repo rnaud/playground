@@ -31,22 +31,44 @@ const G = {};
 for (const [k, v] of Object.entries(A)) { const rows = v.split('/'); G[k] = { w: rows[0].length, rows }; }
 G['’'] = G["'"]; G['“'] = G['"']; G['”'] = G['"']; G['…'] = { w: 5, rows: ['.', '.', '.', '.', '.', '.', '#.#.#'] };
 
+// Qanati: a joined script drawn procedurally, one glyph per letter, the same width as the letter it will become,
+// so the line does not move when the translator catches up. A baseline joins every glyph to the next.
+const SG = new Map();
+function scriptGlyph(c) {
+  const g = G[c] || G['?'], w = g.w + 1, key = c;
+  if (SG.has(key)) return SG.get(key);
+  let h = (c.charCodeAt(0) * 2654435761) >>> 0; const rnd = n => { h = (h * 1103515245 + 12345) >>> 0; return (h >>> 16) % n; };
+  const R = Array.from({ length: 9 }, () => Array(w).fill('.')); const set = (x, y) => { if (x >= 0 && x < w && y >= 0 && y < 9) R[y][x] = '#'; };
+  for (let x = 0; x < w; x++) set(x, 5);                                  // the joining line
+  const kind = rnd(6), cx = Math.min(w - 2, rnd(Math.max(1, w - 1)));
+  if (kind === 0) for (let y = 1; y < 5; y++) set(cx, y);                 // a tall stroke
+  if (kind === 1) { set(cx, 4); set(cx + 1, 4); set(cx, 3); set(cx + 1, 3); } // a small loop
+  if (kind === 2) { set(cx, 3); set(cx + 1, 2); }                         // a rising hook
+  if (kind === 3) { set(cx, 6); set(cx, 7); set(cx + 1, 7); }             // a tail below
+  if (kind === 4) { for (let y = 2; y < 5; y++) set(cx, y); set(cx + 1, 2); }
+  if (rnd(3) === 0) set(Math.min(w - 2, rnd(w)), kind === 3 ? 3 : 7);      // a dot
+  const out = { w, rows: R.map(r => r.join('')), adv: w };
+  SG.set(key, out); return out;
+}
+
 export function charW(c) { return c === ' ' ? 3 : (G[c] || G['?']).w + 1; }
 export function textW(s, sc = 1) { let w = 0; for (const c of s) w += charW(c); return (w - 1) * sc; }
 
-export function drawText(ctx, s, x, y, col = '#fff', sc = 2, shadow = null) {
-  const pass = (c, ox, oy) => {
-    ctx.fillStyle = c; let cx = x;
+// script: { from, col } draws the characters from index `from` on in the Qanati script, in their own colour
+export function drawText(ctx, s, x, y, col = '#fff', sc = 2, shadow = null, script = null) {
+  const pass = (c, ox, oy, isShadow) => {
+    let cx = x, i = 0;
     for (const ch of s) {
-      if (ch === ' ') { cx += 3 * sc; continue; }
-      const g = G[ch] || G['?'];
+      if (ch === ' ') { cx += 3 * sc; i++; continue; }
+      const scr = script && i >= script.from, g = scr ? scriptGlyph(ch) : G[ch] || G['?'];
+      ctx.fillStyle = isShadow ? c : scr ? script.col : c;
       for (let r = 0; r < g.rows.length; r++) for (let b = 0; b < g.w; b++)
         if (g.rows[r][b] === '#') ctx.fillRect(cx + b * sc + ox, y + r * sc + oy, sc, sc);
-      cx += (g.w + 1) * sc;
+      cx += (scr ? g.adv : g.w + 1) * sc; i++;
     }
   };
-  if (shadow) pass(shadow, sc / 2 | 0 || 1, sc / 2 | 0 || 1);
-  pass(col, 0, 0);
+  if (shadow) pass(shadow, sc / 2 | 0 || 1, sc / 2 | 0 || 1, true);
+  pass(col, 0, 0, false);
 }
 export function drawTextC(ctx, s, cx, y, col, sc = 2, shadow) { drawText(ctx, s, Math.round(cx - textW(s, sc) / 2), y, col, sc, shadow); }
 

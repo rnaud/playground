@@ -1,0 +1,8 @@
+$STYLE
+
+A sprite sheet for the same game as the attached hero sprite sheet (same pixel size, density, outline weight, chibi proportions: big heads, real small bodies).
+Row 1: 1) Marrow, a cheerful desert salvager and liar, facing down: goggles pushed up on his head, a patched rust-orange coat covered in pockets and dangling scrap, a big grin, a brass compass on a cord; 2) a parked hoverbike, no rider: a small rounded cream and teal scooter with no wheels, small handlebars, a faint cyan glow under it, seen from the 3/4 overhead view; 3) a knotted cord of brown string with coloured beads tied along it, lying coiled; 4) a single glowing turquoise glass bead on a string.
+Row 2: pilgrims of a slow procession, all walking to the RIGHT in side view, each in two walking frames: 5) and 6) a pilgrim in a tall pointed woven straw hat and a long saffron robe with a staff, 7) and 8) a pilgrim in a wide flat straw hat with hanging bead strings and an ochre robe carrying a clay jar, 9) and 10) a pilgrim in a violet hooded cloak beating a small hand drum.
+The second attached image is concept art for the procession's hats and robes.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

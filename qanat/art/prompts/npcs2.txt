@@ -1,0 +1,5 @@
+$STYLE
+
+The attached image is a sprite sheet of nine townsfolk. Redraw EXACTLY the same nine characters, same order, same layout, same size, same pixel style and colours, but each in a second idle frame, a small change for a two-frame idle animation: 1) Nour leans on her bone staff, head tilted, 2) Ama shifts the clay jar higher on her hip and smiles wider, 3) the Speaker lifts the brass disc staff a little, the bead strings swing, 4) Hessa lifts the bucket a little, 5) Sefa strums the oud, hand moved, mouth singing, 6) Bako lifts the flute to his lips, 7) Ilo bounces on tiptoe waving the toy, 8) Teo shrugs with both palms up, 9) Oum leans on her stick, head nodding.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

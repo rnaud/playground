@@ -1,0 +1,5 @@
+$STYLE
+
+A walk-cycle sprite sheet of EXACTLY the same small child as the seventh character (Ilo: pale yellow tunic, huge head of wild black hair, bare feet, a little wooden toy) in the attached townsfolk sheet, same pixel size, density and scale. Six frames in one row: 1) walking toward the viewer, left foot forward, 2) toward the viewer, right foot forward, 3) walking away (back view), left foot, 4) back view, right foot, 5) walking right in side view, stride, 6) walking right, passing.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

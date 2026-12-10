@@ -269,7 +269,11 @@ export const NPCS = {
     { id: 'ilo', frame: 6, x: 12, y: 9.6, name: 'Ilo' },
   ],
   'o:0,1': [{ id: 'oum', frame: 8, x: 12.5, y: 8.6, name: 'Oum' }],
+  'o:2,1': [{ id: 'marrow', sheet: 'cast2', frame: 0, x: 9.3, y: 8.6, name: 'Marrow' }],
 };
+// Where the bike waits until Marrow gives it away (cast2 frame 1), and where escorted people stand once they are home.
+export const BIKE_AT = ['o:2,1', 7.4, 8.65];
+export const HOME = { oum: ['o:1,1', 7.5, 3.4], iloWait: ['o:2,0', 6.2, 6.4] };
 
 // Foes per room: kind and tile position. Each room's foes come back when you return.
 export const FOES = {
@@ -325,12 +329,29 @@ export const TALK = {
   ],
   ilo: [
     [f => f.treeLit, ['Is that what it looks like? I never saw it lit. I was too little last year.']],
-    [f => f.filled, ['You went in the skull! Was it scary? Did it have a tongue?']],
+    [f => f.bead, ['Did you use the bead yet? It works on doors. Mostly.']],
+    [f => f.iloWait && f.filled, ['You came out! Was it scary? Did it have a tongue? Was it dark? Did you see its brain?', '...Here. My lucky bead. It is for doors. Now you have it, I do not need to go in.'], 'bead'],
+    [f => f.iloWait, ['I am not going in. I am only looking. Mother said looking is allowed.']],
+    [f => f.fol === 'ilo', ['Is it far? Is it this way? Are you sure it is this way?']],
+    [f => f.battery && !f.fol, ['You are going to the skull! Take me. I will not go in. I only want to see the door.'], 'follow'],
     [null, ['Do you have a mother?', '...Mine says the skull outside the back gate is a door. I am not allowed to go.']],
   ],
   oum: [
-    [f => f.treeLit, ['I saw the glow from here. Go home, they said. So I will.']],
-    [null, ['I fell behind the procession. My knees.', 'I saw the light that night. It sang, and it turned over the city like it was looking for something, and the tree went dark under it.', 'If you ever meet it, ask it why it turned.']],
+    [f => f.treeLit && f.oumHome, ['I saw it light from my mat. Worth the knees.']],
+    [f => f.oumHome, ['Forty-two knots now. One of them is yours.']],
+    [f => f.fol === 'oum', ['Slowly, child. The camps are not going anywhere, and neither is the sky.']],
+    [f => f.fol, ['You have company already. I can wait; waiting is the one thing I am fast at.']],
+    [null, ['I fell behind the procession. My knees.', 'I saw the light that night. It sang, and it turned over the city like it was looking for something, and the tree went dark under it.', 'If you ever meet it, ask it why it turned.', 'Now lend me an arm as far as the camps, to the east. I walk slowly, and I see more for it.'], 'follow'],
+  ],
+  marrow: [
+    [f => f.treeLit, ['Burning or cold, Qanat does not hand its fire to just anyone. You must lie better than I do.']],
+    [f => f.bike, ['Bring her back with the paint on. That is all I ask. That, and a share.']],
+    [f => f.filled, ['What is that glow on your hip? ...That would run her.', 'Take the bike. It is not a gift: I am investing in you.', 'Z beside her to climb on. Z or X to get off. She will not fit through doors, and neither would I.'], 'giveBike'],
+    [null, ['Marrow, salvager. Everything I say is a lie, except the price.', 'I looked over your wreck, sky-person. Very magnetic. Nothing worth selling.', 'My compass has pointed at your ship since the night you came down. Bad for business.', 'That hoverbike is mine. I never found a fuel that would wake her.']],
+  ],
+  pilgrim: [
+    [f => f.treeLit, ['It burns, and we came in time. Oum will say she saw it first.']],
+    [null, ['We walk to the tree that drinks. We walk every year.', 'The Speaker says it will be lit when we arrive. The Speaker says that every year.']],
   ],
 };
 

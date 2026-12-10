@@ -34,7 +34,8 @@ try {
     if (d.method === 'Runtime.exceptionThrown') logs.push('EXC ' + JSON.stringify(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
     if (d.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(d.params.type)) logs.push(d.params.type + ' ' + d.params.args.map(a => a.value ?? a.description).join(' '));
   };
-  await send('Page.enable'); await send('Runtime.enable'); await send('Page.navigate', { url });
+  await send('Page.enable'); await send('Runtime.enable');
+  if (url.includes('touch')) { await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await send('Emulation.setDeviceMetricsOverride', { width: +W, height: +H, deviceScaleFactor: 2, mobile: true }); } await send('Page.navigate', { url });
   await sleep(1500);
   for (const s of steps) {
     const [cmd, a, b] = s.split(' ');
@@ -50,6 +51,13 @@ try {
       const T = cast.times, list = T.map((t, i) => `file '${String(i).padStart(5, '0')}.jpg'\nduration ${Math.max(0.001, (T[i + 1] ?? t + 1 / 60) - t).toFixed(4)}`);
       writeFileSync(join(outdir, 'cast', 'frames.txt'), list.join('\n') + `\nfile '${String(T.length - 1).padStart(5, '0')}.jpg'\n`);
       console.log('cast', T.length, 'frames over', (T[T.length - 1] - T[0]).toFixed(1), 's');
+    }
+    else if (cmd === 'touch') { // touch x y ms: a finger held on the page (CSS px)
+      const pt = [{ x: +a, y: +b, id: 1 }], ms = +s.split(' ')[3] || 100;
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await sleep(ms); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    else if (cmd === 'skip') { // Qanat: press Z until the dialogue and the scene are over
+      for (let k = 0; k < (+a || 80); k++) { const r = await send('Runtime.evaluate', { expression: '!!(window.__qanat && (__qanat.dialog || __qanat.scene))', returnByValue: true }); if (!r.result?.value) break; await key('keydown', 'KeyJ'); await sleep(50); await key('keyup', 'KeyJ'); await sleep(60); }
     }
     else if (cmd === 'eval') { const r = await send('Runtime.evaluate', { expression: s.slice(5), returnByValue: true, awaitPromise: true }); console.log('eval', JSON.stringify(r.result?.value ?? r.exceptionDetails?.exception?.description)); }
   }
