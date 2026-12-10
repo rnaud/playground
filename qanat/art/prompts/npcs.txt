@@ -1,0 +1,17 @@
+$STYLE
+
+A sprite sheet of nine original desert townsfolk for the same game as the attached hero sprite sheet (first image): exactly the same pixel size, pixel density, outline weight, chibi proportions (very big heads, real small bodies with arms, legs and feet) and shading. Every figure faces down toward the viewer, standing, full body, the same scale as the hero. The other attached images are concept art for some of them; translate them into this chibi pixel style.
+
+Row 1, left to right:
+1) Nour, the eldest of Qanat: a tiny frail upright old woman in a deep saffron-yellow robe over cream, a tall pointed woven straw hat, a dark slate-blue face with two small glowing white dot eyes, a long bone staff.
+2) Ama, keeper of the camp fires: a broad warm woman with a rust-orange headwrap, a turquoise apron, a clay water jar held on her hip, big kind smile.
+3) The Speaker of the procession: tall, a wide flat straw hat with hanging bead strings over the face, a long ochre and cream robe, a round brass disc on a staff with a dark glyph.
+4) Hessa, keeper of the dry well: a tired practical young woman, lavender tunic, sleeves tied up, a rope and a wooden bucket.
+5) Sefa, the oud player: a travelling musician in a teal cloak and a red cap, holding a round-bellied oud.
+Row 2, left to right:
+6) Bako, the ney player: an old man with a long white beard, a mauve robe, a long reed flute.
+7) Ilo, a small curious child: a pale yellow tunic, a huge head of wild hair, bare feet, holding a toy.
+8) Teo, a drummer without a drum: a lanky young man, coral vest, striped trousers, sad empty hands.
+9) Oum, an old pilgrim: hunched under a dusty violet hooded cloak, a knotted cord with beads, a walking stick.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

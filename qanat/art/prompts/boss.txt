@@ -1,0 +1,6 @@
+$STYLE
+
+A sprite sheet of ONE original boss for the same game as the attached hero sprite sheet (same pixel density and outline weight): the Hearth Warden, a huge old guardian machine of the makers, four times the hero's height: a great rounded cream ceramic dome body banded with brass, rose-stone plates, three thick stamping legs with round feet, and in its front one large round lens of glowing jade light behind a ceramic eyelid; a faint glyph of three dots over an arc carved on its dome. Seen from the 3/4 overhead game view, facing down toward the viewer.
+Four frames in one row, all the same scale: 1) standing, eyelid half closed, 2) one leg raised high ready to stamp, 3) eyelid wide open, lens blazing bright jade, 4) stunned: eyelid open, lens dark and cracked with sparks, leaning.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

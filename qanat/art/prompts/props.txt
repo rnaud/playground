@@ -1,0 +1,8 @@
+$STYLE
+
+A sheet of separate original game objects and pickups for the same game as the attached hero sprite sheet (same pixel density, outline weight and shading), each a separate item on the magenta background, 3/4 overhead game view:
+Row 1: 1) the makers' chest: a hip-high rounded shell of pale cream ceramic like a river stone, a pale four-point star on its top, a thin brass band round it and in its front a round glass lens of glowing jade fluid; 2) the same chest opened like petals with jade light rising out of it; 3) the makers' battery: a turquoise glass cylinder of swirling lavender and cyan fluid with cream ceramic end caps and brass rails; 4) the same battery but empty, dry glass; 5) a red heart pickup; 6) a big golden heart container.
+Row 2: 7) the keepers' pole lying diagonally: a long bone staff shod in bronze at both ends with a burned mark on its grip; 8) the spark-stone: a small round warm stone glowing amber and white from inside; 9) a heavy round carved stone ball; 10) a round hand drum with a goat-skin head and coral ropes; 11) a short carved wooden post with a notch worn in its top; 12) a round wobbly blob of glowing cyan-violet magic fluid (a projectile).
+Row 3: 13) a huge fallen bone rib of a giant, lying horizontally, long and curved, ivory with cracks (four times as wide as the chest); 14) a small campfire of stones and logs with orange flames; 15) the same campfire, flames in another shape; 16) a sealed round stone door disc carved with a glyph of three dots over an arc; 17) a stone grille gate of thick bars.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

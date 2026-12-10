@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#140a14">
+<title>Qanat: The Tree That Drinks</title>
+<style>
+  html, body { margin:0; height:100%; background:#140a14; overflow:hidden; }
+  body { display:flex; align-items:center; justify-content:center; }
+  canvas { image-rendering:pixelated; image-rendering:crisp-edges; background:#140a14; touch-action:none; }
+  #loading { position:fixed; color:#f4e3c4; font:14px ui-monospace, Menlo, monospace; }
+  a.back { position:fixed; left:10px; top:8px; color:#8a7090; font:12px system-ui, sans-serif; text-decoration:none; }
+</style>
+</head>
+<body>
+<a class="back" href="../">← Playground</a>
+<div id="loading">Loading Qanat…</div>
+<canvas id="game" width="512" height="432"></canvas>
+<script type="module" src="main.js?v=1"></script>
+</body>
+</html>

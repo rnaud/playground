@@ -1,0 +1,9 @@
+$STYLE
+
+Character sprite model sheet of ONE original hero, the traveller, adapted from the attached character reference into a chibi game sprite: a very big head (about half of the body height), huge dark eyes, a mop of messy black curly hair, warm brown skin, a loose coral-red shirt with rolled sleeves worn open over a cream undershirt, a sand-coloured scarf, baggy cream trousers gathered at the ankle, chunky cream boots, a small turquoise glass cylinder battery with cream caps clipped at his hip, and a simple glove on his right hand. A real small body under the big head: torso, arms, legs and feet, all exaggerated and charming.
+
+Eight poses in two rows, all the same scale, for a top-down game:
+Row 1: 1) facing down (toward the viewer) standing, 2) facing down mid-step left foot forward, 3) facing up (back to the viewer) standing, 4) facing up mid-step.
+Row 2: 5) facing right standing, 6) facing right mid-stride, 7) facing down holding a found object high over his head with both hands, joyful, 8) facing down knocked back, hurt.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each pose so no two poses touch.

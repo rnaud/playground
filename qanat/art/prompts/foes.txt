@@ -1,0 +1,9 @@
+$STYLE
+
+A sprite sheet of original desert creatures and makers' machines for the same game as the attached hero sprite sheet: exactly the same pixel size, pixel density, outline weight and shading. Simple small dark dot eyes, readable bold silhouettes, thick limbs, exaggerated cute-but-dangerous forms, seen from the 3/4 overhead game view.
+
+Row 1: the sand skitter, a squat apricot and plum shelled beetle-crab with six stubby legs, two big pincers and a little sail of skin on its back, about as big as the hero's head and torso. Four frames: 1) standing, 2) walking legs swapped, 3) rearing up with pincers open (about to charge), 4) flipped on its back, hurt.
+Row 2: the bone moth, a pale cream moth with violet eye-spots on round wings and a fuzzy lilac body, small. Three frames: 1) wings up, 2) wings level, 3) wings down.
+Row 3: the warden, a small three-legged walking machine of cream ceramic and brass, a round body like a river stone with one big round glass lens of glowing jade light in its front, three thick short legs. Four frames: 1) standing, 2) walking legs shifted, 3) lens glowing bright (firing), 4) lens dark and sparking (stunned).
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.
