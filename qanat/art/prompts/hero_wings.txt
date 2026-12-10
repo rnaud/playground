@@ -1,0 +1,6 @@
+$STYLE
+
+More poses of EXACTLY the same hero as the attached sprite sheet (same character, outfit, pixel size, pixel density, outline weight and scale), for a top-down game. He now wears the fluid wings on his back: a pair of large thin translucent turquoise glass-like wings with cream ceramic ribs and a brass clasp, spread wide like a glider (see the second attached image). One row of four frames:
+1) gliding toward the viewer (down), arms out, wings spread wide on both sides; 2) gliding away (up, back view), wings spread wide; 3) gliding to the right in side view, wings swept back; 4) rising on a column of wind, facing the viewer, arms up, wings spread up high.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

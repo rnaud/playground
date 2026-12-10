@@ -1,0 +1,7 @@
+$STYLE
+
+A sprite sheet of ONE original boss for the same game as the attached hero sprite sheet (same pixel density and outline weight): the Elder, the oldest of the great birds, so old her feathers have gone to stone: a huge stork-like bird four times the hero's height, long ochre-cream legs with big clawed feet, a long neck and a longer golden beak, scale-like stone-white feathers with faint turquoise glyph lines and dusty rose wing tips (the second attached image is her concept sheet). Seen from the 3/4 overhead game view, facing down toward the viewer, all frames the same scale, in two rows:
+Row 1: 1) standing, wings folded, wary; 2) wings raised wide and beating, buffeting a gust; 3) one great foot raised high, ready to stamp; 4) frightened: wings spread wide, trembling, her head thrown back looking up at the sky.
+Row 2: 5) flying, seen from above, wings spread wide (diving); 6) calm: wings folded, head and long beak bowed low to the ground; 7) lifting off: wings open and rising.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

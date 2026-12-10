@@ -252,6 +252,8 @@ export const DOORS = {
   'c:0,1': [{ x: 7, y: 11, w: 2, to: 'o:2,0', at: [8.5, 5.6], dir: 'down' }],
   'o:2,2': [{ x: 7, y: 4, w: 2, to: 'h:0,1', at: [8, 10.6], dir: 'up', needs: 'hearthOpen' }],
   'h:0,1': [{ x: 7, y: 11, w: 2, to: 'o:2,2', at: [8, 5.7], dir: 'down' }],
+  'v:0,1': [{ x: 7, y: 3, w: 2, to: 'a:0,1', at: [8, 10.6], dir: 'up' }],
+  'a:0,1': [{ x: 7, y: 11, w: 2, to: 'v:0,1', at: [8, 4.8], dir: 'down' }],
 };
 
 // People. x, y in tiles (feet). frame = index in the npc atlas.
@@ -362,3 +364,205 @@ export const SIGNS = {
     [null, ['The ship is dark and still. Not a hum.', '"It needs power," you say to nobody.']],
   ],
 };
+
+// ================================================================== Vael: "The Waiting Bird"
+// A silent, bone-white country of needle spires, arches and a lone tower. Its tiles:
+//   C  white bluff / cliff        P  needle spire              A  broken arch / ruin
+//   z  the gulf: haze far below (solid; with the fluid wings you glide over it)
+//   w  a vent of rising wind (walk; with the wings it lifts you)
+//   I  the Aerie (the makers' house of the birds)     q  a door into or out of it (walk)
+//   U  the lone tower             y  open sky round the balcony (solid)    G  the tower's window wall
+//   L  the stone hand             E  the stone ear                         O  the Aerie's bone lattice walls
+//   N  a stone screen against the gusts               Q  the Aerie's eye gate (opens when its eye is shot)
+//   n  the roost's rim
+WALK.add('w'); WALK.add('q');
+Object.assign(ROOMS, {
+  'v:1,1': { name: 'The Landing', area: 'vael', map: [
+    'CCCCCCC..CCCCCCC',
+    'C......,,......C',
+    'C.PP...,,....P.C',
+    'C.PP...,,......C',
+    'C..SSS.,,......C',
+    '...SSS.,,.......',
+    '...SSS,,,,,,,,,,',
+    'C......,.....PPC',
+    'C..P...,.......C',
+    'C......,...A...C',
+    'CC.....,......CC',
+    'CCCCCCCCCCCCCCCC'],
+    paint: 'a silent bone-white plain under a pale sky: fine pale cream and peach sand with faint ripples and small flat white stones; tall thin white needle spires P rising from the sand, casting long lavender shadows; the hero\'s small round cream and coral landing pod (the ship S, a dented sphere on three legs with a ramp, smoking a little) landed on the left; a faint stone path , of worn flagstones runs north and east; one broken white stone arch A; low white bluffs C frame the screen, openings to the north, west and east',
+  },
+  'v:0,1': { name: 'The Aerie', area: 'vael', map: [
+    'C..CCIIIIIIICCCC',
+    'C...CIIIIIIIC..C',
+    'C....IIIIIII...C',
+    'C....IIqqIII...C',
+    'C.....,,,,.....C',
+    'C.....,,,,......',
+    'C..P...,,,,,,,,,',
+    'C..........P...C',
+    'C.PP...........C',
+    'C......A.......C',
+    'CC...........CCC',
+    'CCCCCCCCCCCCCCCC'],
+    paint: 'the great white house of the makers on the pale plain, seen from above: the Aerie I, a broad round plinth with a great drum and a narrower drum on it, banded in ochre, carved glyph lines running up the drum like the lines on a wing, and a crown of tall stone feathers leaning out round a perch at the top; a tall dark arched doorway q in the middle of its south face with broad white steps , coming down from it to the sand; needle spires P, a broken arch A, white bluffs C round the edges, openings to the north-west corner and to the east',
+  },
+  'v:0,0': { name: 'The Listening Stone', area: 'vael', map: [
+    'CCCCCCCCCCCCCCCC',
+    'CEEE...........C',
+    'CEEE....zzzzzzzC',
+    'C.......zzzzzzzC',
+    'C...P...zz...zzC',
+    'C.......zz...zzC',
+    'C.......zzzzzzzC',
+    'C.....P.zzzzzzzC',
+    'C...............',
+    'C...............',
+    'C..A.......P...C',
+    'C..CCCCCCCCCCCCC'],
+    paint: 'a high white tableland broken by a gulf: in the top-left corner a giant ear E carved into the white rock wall, its curves smooth and pale; on the right a deep gulf z drops away to blue haze and tiny far-off spires far below, with one small flat island of white rock standing alone in the middle of the gulf (the light patch inside the gulf); pale cream ground, needle spires P, a broken arch A, white bluffs C round the edges, openings in the south-west corner and to the east',
+  },
+  'v:1,0': { name: 'The Stone Hand', area: 'vael', map: [
+    'CCCCCCCCCCCCCCCC',
+    'C..PP......PP..C',
+    'C..PP..LLL.PP..C',
+    'C......LLL.....C',
+    'C......LLL.....C',
+    'C..............C',
+    'C.P.........P..C',
+    'C..............C',
+    '...............C',
+    '...............C',
+    'CC.....,,.....CC',
+    'CCCCCCC..CCCCCCC'],
+    paint: 'a field of tall white needle spires P, and in the middle the giant palm of a stone hand L rising from the sand, palm up, old and cracked, its fingers broken off short (the open ground in front of it is clear and flat); pale cream sand, little flat stones, a worn path , to the south; white bluffs C round the edges, openings to the west and the south',
+  },
+  'v:2,1': { name: 'The Lone Tower', area: 'vael', map: [
+    'CCCCCCUUUUCCCCCC',
+    'C.....UUUU.....C',
+    'C....UUUUUU....C',
+    'C....UUUUUU.ww.C',
+    'C...........ww.C',
+    '...............C',
+    '...............C',
+    'C...P..........C',
+    'C.........,,...C',
+    'C..A......,,...C',
+    'CC..........P.CC',
+    'CCCCCCCCCCCCCCCC'],
+    paint: 'the foot of a lone, impossibly tall round white stone tower U rising out of the top of the picture, seen from above, its base wide and its sides sheer and smooth with no door; beside it on the right a round vent w in the ground ringed with small white feathers, where wind rises; drawings of a great bird scratched in the sand in front of the tower; pale cream sand, a needle spire P, a broken arch A, white bluffs C, an opening to the west',
+  },
+  'v:2,0': { name: 'The Balcony', area: 'vael', map: [
+    'yyyyyyyyyyyyyyyy',
+    'yyyyGGGGGGGGyyyy',
+    'yyyyGGGGGGGGyyyy',
+    'yyyy........yyyy',
+    'yyyy........yyyy',
+    'yyyy........yyyy',
+    'yyyy........yyyy',
+    'yyyyy..ww..yyyyy',
+    'yyyyyy....yyyyyy',
+    'yyyyyyyyyyyyyyyy',
+    'yyyyyyyyyyyyyyyy',
+    'yyyyyyyyyyyyyyyy'],
+    paint: 'the balcony at the very top of the lone tower, high above the clouds: a small round floor of white stone with a low parapet, open sky and soft clouds y all round it and the bone-white land tiny far below; at the top the tower\'s wall G with one tall arched window and a stone sill in front of it, a dim little room with a map behind the glass; a round vent w in the balcony floor ringed with feathers, where wind rises from below',
+  },
+  'a:0,1': { name: 'The Hall of Winds', area: 'aerie', map: [
+    'OOOOOOOQQOOOOOOO',
+    'OOOOOOOQQOOOOOOO',
+    'OO............OO',
+    'OO..NN....NN..OO',
+    'OO............OO',
+    'OO....NN.NN...OO',
+    'OO............OO',
+    'OO..NN....NN..OO',
+    'OO............OO',
+    'OO.....NN.....OO',
+    'OO............OO',
+    'OOOOOOOqqOOOOOOO'],
+    paint: 'inside the makers\' house of the birds: a long pale hall of smooth bone-white stone and curved bone lattice walls O, wind-polished floor flags with fine streaks of blown sand; low carved stone screens N standing across the hall to shelter behind; at the far north end a round stone gate Q carved with one great closed eye; the entrance door q in the south wall; ochre bands and wing-like glyph lines on the walls',
+  },
+  'a:0,0': { name: 'The Wing Chamber', area: 'aerie', map: [
+    'OOOOOOOOOOOOOOOO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz...',
+    'OO.......zzzz...',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OO.......zzzz.OO',
+    'OOOOOOO..OOOOOOO'],
+    paint: 'a high round chamber inside the makers\' house of the birds: bone-white lattice walls O open to the sky in places, feathers drifting on the floor; in the left half a raised round dais (the clear floor) where something precious once rested; down the right side a deep gulf z drops away through the floor to blue sky and the land far below, with a narrow ledge beyond it on the far right and an opening to the east; an opening to the south',
+  },
+  'a:1,0': { name: 'The Roost', area: 'aerie', map: [
+    'OOOOOOOOOOOOOOOO',
+    'OOOnnnnnnnnnnOOO',
+    'OOn..........nOO',
+    'On............nO',
+    'On............nO',
+    '..............nO',
+    '.......ww.....nO',
+    'On.....ww.....nO',
+    'On............nO',
+    'OOn..........nOO',
+    'OOOnnnnnnnnnnOOO',
+    'OOOOOOOOOOOOOOOO'],
+    paint: 'the roost at the top of the makers\' house of the birds, open to the sky: a great round nest floor of woven pale reeds, bone and white feathers, its raised rim n of woven bone round the edge; in the middle a round vent w where a column of wind rises; bone lattice walls O and sky beyond; ochre bands; an opening to the west',
+  },
+});
+
+// Vael's people (vnpcs: two idle frames each, from `frame`), foes, and words. Nobody in Vael says much;
+// a line in brackets is a gesture, not speech, so the translator leaves it alone.
+Object.assign(NPCS, {
+  'v:2,1': [{ id: 'oia', sheet: 'vnpcs', frame: 0, x: 5.4, y: 7.0, name: 'Oïa' }],
+  'v:1,1': [{ id: 'tam', sheet: 'vnpcs', frame: 2, x: 9.6, y: 4.6, name: 'Tam' }],
+  'v:0,0': [{ id: 'senn', sheet: 'vnpcs', frame: 4, x: 4.5, y: 3.4, name: 'Senn' }],
+  'v:1,0': [{ id: 'kesh', sheet: 'vnpcs', frame: 6, x: 12.6, y: 5.2, name: 'Kesh' }],
+  'v:0,1': [{ id: 'lark', sheet: 'vnpcs', frame: 8, x: 10.6, y: 4.9, name: 'Lark' }],
+});
+Object.assign(FOES, {
+  'v:1,0': [['whirl', 4, 8], ['whirl', 11, 9]],
+  'v:0,0': [['mite', 3, 6], ['mite', 6, 9]],
+  'v:2,1': [['whirl', 9, 9], ['mite', 13, 6]],
+  'a:0,1': [['whirl', 3, 6], ['whirl', 12, 4]],
+  'a:0,0': [['mite', 4, 4], ['mite', 6, 9]],
+  'a:1,0': [['elder', 8, 4.6]],
+});
+// the stone hand's four finger-stones, left to right: their heights (0 the shortest). Ring them small to tall.
+export const FINGERS = [2, 0, 3, 1];
+// where rising wind carries you, once you have the wings: [to room, x, y in tiles]
+export const WINDS = { 'v:2,1': ['v:2,0', 7.5, 6.6], 'v:2,0': ['v:2,1', 12.5, 5.6], 'a:1,0': ['v:0,1', 8, 5.2] };
+Object.assign(TALK, {
+  oia: [
+    [f => f.birdCame, ['Come.', '(She stands, for the first time, and looks up.)']],
+    [f => f.feathers >= 3 && !f.featherGift, ['Three.', '(She takes the three feathers and ties them into her hood, one by one.)', 'Hers.'], 'feathers'],
+    [f => f.wings, ['Blow.', '(She points at the vent beside the tower, then all the way up its side, to the balcony.)']],
+    [f => f.oia1, ['Her track.', '(She draws the white house to the west again, and a pair of wings beside it.)']],
+    [null, ['Gone.', '(She draws a great bird in the sand, and a small figure walking away from it.)', 'Her track.', '(She points west, at a white house on the plain.)'], 'oia1'],
+  ],
+  tam: [
+    [f => f.feather1, ['Again!', '(Tam copies the way you stand.)']],
+    [null, ['(Tam copies the way you stand. He copies the way you blink.)', 'Copy?', '(He holds up a white feather, and swings an imaginary stick: one, two, three.)']],
+  ],
+  senn: [
+    [f => f.birdCame, ['Quiet.', '(She smiles.) They stopped humming. They are listening.']],
+    [f => f.feather2, ['They hum.', 'Since the night the light went over.']],
+    [null, ['They hum.', 'Since the night the light went over.', '(She points across the gulf, at the island, and makes a feather of her hand.)', 'Hers.']],
+  ],
+  kesh: [
+    [f => f.feather3, ['Rang.', 'Thank you.']],
+    [null, ['Alive, once.', 'Rang, once.', '(He taps the finger-stones in front of the hand with his little mallet, one after another.)', 'Small to tall.']],
+  ],
+  lark: [
+    [f => f.elderCalm, ['No more sand.', '(She leans her broom against the wall.) They fan it off.']],
+    [f => f.elderMet, ['Afraid.', '(Lark holds out her arms and tilts, riding the wind.)', 'Together.']],
+    [null, ['The Aerie.', 'Where the birds were given wings.', 'She stopped.', 'Wind, inside. Wait for it.']],
+  ],
+});
+SIGNS.vship = [
+  [f => f.birdCame, null, 'vending'],
+  [null, ['The ship rests on the white sand. The trace of the singing light is strong here: it went over the tower, and on.', 'Not yet. Something here is still waiting.']],
+];

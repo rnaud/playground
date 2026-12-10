@@ -11,11 +11,11 @@ ap = argparse.ArgumentParser(); ap.add_argument('--overlay', default=''); a = ap
 
 src = open('maps.js').read()
 MAPS = {}
-for m in re.finditer(r"'([och]:\d,\d)': \[(.*?)\]", src, re.S):
+for m in re.finditer(r"'([a-z]:\d,\d)': \[(.*?)\]", src, re.S):
     MAPS[m.group(1)] = re.findall(r"'([^']*)'", m.group(2))
 WALK = set('.,vmod')
 GROUND = set('.,')
-KEEP = set('~v=ogGdWSTm')      # codes with meaning: never refined
+KEEP = set('~v=ogGdWSTmzwqQyIU')      # codes with meaning: never refined
 FIX = [
     ('o:0,0', 2, 2, 'D'), ('o:0,0', 29, 2, 'D'), ('o:0,0', 30, 2, 'D'),   # dead corner nooks of the ribcage
 ]

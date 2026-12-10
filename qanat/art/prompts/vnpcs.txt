@@ -1,0 +1,10 @@
+$STYLE
+
+A sprite sheet of five original people of Vael, a silent bone-white sky country, for the same game as the attached hero sprite sheet (first image): exactly the same pixel size, pixel density, outline weight, chibi proportions (very big heads, small bodies with arms, legs and feet) and shading, the same scale as the hero. The second image is their concept art: keep their hooded, long-beaked bird-mask look, translated into this chibi pixel style. Every figure faces down toward the viewer, full body. Two frames for each person, side by side, a gentle idle (the second frame a small change of pose):
+Row 1: 1-2) Oïa, who watches the tower: sits cross-legged on the ground, wrapped in long white and pale-blue hooded robes with a long curved bird-beak hood that hides her face, a red cord at the waist, one hand drawing in the sand with a stick (frame 2: the hand lifted, pointing).
+3-4) Tam, a small playful barefoot child in a too-big cream hooded poncho with a beak-shaped hood (frame 2: both arms flung up, copying someone).
+Row 2: 5-6) Senn, who listens to stones: a tall thin woman in layered cream and sand robes with a pale beak mask pushed up over her head, long dark braid with turquoise feathers, one hand cupped to her ear (frame 2: head tilted, listening).
+7-8) Kesh, who keeps the stone hand: a short round old man under a big rust-orange hooded cape with a beak hood, cream patched robe, holding a small stone mallet (frame 2: the mallet raised).
+Row 3: 9-10) Lark, who sweeps the great steps: a slim young woman in a white hooded robe with an ochre sash and a long straw broom (frame 2: the broom swept to the other side).
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

@@ -1,0 +1,7 @@
+$STYLE
+
+A sheet of separate original game objects for the same game as the attached hero sprite sheet (same pixel density, outline weight and shading), each a separate item on the magenta background, 3/4 overhead game view, in Vael's bone-white, cream, ochre and turquoise palette:
+Row 1: 1) a little bone flute with a white feather tied to it with red thread; 2) a single long white feather with a dusty rose tip; 3) a stone finger-stump, the shortest (knee-high to the hero); 4) a taller stone finger-stump; 5) a taller one still; 6) the tallest stone finger-stump (as tall as the hero) - all four the same grey-white weathered stone with a knuckle crease and an ochre band.
+Row 2: 7) the fluid wings: a pair of thin translucent turquoise glass-like wings with cream ceramic ribs and a brass clasp, folded; 8) a round white stone pedestal with a closed shell lid of cream ceramic and a jade lens; 9) the same pedestal opened like petals with turquoise light rising.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

@@ -1,0 +1,6 @@
+$STYLE
+
+A sprite sheet of ONE original creature for the same game as the attached hero sprite sheet (same pixel density and outline weight): the waiting bird of Vael, a great white bird three times the hero's height, long pale legs, a long elegant neck, a long pale beak, snow-white feathers with soft lavender shadows and a thin red ribbon tied round one leg (the second attached image shows a rider in red beside such a bird). 3/4 overhead game view, all frames the same scale, in one row:
+1) coming down out of the sky, wings spread wide, legs reaching down; 2) landed, bowing low, neck and beak lowered toward the viewer; 3) standing tall and proud, wings folded, looking at the viewer.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.

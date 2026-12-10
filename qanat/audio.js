@@ -42,7 +42,23 @@ export const sfx = {
   fire: () => { noise(1.4, 0.3, 500); [262, 330, 392, 523, 659].forEach((f, i) => tone(f, 0.8, 'triangle', 0.12, 0, i * 0.15)); },
   hum: () => { tone(110, 1.6, 'sine', 0.3, 110); tone(165, 1.6, 'sine', 0.15, 165, 0.2); },
   stamp: () => { noise(0.5, 0.45, 90); tone(60, 0.4, 'square', 0.2, -30); },
+  // Vael
+  gust: () => { noise(1.2, 0.22, 500); noise(0.8, 0.12, 1400, 0.2); },
+  whoosh: () => { noise(0.5, 0.25, 900); tone(220, 0.5, 'sine', 0.08, 440); },
+  ring: k => { const f = [392, 523, 659, 784][k] || 440; tone(f, 1.2, 'sine', 0.22); tone(f * 2.76, 0.6, 'sine', 0.06); tone(f * 5.4, 0.25, 'sine', 0.03); },
+  dull: () => tone(120, 0.25, 'triangle', 0.2, -40),
+  caw: () => { tone(700, 0.25, 'sawtooth', 0.1, -350); tone(520, 0.3, 'sawtooth', 0.08, -260, 0.18); },
+  call: () => CALL.forEach((n, i) => flute(587 * 2 ** (n / 12), i * 0.42, 0.4, i === 4 ? 1.1 : 0.38)), // the rider's call: five notes
 };
+const CALL = [0, 3, 5, 7, -5];
+function flute(f, when, vol, d) { // a breathy sine with a slow vibrato, for Vael
+  if (!ac) return;
+  const t = ac.currentTime + when, o = ac.createOscillator(), v = ac.createOscillator(), vg = ac.createGain(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.value = f; v.frequency.value = 5; vg.gain.value = f * 0.008; v.connect(vg); vg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(g); g.connect(master); o.start(t); v.start(t); o.stop(t + d + 0.05); v.stop(t + d + 0.05);
+  noise(Math.min(0.2, d), vol * 0.25, f * 2, when);
+}
 
 // The tune: a slow pluck over a drone. D Hijaz: D Eb F# G A Bb C D.
 const SC = [0, 1, 4, 5, 7, 8, 10, 12];
@@ -50,7 +66,13 @@ const TUNES = {
   desert: [0, -1, 2, 3, 4, 3, 2, -1, 1, 2, 1, 0, -1, -1, 0, -1, 4, 5, 6, 5, 4, -1, 3, 2, 3, 2, 1, -1, 0, -1, -1, -1],
   cave: [0, -1, -1, 1, -1, -1, 0, -1, 4, -1, -1, 3, -1, -1, 1, -1],
   feast: [0, 2, 4, 5, 4, 2, 4, 5, 7, 5, 4, 2, 3, 2, 1, 0, 4, 5, 6, 7, 6, 5, 4, 2, 3, 4, 3, 2, 1, 2, 0, -1],
+  // Vael: a slow pentatonic flute over long silences (the country is quiet by choice)
+  sky: [0, -1, -1, 2, -1, 3, -1, -1, -1, -1, 4, -1, 3, -1, -1, -1, 2, -1, -1, 0, -1, -1, -1, -1, 1, -1, 2, -1, -1, -1, -1, -1],
+  aerie: [0, -1, 2, -1, -1, -1, 1, -1, -1, -1, 0, -1, -1, -1, -1, -1],
+  roost: [0, -1, 3, -1, 2, -1, 4, -1, 3, -1, 2, -1, 1, -1, 0, -1, 4, -1, 5, -1, 4, -1, 3, -1, 2, -1, 1, -1, 2, -1, -1, -1],
 };
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
+const VAEL = { sky: [440, 0.42], aerie: [392, 0.5], roost: [440, 0.24] };
 function pluck(f, t, vol) {
   const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), fl = ac.createBiquadFilter();
   o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 2.003;
@@ -63,6 +85,20 @@ export function music(name) {
 }
 export function tick() {
   if (!ac || !musicOn) return;
+  if (VAEL[musicOn]) { // breath, not plucks
+    const tune = TUNES[musicOn], [base, beat] = VAEL[musicOn];
+    while (nextNote < ac.currentTime + 0.2) {
+      const n = tune[step % tune.length], when = nextNote - ac.currentTime;
+      if (n >= 0) { const f = base * 2 ** (PENTA[n] / 12), d = beat * 3; const o = ac.createOscillator(), v = ac.createOscillator(), vg = ac.createGain(), g = ac.createGain(), t = nextNote;
+        o.type = 'sine'; o.frequency.value = f; v.frequency.value = 4.5; vg.gain.value = f * 0.006; v.connect(vg); vg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+        o.connect(g); g.connect(musicGain); o.start(t); v.start(t); o.stop(t + d + 0.05); v.stop(t + d + 0.05); }
+      if (step % 16 === 0) { const t = nextNote, o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = base / 4; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 1); g.gain.exponentialRampToValueAtTime(0.001, t + beat * 16); o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + beat * 16 + 0.1); }
+      if (musicOn === 'roost' && step % 4 === 0) { const t = nextNote, s = ac.createOscillator(), g = ac.createGain(); s.frequency.setValueAtTime(90, t); s.frequency.exponentialRampToValueAtTime(40, t + 0.2); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); s.connect(g); g.connect(musicGain); s.start(t); s.stop(t + 0.3); }
+      void when; nextNote += beat; step++;
+    }
+    return;
+  }
   const tune = TUNES[musicOn], beat = musicOn === 'cave' ? 0.5 : musicOn === 'feast' ? 0.2 : 0.34, base = musicOn === 'cave' ? 146.8 : 293.7;
   while (nextNote < ac.currentTime + 0.2) {
     const n = tune[step % tune.length];

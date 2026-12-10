@@ -1,0 +1,7 @@
+$STYLE
+
+A sprite sheet of small original foes of Vael for the same game as the attached hero sprite sheet (same pixel size, pixel density, outline weight), 3/4 overhead game view, each about as big as the hero's head and body:
+Row 1: three frames of a whirl: a small spinning dust devil of white sand and pale lavender wind with two little bright eyes and loose feathers caught in it, each frame twisted a different way.
+Row 2: three frames of a stone mite: a round beetle of bone-white stone plates with ochre bands and six short legs, facing down toward the viewer: 4) walking, 5) walking (the other legs forward), 6) reared up on its back legs, about to charge.
+
+Background: solid flat pure magenta #FF00FF everywhere, no gradient, no floor, no cast shadows, no text, no labels, no grid lines, no borders. Generous empty magenta space around each figure so no two touch.
