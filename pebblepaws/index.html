@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#251b30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Dig winding tunnels with a tiny cat, collect crystals and uncover buried keepsakes. A one-finger pixel art game.">
+<title>Pebblepaws</title>
+<link rel="apple-touch-icon" href="paw.png">
+<link rel="icon" href="paw.png">
+<style>
+* {box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; touch-action:none}
+body {margin:0; position:fixed; inset:0; overflow:hidden; overscroll-behavior:none; background:#251b30; color:#fff5cd; font-family:ui-rounded,"Avenir Next",system-ui,sans-serif}
+canvas {image-rendering:pixelated; image-rendering:crisp-edges}
+#game {width:100%; height:100%; display:block; cursor:crosshair}
+header {position:absolute; left:max(env(safe-area-inset-left),3vw); right:max(env(safe-area-inset-right),3vw); top:calc(env(safe-area-inset-top) + clamp(12px,3vh,28px)); display:flex; align-items:center; justify-content:space-between; pointer-events:none}
+section {display:flex;align-items:center;gap:clamp(5px,1vw,14px)}
+button {display:grid; place-items:center; margin:0; background:none; padding:0; border:0; cursor:pointer; pointer-events:auto; color:inherit; font:inherit; min-height:44px; min-width:44px}
+button:focus-visible {outline:3px solid #fff3af; outline-offset:2px}
+button:active {transform:translateY(3px)}
+#depth {position:absolute; left:50%; transform:translateX(-50%)}
+#hint {position:absolute; left:50%; transform:translateX(-50%); pointer-events:none; bottom:max(10%,calc(env(safe-area-inset-bottom) + 24px))}
+#panel {position:absolute; inset:0; display:grid; place-items:center; background:#1b102a99}
+#panel[hidden], [hidden] {display:none!important}
+article {position:relative; width:min(90vw,374px); text-align:center; background:#382437; padding:20px 16px 16px; border:3px solid #ffcf82; box-shadow:inset 0 0 0 4px #774051,0 0 0 4px #211624,0 6px 0 4px #211624; max-height:90dvh; overflow:auto;touch-action:pan-y}
+article * {touch-action:pan-y}
+h1 {margin:4px 0 16px; line-height:1}
+p {font-weight:600; font-size:15px; line-height:1.5; margin:12px 0}
+#stats {color:#fac27b; font-size:14px}
+#grid {display:grid; grid-template-columns:repeat(3,1fr);gap:5px}
+#grid button {background:#261b2c; box-shadow:inset 0 -3px #60374c; height:clamp(44px,9vh,74px)}
+#grid button.current {box-shadow:inset 0 0 0 3px #ffcc6a}
+#detail {min-height:1.6em}
+nav {display:flex; flex-wrap:wrap; gap:10px; justify-content:center}
+nav button {box-shadow:0 3px #211624,inset 0 -4px #683748; font-weight:800; padding:0 14px; background:#995659}
+#resume {background:#ffc36b; box-shadow:0 3px #211624,inset 0 -4px #d47c43; color:#412234}
+@media(orientation:landscape){
+  #hint {bottom:max(4%,env(safe-area-inset-bottom))}
+  #grid {grid-template-columns:repeat(5,1fr)}
+  #grid button {height:44px}
+  article {padding:10px 16px}
+  p {margin:8px 0}
+}
+@media(max-width:355px){header{left:5px;right:5px}section{gap:0px}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Pebblepaws. Hold to dig down. Drag to steer, or use the arrow keys. Release to stop."></canvas>
+<header>
+<section><canvas id="score" aria-label="Crystals"></canvas><button id="album" aria-label="Keepsakes"><canvas></canvas></button></section>
+<canvas id="depth"></canvas>
+<section><button id="sound" aria-label="Mute"><canvas></canvas></button><button id="pause" aria-label="Pause"><canvas></canvas></button></section>
+</header>
+<canvas id="hint" aria-hidden="true"></canvas>
+<div id="panel" hidden>
+<article role="dialog" aria-modal="true" aria-label="Pebblepaws menu">
+<h1><canvas id="title"></canvas></h1>
+<div id="grid"></div>
+<p id="detail"></p>
+<p id="stats"></p>
+<nav><button id="home">To surface</button><button id="resume">Resume</button></nav>
+</article>
+</div>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
