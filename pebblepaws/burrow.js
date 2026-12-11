@@ -117,7 +117,7 @@ function menu(album){
   page(album?'Keepsakes':'Pebblepaws');
   $('#stats').textContent='Best depth '+data.deepest+' m  ·  '+data.score+' gold  ·  '+min(9,data.finds)+'/9 keepsakes';
   $('#grid').hidden=!album;$('#sound').hidden=album;
-  $('#detail').textContent=album?(data.finds>=9?'All nine keepsakes found!':'Dig up buried chests to fill your shelves.'):'Hold to dig and drag to steer. Aim at a star on cracked rock to break through faster. Follow glints and listen for hollow knocks.';
+  $('#detail').textContent=album?(data.finds>=9?'All nine keepsakes found!':'Dig up buried chests to fill your shelves.'):'Hold to dig. Drag up to climb. Lift to glide. Falls are safe.\nAim at stars. Lift to bank your bonus or keep going. Five stars bank 30 gold. A miss costs only the unbanked bonus.';
   if(album)for(let i=0;i<9;i++){
     const b=document.createElement('button'),c=buffer(15,15),found=data.finds>i;
     badge(c,15,15,2.75,()=>found?relic(i,7,7):letters('?',5,4,'#886171'));
@@ -132,8 +132,25 @@ function menu(album){
   if(!album){
     button('My gifts',gifts);button('Workshop',workshop);
     if(x||y)button('To camp',toCamp);
+    button('Reset game',confirmReset).className='reset';
   }
   if(data.pending.length)button('Choose a gift',choices);
+}
+function confirmReset(){
+  page('Start over');
+  $('#detail').textContent='Erase your Pebblepaws save in this browser? You will lose your tunnels, gold, upgrades, rescues and keepsakes. This cannot be undone.';
+  $('#stats').textContent='Other Playground games are unaffected.';
+  button('Cancel',()=>menu(false));
+  button('Erase save',()=>{
+    // A new run identifier also retires stale autosaves in other tabs.
+    try{
+      localStorage.setItem(slot,JSON.stringify({run:Date.now(),mute:data.mute}));
+    }catch{
+      $('#detail').textContent='Could not reset storage. Your game is still here.';
+      return;
+    }
+    reloadMine();
+  }).className='erase';
 }
 function toCamp(){
   x=y=camX=camY=destX=destY=travel=hit=beat=shake=lastDepth=0;

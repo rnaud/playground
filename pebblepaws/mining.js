@@ -9,7 +9,7 @@ const upgrades=[
 ];
 const ability=i=>data.traits[i];
 const rings=[],chains=[];
-let drop=null,boost=0,mole=null,drift=null,offerAt=Infinity;
+let boost=0,mole=null,drift=null,offerAt=Infinity;
 const matter=[
   {name:'loam',color:'#c67540',beats:1,pitch:165},
   {name:'slate',color:'#9980a0',beats:3,pitch:410},
@@ -42,10 +42,63 @@ function zoneDecor(left,top,t){
     }
   }
 }
+// Only bonus gold is at stake. Ordinary pickups always go straight to the pouch.
+const starValues=[2,5,10,18,30];
+let streak=0,starMessage=null;
+const starTime=()=>data.weakTip ? .86 : 1.36;
+function onStar(dir){
+  // Arrow keys only aim in 45 degree increments.
+  const radius=(!pointer&&keys.size?6.5:5)+data.gear[2]*.7;
+  return hypot(x+19*cos(dir)-fracture.u,y-10+19*sin(dir)-fracture.v)<radius;
+}
+function bankStars(){
+  if(!streak)return;
+  const amount=starValues[streak-1];
+  data.score+=amount;
+  streak=0;hud();
+  starMessage={label:'BANKED +'+amount+' GOLD',until:clock+1.45};
+  tone(784,784,.21,.12);tone(1175,1175,.28,.09,.08);
+  save();
+}
+function scoreStar(hit){
+  if(hit){
+    streak++;
+    starMessage=null;
+    tone(440*2**(streak/5),880,.18,.16);
+    if(streak===starValues.length)bankStars();
+  }else if(streak){
+    streak=0;
+    starMessage={label:'STREAK ENDED',until:clock+1.15};
+    tone(392,262,.19,.09);
+  }
+}
+function streakDisplay(){
+  const ready=fracture?.weak;
+  const text=streak?'LIFT TO BANK +'+starValues[streak-1]:
+    ready?(pointer?'DRAG TO THE STAR':'AIM AT THE STAR'):starMessage?.until>clock?starMessage.label:'';
+  if(!text)return;
+  const a=round((W-text.length*6)/2),b=round(H*.32);
+  box(a-6,b-5,text.length*6+11,streak?26:17,'#130e1de8');
+  letters(text,a,b,'#ffe699');
+  if(streak)for(let i=0;i<5;i++)star(W/2+(i-2)*10,b+14,2,i<streak?'#ffcc54':'#705359');
+}
 function hintWeak(f){
-  if(!f||!f.weak)return;
-  light(f.u,f.v,9,'#ffbd366d');
-  star(f.u,f.v,reduce?2:round(2.4+sin(clock*8)),cream);
+  const aimed=onStar(angle),color=aimed?'#9dffb2':'#ffe65a';
+  light(f.u,f.v,13,aimed?'#70ffa9b0':'#ffb334b0');
+  oval(f.u,f.v,9,9,'#180e22eb');
+  const remaining=clamp(beat/f.window,0,1);
+  if(active)for(let i=0;i<remaining*24;i++){
+    const a=i*PI/12-PI/2;
+    box(f.u+cos(a)*8,f.v+sin(a)*8,1,1,color);
+  }
+  // A five-point star, distinct from the little four-way ore glints.
+  const rows=[0,0,1,5,4,3,2,3,3];
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i];
+    box(f.u-r,f.v-5+i,r*2+1,1,color);
+  }
+  box(f.u-1,f.v+3,3,1,'#180e22');
+  box(f.u-1,f.v-2,2,2,cream);
 }
 function oreBurst(a,b,k,count=12,delay=0){
   if(reduce)return;
@@ -194,7 +247,6 @@ function bonusCut(a,b,dx,dy,m,perfect){
     pulse(a,b,35,'#ffed94');
     tone(895,1175,.18,.15);
     shaft(a,b,2,dx,dy);
-    data.score+=2;hud();
   }
   if(ability(1)&&hash(a|0,b|0)<.12*ability(1)){
     data.score+=4;oreBurst(a,b,0,16);chime(0);hud();
@@ -231,6 +283,12 @@ function strike(){
   const blocked=(y>0||b>0)&&rockDepth(a,b-10)>-14;
   const m=material(impactX,impactY),mat=matter[m];
   beat=period-data.gear[0]*.017-(boost>clock ? .064 : 0);
+  const perfect=!!(fracture?.weak&&onStar(angle));
+  if(fracture?.weak){
+    scoreStar(perfect);
+    fracture.weak=false;
+    data.weakTip=true;
+  }
   if(blocked){
     hit=.155;data.strikes++;
     let hardness=mat.beats;
@@ -239,7 +297,6 @@ function strike(){
     });
     if(y===0)hardness=2;
     const same=fracture&&hypot(impactX-fracture.x,impactY-fracture.y)<16;
-    const perfect=same&&fracture.weak&&hypot(impactX-fracture.u,impactY-fracture.v)<5+data.gear[2]*.7;
     const count=same?fracture.count+1:1;
     const f=mat.pitch;
     tone(f*1.3,f,.13,.125,0,m===2?'sine':'triangle');
@@ -248,9 +305,11 @@ function strike(){
       if(!same){
         const dir=angle+(hash(impactX,impactY)<.5?1:-1)*.46;
         fracture={x:impactX,y:impactY,angle,seed:round(clock*777),count,
-          weak:y>0&&(m===1||data.strikes%3===0),u:x+19*cos(dir),v:y-10+19*sin(dir)};
-        if(fracture.weak&&!data.weakTip){
-          data.weakTip=true;announce('AIM AT THE STAR');
+          weak:y>0&&(!data.weakTip||m===1||data.strikes%3===0),u:x+19*cos(dir),v:y-10+19*sin(dir)};
+        if(fracture.weak){
+          fracture.shown=clock;
+          fracture.window=beat=starTime();
+          tone(988,988,.14,.08);
         }
       }else fracture.count=count;
       shake=1;knock(false,false);burst(impactX,impactY,undefined,m);
@@ -258,7 +317,7 @@ function strike(){
       return;
     }
     if(y===0)carve(x,-9);
-    carve(a,b-10);revealRoom(a,b-10,true);
+    carve(a,b-10);revealRoom(a,b-10);
     const ore=collect(a,b-10);
     knock(true,ore);burst(impactX,impactY,undefined,m);
     const hollow=hiddenNearby(a,b);

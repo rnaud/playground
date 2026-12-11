@@ -69,10 +69,13 @@ nav button {box-shadow:0 3px #211624,inset 0 -4px #683748; font-weight:800; padd
   .option strong {margin-left:0}
 }
 @media(max-width:355px){article{padding:12px 9px}#actions button{padding:0 8px}}
+#actions button.reset {color:#ffad95;background:#402430}
+#actions button.erase {background:#a53f45;color:#fff3db;box-shadow:0 3px #211624,inset 0 -4px #702b44}
+#detail {white-space:pre-line}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Pebblepaws. Hold to dig down. Drag to steer, or use the arrow keys. Release to stop."></canvas>
+<canvas id="game" aria-label="Pebblepaws. Hold to dig down. Drag to steer, or use the arrow keys. Lift to glide or bank your star bonus. Drag up to climb."></canvas>
 <header>
 <button id="album" aria-label="Gold and keepsakes"><canvas id="score"></canvas></button>
 <canvas id="depth"></canvas>
@@ -91,11 +94,12 @@ nav button {box-shadow:0 3px #211624,inset 0 -4px #683748; font-weight:800; padd
 <nav id="actions"></nav><nav><button id="sound">Mute</button><button id="resume">Resume</button></nav>
 </article>
 </div>
-<script src="art.js?v=3"></script>
-<script src="cave.js?v=3"></script>
-<script src="hollows.js?v=3"></script>
-<script src="mining.js?v=3"></script>
-<script src="burrow.js?v=3"></script>
-<script src="game.js?v=3"></script>
+<script src="art.js?v=4"></script>
+<script src="cave.js?v=4"></script>
+<script src="hollows.js?v=4"></script>
+<script src="mining.js?v=4"></script>
+<script src="burrow.js?v=4"></script>
+<script src="gravity.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>

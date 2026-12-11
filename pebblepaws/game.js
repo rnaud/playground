@@ -5,6 +5,21 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const slot='pebblepaws-v1';
 let data={...defaultJourney,x:0,y:0,score:0,deepest:0,finds:0,dug:[],taken:[],mute:false};
 try{ Object.assign(data,JSON.parse(localStorage.getItem(slot))); }catch{}
+let leaving=false;
+function reloadMine(){
+  leaving=true;
+  location.reload();
+}
+// Another tab may be showing a previous run. Never let its exit save
+// overwrite the new mine, including when restored from the back-forward cache.
+window.addEventListener('storage',e=>{
+  if(e.key===slot&&e.newValue&&JSON.parse(e.newValue).run!==data.run)reloadMine();
+});
+window.addEventListener('pageshow',e=>{
+  if(e.persisted){
+    try{if(JSON.parse(localStorage.getItem(slot))?.run!==data.run)reloadMine()}catch{}
+  }
+});
 let {x,y}=data, taken=new Set(data.taken);
 for(const id of data.rooms)openRoom(hollow(...id.split(':').map(Number)));
 if(data.pending.length)offerAt=2;
@@ -13,9 +28,14 @@ let camX=x,camY=y,face=1,clock=0,paused=false,started=data.dug.length>0;
 let beat=0,angle=PI/2,active=false,hit=0,shake=0,walk=0;
 let pointer=null,keys=new Set(),particles=[],notice=null;
 function save(){
+  if(leaving)return;
   data.x=round(destX);data.y=round(destY);
   data.deepest=max(data.deepest,floor(destY/40));data.taken=Array.from(taken);
-  try{localStorage.setItem(slot,JSON.stringify(data))}catch{}
+  try{
+    const previous=localStorage.getItem(slot);
+    if(previous&&JSON.parse(previous).run!==data.run){reloadMine();return}
+    localStorage.setItem(slot,JSON.stringify(data));
+  }catch{}
 }
 for(let i=0;i<data.dug.length;i+=2)registerCut(data.dug[i],data.dug[i+1]);
 function resize(){
@@ -132,7 +152,13 @@ function draw(){
   const t=reduce?0:clock;
   ctx.save();ctx.translate(-left,-top);
   cavern(left,top,W,H);
-  if(top<0)entrance(left,left+W,t);
+  if(top<0){
+    entrance(left,left+W,t);
+    if(rockDepth(0,1)<0){
+      box(-23,-1,47,4,'#542e2e');box(-23,-1,47,1,'#e99d52');
+      for(let i=-22;i<23;i+=6)box(i,0,4,2,'#995834');
+    }
+  }
   zoneDecor(left,top,t);
   nearby(x,y,q=>{if(rooms.has(q.id))roomArt(q,t)});
   // A tight pool of lamplight. The far end of an old tunnel falls back into shadow.
@@ -155,15 +181,18 @@ function draw(){
   ctx.globalAlpha=1;
   pocketLights(t);
   if(data.score>=10||data.claimed.length)firefly(t);
-  if(fracture){drawCracks(fracture);hintWeak(fracture)}
+  if(fracture)drawCracks(fracture);
   if(ground<=13)oval(x,y+ground,10,1,'#0c0914ba');
   const direction=hit>0?axeAngle:angle;
   const local=face<0?Math.atan2(sin(direction),-cos(direction)):direction;
   const windup=clamp(beat/.12,0,1);
-  const swing=hit>0 ? .2*sin(hit*20) : active ? -2.65*sin(windup*PI) : null;
+  const swing=drop?null:hit>0 ? .2*sin(hit*20) : active ? -2.65*sin(windup*PI) : null;
   const kick=reduce?0:hit*16;
+  fallingArt(t);
   cat(x-cos(direction)*kick,y+stance-sin(direction)*kick,t,face,walk>0,swing,local);
   waveArt();effects();
+  // Keep the target legible even through a shower of gold.
+  if(fracture?.weak)hintWeak(fracture);
   ctx.restore();
 }
 function drawCracks(f){
@@ -179,7 +208,7 @@ function drawCracks(f){
   }
 }
 function effects(){
-  if(active||hit>0){
+  if(!drop&&(active||hit>0)){
     const u=x+cos(angle)*18,v=y-10+sin(angle)*18;
     const phase=reduce?0:clock*1.7;
     ctx.globalAlpha=.48;
@@ -305,18 +334,6 @@ function burst(a,b,k,m){
 }
 let destX=x,destY=y,travel=0,axeAngle=angle;
 let fracture=null,impactX=x,impactY=y;
-let ground=null,stance=0;
-// Settle onto the newly opened ledge. Keep the pick target in world space
-// so landing and recoil cannot pull the next stroke away from the thumb.
-function settle(dt){
-  if(travel>0||ground===null||walk>0){
-    ground=0;
-    while(ground<=13&&rockDepth(x,y+ground)<0)ground++;
-  }
-  const target=ground<=13?min(ground,10):0;
-  stance+=(target-stance)*(1-Math.exp(-dt*(target<stance?28:15)));
-}
-
 const period=.275;
 function tick(dt){
   clock+=dt;
@@ -335,20 +352,10 @@ function tick(dt){
     if(abs(cos(angle))>.08)face=cos(angle)>0?1:-1;
   }
   beat=max(0,beat-dt);hit=max(0,hit-dt);shake=max(0,shake-dt*17);
-  if(active&&beat===0&&!drop)strike();
-  if(drop&&!travel){
-    if((active&&sin(angle)<-.5)||drop.bottom<=y)drop=null;
-    else{
-      drop.speed+=dt*445;
-      destY=y=min(drop.bottom,y+drop.speed*dt);
-      ground=null;
-      if(y>=drop.bottom){
-        pulse(x,y,32,kinds[drop.kind].tint);
-        noiseHit(drop.kind===1 ? .44 : .78,.52);tone(196,65,.25,.22);
-        drop=null;beat=.45;
-      }
-    }
-  }
+  stepGravity(dt);
+  if(active&&fracture?.weak&&onStar(angle)&&clock-fracture.shown>.15)
+    beat=min(beat,.08);
+  if(active&&beat===0&&!drop&&!travel)strike();
   if(travel>0){
     const n=min(1,dt/travel);
     x+=(destX-x)*n;y+=(destY-y)*n;
@@ -359,7 +366,10 @@ function tick(dt){
     if(layer(y)!==layer(lastDepth*40))announce(regions[layer(y)]);
     lastDepth=floor(y/40);hud();
   }
-  settle(dt);
+  // A short foot adjustment bridges the space left by each rounded cut.
+  if(travel>0||walk>0)ground=support(x,y);
+  const foot=ground===Infinity?0:ground;
+  stance+=(foot-stance)*(1-Math.exp(-dt*(foot<stance?28:15)));
   walk=travel;
   camX+=(x-camX)*(1-Math.exp(-dt*11));camY+=(y-camY)*(1-Math.exp(-dt*11));
   visitRooms();ambience();payout();updateDust(dt);
@@ -367,6 +377,8 @@ function tick(dt){
 }
 let lastDepth=floor(y/40);
 function controls(){
+  fallHint();
+  streakDisplay();
   if(notice&&clock<notice.until){
     const {text,icon}=notice,w=text.length*6+(icon>=0?15:0);
     ctx.save();ctx.translate(round((W-w)/2),round(H*.23));
@@ -380,11 +392,13 @@ function controls(){
 function start(){
   if(!active){
     started=true;$('#hint').hidden=true;active=true;
-    if(!beat)beat=.078;
+    if(fracture?.weak){fracture.shown=clock;beat=starTime()}
+    else if(!beat)beat=.078;
     unlock();
   }
 }
 function release(){
+  bankStars();
   pointer=null;keys.clear();active=false;save();
 }
 screenCanvas.addEventListener('pointerdown',e=>{

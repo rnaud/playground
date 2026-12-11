@@ -51,7 +51,7 @@ function hiddenNearby(a,b){
   });
   return nearest;
 }
-function revealRoom(a,b,underfoot=false){
+function revealRoom(a,b){
   const q=hiddenNearby(a,b);
   if(!q||roomDistance(q,a,b)>14)return;
   data.rooms.push(q.id);
@@ -60,11 +60,6 @@ function revealRoom(a,b,underfoot=false){
   rings.push({a,b,tint,time:clock,size:92});
   announce(kinds[q.kind].name);
   tone(118,45,.49,.48);chime(-1);
-  // An opening below the player's feet is a short, interruptible drop.
-  if(underfoot&&b<q.b-14&&abs(a-q.a)<q.rx*.85&&sin(angle)>.42){
-    const bottom=q.ry*Math.sqrt(1-((a-q.a)/q.rx)**2);
-    drop={bottom:q.b+bottom-(q.kind===1?15:9),speed:26,kind:q.kind};
-  }
 }
 function clue(q,t){
   if(!q)return;
