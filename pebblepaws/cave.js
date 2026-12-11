@@ -4,11 +4,13 @@
 const TILE=96, radius=21, margin=58;
 const tileCoord=v=>floor(v/TILE)*TILE;
 const tunnels=new Map(), tiles=new Map();
-const layer=v=>floor(max(0,v)/960)%3;
+const layer=v=>v<800?0:v<2000?1:v<4000?2:v<8000?3:4;
 const roof=x=>round(-83+12*sin(x*.032-1)+6*sin(x*.068)+4*cos(x*.12)+12*sin(x*.014));
 const stone=[
   ['#100e1b','#242138','#3a2c43','#643a48','#89464a','#ba644e','#ed8c59','#ffd18a'],
-  ['#0d1121','#1b2040','#292e52','#44385c','#684871','#99608a','#e08b99','#ffcfa8'],
+  ['#0a1223','#152844','#1e3856','#284e75','#306593','#458bb8','#70ccd7','#c5fdfa'],
+  ['#0d1121','#1b2040','#292e52','#44385c','#684871','#99608a','#e08bff','#ffcfeb'],
+  ['#151021','#251d36','#403039','#62484a','#947050','#ba9559','#ecbf74','#fff1ac'],
   ['#0c121e','#152536','#203b4b','#27545c','#357573','#54a084','#8edba7','#ffedb5']
 ];
 function registerCut(a,b){
@@ -23,7 +25,10 @@ function registerCut(a,b){
 // Signed distance to the nearest opening. Positive values are still underground.
 function rockDepth(a,b){
   let d=max(b,roof(a)-b);
-  const cuts=tunnels.get(tileCoord(a)+','+tileCoord(b));
+  const id=tileCoord(a)+','+tileCoord(b);
+  const chambers=roomTiles.get(id);
+  if(chambers)for(const q of chambers)d=min(d,roomDistance(q,a,b));
+  const cuts=tunnels.get(id);
   if(cuts)for(const [u,v] of cuts)d=min(d,Math.sqrt((u-a)**2+(v-b)**2)-radius);
   return d;
 }
@@ -50,11 +55,11 @@ function rgb(color){
 function tile(X,Y){
   const key=X+','+Y;
   if(tiles.has(key))return tiles.get(key);
-  const path=tunnels.get(key);
-  if(!path&&(Y>=TILE||Y< -TILE*2))return null;
+  const path=tunnels.get(key),chambers=roomTiles.get(key);
+  if(!path&&!chambers&&(Y>=TILE||Y< -TILE*2))return null;
   const c=buffer(TILE,TILE), g=c.getContext('2d');
   const pixels=g.createImageData(TILE,TILE), rgba=pixels.data;
-  const p=stone[layer(Y)].map(rgb),dark=rgb(night);
+  const bands=stone.map(row=>row.map(rgb)),dark=rgb(night);
   const moss=['#244841','#337354','#539650','#83b85a'].map(rgb);
   const wall=['#130f1d','#191421','#1e1724','#221926','#281d29'].map(rgb);
   // Rasterize the union of excavations once per strike, not once per frame.
@@ -73,7 +78,9 @@ function tile(X,Y){
     const a=X+i,ceiling=roof(a),sod=round(noise(a,1,4)*3);
     for(let j=0;j<TILE;j++){
       const b=Y+j,k=j*TILE+i;
-      const cut=Math.sqrt(field[k])-radius;
+      let cut=Math.sqrt(field[k])-radius;
+      if(chambers)for(const q of chambers)cut=min(cut,roomDistance(q,a,b));
+      const p=bands[layer(b)];
       const grass=b>=-3&&b<6&&cut>b+1;
       let d=min(cut,max(b,ceiling-b)),color=dark;
       if(d<38){
@@ -90,8 +97,13 @@ function tile(X,Y){
         }else if(d<15+(n-.5)*6){
           let band=clamp(floor(5.5-d*.33+2.2*(f-.5)+n-.5),1,5);
           const seam=noise(a+9,b,7);
+          if(b>15&&band>2){
+            const m=material(a,b);
+            if(m===1)band=max(1,band-1);
+            if(m===2&&chip>.6)band++;
+          }
           if(abs(seam-.46)<.03&&chip>.12)band+=d<8?2:1;
-          color=p[band];
+          color=p[min(7,band)];
         }else{
           const grain=hash(floor(a/3),floor(b/3));
           if(grain>.74+(d-15)*.009&&n>.27&&chip>.1)
