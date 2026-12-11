@@ -1,0 +1,91 @@
+// Small, offline host for the exact canvas operations used by Pebblepaws.
+// One packed RGBA surface per frame, with no callbacks per primitive.
+const paletteCache=new Map();
+function rgba(hex){
+  if(!paletteCache.has(hex)){
+    const n=parseInt(hex.slice(1,7),16);
+    paletteCache.set(hex,[n>>16,n>>8&255,n&255,hex.length===9?parseInt(hex.slice(7),16):255]);
+  }
+  return paletteCache.get(hex);
+}
+class Element {
+  constructor(){
+    this.style={};this.children=[];this.events={};this.classList={add(){},remove(){}};
+    this.textContent='';this.hidden=false;
+  }
+  replaceChildren(){this.children=[]}
+  append(...nodes){this.children.push(...nodes)}
+  setPointerCapture(){}
+  setAttribute(){}
+  focus(){}
+  addEventListener(type,fn){this.events[type]=fn}
+}
+class Surface extends Element {
+  constructor(){super();this.matrix=[1,1,0,0];this.stack=[];this.globalAlpha=1}
+  getContext(){
+    if(!this.data || this.data.length!==this.width*this.height*4)
+      this.data=new Uint8ClampedArray(this.width*this.height*4);
+    return this;
+  }
+  save(){this.stack.push([this.matrix.slice(),this.globalAlpha,this.fillStyle])}
+  restore(){[this.matrix,this.globalAlpha,this.fillStyle]=this.stack.pop()}
+  translate(x,y){const m=this.matrix;m[2]+=x*m[0];m[3]+=y*m[1]}
+  scale(x,y){this.matrix[0]*=x;this.matrix[1]*=y}
+  createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}
+  putImageData(img){this.data.set(img.data)}
+  drawImage(src,x,y){
+    const m=this.matrix,W=this.width;
+    x=Math.round(m[2]+x);y=Math.round(m[3]+y);
+    const a=Math.max(0,-x),b=Math.min(src.width,W-x);
+    if(b<=a)return;
+    for(let j=Math.max(0,-y);j<Math.min(src.height,this.height-y);j++){
+      this.data.set(src.data.subarray((j*src.width+a)*4,(j*src.width+b)*4),((j+y)*W+x+a)*4);
+    }
+  }
+  createRadialGradient(x,y,r,xx,yy,R){
+    const m=this.matrix,stops=[];
+    return {cx:m[2]+m[0]*x,cy:m[3]+m[1]*y,r,R,stops,addColorStop(t,hex){stops.push([t,rgba(hex)])}};
+  }
+  fillRect(x,y,w,h){
+    const m=this.matrix,W=this.width,d=this.data;
+    x=Math.round(m[2]+x*m[0]);y=Math.round(m[3]+y*m[1]);
+    w*=m[0];h*=m[1];
+    if(w<0){x+=w;w=-w}
+    if(h<0){y+=h;h=-h}
+    const right=Math.min(W,x+w),bottom=Math.min(this.height,y+h);
+    x=Math.max(0,x);y=Math.max(0,y);
+    if(x>=right||y>=bottom)return;
+    const g=typeof this.fillStyle==='string'?null:this.fillStyle;
+    const c=g?g.stops[0][1]:rgba(this.fillStyle);
+    const a=c[3]*this.globalAlpha/255;
+    for(let j=y;j<bottom;j++){
+      let k=(j*W+x)*4;
+      for(let i=x;i<right;i++,k+=4){
+        let alpha=a;
+        if(g){
+          const dx=i+.5-g.cx,dy=j+.5-g.cy;
+          const t=Math.min(1,Math.max(0,(Math.sqrt(dx*dx+dy*dy)-g.r)/(g.R-g.r)));
+          // Pebblepaws lights have a constant hue with two or three opacity stops.
+          const s=g.stops,ix=s.length===3&&t>s[1][0]?1:0,l=s[ix],u=s[ix+1];
+          alpha=(l[1][3]+(u[1][3]-l[1][3])*(t-l[0])/(u[0]-l[0]))*this.globalAlpha/255;
+        }
+        d[k]+=alpha*(c[0]-d[k]);d[k+1]+=alpha*(c[1]-d[k+1]);d[k+2]+=alpha*(c[2]-d[k+2]);d[k+3]=255;
+      }
+    }
+  }
+}
+const elements=new Map(),window=new Element();
+const document=Object.assign(new Element(),{
+  createElement:tag=>tag==='canvas'?new Surface():new Element(),
+  querySelector(key){
+    if(!elements.has(key))elements.set(key,new Surface());
+    return elements.get(key);
+  }
+});
+document.querySelector('#room').width=196;
+document.querySelector('#room').height=108;
+let stored=globalThis.initialSave||null,changed=false,restart=false,nowMs=0,render;
+const localStorage={getItem:()=>stored,setItem:(k,v)=>{stored=v;changed=true}};
+const location={reload(){restart=true}};
+const performance={now:()=>nowMs},requestAnimationFrame=fn=>{render=fn};
+const matchMedia=()=>({matches:false}),innerWidth=396,innerHeight=globalThis.viewportHeight||840;

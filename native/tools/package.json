@@ -1,0 +1,7 @@
+{
+  "name": "playground-assets",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "test": "node build.mjs && node test.mjs" },
+  "dependencies": { "esbuild": "0.27.4", "three": "0.187.0" }
+}

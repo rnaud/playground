@@ -1,0 +1,28 @@
+name: Android game tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'pebblepaws/**'
+      - 'tandem-rally/**'
+      - 'assets/previews/pebblepaws.jpg'
+      - 'assets/previews/tandem-rally.jpg'
+      - 'assets/previews/murmuration.jpg'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix native/tools
+      - run: npm test --prefix native/tools
+      - run: bash -n native/tools/android.sh && bash -n native/tools/release-android.sh

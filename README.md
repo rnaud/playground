@@ -4,8 +4,14 @@ Playable worlds, papercraft stories, and browser experiments.
 
 **[Open the Playground on GitHub Pages](https://rnaud.github.io/playground/)**
 
-Choose an experience from the preview cards on the homepage. Everything is served
-as a static site; no build step is needed.
+Choose an experience from the preview cards on the homepage. The website is
+static and needs no build step.
+
+## iPhone and Android
+
+The [native Unity project](native/README.md) includes Pebblepaws, a Tandem Rally
+time trial, and Murmuration. [Download the ARM64 Android APK](https://github.com/rnaud/playground/releases/latest/download/Playground-arm64.apk)
+for a Retroid Pocket or see the project instructions for iPhone and TestFlight.
 
 ## Run locally
 

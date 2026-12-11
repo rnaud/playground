@@ -1,0 +1,13 @@
+/Library
+/Temp/
+/Obj/
+/Logs/
+/Builds/
+/UserSettings/
+/MemoryCaptures/
+/Assets/Resources/Bundles/
+/Assets/Resources/Bundles.meta
+/tools/node_modules/
+*.csproj
+*.sln*
+.DS_Store
