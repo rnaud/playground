@@ -47,14 +47,16 @@ native/tools/android.sh
 
 This builds and verifies a local `Playground-arm64.apk` in the output folder. It pins the Maven JavaScriptCore binary by SHA-256 and includes the native library notices under `assets/Licenses`. The Android runtime uses [JavaScriptCore for Android](https://github.com/react-native-community/jsc-android-buildscripts) 2026004.0.1 and the NDK C++ shared library.
 
-GitHub Actions runs the game tests on pushes to main affecting this project or its bundled games. On the release Mac, the local publisher checks those results, exports only the relevant tracked files, runs the full build and creates a GitHub release tagged with the revision. It skips tags that already exist. No signing material or Unity account is needed by the GitHub runner.
+### Automatic mobile releases
+
+Every push to main starts a separate GitHub Actions run, including web-only changes. GitHub checks the games and scripts. The release Mac polls the queue and processes successful pushes in order, using their exact Git revisions. Keep this Mac online with Extra mounted, Codex running and Xcode signed in. A missing drive or a sleeping Mac delays publication. Credentials stay local.
 
 ```sh
-native/tools/release-android.sh --check
-native/tools/release-android.sh --release
+python3 native/tools/mobile.py check
+python3 native/tools/mobile.py release
 ```
 
-To test before publishing, use `--build`, test the signed APK, then use `--publish`. Publishing checks the revision and APK digest again. These commands require an authenticated GitHub CLI and the original remote. The build number advances with time.
+Use `build` and then `publish` for separate verification of the oldest pending revision. Use `--run ID` to require a specific run at the head of the queue. The run number supplies increasing build numbers. The script exports to internal TestFlight only, then publishes the signed APK and checksum under an Android tag keyed by the GitHub run ID. It remembers successful uploads on Extra and skips existing tags. If an upload is interrupted check its receipt in App Store Connect before retrying. Failed game checks can be rerun on GitHub. Review the encryption declaration in PlaygroundBuild before adding networking or cryptography.
 
 ## Simulator
 

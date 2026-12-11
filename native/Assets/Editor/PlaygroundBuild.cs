@@ -86,7 +86,12 @@ public static class PlaygroundBuild
             for(int i=0;i<40;i++)
                 Marshal.Copy(dig.Step(32+198*420*4,.033f,i==0?1:i==39?3:2,.5f,.5f),header,0,8);
             if(header[2]<1||!dig.ReadState("saveData").Contains("dug"))throw new Exception("Dig failed");
-            Debug.Log("Playground: Dig gold "+header[2]);
+            int gold=header[2];
+            using(var reload=new GameScript("Dig",Dig.Setup(420,dig.ReadState("saveData")))){
+                Marshal.Copy(reload.Step(32+198*420*4,.033f,0,0,0),header,0,8);
+                if(header[2]!=gold)throw new Exception("Lost gold when reopening the mine");
+            }
+            Debug.Log("Playground: Dig restored gold "+header[2]);
         }
         using(var rally=new GameScript("Rally")){
             var kart=new float[15];
@@ -126,6 +131,12 @@ public static class PlaygroundBuild
         project.ReadFromFile(file);
         project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"JavaScriptCore.framework",false);
         project.WriteToFile(file);
+        // Offline build. Revisit if a new experience embeds cryptography.
+        var info=Path.Combine(path,"Info.plist");
+        var plist=new PlistDocument();
+        plist.ReadFromFile(info);
+        plist.root.SetBoolean("ITSAppUsesNonExemptEncryption",false);
+        plist.WriteToFile(info);
 #endif
         Debug.Log("Playground: exported "+path);
     }

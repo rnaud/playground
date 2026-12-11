@@ -19,14 +19,19 @@ public class Dig:Experience
     int size;
     bool digging;
 
+    public static string Setup(int height,string json)
+    {
+        // localStorage.getItem returns text. The game parses the save exactly once.
+        string saved=JsonUtility.ToJson(new SaveEnvelope{json=json});
+        return "globalThis.viewportHeight="+height*2+";globalThis.initialSave=("+saved+").json;";
+    }
     public override void Begin(Playground host){app=host;Resize();}
     public override void Resize()
     {
         Close();held=false;menu=null;
         Playground.Clear(app.ScreenUI);
         int height=Mathf.Max(273,Mathf.RoundToInt(app.Height*198/390));
-        string saved=JsonUtility.ToJson(new SaveEnvelope{json=PlayerPrefs.GetString(Slot,"null")});
-        script=new GameScript("Dig","globalThis.viewportHeight="+height*2+";globalThis.initialSave=JSON.parse(("+saved+").json);");
+        script=new GameScript("Dig",Setup(height,PlayerPrefs.GetString(Slot,"")));
         size=198*height*4;
         mine=Texture(198,height);room=Texture(196,108);
         Picture(mine,0,0,390,app.Height,null);
