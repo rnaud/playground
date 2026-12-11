@@ -6,241 +6,178 @@ const slot='pebblepaws-v1';
 let data={x:0,y:0,score:0,deepest:0,finds:0,dug:[],taken:[],mute:false};
 try{ Object.assign(data,JSON.parse(localStorage.getItem(slot))); }catch{}
 let {x,y}=data, taken=new Set(data.taken);
-let W,H,sky,decor,cabin,hudScale;
+let W,H,hudScale;
 let camX=x,camY=y,face=1,clock=0,paused=false,started=data.dug.length>0;
 let beat=0,angle=PI/2,active=false,hit=0,shake=0,walk=0;
 let pointer=null,keys=new Set(),particles=[],notice=null;
-const dirtCache=new Map(), soilCache=new Map(), holes=new Map();
-const tileCoord=v=>floor(v/TILE)*TILE;
 function save(){
-  data.x=round(destX);data.y=round(destY);data.deepest=max(data.deepest,floor(destY/40));data.taken=Array.from(taken);
+  data.x=round(destX);data.y=round(destY);
+  data.deepest=max(data.deepest,floor(destY/40));data.taken=Array.from(taken);
   try{localStorage.setItem(slot,JSON.stringify(data))}catch{}
 }
-function mark(a,b){
-  for(let X=tileCoord(a-25);X<=a+25;X+=TILE){
-    for(let Y=max(0,tileCoord(b-25));Y<=b+25;Y+=TILE){
-      const id=X+','+Y;
-      if(!holes.has(id))holes.set(id,[]);
-      holes.get(id).push([a-X,b-Y]);
-      dirtCache.delete(id);
-    }
-  }
-}
-for(let i=0;i<data.dug.length;i+=2)mark(data.dug[i],data.dug[i+1]);
-function carve(a,b){
-  a=round(a);b=round(b);
-  const list=holes.get(tileCoord(a)+','+tileCoord(b));
-  if(list?.some(([u,v])=>(a-tileCoord(a)-u)**2+(b-tileCoord(b)-v)**2<36))return false;
-  mark(a,b);data.dug.push(a,b);return true;
-}
-function tile(X,Y){
-  const id=X+','+Y;
-  if(!dirtCache.has(id)){
-    if(!soilCache.has(id)){
-      if(soilCache.size>75)soilCache.delete(soilCache.keys().next().value);
-      soilCache.set(id,dirt(X,Y));
-    }
-    const base=soilCache.get(id),path=holes.get(id);
-    const c=path?paint(buffer(TILE,TILE),()=>ctx.drawImage(base,0,0)):base;
-    if(path)paint(c,()=>{
-      const p=strata[layer(Y)];
-      for(const [rad,col] of [[24,p[0]],[23,p[3]],[21,p[5]],[20,'#171321']]){
-        for(const [a,b] of path){
-          oval(a,b,rad,rad,col);
-          const n=seed((X+a)*7613+(Y+b)*273);
-          for(let j=0;j<5;j++){
-            const rot=n(2*PI);
-            oval(a+round(18*cos(rot)),b+round(18*sin(rot)),rad-16,rad-16,col);
-          }
-        }
-      }
-      const r=seed(X*537+Y);
-      for(let j=0;j<140;j++){
-        const a=r(TILE),b=r(TILE);
-        if(path.some(([u,v])=>(u-a)**2+(v-b)**2<310))box(a,b,r(4),r(3),'#31213494');
-      }
-    });
-    if(dirtCache.size>75)dirtCache.delete(dirtCache.keys().next().value);
-    dirtCache.set(id,c);
-  }
-  return dirtCache.get(id);
-}
+for(let i=0;i<data.dug.length;i+=2)registerCut(data.dug[i],data.dug[i+1]);
 function resize(){
-  const zoom=clamp(max(innerWidth/630,min(innerHeight/316,innerWidth/174)),1.45,5);
+  const zoom=clamp(max(innerWidth/530,min(innerHeight/273,innerWidth/198)),1.4,6);
   W=screenCanvas.width=round(innerWidth/zoom);
   H=screenCanvas.height=round(innerHeight/zoom);
-  ctx=screenCanvas.getContext('2d',{alpha:false}); ctx.imageSmoothingEnabled=false;
-  sky=landscape(W,round(H*.445)+2);
-  cabin=-clamp(round(W*.32),66,108);
-  decor=grove(-410,cabin,820);
-  hudScale=min(innerWidth<360?1.68:2.05,max(1.76,innerHeight/345),innerWidth/183);
-  hudScale=max(1.57,min(2.7,hudScale+(innerWidth>630?.45:0)));
+  ctx=screenCanvas.getContext('2d',{alpha:false});ctx.imageSmoothingEnabled=false;
+  hudScale=clamp(innerWidth/204,1.65,2.25);
   hud();hint();
   if(paused)draw();
 }
 function hud(){
-  const sc=data.score+'', d=floor(y/40)+'m';
-  const w=22+max(2,sc.length)*6;
-  const scale=min(hudScale,(innerWidth*.47-15)/(w+23+max(17,11+d.length*3)));
-  badge($('#score'),w,22,scale,()=>{
-    frame(w,22);gem(10,11,1);letters(sc,round((w-6*sc.length+12)/2),7);
+  const sc=String(data.score),d=floor(y/40)+'m';
+  badge($('#score'),20+sc.length*6,18,hudScale,()=>{
+    light(8,9,9,'#ffb32650');gem(8,9,0);letters(sc,18,5,'#ffdda3');
   });
-  $('#score').ariaLabel=sc+' crystals';
-  badge($('#album canvas'),22,22,scale,()=>{
-    frame(22,22);
-    ctx.translate(2,4);ctx.scale(.85,.85);chest(10,8);
-  });
-  badge($('#depth'),max(34,22+d.length*6),22,scale,()=>{
-    const w=ctx.canvas.width;
-    frame(w,22);
-    box(8,7,2,7,'#ffd470');line(5,11,8,14,'#ffd470',2);line(8,14,11,11,'#ffd470',2);
-    letters(d,17,7);
+  $('#album').ariaLabel=sc+' crystals and '+min(9,data.finds)+' keepsakes';
+  badge($('#depth'),d.length*6+12,16,hudScale,()=>{
+    line(1,6,4,9,'#aa877f');line(4,9,7,6,'#aa877f');letters(d,12,4,'#e4c7bc');
   });
   $('#depth').ariaLabel=d+' deep';
-  badge($('#pause canvas'),22,22,scale,()=>{
-    frame(22,22);box(7,6,3,10,cream);box(12,6,3,10,cream);
+  badge($('#pause canvas'),18,18,hudScale,()=>{
+    box(5,4,2,9,'#e4c7bc');box(10,4,2,9,'#e4c7bc');
   });
-  badge($('#sound canvas'),22,22,scale,()=>{
-    frame(22,22);
-    box(5,9,5,4,cream);
-    for(let i=0;i<4;i++)box(7+i,9-i,1,4+i*2,cream);
-    if(data.mute){line(13,9,16,12,cream);line(13,12,16,9,cream)}
-    else{box(12,9,1,4,cream);box(15,8,1,6,cream);box(14,7,1,1,cream);box(14,14,1,1,cream)}
-  });
-  $('#sound').ariaLabel=data.mute?'Unmute':'Mute';
+  $('#sound').textContent=data.mute?'Sound off':'Sound on';
 }
 function hint(){
   $('#hint').hidden=started;
   if(started)return;
-  badge($('#hint'),126,46,hudScale,()=>{
-    const i=round(6*sin(clock*2.4));
-    ctx.save();ctx.translate(0,24);frame(126,22);letters('HOLD & DRAG TO DIG',10,8);ctx.restore();
+  badge($('#hint'),132,28,hudScale,()=>{
+    const shift=round(7*sin(clock*2));
+    for(let i=-22;i<=22;i+=4)box(66+i,6,1,1,'#76504c');
     for(const s of [-1,1]){
-      const x=63+s*23;
-      line(x,10,x+s*5,10,ink,4);
-      line(x,11,x+s*5,11,'#ffd473',2);
-      for(let j=0;j<5;j++){
-        box(x+s*(6+j),6+j,1,12-2*j,ink);
-        if(j<4)box(x+s*(6+j),8+j,1,8-2*j,'#ffd473');
-      }
+      line(66+s*22,6,66+s*19,3,'#d08b67');
+      line(66+s*22,6,66+s*19,9,'#d08b67');
     }
-    sprite(57+i,2,[
-      '..kkkk........','..kwwk........','..kwwk........','..kwwk........','..kwwkkk......','..kwwkwwkkk...',
-      '..kwwkwwkwwkk.','..kwwkwwkwwkwk','..kwwwwwwwwkwk','kkkwwwwwwwwwwk','kwwwwwwwwwwwwk',
-      '.kwwwwwwwwwwwk','..kwwwwwwwwwsk','...kwwwwwwwssk','....kwwwwwssk.','....ksssssssk.','.....kkkkkkk..'
-    ],{k:ink,w:cream,s:'#e79959'});
+    light(66+shift,6,7,'#ffbe5ca1');star(66+shift,6,3,'#ffdd93');
+    letters('HOLD & DRAG TO DIG',12,18,'#e1b7a4');
   });
 }
 const chestOffset=j=>j===0?65:round(sin(j*8)*62);
-function treasures(left,top,callback){
-  for(let i=floor((left-44)/88);i<=(left+W+44)/88;i++){
-    for(let j=max(0,floor((top-76)/70));j<(top+H+10)/70;j++){
-      const id=i+':'+j;
-      if(taken.has(id))continue;
+function treasures(a,b,callback){
+  // Existing finds keep their save IDs. Extra small seams branch from the first shaft.
+  const offer=(u,v,k,id)=>{
+    if(taken.has(id))return;
+    const dist=hypot(a-u,b-v);
+    if(dist>76)return;
+    const cover=rockDepth(u,v);
+    if(cover>=14)return;
+    callback(u,v,k,id,clamp((14-cover)/7,0,1)*clamp((76-dist)/26,0,1));
+  };
+  for(let i=round(a/88)-2;i<=round(a/88)+2;i++){
+    for(let j=max(0,floor(b/70)-2);j<=floor(b/70)+1;j++){
       const r=seed((i*74531+j*71579)^52914);
-      let a=i*88+round(r(42))-21,b=44+j*70+round(r(30))-15,k=floor(r(4));
-      if(j===0&&abs(i)<3){
-        a=[-161,-62,7,72,166][i+2];b=[37,57,32,67,42][i+2];k=[1,0,1,2,0][i+2];
-      }
-      if(j===1&&abs(i)<3){
-        a=[-189,-106,-51,45,130][i+2];b=[96,124,91,127,107][i+2];k=[2,1,3,0,3][i+2];
-      }
-      const row=max(0,round((b-111)/380));
-      const delta=a-chestOffset(row);
-      if(abs(b-111-row*380)<32&&abs(delta-round(delta/255)*255)<36)continue;
-      callback(a,b,k,id);
+      let u=i*88+round(r(42))-21,v=44+j*70+round(r(30))-15;
+      if(j===0&&i===0){u=10;v=6}
+      if(j===0&&i===1){u=61;v=36}
+      if(j===0&&i===-1){u=-69;v=22}
+      const row=max(0,round((v-111)/380)),delta=u-chestOffset(row);
+      if(abs(v-111-row*380)<28&&abs(delta-round(delta/255)*255)<32)continue;
+      const k=r()<.65?0:1+floor(r(3));
+      const id=i+':'+j;
+      offer(u,v,k,id);
+      if(j>0&&r()<.55)offer(u+(r()<.5?-15:15),v+13,k,'vein'+id);
     }
   }
-  for(let j=max(0,floor((top-160)/380));j<=(top+H)/380;j++){
-    const id='box'+j,b=111+380*j;
-    const a=round(x/255)*255+chestOffset(j);
-    for(let u=a-510;u<=a+510;u+=255){
-      const key=id+':'+u;
-      if(!taken.has(key))callback(u,b,-1,key);
-    }
+  for(const [u,v,k] of [[-12,43,0],[11,56,0],[27,78,1],[-33,102,0],[-25,119,0],[20,153,2]])
+    offer(u,v,k,'camp'+v);
+  const row=round((b-111)/380);
+  if(row>=0){
+    const offset=chestOffset(row),u=round((a-offset)/255)*255+offset;
+    offer(u,111+380*row,-1,'box'+row+':'+u);
   }
 }
-// A glowbug points to the nearest unopened chest, even beyond the camera.
-let bugX=0,bugY=0;
-function firefly(){
-  let distance=Infinity, target=0;
-  const row=max(0,round((y-111)/380));
-  for(let j=max(0,row-2);j<=row+2;j++){
-    const offset=chestOffset(j);
-    const col=round((x-offset)/255);
-    for(let i=col-2;i<=col+2;i++){
-      const u=i*255+offset, v=111+j*380;
-      if(taken.has('box'+j+':'+u))continue;
-      const dist=hypot(u-x,v-y);
-      if(dist<distance){
-        distance=dist;target=Math.atan2(v-y,u-x);
-      }
-    }
-  }
-  const t=reduce?0:clock;
-  const a=x+bugX+sin(t*3)*2,b=y-14+bugY+cos(t*4)*2;
-  light(a,b,14,'#ffca2870');
-  if(sin(t*32)>-.25){box(a-3,b-2,2,2,cream);box(a+2,b-2,2,2,cream)}
-  oval(a,b,2,2,'#ffaf20');box(a-1,b-1,3,2,'#fffba3');
-  if(distance<Infinity){
-    bugX+=(cos(target)*34-bugX)*.15;
-    bugY+=(sin(target)*34-bugY)*.15;
-  }
+function firefly(t){
+  const row=max(0,round((y-111)/380)),offset=chestOffset(row);
+  const u=round((x-offset)/255)*255+offset,v=111+380*row;
+  const near=hypot(x-u,y-v)<94&&!taken.has('box'+row+':'+u);
+  const direction=near?Math.atan2(v-y,u-x):t*.95;
+  const a=x+cos(direction)*(near?26:16),b=y-15+sin(direction)*(near?26:10)+sin(t*4)*2;
+  light(a,b,near?12:6,'#ffb32c76');
+  if(near)star(a,b,1,'#fff5a9');else box(a,b,2,2,'#ffdb77');
 }
 function draw(){
-  let left=round(camX-W*.5),top=round(camY-H*.445);
-  if(shake>0&&!reduce){left+=round(sin(clock*160)*shake);top+=round(cos(clock*124)*shake)}
+  const left=round(camX-W*.5+(!reduce?sin(clock*172)*shake:0));
+  const top=round(camY-H*.53+(!reduce?cos(clock*127)*shake:0));
+  const t=reduce?0:clock;
   ctx.save();ctx.translate(-left,-top);
-  if(top<0){
-    ctx.drawImage(sky,left,-sky.height);
-    for(let offset=round(x/820)*820-820;offset<x+1230;offset+=820){
-      ctx.drawImage(decor,-410+offset,-90);
-      for(let i=0;i<6;i++){
-        const p=(clock*.32+i/6)%1;
-        ctx.globalAlpha=.57*(1-p);
-        oval(cabin+14+offset+sin(p*9)*4-p*11,-65-p*40,round(2+5*p),round(2+4*p),cream);
-      }
-      ctx.globalAlpha=1;
+  cavern(left,top,W,H);
+  if(top<0)entrance(left,left+W,t);
+  // A tight pool of lamplight. The far end of an old tunnel falls back into shadow.
+  const shade=ctx.createRadialGradient(x,y-14,31,x,y-14,174);
+  shade.addColorStop(0,'#03030700');shade.addColorStop(.6,'#03030766');shade.addColorStop(1,'#030307ed');
+  box(left,top,W,H,shade);
+  light(x,y-14,60,'#e9742828');light(x+face*7,y-17,27,'#ff9f2a22');
+  treasures(x,y-10,(a,b,k,id,alpha)=>{
+    ctx.globalAlpha=alpha;
+    if(k>=0)cluster(a,b,k,t);
+    else{
+      light(a,b,22,'#ffae3947');chest(a,b);
+      star(a+7,b-8,round(1.5+sin(t*4)),cream);
     }
-    if(!reduce)for(let i=0;i<26;i++){
-      const X=left+((i*51+sin(i*113)*33+100+clock*2)%W),Y=-7-abs(sin(i*17+clock*.14))*78;
-      ctx.globalAlpha=.55+.44*sin(i*43+clock*2);
-      light(X,Y,5,'#ffec5288');box(X,Y,1,1,'#ffffab');
+  });
+  ctx.globalAlpha=1;
+  if(data.score>=10)firefly(t);
+  if(fracture)drawCracks(fracture);
+  if(ground<=13)oval(x,y+ground,10,1,'#0c0914ba');
+  const direction=hit>0?axeAngle:angle;
+  const local=face<0?Math.atan2(sin(direction),-cos(direction)):direction;
+  const windup=clamp(beat/.12,0,1);
+  const swing=hit>0 ? .2*sin(hit*20) : active ? -2.65*sin(windup*PI) : null;
+  const kick=reduce?0:hit*16;
+  cat(x-cos(direction)*kick,y+stance-sin(direction)*kick,t,face,walk>0,swing,local);
+  effects();
+  ctx.restore();
+}
+function drawCracks(f){
+  const r=seed(f.seed);
+  for(let j=0;j<4;j++){
+    let a=f.x,b=f.y;
+    const dir=f.angle+(j-1.5)*.9;
+    for(let i=0;i<4;i++){
+      const u=a+cos(dir)*3+r(5)-2.5,v=b+sin(dir)*3+r(5)-2.5;
+      line(a,b,u,v,hit>.06?'#fff4bb':'#e69269');
+      a=u;b=v;
+    }
+  }
+}
+function effects(){
+  if(active||hit>0){
+    const u=x+cos(angle)*18,v=y-10+sin(angle)*18;
+    const phase=reduce?0:clock*1.7;
+    ctx.globalAlpha=.48;
+    for(let i=0;i<20;i++){
+      const a=i*PI/10+phase;
+      line(u+cos(a)*15,v+sin(a)*15,u+cos(a+.13)*15,v+sin(a+.13)*15,'#ffebc5');
     }
     ctx.globalAlpha=1;
   }
-  for(let X=tileCoord(left);X<left+W;X+=TILE)
-    for(let Y=max(tileCoord(top),0);Y<top+H;Y+=TILE)ctx.drawImage(tile(X,Y),X,Y);
-  const shade=ctx.createRadialGradient(x,y-5,28,x,y-5,max(160,H*.81));
-  shade.addColorStop(0,'#150e2100');shade.addColorStop(1,'#100b20b8');
-  box(left,max(0,top),W,H,shade);
-  treasures(left,top,(a,b,k)=>{
-    if(k>=0)cluster(a,b,k,clock);
-    else{
-      light(a,b,30,'#ffae3947');chest(a,b);
-      star(a+7,b-8,round(1.5+sin(clock*4)),cream);
+  if(hit>0&&!reduce){
+    const life=hit/.155;
+    ctx.globalAlpha=life;
+    light(impactX,impactY,24,'#ff9236ae');
+    for(let i=0;i<28;i++){
+      const a=axeAngle-face*(i*.06-.32);
+      const w=round(1+(28-i)*.11);
+      box(x+cos(a)*20-w*.5,y-10+sin(a)*20-w*.5,w,w,i<17?'#fffce8':'#ffb356');
     }
-  });
-  light(x,y-12,55,'#ffb34727');
-  oval(x,y,12,2,'#180f21aa');
-  if(data.score>=10)firefly();
-  const swing=hit>0?-.25+hit*2:active?-1.45*(1-beat/.24):null;
-  cat(x,y,clock,face,walk>0,swing,face<0?Math.atan2(sin(angle),-cos(angle)):angle);
+    star(impactX,impactY,round(life*6),'#ffffff');
+  }
+  ctx.globalAlpha=1;
   for(const o of particles){
-    ctx.globalAlpha=min(1,o.life*6);
+    ctx.globalAlpha=min(1,o.life*7);
     if(o.shard!==undefined){
-      const q=clamp(1-o.life/.36,0,1)**2;
-      const a=o.x*(1-q)+x*q,b=o.y*(1-q)+(y-10)*q;
-      gem(a,b,o.shard,.55);
-    }
-    else if(o.label)letters(o.label,o.x-5,o.y);
-    else if(o.glint)star(o.x,o.y,round(o.life*5),o.c);
+      const q=clamp(1-o.life/.44,0,1)**2;
+      const a=o.x*(1-q)+x*q,b=o.y*(1-q)+(y-13)*q;
+      const p=crystals[o.shard];
+      light(a,b,8,p[0]+'99');
+      box(a-2,b-1,5,4,p[2]);box(a-1,b-2,3,4,p[3]);box(a-1,b-2,2,2,cream);
+    }else if(o.glint)star(o.x,o.y,round(o.life*5),o.c);
     else box(o.x,o.y,o.w,o.w,o.c);
   }
   ctx.globalAlpha=1;
-  ctx.restore();
 }
-
 
 // Audio is unlocked by the first gesture. Each hit has one short transient,
 // while gem and chest notes can ring over the next stroke.
@@ -270,21 +207,37 @@ function tone(f,end,dur,volume,delay=0,type='sine'){
   g.gain.exponentialRampToValueAtTime(.0001,t+dur);
   o.connect(g);g.connect(bus);o.start(t);o.stop(t+dur+.01);
 }
-function knock(){
+// Short, dry pick taps, a lower fracture and a scattering of little stones.
+function noiseHit(rate,volume,delay=0){
   if(!bus||data.mute)return;
-  const s=audio.createBufferSource();
-  s.buffer=rustle;s.playbackRate.value=.76+Math.random()*.35;s.connect(bus);s.start();
-  tone(230+Math.random()*40,65,.133,.39);
-  tone(833+Math.random()*72,680,.046,.12,0,'triangle');
-  tone(420,170,.046,.09,.05);
+  const source=audio.createBufferSource(),level=audio.createGain();
+  level.gain.value=volume;source.buffer=rustle;source.playbackRate.value=rate;
+  source.connect(level);level.connect(bus);source.start(audio.currentTime+delay);
+}
+function knock(broken,ore){
+  const f=.94+Math.random()*.11;
+  noiseHit(2.7,.38);
+  tone(350*f,135,.09,.34,0,'triangle');
+  tone(1100*f,1070*f,.101,.10);
+  tone(1950*f,1850*f,.043,.044);
+  if(!broken)return;
+  noiseHit(.8,.5);
+  tone(165*f,55,.196,.55);
+  for(let i=0;i<(ore?12:5);i++){
+    const d=.02+i*(ore ? .034 : .028)+Math.random()*.024;
+    const pitch=160+Math.random()*310;
+    noiseHit(1+Math.random(),.115,d);
+    tone(pitch*1.5,pitch*.72,.08,.185,d,'triangle');
+  }
 }
 function chime(k){
-  const notes=k<0?[523,659,784,988,1046,1568]:[[523,784],[659,988],[784,1175],[880,1318]][k];
+  const notes=k<0?[523,659,784,1046]:[[880,1175],[659,988],[784,1175],[880,1318]][k];
   notes.forEach((n,i)=>{
-    tone(n,n,.52,.19,i*.068);
-    tone(n*2,n*2,.24,.04,i*.068);
+    tone(n,n,.28,.08,i*.08+.04);
+    tone(n*2,n*2,.13,.025,i*.08+.04);
   });
 }
+
 const names=['Honeycomb','Lucky clover','Moon shell','Wild berry','Sea star','Sunflower','Bluebell','Tiny crown','Heart of gold'];
 function relic(i,x,y){
   const palette={k:ink,y:'#ffbd38',o:'#d1692b',w:cream,r:'#ee4c53',p:'#ff9379',a:'#5adeab',t:'#339078',l:'#a58afa',b:'#6356bb'};
@@ -305,67 +258,88 @@ function announce(text,icon=-1){
   notice={text,icon,until:clock+2.5};
 }
 function burst(a,b,k){
-  const isOre=k!==undefined;
-  const colors=isOre?crystals[max(0,k)]:strata[layer(b)];
-  const n=reduce?3:isOre?25:13;
+  const ore=k!==undefined;
+  const colors=ore?crystals[max(0,k)]:stone[layer(b)];
+  const n=reduce?3:ore?22:12;
   for(let i=0;i<n;i++){
-    const t=Math.random()*2*PI, speed=25+Math.random()*70;
-    particles.push({x:a,y:b,vx:speed*cos(t),vy:speed*sin(t)-30,life:.19+Math.random()*.29,
-      c:colors[2+floor(Math.random()*3)],w:1+floor(Math.random()*3),glint:isOre&&i%2===0});
+    const t=Math.random()*2*PI, speed=22+Math.random()*75;
+    particles.push({x:a,y:b,vx:speed*cos(t),vy:speed*sin(t)-36,life:.15+Math.random()*.29,
+      c:colors[2+floor(Math.random()*(ore?3:5))],w:1+floor(Math.random()*3),glint:ore&&i%2===0});
   }
 }
 function collect(a,b){
-  treasures(a-W*.5,b-H*.5,(u,v,k,id)=>{
-    if(hypot(a-u,b-v)>(k<0?34:29))return;
-    taken.add(id);
-    const points=k<0?10:k===3?3:k===2?2:1;
-    if(data.score<10&&data.score+points>=10){
-      bugX=u-x;bugY=v-y;
-      guideAt=clock+(k<0?2.6:.2);
-    }
-    data.score+=points;
+  let ore=false;
+  treasures(a,b,(u,v,k,id)=>{
+    if(hypot(a-u,b-v)>(k<0?22:18))return;
+    taken.add(id);ore=true;
+    data.score+=k<0?10:k===3?3:k===2?2:1;
     burst(u,v,k);chime(k);
-    if(!reduce)for(let j=0;j<5;j++){
-      particles.push({x:u,y:v,vx:cos(j*1.256)*74,vy:sin(j*1.256)*65-47,life:.38+j*.046,shard:max(0,k)});
+    if(!reduce)for(let j=0;j<8;j++){
+      particles.push({x:u,y:v,vx:cos(j*PI/4)*84,vy:sin(j*PI/4)*68-65,life:.44+j*.039,shard:max(0,k)});
     }
-    particles.push({x:u,y:v-7,vx:0,vy:-36,life:.85,label:'+'+points});
     if(k<0){
-      const i=data.finds;
-      data.finds++;
+      const i=data.finds++;
       if(i<9)announce(i===8?'SET COMPLETE':names[i].toUpperCase(),i);
       else announce('BONUS CRYSTALS');
     }
     hud();
   });
+  return ore;
 }
 
-// The moving endpoint is always inside excavated ground. One accepted swing
-// completes even if the finger lifts between contact and the next footfall.
+// A weak seam yields at once. Harder pockets show cracks before breaking.
+// Turning away drops the old contact without committing a step in that direction.
 let destX=x,destY=y,travel=0,axeAngle=angle;
-const period=.24;
+let fracture=null,impactX=x,impactY=y;
+let ground=null,stance=0;
+// Settle onto the newly opened ledge. Keep the pick target in world space
+// so landing and recoil cannot pull the next stroke away from the thumb.
+function settle(dt){
+  if(travel>0||ground===null||walk>0){
+    ground=0;
+    while(ground<=13&&rockDepth(x,y+ground)<0)ground++;
+  }
+  const target=ground<=13?min(ground,10):0;
+  stance+=(target-stance)*(1-Math.exp(-dt*(target<stance?28:15)));
+}
+
+const period=.275;
 function strike(){
   if(pointer)pointer.struck=true;
   axeAngle=angle;
-  const dx=cos(angle),dy=sin(angle),stride=16;
-  const a=x+stride*(abs(dx)<.001?0:dx),b=max(0,y+stride*(abs(dy)<.001?0:dy));
-  let cleared=false;
-  if(y>0||b>0){
-    if(y===0)carve(x,-8);
-    cleared=carve(a,b-13);
+  const dx=abs(cos(angle))<.001?0:cos(angle),dy=abs(sin(angle))<.001?0:sin(angle);
+  const step=11;
+  const a=x+step*dx,b=max(0,y+step*dy);
+  impactX=round(x+dx*19);impactY=round(y-10+dy*19);
+  const blocked=(y>0||b>0)&&rockDepth(a,b-10)>-14;
+  beat=period;
+  if(blocked){
+    hit=.155;
+    let hard=(y===0&&dy>.4)||noise(impactX,impactY,23)>.56;
+    treasures(x,y-10,(u,v,k)=>{
+      if(hypot(a-u,b-10)<=(k<0?22:18))hard=true;
+    });
+    const cracked=fracture&&hypot(impactX-fracture.x,impactY-fracture.y)<16;
+    if(hard&&!cracked){
+      fracture={x:impactX,y:impactY,angle,seed:round(clock*777)};
+      shake=1;knock(false,false);burst(impactX,impactY);
+      return;
+    }
+    if(y===0)carve(x,-9);
+    carve(a,b-10);
+    const ore=collect(a,b-10);
+    knock(true,ore);burst(impactX,impactY);
+    shake=ore?2.5:1.8;
+  }else{
+    beat=.145;if(y>0)collect(a,b-10);
+    tone(170,96,.08,.087);
   }
-  destX=a;destY=b;travel=.18;beat=period;
-  if(cleared){
-    const u=a+dx*12,v=b-12+dy*13;
-    knock();burst(u,v);hit=.135;shake=1.2;
-    collect(a,b-11);
-  }else tone(160,100,.075,.12);
+  fracture=null;destX=a;destY=b;
+  travel=blocked ? .174 : .136;
 }
+
 function tick(dt){
   clock+=dt;
-  if(clock>guideAt){
-    if(notice?.until>clock)guideAt=notice.until;
-    else{announce('FOLLOW THE GLOWBUG');guideAt=Infinity}
-  }
   let dx=0,dy=1;
   if(pointer){
     dx=pointer.x-pointer.ox;dy=pointer.y-pointer.oy;
@@ -392,47 +366,32 @@ function tick(dt){
       if(lastDepth>0&&lastDepth%24===0)announce(['AMBER HOLLOW','MOONSTONE VEIN','JADE GROTTO'][layer(y)]);
     }
   }
+  settle(dt);
   walk=travel;
   camX+=(x-camX)*(1-Math.exp(-dt*11));camY+=(y-camY)*(1-Math.exp(-dt*11));
   for(let i=particles.length-1;i>=0;i--){
     const p=particles[i];
     p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
-    if(!p.label)p.vy+=185*dt;
+    p.vy+=185*dt;
     if(p.life<=0)particles.splice(i,1);
   }
 }
-let lastDepth=floor(y/40),guideAt=Infinity;
+let lastDepth=floor(y/40);
 function controls(){
-  if(active){
-    const dx=cos(angle),dy=sin(angle),a=x-camX+W*.5+dx*30,b=y-camY+H*.445-12+dy*30;
-    ctx.globalAlpha=.85;
-    for(const s of [-1,1]){
-      line(a,b,a-dx*4+s*dy*4,b-dy*4-s*dx*4,ink,3);
-      line(a+1,b+1,a+1-dx*4+s*dy*4,b+1-dy*4-s*dx*4,cream);
-    }
-    ctx.globalAlpha=1;
-  }
-  if(hit>0&&!reduce){
-    const u=x-camX+W*.5,v=y-camY+H*.445-12;
-    ctx.globalAlpha=hit/.135;
-    for(let i=0;i<20;i++){
-      const a=axeAngle-face*i*.071;
-      box(u+cos(a)*22,v+sin(a)*22,i<10?2:1,i<10?2:1,cream);
-    }
-    ctx.globalAlpha=1;
-  }
   if(notice&&clock<notice.until){
-    const {text,icon}=notice,w=text.length*6+(icon>=0?26:14);
-    ctx.save();ctx.translate(round((W-w)/2),round(H*.25));
-    frame(w,21);letters(text,icon>=0?19:7,7);
-    if(icon>=0)relic(icon,10,10);
+    const {text,icon}=notice,w=text.length*6+(icon>=0?15:0);
+    ctx.save();ctx.translate(round((W-w)/2),round(H*.23));
+    ctx.globalAlpha=min(1,(notice.until-clock)*3);
+    box(-4,0,w+8,17,'#090612c7');
+    letters(text,icon>=0?15:0,5,'#ffdfac');
+    if(icon>=0)relic(icon,6,8);
     ctx.restore();
   }
 }
 function start(){
   if(!active){
     started=true;$('#hint').hidden=true;active=true;
-    if(!beat)beat=.045;
+    if(!beat)beat=.078;
     unlock();
   }
 }
@@ -456,7 +415,7 @@ screenCanvas.addEventListener('pointermove',e=>{
 for(const end of ['pointerup','pointercancel','lostpointercapture']){
   screenCanvas.addEventListener(end,e=>{
     if(e.pointerId!==pointer?.id)return;
-    if(end==='pointerup'&&!pointer.struck&&travel===0){
+    if(end==='pointerup'&&!pointer.struck&&travel===0&&beat<=.08){
       const dx=pointer.x-pointer.ox,dy=pointer.y-pointer.oy;
       angle=hypot(dx,dy)<9?PI/2:Math.atan2(dy,dx);
       strike();
@@ -483,9 +442,10 @@ function menu(album){
   $('#title').ariaLabel=title;
   $('#stats').textContent='Best depth '+data.deepest+' m  ·  '+data.score+' crystals  ·  '+min(9,data.finds)+'/9 found';
   $('#grid').hidden=!album;
+  $('#sound').hidden=album;
   $('#home').hidden=album||(!x&&!y);
   $('#grid').replaceChildren();
-  $('#detail').textContent=album?(data.finds>=9?'All nine keepsakes found!':'Dig up chests to find all nine keepsakes.'):'Hold anywhere to dig down. Drag to steer in any direction. Lift to rest. '+(data.score<10?'Collect 10 crystals to meet a glowbug.':'Your glowbug points toward the nearest chest.');
+  $('#detail').textContent=album?(data.finds>=9?'All nine keepsakes found!':'Dig up chests to find all nine keepsakes.'):'Hold to dig. Drag to steer. Keep striking cracked rock to break through. '+(data.score<10?'Collect 10 crystals to meet a glowbug.':'Your glowbug brightens near buried chests.');
   if(album)for(let i=0;i<9;i++){
     const b=document.createElement('button'),c=buffer(15,15);
     const found=data.finds>i;
@@ -506,7 +466,7 @@ function resume(){
 }
 $('#home').onclick=()=>{
   x=y=camX=camY=destX=destY=travel=hit=beat=shake=lastDepth=0;
-  particles=[];notice=null;hud();save();resume();
+  ground=stance=0;particles=[];notice=fracture=null;hud();save();resume();
 };
 $('#album').onclick=()=>menu(true);
 $('#pause').onclick=()=>menu(false);
