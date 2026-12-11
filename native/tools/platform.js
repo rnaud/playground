@@ -85,6 +85,14 @@ const document=Object.assign(new Element(),{
 document.querySelector('#room').width=196;
 document.querySelector('#room').height=108;
 let stored=globalThis.initialSave||null,changed=false,restart=false,nowMs=0,render;
+// The first native build could write "[object Object]" after loading a save.
+// A bad value must not prevent every later localStorage.setItem call.
+if(stored){
+  try{
+    const parsed=JSON.parse(stored);
+    if(!parsed||!Array.isArray(parsed.dug))stored=null;
+  }catch{stored=null}
+}
 const localStorage={getItem:()=>stored,setItem:(k,v)=>{stored=v;changed=true}};
 const location={reload(){restart=true}};
 const performance={now:()=>nowMs},requestAnimationFrame=fn=>{render=fn};

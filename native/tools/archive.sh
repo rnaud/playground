@@ -3,6 +3,9 @@
 set -euo pipefail
 out=${PLAYGROUND_OUTPUT:-/Volumes/Extra/Unity/Builds/Playground}
 cd "$out/Device"
+# Match the registered name in both fields, keeping the executable name stable.
+plutil -replace CFBundleName -string "Arnaud's Playground" Info.plist
+plutil -replace CFBundleDisplayName -string "Arnaud's Playground" Info.plist
 team=${TEAM_ID:-}
 if [[ -z "$team" ]]; then
     # Use an unambiguous, unexpired installed iOS profile with a matching local key.

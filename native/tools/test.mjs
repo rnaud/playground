@@ -21,6 +21,13 @@ const save=dig.saveData();
 assert(JSON.parse(save).dug.length>0);
 const again=start('Dig',{initialSave:save});
 assert.equal(header(again.frame(.04,0,0,0))[2],saved[2]);
+for(const initialSave of ['[object Object]','null']){
+  const recovered=start('Dig',{initialSave});
+  recovered.frame(.05,1,.5,.5);
+  for(let j=0;j<45;j++)recovered.frame(.05,2,.5,.5);
+  recovered.frame(.05,3,.5,.5);
+  assert(JSON.parse(recovered.saveData()).score>0);
+}
 dig.command(-3);
 assert.equal(header(step())[4],1);
 const menu=JSON.parse(dig.menuState());

@@ -49,7 +49,9 @@ This builds and verifies a local `Playground-arm64.apk` in the output folder. It
 
 ### Automatic mobile releases
 
-Every push to main starts a separate GitHub Actions run, including web-only changes. GitHub checks the games and scripts. The release Mac polls the queue and processes successful pushes in order, using their exact Git revisions. Keep this Mac online with Extra mounted, Codex running and Xcode signed in. A missing drive or a sleeping Mac delays publication. Credentials stay local.
+Every push to main starts a separate GitHub Actions run, including web-only changes. GitHub checks the games and scripts. The release Mac polls the queue and processes successful pushes in order, using their exact Git revisions. Keep this Mac online with Extra mounted, Codex running and Xcode signed in. A missing drive or a sleeping Mac delays publication. Credentials stay local. The current Mac checks every 15 minutes via Codex. For unattended uploads, configure the team key and issuer identifiers as `keyID` and `issuerID` in `~/.config/playground/apple.json` or set `ASC_KEY_ID` and `ASC_ISSUER_ID`. The existing private key stays in `~/.appstoreconnect/private_keys/AuthKey_<ID>.p8`.
+
+Use `python3 native/tools/testflight_status.py 2` with the desired build number to check processing errors, state, and internal groups. A successful Xcode delivery can still fail during Apple processing. Both the display name and the bundle name must match the registered name, Arnaud's Playground.
 
 ```sh
 python3 native/tools/mobile.py check
