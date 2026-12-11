@@ -1,3 +1,4 @@
+import {games} from './games.mjs';
 import {source} from './source.mjs';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {build,transform} from 'esbuild';
@@ -8,7 +9,7 @@ process.chdir(import.meta.dirname);
 const out = '../Assets/Resources/Bundles/';
 mkdirSync(out,{recursive:true});
 const put = (name,data) => writeFileSync(out+name,data);
-for(const name of ['pebblepaws','murmuration','tandem-rally'])
+for(const name of ['pebblepaws','murmuration','tandem-rally','topple','floodgate','chimes'])
   put(name+'.jpg',source('assets/previews/'+name+'.jpg'));
 put('AppIcon.png',source('pebblepaws/paw.png'));
 put('AppIcon.png.meta',readFileSync('AppIcon.meta'));
@@ -53,3 +54,5 @@ const skirt=scene.children.find(o=>o.geometry?.type==='CircleGeometry'&&o.geomet
 if(skirt)skirt.position.y=track.H.reduce((a,b)=>Math.min(a,b),0)-2;
 put('Meadow.bytes',exportMesh(scene));
 put('Kart.bytes',exportMesh(makeKart({riders:['bunny','mouse'],color:0xff7aa8,dark:0xd04a80,shirt:[0xffd84a,0x4ac8ff]}).group));
+
+await games(put);

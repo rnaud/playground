@@ -99,7 +99,7 @@ public static class PlaygroundBuild
             if(!(kart[7]>60))throw new Exception("Kart failed");
             Debug.Log("Playground: Kart km/h "+kart[7]);
         }
-        foreach(var id in new[]{"Wings","Meadow"}){
+        foreach(var id in new[]{"Wings","Meadow","Workshop"}){
             var shader=Resources.Load<Shader>(id);
             if(!shader||ShaderUtil.ShaderHasError(shader))throw new Exception("Shader failed: "+id);
         }

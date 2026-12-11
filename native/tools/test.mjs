@@ -75,3 +75,71 @@ for(let frame=0;frame<7200&&pose[8]<1;frame++){
 }
 assert(pose[8]>=1,'Lap did not finish');
 console.log('Full lap OK in',pose[9].toFixed(2),'simulated seconds');
+
+const domino=start('Topple');
+for(let i=0;i<3;i++){
+  domino.command(i);
+  const layout=domino.frame(0,0);
+  assert.equal(layout.byteLength,1936);
+  assert(layout.every(Number.isFinite));
+  assert(layout[0]>40&&layout[0]<=160);
+  for(let j=1;j<layout[0];j++){
+    const k=4+j*3;
+    assert(Math.hypot(layout[k]-layout[k-3],layout[k+1]-layout[k-2])<layout[2]);
+  }
+}
+domino.command(3);
+assert.equal(domino.frame(0,1,-2,0)[0],0);
+assert.equal(domino.frame(0,1,2,0)[0],16);
+// Smoothing cuts back a sharp turn. Doubling back must not overlap the run.
+const retraced=domino.frame(0,1,0,0);
+assert(retraced[0]>=10&&retraced[0]<=16);
+for(let i=0;i<retraced[0];i++)for(let j=0;j<i-1;j++)
+  assert(Math.hypot(retraced[4+3*i]-retraced[4+3*j],retraced[5+3*i]-retraced[5+3*j])>=.259);
+console.log('Preset spacing, drawing and crossing prevention OK');
+const bells=start('Chimes');
+let rings=0;
+for(let i=0;i<8;i++){
+  bells.command(i);
+  const tuning=JSON.parse(bells.tuning());
+  assert.equal(tuning.rods.length,8);
+  assert(tuning.rods.every(hz=>hz>0));
+  for(let j=0;j<70;j++){
+    const a=bells.frame(.05,j===0?i:-1,.78);
+    assert.equal(a.byteLength,64);
+    assert(a.every(Number.isFinite));
+    rings+=a.slice(8).some(v=>v>0)?1:0;
+  }
+}
+assert(rings>0);
+console.log('Eight tunings, rod impulses and wind strikes OK');
+const valley=start('Floodgate');
+const survey=(phase=0,x=0,y=0,tool=1,dt=0)=>{
+  const bytes=valley.frame(dt,phase,(x+.5)/64,(y+.5)/64,tool);
+  assert.equal(bytes.byteLength,16416);
+  return new Int32Array(bytes.buffer,0,8);
+};
+function storm(){
+  valley.command(-1);
+  let state;
+  for(let i=0;i<121;i++){
+    state=survey(0,0,0,1,.1);
+    if(state[0]!==1)break;
+  }
+  return state;
+}
+for(let i=0;i<5;i++){
+  valley.command(i);
+  const funds=survey()[1];
+  assert.equal(storm()[0],3,'An undefended town should flood');
+  valley.command(-3);
+  survey(1,27,27,-1);
+  assert.equal(survey(2,36,27,-1)[1],funds-10);
+  valley.command(-2);
+  assert.equal(survey()[1],funds);
+  survey(1,27,27);
+  for(const [x,y] of [[36,27],[36,36],[27,36],[27,27]])survey(2,x,y);
+  assert.equal(survey(3)[1],funds-36);
+  assert.equal(storm()[0],2,'An enclosed market square should survive');
+}
+console.log('Five storms, digging, undo, flood loss and levee wins OK');

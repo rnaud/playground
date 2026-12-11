@@ -16,7 +16,8 @@ public class Playground : MonoBehaviour
     public int Entered { get; private set; }
     Canvas canvas;
     Button[] choices;
-    int current;
+    int current,page;
+    bool inLibrary;
     float nextMove;
     public void Choose(params Button[] buttons)
     {
@@ -93,7 +94,9 @@ public class Playground : MonoBehaviour
             Layout();
             if(Game) Game.Resize(); else Home();
         }
-        if(Back){
+        if(inLibrary && (Input.GetKeyDown(KeyCode.JoystickButton4)||Input.GetKeyDown(KeyCode.JoystickButton5))){
+            Page();
+        }else if(Back){
             if(!Game||!Game.OnBack())Home();
         }else Navigate();
     }
@@ -164,31 +167,39 @@ public class Playground : MonoBehaviour
     }
     void Unload()
     {
-        Choose();
+        inLibrary=false;Choose();
         if(Game){Game.Close();Game.gameObject.SetActive(false);Destroy(Game.gameObject);Game=null;}
         Clear(ScreenUI);
         Layout();View.backgroundColor=Ink;
         View.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
-        View.fieldOfView=60;View.farClipPlane=1000;
+        View.orthographic=false;View.fieldOfView=60;View.farClipPlane=1000;
     }
+    void Page(){page=1-page;Home();Play(4);}
     public void Home()
     {
         Unload();
+        inLibrary=true;
         float avail=Bottom-Top;
         float margin=Wide?Mathf.Min(Edge,340):0;
-        var buttons=new Button[4];
-        Label("Playground",21-margin,Top+(Wide?43:1),310,54,39,Cream,null,TextAnchor.MiddleLeft);
-        buttons[3]=Button("i",321+margin,Top+(Wide?50:7),46,43,Credits);
-        if(Wide)Label("Left / Right    Choose          A    Play          B    Back",195-Span/2,Bottom-79,Span,38,19,Mint);
+        var buttons=new Button[5];
+        Label("Playground",21-margin,Top+(Wide?43:1),207,54,35,Cream,null,TextAnchor.MiddleLeft);
+        buttons[3]=Button(page==0?"More  ›":"‹  Back",232+margin,Top+(Wide?50:7),81,43,Page,null,true);
+        buttons[4]=Button("i",321+margin,Top+(Wide?50:7),46,43,Credits);
+        if(Wide)Label("Stick    Choose          A    Play          L1 / R1    Page",195-Span/2,Bottom-79,Span,38,19,Mint);
         string[] ids={"pebblepaws","tandem-rally","murmuration"};
         string[] titles={"Pebblepaws","Tandem Rally","Murmuration"};
         string[] kind={"Dig for treasure","Meadowloop time trial","Shape the flock"};
         Color[] accent={Hex("ffd28a"),Hex("ffadc8"),Mint};
+        if(page==1){
+            ids=new[]{"topple","floodgate","chimes"};
+            titles=new[]{"Topple","Floodgate","Chimes"};
+            kind=new[]{"Build a domino run","Protect the market square","Play by ear"};
+        }
         float gap=12,card=Mathf.Min(245,(avail-72-2*gap)/3);
         float cw=Wide?(352+margin*2-2*gap)/3:352;
         if(Wide)card=348;
         for(int i=0;i<3;i++){
-            int id=i;
+            int id=page*3+i;
             var bg=Panel(Wide?19-margin+i*(cw+gap):19,Wide?Top+136:Top+68+i*(card+gap),cw,card,Hex("242739"),null,19);
             var mask=bg.gameObject.AddComponent<Mask>();mask.showMaskGraphic=true;
             var tex=Resources.Load<Texture2D>("Bundles/"+ids[i]);
@@ -198,7 +209,7 @@ public class Playground : MonoBehaviour
             float aspect=cw/tex.width/ (thumb/tex.height);
             float u=Mathf.Min(1,aspect),v=Mathf.Min(1,1/aspect);
             // Crop the web HUD at the upper edge of the mine preview.
-            if(i==0){u*=.90f;v*=.90f;}
+            if(id==0){u*=.90f;v*=.90f;}
             cover.uvRect=new Rect((1-u)/2,(1-v)/2,u,v);
             Label(titles[i],17,thumb+6,cw-78,27,22,Cream,bg.transform,TextAnchor.MiddleLeft);
             Label(kind[i],18,thumb+32,cw-78,21,14,accent[i],bg.transform,TextAnchor.MiddleLeft,false);
@@ -211,9 +222,9 @@ public class Playground : MonoBehaviour
     }
     void Credits()
     {
-        Clear(ScreenUI);
+        inLibrary=false;Clear(ScreenUI);
         Label("About Playground",21,Top,340,44,26,Cream,null,TextAnchor.MiddleLeft);
-        Label("Three offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
+        Label("Six offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
           22,Top+52,346,Bottom-Top-115,14,Cream,null,TextAnchor.UpperLeft,false);
         var back=Button("Back",20,Bottom-48,350,46,Home,null,true);
         if(Wide)Choose(Highlight(back));
@@ -221,9 +232,14 @@ public class Playground : MonoBehaviour
     public void Open(int id)
     {
         Unload();
-        Entered=Time.frameCount;
+        page=id/3;Entered=Time.frameCount;
         var root=new GameObject("Experience");
-        Game=id switch {0=>(Experience)root.AddComponent<Dig>(),1=>root.AddComponent<Rally>(),_=>root.AddComponent<Flock>()};
+        Game=id switch {
+            0=>(Experience)root.AddComponent<Dig>(), 1=>root.AddComponent<Rally>(),
+            2=>root.AddComponent<Flock>(), 3=>root.AddComponent<Topple>(),
+            4=>root.AddComponent<Floodgate>(), 5=>root.AddComponent<Chimes>(),
+            _=>throw new ArgumentOutOfRangeException(nameof(id))
+        };
         Game.Begin(this);
     }
 }
