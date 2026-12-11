@@ -14,8 +14,10 @@ REPO = "rnaud/playground"
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(os.environ.get("PLAYGROUND_OUTPUT", "/Volumes/Extra/Unity/Builds/Playground"))
 APK = "Playground-arm64.apk"
-INPUTS = ["native", "pebblepaws", "tandem-rally", "topple", "floodgate", "chimes"] + [
-    "assets/previews/" + name + ".jpg" for name in ("pebblepaws", "tandem-rally", "murmuration", "topple", "floodgate", "chimes")]
+INPUTS = ["native", "pebblepaws", "tandem-rally", "topple", "floodgate", "chimes", "bramblewick/js",
+          "qanat/assets", "qanat/main.js", "qanat/world.js", "qanat/maps.js", "qanat/maps16.js",
+          "qanat/audio.js", "qanat/font.js", "qanat/journal.js"] + [
+    "assets/previews/" + name + ".jpg" for name in ("pebblepaws", "tandem-rally", "murmuration", "topple", "floodgate", "chimes", "bramblewick", "qanat")]
 
 
 def read(*args):
@@ -99,7 +101,7 @@ def publish(job, state, path):
     run("gh", "release", "create", tag, APK, APK + ".sha256", "-R", REPO, "--target", sha, "--latest",
         "--title", f"Playground for Android · {sha[:7]}",
         "--notes", "Offline Unity build for ARM64 handhelds (Android 8+). Download Playground-arm64.apk. "
-        "Left stick and A to choose, B to return. Includes Pebblepaws, Tandem Rally, Murmuration, Topple, Floodgate and Chimes. "
+        "Left stick and A to choose, B to return. Includes Pebblepaws, Tandem Rally, Murmuration, Topple, Floodgate, Chimes, Bramblewick and Qanat. "
         f"[Controls and build details](https://github.com/{REPO}/blob/{sha}/native/README.md).", cwd=OUT)
     assets = json.loads(read("gh", "release", "view", tag, "-R", REPO, "--json", "assets"))["assets"]
     if not any(a["name"] == APK and a["digest"] == "sha256:" + state["digest"] for a in assets):

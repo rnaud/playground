@@ -10,7 +10,7 @@ static and needs no build step.
 ## iPhone and Android
 
 The [native Unity project](native/README.md) includes Pebblepaws, a Tandem Rally
-time trial, Murmuration, Topple, Floodgate, and Chimes. [Download the ARM64 Android APK](https://github.com/rnaud/playground/releases/latest/download/Playground-arm64.apk)
+time trial, Murmuration, Topple, Floodgate, Chimes, Bramblewick, and Qanat. [Download the ARM64 Android APK](https://github.com/rnaud/playground/releases/latest/download/Playground-arm64.apk)
 for a Retroid Pocket or see the project instructions for iPhone and TestFlight.
 
 ## Run locally

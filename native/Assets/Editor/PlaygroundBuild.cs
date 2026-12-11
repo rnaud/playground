@@ -99,6 +99,17 @@ public static class PlaygroundBuild
             if(!(kart[7]>60))throw new Exception("Kart failed");
             Debug.Log("Playground: Kart km/h "+kart[7]);
         }
+        foreach(var title in new[]{"Bramblewick","Qanat"}){
+            using var adventure=new GameScript(title);
+            if(title=="Qanat")Adventure.LoadArt(adventure);
+            int size=1024+4*(title=="Qanat"?512*432:256*144);
+            adventure.Step(size,0,0,0,0);
+            adventure.Step(size,.04,0,0,1);
+            adventure.Step(size,.04,1,0,0);
+            string state=adventure.ReadState("gameState");
+            if(!state.Contains("\"play\""))throw new Exception(title+" did not start: "+state);
+            Debug.Log("Playground: "+title+" "+state);
+        }
         foreach(var id in new[]{"Wings","Meadow","Workshop"}){
             var shader=Resources.Load<Shader>(id);
             if(!shader||ShaderUtil.ShaderHasError(shader))throw new Exception("Shader failed: "+id);

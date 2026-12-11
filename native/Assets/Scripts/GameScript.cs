@@ -81,6 +81,11 @@ public sealed class GameScript : IDisposable
         Check(error);
         return ptr;
     }
+    public void Paint(int index,int width,int height,byte[] rgba)
+    {
+        var data=Eval($"art({index},{width},{height})");
+        Marshal.Copy(rgba,0,Buffer(data,rgba.Length),rgba.Length);
+    }
     public Ptr Room(int size) => Buffer(Eval("roomPixels()"),size);
     public Ptr Step(int size,double dt,double a,double b,double c,double d=0,double e=0)
     {

@@ -18,7 +18,7 @@ Unity Hub lists the project as **native**. The build scripts default to `/Volume
 
 ## Play
 
-Tap **More** or use either shoulder button in the library to switch pages. Exit returns to the current page.
+Use the arrows beside the page number or the shoulder buttons to switch pages. The left arrow on page 1 goes straight to the adventures on page 3. Exiting a game returns to its page.
 
 | Experience | Controls and scope |
 | --- | --- |
@@ -28,6 +28,8 @@ Tap **More** or use either shoulder button in the library to switch pages. Exit 
 | Topple | Choose one of three layouts or drag a fresh path of up to 160 dominoes. Push the first tile, slow down the action, tap a standing tile to nudge it or reset to try again. This port focuses on dominoes. |
 | Floodgate | Protect the golden square in Millbrook and Brindle Bridges. Draw levees or channels with a limited earth budget, undo a stroke and start the storm. The square must stay dry, and saving more homes improves the result. Five storms use a smaller 64 × 64 water grid. |
 | Chimes | Brush across the rods. Change the breeze, switch among eight tunings or play Echo. Listen to the notes and repeat them in order as the melody grows from three notes to eight. |
+| Bramblewick | Use the stick to guide Tansy. Tap A to talk, open chests or strike and X to roll. Find the Wickstone in the Rootwarren and bring it to the shrine. Pause lets you resume or end the run. Progress lasts until you leave. |
+| Qanat | Use the stick to explore. A talks, advances dialogue or strikes. X throws fluid. Map opens the journal of rooms and errands. The desert and Vael are both included. Progress saves locally at room transitions and checkpoints. A continues a save on the title screen. Press X twice there to replace it. |
 
 ## Android handhelds
 
@@ -43,6 +45,8 @@ The Android player uses landscape orientation. Use the left stick to select, A t
 | Topple | A pushes or resets. Use Y for a different layout, X to clear, L1 for speed and R1 plus the stick to draw. |
 | Floodgate | Hold A and use the stick to draw. X undoes, Y switches tools, R1 starts or retries a storm, L1 changes the map or storm. |
 | Chimes | Choose a rod with the stick and ring it with A. X changes wind or leaves Echo, Y starts or repeats Echo, R1 changes tuning. |
+| Bramblewick | Stick to move, A to start, talk or strike, X to roll. B or Start pauses. Choose Back to library to end the run. |
+| Qanat | Stick to move, A to start, talk or strike, X to throw fluid, Y for the journal. B or Start pauses. Choose Back to library to leave. |
 
 ### Building and releasing an APK
 
@@ -78,7 +82,7 @@ native/tools/simulator.sh
 native/tools/review.sh
 ```
 
-The first command after selecting a simulator exports the ARM64 development project, the next builds and launches it, and the last captures both library pages and six scenes in `$PLAYGROUND_OUTPUT/Review`. The review runs via a development-only environment flag, skips Pebblepaws save writes, and relaunches the normal app. It exercises scene loading and scripted gameplay. Check actual touch input, audio, thermal performance and interruptions on a phone.
+The first command after selecting a simulator exports the ARM64 development project, the next builds and launches it, and the last captures the library and all eight experiences in `$PLAYGROUND_OUTPUT/Review`. The review runs via a development-only environment flag, skips Pebblepaws and Qanat save writes, and relaunches the normal app. It exercises scene loading and scripted gameplay. Check actual touch input, audio, thermal performance and interruptions on a phone.
 
 ## Device archive
 
@@ -104,4 +108,5 @@ For TestFlight, confirm the bundle identifier and app record, increment the buil
 - Tandem Rally uses the original physics and track modules with only the required Three.js math and curve classes in its runtime bundle. The Node exporter runs the model factories offline, mirrors X, and bakes colors and geometry into Unity vertex and index buffers. The frame protocol sends 15 floats per kart. The game includes the source and license notices in the information screen.
 - [Flock.compute](Assets/Resources/Flock.compute) clears the grid, accumulates birds and updates velocities. [Wings.shader](Assets/Resources/Wings.shader) reads the GPU buffer directly. The app does not read bird positions back to the CPU.
 - [games.mjs](tools/games.mjs) bundles Topple's original path smoothing and placement, Chimes' pendulum solver and tunings, and a survey of two Floodgate towns from the web map generator. Unity handles the domino rigid bodies, chime synthesis and display. [flood.js](tools/flood.js) advances a reduced water simulation with depth-limited transfers across adjacent cells. The mobile ports omit Topple's fracture and replay systems and Floodgate's pumps, sluices and erosion.
+- [adventures.mjs](tools/adventures.mjs) packages Bramblewick and Qanat using their original game loops, level data, artwork and music sequences. Unity decodes Qanat's PNGs and passes each painting to the script once. [pixels.js](tools/pixels.js) writes a frame with 1,024 bytes of metadata and sound events followed by the game's original-resolution RGBA surface. [Adventure](Assets/Scripts/Adventure.cs) provides multitouch and controller input, display, pause and storage. [AdventureAudio](Assets/Scripts/AdventureAudio.cs) synthesizes the original note events with simplified filters and modulation. When changing the browser boot sequence or Qanat's asset list, rerun the bundle tests and both device reviews.
 - New experiences need a Unity scene controller and an adapter for their own rendering and input needs. This bridge does not translate arbitrary browser pages or WebGPU shaders.

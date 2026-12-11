@@ -95,7 +95,7 @@ public class Playground : MonoBehaviour
             if(Game) Game.Resize(); else Home();
         }
         if(inLibrary && (Input.GetKeyDown(KeyCode.JoystickButton4)||Input.GetKeyDown(KeyCode.JoystickButton5))){
-            Page();
+            Page(Input.GetKeyDown(KeyCode.JoystickButton4)?-1:1);
         }else if(Back){
             if(!Game||!Game.OnBack())Home();
         }else Navigate();
@@ -174,45 +174,54 @@ public class Playground : MonoBehaviour
         View.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
         View.orthographic=false;View.fieldOfView=60;View.farClipPlane=1000;
     }
-    void Page(){page=1-page;Home();Play(4);}
+    static readonly (string id,string title,string caption)[] Catalog={
+        ("pebblepaws","Pebblepaws","Dig for treasure"),
+        ("tandem-rally","Tandem Rally","Meadowloop time trial"),
+        ("murmuration","Murmuration","Shape the flock"),
+        ("topple","Topple","Build a domino run"),
+        ("floodgate","Floodgate","Protect the market square"),
+        ("chimes","Chimes","Play by ear"),
+        ("bramblewick","Bramblewick","Recover the Wickstone"),
+        ("qanat","Qanat","The Tree That Drinks")
+    };
+    const int PerPage=3;
+    int Pages=>(Catalog.Length+PerPage-1)/PerPage;
+    void Page(int step){page=(page+step+Pages)%Pages;Home();Play(4);}
     public void Home()
     {
         Unload();
         inLibrary=true;
+        int count=Math.Min(PerPage,Catalog.Length-page*PerPage);
         float avail=Bottom-Top;
         float margin=Wide?Mathf.Min(Edge,340):0;
-        var buttons=new Button[5];
-        Label("Playground",21-margin,Top+(Wide?43:1),207,54,35,Cream,null,TextAnchor.MiddleLeft);
-        buttons[3]=Button(page==0?"More  ›":"‹  Back",232+margin,Top+(Wide?50:7),81,43,Page,null,true);
-        buttons[4]=Button("i",321+margin,Top+(Wide?50:7),46,43,Credits);
+        var buttons=new Button[count+3];
+        Label("Playground",19-margin,Top+(Wide?43:1),183,54,32,Cream,null,TextAnchor.MiddleLeft);
+        float y=Top+(Wide?50:7);
+        buttons[count]=Button("‹",206+margin,y,42,43,()=>Page(-1));
+        Label($"{page+1}/{Pages}",248+margin,y,42,43,15,Cream);
+        buttons[count+1]=Button("›",290+margin,y,42,43,()=>Page(1),null,true);
+        buttons[count+2]=Button("i",338+margin,y,42,43,Credits);
         if(Wide)Label("Stick    Choose          A    Play          L1 / R1    Page",195-Span/2,Bottom-79,Span,38,19,Mint);
-        string[] ids={"pebblepaws","tandem-rally","murmuration"};
-        string[] titles={"Pebblepaws","Tandem Rally","Murmuration"};
-        string[] kind={"Dig for treasure","Meadowloop time trial","Shape the flock"};
         Color[] accent={Hex("ffd28a"),Hex("ffadc8"),Mint};
-        if(page==1){
-            ids=new[]{"topple","floodgate","chimes"};
-            titles=new[]{"Topple","Floodgate","Chimes"};
-            kind=new[]{"Build a domino run","Protect the market square","Play by ear"};
-        }
-        float gap=12,card=Mathf.Min(245,(avail-72-2*gap)/3);
-        float cw=Wide?(352+margin*2-2*gap)/3:352;
+        float gap=12,card=Mathf.Min(count==2?320:245,(avail-72-(count-1)*gap)/count);
+        float cw=Wide?(352+margin*2-(count-1)*gap)/count:352;
         if(Wide)card=348;
-        for(int i=0;i<3;i++){
-            int id=page*3+i;
+        for(int i=0;i<count;i++){
+            int id=page*PerPage+i;
+            var game=Catalog[id];
             var bg=Panel(Wide?19-margin+i*(cw+gap):19,Wide?Top+136:Top+68+i*(card+gap),cw,card,Hex("242739"),null,19);
             var mask=bg.gameObject.AddComponent<Mask>();mask.showMaskGraphic=true;
-            var tex=Resources.Load<Texture2D>("Bundles/"+ids[i]);
+            var tex=Resources.Load<Texture2D>("Bundles/"+game.id);
             float thumb=card-62;
-            var cover=Node<RawImage>(titles[i],0,0,cw,thumb,bg.transform);
+            var cover=Node<RawImage>(game.title,0,0,cw,thumb,bg.transform);
             cover.texture=tex;
             float aspect=cw/tex.width/ (thumb/tex.height);
             float u=Mathf.Min(1,aspect),v=Mathf.Min(1,1/aspect);
             // Crop the web HUD at the upper edge of the mine preview.
             if(id==0){u*=.90f;v*=.90f;}
             cover.uvRect=new Rect((1-u)/2,(1-v)/2,u,v);
-            Label(titles[i],17,thumb+6,cw-78,27,22,Cream,bg.transform,TextAnchor.MiddleLeft);
-            Label(kind[i],18,thumb+32,cw-78,21,14,accent[i],bg.transform,TextAnchor.MiddleLeft,false);
+            Label(game.title,17,thumb+6,cw-78,27,22,Cream,bg.transform,TextAnchor.MiddleLeft);
+            Label(game.caption,18,thumb+32,cw-78,21,14,accent[i],bg.transform,TextAnchor.MiddleLeft,false);
             var circle=Panel(cw-54,thumb+11,40,40,accent[i],bg.transform,20);
             Label("›",0,-3,40,40,33,Ink,circle.transform);
             var btn=bg.gameObject.AddComponent<Button>();
@@ -224,7 +233,7 @@ public class Playground : MonoBehaviour
     {
         inLibrary=false;Clear(ScreenUI);
         Label("About Playground",21,Top,340,44,26,Cream,null,TextAnchor.MiddleLeft);
-        Label("Six offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
+        Label("Eight offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
           22,Top+52,346,Bottom-Top-115,14,Cream,null,TextAnchor.UpperLeft,false);
         var back=Button("Back",20,Bottom-48,350,46,Home,null,true);
         if(Wide)Choose(Highlight(back));
@@ -232,14 +241,16 @@ public class Playground : MonoBehaviour
     public void Open(int id)
     {
         Unload();
-        page=id/3;Entered=Time.frameCount;
+        page=id/PerPage;Entered=Time.frameCount;
         var root=new GameObject("Experience");
         Game=id switch {
             0=>(Experience)root.AddComponent<Dig>(), 1=>root.AddComponent<Rally>(),
             2=>root.AddComponent<Flock>(), 3=>root.AddComponent<Topple>(),
             4=>root.AddComponent<Floodgate>(), 5=>root.AddComponent<Chimes>(),
+            6 or 7=>root.AddComponent<Adventure>(),
             _=>throw new ArgumentOutOfRangeException(nameof(id))
         };
+        if(Game is Adventure adventure)adventure.Title=Catalog[id].title;
         Game.Begin(this);
     }
 }

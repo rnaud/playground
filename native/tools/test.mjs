@@ -143,3 +143,69 @@ for(let i=0;i<5;i++){
   assert.equal(storm()[0],2,'An enclosed market square should survive');
 }
 console.log('Five storms, digging, undo, flood loss and levee wins OK');
+
+// Unity decodes the PNGs. Exercise every resource binding here with the exact
+// IHDR dimensions and substitute pixels, then inspect the art on the simulator.
+function adventure(name,initialSave=''){
+  const game=start(name,{initialSave});
+  const desert=name==='Qanat';
+  if(desert){
+    const pack=read('QanatArt.bytes');
+    let i=0;
+    for(let p=0;p<pack.length;i++){
+      const n=pack.readUInt32LE(p);p+=4;
+      assert(n>24&&p+n<=pack.length);
+      assert.equal(pack.toString('ascii',p+1,p+4),'PNG');
+      const w=pack.readUInt32BE(p+16),h=pack.readUInt32BE(p+20);
+      assert(w>0&&h>0&&w*h<4000000);
+      game.art(i,w,h).fill(0xff445566);
+      p+=n;
+    }
+    assert.equal(i,43);
+  }
+  let notes=0;
+  function tick(key='',dx=0){
+    const f=game.frame(1/30,dx,0,key==='A',key==='X',key==='Y');
+    assert.equal(f.byteLength,1024+4*(desert?512*432:256*144));
+    const meta=new Float32Array(f.buffer,0,256);
+    assert(meta.every(Number.isFinite)&&meta[0]<=31);
+    notes+=meta[0];
+    return JSON.parse(game.gameState());
+  }
+  assert.equal(tick().mode,'title');
+  return {game,tick,get notes(){return notes}};
+}
+const fen=adventure('Bramblewick');
+const spawn=fen.tick('A');
+assert.equal(spawn.area,'over');
+for(let i=0;i<10;i++)fen.tick('',1);
+assert(fen.tick('',1).x>spawn.x);
+const actions=new Set();
+for(let i=0;i<70;i++)actions.add(fen.tick(i===0?'X':i===55?'A':'').action);
+assert(actions.has('roll')&&actions.has('strike')&&fen.notes>0);
+console.log('Bramblewick movement, roll, strike and audio OK');
+
+const desert=adventure('Qanat');
+let player=desert.tick('A'),intro=false;
+for(let i=0;i<150&&player.scene;i++){
+  intro||=player.dialog;
+  player=desert.tick(i%6===0?'A':'');
+}
+assert(intro&&!player.scene&&desert.notes>0);
+for(let i=0;i<8;i++)player=desert.tick('',1);
+assert.equal(desert.tick('Y').mode,'map');
+for(let i=0;i<5;i++)desert.tick();
+assert.equal(desert.tick('Y').mode,'play');
+desert.game.command(0);
+const progress=desert.game.saveData(),resume=adventure('Qanat',progress);
+assert.equal(resume.tick('X').mode,'title','Protect the existing journey');
+assert.equal(resume.game.saveData(),progress);
+const restored=resume.tick('A');
+assert.equal(restored.x,player.x);
+assert.equal(restored.room,'o:1,2');
+const sky=adventure('Qanat',JSON.stringify({...JSON.parse(progress),room:'v:1,1',F:{desertDone:true,pole:true,filled:true,battery:true}}));
+assert.equal(sky.tick('A').room,'v:1,1');
+for(let i=0;i<16;i++)sky.tick();
+assert.equal(sky.tick('Y').mode,'map');
+assert(sky.notes>0);
+console.log('Qanat paintings, intro, map, save protection, resume and Vael OK');

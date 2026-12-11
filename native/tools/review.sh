@@ -12,7 +12,7 @@ SIMCTL_CHILD_PLAYGROUND_REVIEW=1 xcrun simctl launch --terminate-running-process
   --stdout="$out/Review/output.log" --stderr="$out/Review/errors.log" "$id" "$bundle"
 for ((i=0;i<90;i++)); do
   if [[ "$dir/Return.png" -nt "$stamp" ]]; then
-    for name in Library Mine Dig Rally Driving Flock Topple Domino Sweep Valley Storm Chimes Return; do
+    for name in Library Mine Dig Rally Driving Flock Topple Domino Sweep Valley Storm Chimes Bramblewick Adventures Qanat Journal Return; do
       test "$dir/$name.png" -nt "$stamp"
       cp "$dir/$name.png" "$out/Review/"
     done

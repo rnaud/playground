@@ -70,6 +70,21 @@ public static class DeviceReview
         yield return new WaitForSeconds(.6f);
         ((Chimes)app.Game).PlayKey(4);
         yield return Shot("Chimes");
+        app.Open(6);
+        var fen=(Adventure)app.Game;
+        fen.Tick(.04f,Vector2.zero,true);
+        for(int i=0;i<12;i++)fen.Tick(.034f,Vector2.right);
+        yield return Shot("Bramblewick");
+        app.Home();
+        yield return Shot("Adventures");
+        app.Open(7);
+        var desert=(Adventure)app.Game;
+        desert.Tick(.04f,Vector2.zero,true);
+        for(int i=0;i<60;i++)desert.Tick(.034f,Vector2.zero);
+        yield return Shot("Qanat");
+        for(int i=0;i<100;i++)desert.Tick(.034f,Vector2.zero,i%6==0);
+        desert.Tick(.05f,Vector2.zero,false,false,true);
+        yield return Shot("Journal");
         app.Home();
         yield return Shot("Return");
     }
