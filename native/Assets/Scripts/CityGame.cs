@@ -36,7 +36,7 @@ public sealed class CityGame:MeshGame
     public override void Begin(Playground host){
         app=host;
         material=new Material(Resources.Load<Shader>("City"));
-        street=new Material(material);
+        street=new Material(material);street.EnableKeyword("STREET");
         library=new VoxelLibrary(Escape?"CityModels":Road?"RoadModels":Metro?"MachineModels":"ExploreModels",Id==24);
         LoadScene();
     }
@@ -49,9 +49,18 @@ public sealed class CityGame:MeshGame
         game=new GameScript(Name,Dig.Setup(420,saved));
         if(map){map.gameObject.SetActive(false);Destroy(map.gameObject);Destroy(ground);Destroy(image);}
         cam.backgroundColor=Playground.Hex(Metro?"25233b":"b4dbee");cam.farClipPlane=2200;
-        image=new Texture2D(256,256,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-        if(!Road)image.LoadImage(Resources.Load<TextAsset>("Bundles/"+(Metro?Name+"Art":Escape?"Downtown":Name+"Map")).bytes,true);
-        street.mainTexture=image;
+        if(Metro){
+            var atlas=Resources.Load<TextAsset>("Bundles/"+Name+"Art");
+            var rgba=atlas.GetData<byte>();
+            image=new Texture2D(4096,rgba.Length/(4096*4),TextureFormat.RGBA32,false);
+            image.LoadRawTextureData(rgba);image.Apply(false,true);
+            Resources.UnloadAsset(atlas);
+        }else{
+            image=new Texture2D(256,256,TextureFormat.RGBA32,false);
+            if(!Road)image.LoadImage(Resources.Load<TextAsset>("Bundles/"+(Escape?"Downtown":Name+"Map")).bytes,true);
+        }
+        image.filterMode=FilterMode.Point;image.wrapMode=TextureWrapMode.Clamp;
+        street.SetTexture("_MainTex",image);
         ground=new Mesh{indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
         if(Metro){
             var b=Resources.Load<TextAsset>("Bundles/"+Name+"City").GetData<float>();

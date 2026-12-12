@@ -22,7 +22,7 @@ play=(dt,dx,dy,flags)=>{
   title='HP '+Math.ceil(P.hp)+'   '+WEAPONS[P.weapon].name+'   '+P.mag[P.weapon]+'/'+P.ammo[WEAPONS[P.weapon].ammo]+'   '+stats.kills+' down';
   detail=logLines[logLines.length-1]?.t||'';
   data[10]=state==='dead'?-1:state==='won'?1:0;
-  data[12]=P.x;data[13]=P.y;data[14]=P.hp;data[17]=P.mag[P.weapon];data[18]=P.flash;
+  data[12]=P.x;data[13]=P.y;data[14]=P.hp;data[17]=P.mag[P.weapon];data[18]=Math.max(0,P.flash);
   actors(now,eye,fxv,fyv,pace,stride);
 };
 function actors(now,eye,fxv,fyv,pace,stride){

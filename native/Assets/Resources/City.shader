@@ -6,6 +6,7 @@ Shader "Playground/City" {
  Cull Off
  HLSLPROGRAM
  #pragma vertex vert
+ #pragma multi_compile_local _ STREET
  #pragma fragment frag
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  float4 _Mode;
@@ -13,14 +14,18 @@ Shader "Playground/City" {
  struct V{float4 p:SV_POSITION;float2 uv:TEXCOORD0;half4 color:COLOR;float3 world:TEXCOORD1;};
  V vert(float3 p:POSITION,float2 uv:TEXCOORD0,half4 color:COLOR){
    V o;
-   if(_Mode.x==0)p.y+=uv.x*(_Mode.y-1);
+   #if !defined(STREET)
+   p.y+=uv.x*(_Mode.y-1);
+   #endif
    o.world=TransformObjectToWorld(p);
    o.p=TransformWorldToHClip(o.world);
    o.color=color;o.uv=uv;return o;
  }
  half4 frag(V i):SV_Target{
    half4 c=i.color;
-   if(_Mode.x>0)c*=tex2D(_MainTex,i.uv);
+   #if defined(STREET)
+   c*=tex2D(_MainTex,i.uv);
+   #endif
    clip(c.a-.2);
    float dist=length(i.world-_WorldSpaceCameraPos);
    if(_Mode.z>0){

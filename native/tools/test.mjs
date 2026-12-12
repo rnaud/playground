@@ -439,6 +439,7 @@ for(const name of ['Getaway','Road','Country','Boulevard','Metro1','Metro2']){
     assert.equal(frame.length,32+4096*10);
     assert(frame[0]>=0&&frame[0]<=4096);
     if(i%60===0)assert(frame.slice(0,32+10*frame[0]).every(Number.isFinite),name);
+    if(name.startsWith('Metro'))assert(frame[18]>=0,'Expired muzzle flash must not darken the scene');
     if(name==='Road'&&frame[16])assert.equal(host.roomPixels().byteLength,256*256*4);
   }
   assert(host.message().includes('\n'));

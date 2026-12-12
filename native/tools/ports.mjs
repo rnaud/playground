@@ -172,7 +172,11 @@ export async function machines(put){
         vertex(X,Y,z+(1-b)*p.m.H*unit,t,a,b,m.lightAt(X+p.nx*3,Y+p.ny*3));
       }
     }
-    put(name+'Art.bytes',atlas.toBuffer('image/png'));
+    // The last tile row can be mostly empty. Upload only used rows with
+    // top-down UVs, without a runtime PNG decode or a second 64 MB copy.
+    const rows=Math.ceil(tiles.size/16)*256;
+    for(let i=4;i<vertices.length;i+=8)vertices[i]=(1-vertices[i])*4096/rows;
+    put(name+'Art.bytes',Buffer.from(brush.getImageData(0,0,4096,rows).data.buffer));
     put(name+'City.bytes',Buffer.from(new Float32Array(vertices).buffer));
     const info={LEVEL,ids,GIBS:m.GIBS,RIG:m.RIG,defs,panels:m.panels.map(({m,x,y,nx,ny,lift})=>({m:{name:m.name},x,y,nx,ny,lift}))};
     const logic=local('city.js')+'const native='+JSON.stringify(info)+', {LEVEL,ids,GIBS,RIG,panels}=native;\n'+setup+
