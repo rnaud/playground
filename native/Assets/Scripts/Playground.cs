@@ -6,16 +6,26 @@ using UnityEngine.UI;
 public class Playground : MonoBehaviour
 {
     public const float Width=390;
-    public bool Wide => Screen.width>Screen.height;
-    public float Height => Wide?640:Width * Screen.height / Screen.width;
-    public float Span => Height*Screen.width/Screen.height;
-    public float Edge => (Span-Width)/2;
+    // The scene fills the window. Center the 390-unit HUD in the usable region,
+    // including when the camera cutout or system UI is only on one side.
+    public float Height {get;private set;}
+    public float Span {get;private set;}
+    public float Edge {get;private set;}
+    public float Margin {get;private set;}
+    public bool Wide => Span>Height;
+    public bool Pad {get;private set;}
+    public float WidthSafe => Width+2*Margin;
+    public float Left => 10-Margin;
+    public float Right => Width-10+Margin;
+    public Vector2 UIPosition(Vector2 normalized) =>
+        new Vector2(normalized.x*Span-Edge,normalized.y*Height);
     public static Vector2 Stick => new Vector2(Input.GetAxisRaw("Horizontal"),Input.GetAxisRaw("Vertical"));
     public static bool Accept => Input.GetButtonDown("Submit");
     public static bool Back => Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.JoystickButton1);
     public int Entered { get; private set; }
     Canvas canvas;
     Button[] choices;
+    Button exit;
     int current,page;
     bool inLibrary;
     float nextMove;
@@ -44,8 +54,8 @@ public class Playground : MonoBehaviour
         }
         if(Accept)choices[current].onClick.Invoke();
     }
-    public float Top => (Screen.height-Screen.safeArea.yMax)*Height/Screen.height+10;
-    public float Bottom => Height-Screen.safeArea.yMin*Height/Screen.height-10;
+    public float Top {get;private set;}
+    public float Bottom {get;private set;}
     public Camera View {get; private set;}
     public RectTransform ScreenUI {get; private set;}
     public Font Face {get; private set;}
@@ -75,6 +85,10 @@ public class Playground : MonoBehaviour
         Face=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         new GameObject("Input",typeof(EventSystem),typeof(StandaloneInputModule)).GetComponent<EventSystem>().sendNavigationEvents=false;
         pill=Rounded();
+        Pad=Array.Exists(Input.GetJoystickNames(),name=>!string.IsNullOrEmpty(name));
+        // Keep navigation outside the per-game UI. Menus, resize and retries rebuild ScreenUI.
+        exit=Button("Exit",0,0,64,44,Home,canvas.transform);
+        exit.name="Exit to library";
         Home();
     }
     static AudioClip Tone(float hz,float duration)
@@ -90,21 +104,35 @@ public class Playground : MonoBehaviour
     public void Play(int n){if(n>0)speaker.PlayOneShot(cues[n-1]);}
     void Update()
     {
+        if(Screen.width<=0||Screen.height<=0)return;
         if(w!=Screen.width || h!=Screen.height || lastSafe!=Screen.safeArea){
             Layout();
-            if(Game) Game.Resize(); else Home();
+            if(Game) Game.Resize(); else if(inLibrary)Home(); else Credits();
         }
         if(inLibrary && (Input.GetKeyDown(KeyCode.JoystickButton4)||Input.GetKeyDown(KeyCode.JoystickButton5))){
             Page(Input.GetKeyDown(KeyCode.JoystickButton4)?-1:1);
         }else if(Back){
-            if(!Game||!Game.OnBack())Home();
+            Home();
         }else Navigate();
     }
     void Layout()
     {
         w=Screen.width;h=Screen.height;lastSafe=Screen.safeArea;
-        canvas.scaleFactor=h/Height;
+        Rect safe=lastSafe;
+        if(safe.width<=0||safe.height<=0)safe=new Rect(0,0,w,h);
+        float scale=Mathf.Min(safe.width/Width,safe.height/620);
+        canvas.scaleFactor=scale;
+        Height=h/scale;Span=w/scale;
+        Margin=(safe.width/scale-Width)/2;
+        Edge=Margin+safe.xMin/scale;
+        Top=(h-safe.yMax)/scale+10;
+        Bottom=Height-safe.yMin/scale-10;
+        ScreenUI.anchoredPosition=new Vector2((safe.center.x-w*.5f)/scale,0);
         ScreenUI.sizeDelta=new Vector2(Width,Height);
+        var button=(RectTransform)exit.transform;
+        button.anchoredPosition=new Vector2(safe.xMin/scale+10,-Top);
+        // Retain a generous touch target when the landscape HUD is scaled down.
+        exit.image.raycastPadding=Wide?new Vector4(-6,-14,-6,-10):new Vector4(-2,-2,-2,-2);
     }
     static Sprite Rounded()
     {
@@ -152,7 +180,8 @@ public class Playground : MonoBehaviour
         var image=Panel(x,y,width,height,bright?Mint:Hex("292c40"),parent,14);
         var button=image.gameObject.AddComponent<Button>();
         button.targetGraphic=image;button.onClick.AddListener(()=>action());
-        Label(title,6,1,width-12,height-2,15,bright?Ink:Cream,image.transform);
+        if(Wide)image.raycastPadding=new Vector4(-2,-7,-2,-7);
+        Label(title,6,1,width-12,height-2,Wide?19:15,bright?Ink:Cream,image.transform);
         return button;
     }
     public static Button Highlight(Button button)
@@ -167,7 +196,7 @@ public class Playground : MonoBehaviour
     }
     void Unload()
     {
-        inLibrary=false;Choose();
+        inLibrary=false;Choose();exit.gameObject.SetActive(false);
         if(Game){Game.Close();Game.gameObject.SetActive(false);Destroy(Game.gameObject);Game=null;}
         Clear(ScreenUI);
         Layout();View.backgroundColor=Ink;
@@ -176,24 +205,46 @@ public class Playground : MonoBehaviour
     }
     static readonly (string id,string title,string caption)[] Catalog={
         ("pebblepaws","Pebblepaws","Dig for treasure"),
-        ("tandem-rally","Tandem Rally","Meadowloop time trial"),
+        ("tandem-rally","Tandem Rally","Six teams · Three laps"),
         ("murmuration","Murmuration","Shape the flock"),
         ("topple","Topple","Build a domino run"),
         ("floodgate","Floodgate","Protect the market square"),
         ("chimes","Chimes","Play by ear"),
         ("bramblewick","Bramblewick","Recover the Wickstone"),
-        ("qanat","Qanat","The Tree That Drinks")
+        ("qanat","Qanat","The Tree That Drinks"),
+        ("firebreak","Firebreak","Guard five valleys"),
+        ("tidewater","Tidewater","Ring the eight sea bells"),
+        ("gloamhollow","Gloamhollow","Light the canyon beacon"),
+        ("long-noon","The Long Noon","Gather the three sun-shards"),
+        ("thornmeadow","Thornmeadow","Awaken the runestones"),
+        ("thornmeadow-survivors","Thornmeadow Survivors","Hold out until dawn"),
+        ("erosion","Erosion","Sculpt a watershed"),
+        ("liberation","Libération","Paris 1944 • Three missions"),
+        ("bulwark","Bulwark","Hold the gate until dawn"),
+        ("condemned","Condemned","Clear eight building sites"),
+        ("undermine","Undermine","Tunnel to the vault"),
+        ("burrow","Burrow","Find the eight hidden places"),
+        ("getaway","Voxel Getaway","Jobs across the city"),
+        ("open-road","Open Road","Fares, races and road trips"),
+        ("automates","Les Automates","Paris · 1934"),
+        ("voxels","Voxels","Drive and walk in two worlds"),
+        ("sprite-stacking","Sprite Stacking","Explore the layers"),
+        ("hock-shop-blues","Hock Shop Blues","New York · 1934"),
+        ("verdigris","Verdigris","Six districts to explore"),
+        ("colossus","Colossus","Awaken the five lanterns"),
+        ("banjo-kazooie","Banjo-Kazooie","Spiral Mountain · Paper story")
     };
-    const int PerPage=3;
-    int Pages=>(Catalog.Length+PerPage-1)/PerPage;
+    // Keep each pair of adventures and map/sea games together.
+    static readonly int[] PageStarts={0,3,6,8,10,12,15,18,20,23,25,27};
+    int Pages=>PageStarts.Length;
     void Page(int step){page=(page+step+Pages)%Pages;Home();Play(4);}
     public void Home()
     {
         Unload();
         inLibrary=true;
-        int count=Math.Min(PerPage,Catalog.Length-page*PerPage);
+        int count=(page+1<Pages?PageStarts[page+1]:Catalog.Length)-PageStarts[page];
         float avail=Bottom-Top;
-        float margin=Wide?Mathf.Min(Edge,340):0;
+        float margin=Mathf.Min(Margin,405);
         var buttons=new Button[count+3];
         Label("Playground",19-margin,Top+(Wide?43:1),183,54,32,Cream,null,TextAnchor.MiddleLeft);
         float y=Top+(Wide?50:7);
@@ -201,15 +252,15 @@ public class Playground : MonoBehaviour
         Label($"{page+1}/{Pages}",248+margin,y,42,43,15,Cream);
         buttons[count+1]=Button("›",290+margin,y,42,43,()=>Page(1),null,true);
         buttons[count+2]=Button("i",338+margin,y,42,43,Credits);
-        if(Wide)Label("Stick    Choose          A    Play          L1 / R1    Page",195-Span/2,Bottom-79,Span,38,19,Mint);
+        if(Wide&&Pad)Label("Stick    Choose          A    Play          L1 / R1    Page",Left,Bottom-60,Right-Left,38,19,Mint);
         Color[] accent={Hex("ffd28a"),Hex("ffadc8"),Mint};
         float gap=12,card=Mathf.Min(count==2?320:245,(avail-72-(count-1)*gap)/count);
-        float cw=Wide?(352+margin*2-(count-1)*gap)/count:352;
-        if(Wide)card=348;
+        float cw=Wide?(352+margin*2-(count-1)*gap)/count:352+margin*2;
+        if(Wide)card=avail-(Pad?220:178);
         for(int i=0;i<count;i++){
-            int id=page*PerPage+i;
+            int id=PageStarts[page]+i;
             var game=Catalog[id];
-            var bg=Panel(Wide?19-margin+i*(cw+gap):19,Wide?Top+136:Top+68+i*(card+gap),cw,card,Hex("242739"),null,19);
+            var bg=Panel(19-margin+(Wide?i*(cw+gap):0),Wide?Top+136:Top+68+i*(card+gap),cw,card,Hex("242739"),null,19);
             var mask=bg.gameObject.AddComponent<Mask>();mask.showMaskGraphic=true;
             var tex=Resources.Load<Texture2D>("Bundles/"+game.id);
             float thumb=card-62;
@@ -220,37 +271,62 @@ public class Playground : MonoBehaviour
             // Crop the web HUD at the upper edge of the mine preview.
             if(id==0){u*=.90f;v*=.90f;}
             cover.uvRect=new Rect((1-u)/2,(1-v)/2,u,v);
-            Label(game.title,17,thumb+6,cw-78,27,22,Cream,bg.transform,TextAnchor.MiddleLeft);
-            Label(game.caption,18,thumb+32,cw-78,21,14,accent[i],bg.transform,TextAnchor.MiddleLeft,false);
-            var circle=Panel(cw-54,thumb+11,40,40,accent[i],bg.transform,20);
-            Label("›",0,-3,40,40,33,Ink,circle.transform);
+            bool compact=cw<260;
+            float copyWidth=cw-(compact?28:78);
+            Label(game.title,14,thumb+6,copyWidth,27,22,Cream,bg.transform,TextAnchor.MiddleLeft);
+            Label(game.caption,14,thumb+32,copyWidth,21,14,accent[i],bg.transform,TextAnchor.MiddleLeft,false);
+            if(!compact){
+                var circle=Panel(cw-54,thumb+11,40,40,accent[i],bg.transform,20);
+                Label("›",0,-3,40,40,33,Ink,circle.transform);
+            }
             var btn=bg.gameObject.AddComponent<Button>();
             buttons[i]=btn;btn.targetGraphic=bg;btn.onClick.AddListener(()=>Open(id));
         }
-        if(Wide)Choose(Array.ConvertAll(buttons,Highlight));
+        if(Wide||Pad)Choose(Array.ConvertAll(buttons,Highlight));
     }
     void Credits()
     {
-        inLibrary=false;Clear(ScreenUI);
+        inLibrary=false;Choose();Clear(ScreenUI);
         Label("About Playground",21,Top,340,44,26,Cream,null,TextAnchor.MiddleLeft);
-        Label("Eight offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
-          22,Top+52,346,Bottom-Top-115,14,Cream,null,TextAnchor.UpperLeft,false);
+        var clip=Panel(22,Top+52,346,Bottom-Top-115,Color.clear);
+        clip.gameObject.AddComponent<RectMask2D>();
+        var scroll=clip.gameObject.AddComponent<ScrollRect>();
+        var text=Label($"{Catalog.Length} offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
+          0,0,346,0,14,Cream,clip.transform,TextAnchor.UpperLeft,false);
+        text.resizeTextForBestFit=false;
+        text.rectTransform.sizeDelta=new Vector2(346,text.preferredHeight);
+        scroll.horizontal=false;scroll.content=text.rectTransform;
+        scroll.viewport=clip.rectTransform;
         var back=Button("Back",20,Bottom-48,350,46,Home,null,true);
-        if(Wide)Choose(Highlight(back));
+        if(Wide||Pad)Choose(Highlight(back));
     }
     public void Open(int id)
     {
         Unload();
-        page=id/PerPage;Entered=Time.frameCount;
+        page=Array.FindLastIndex(PageStarts,start=>start<=id);Entered=Time.frameCount;
         var root=new GameObject("Experience");
         Game=id switch {
             0=>(Experience)root.AddComponent<Dig>(), 1=>root.AddComponent<Rally>(),
             2=>root.AddComponent<Flock>(), 3=>root.AddComponent<Topple>(),
-            4=>root.AddComponent<Floodgate>(), 5=>root.AddComponent<Chimes>(),
-            6 or 7=>root.AddComponent<Adventure>(),
+            4 or 8=>root.AddComponent<MapGame>(), 5=>root.AddComponent<Chimes>(),
+            6 or 7 or 15=>root.AddComponent<Adventure>(),
+            9=>root.AddComponent<Tidewater>(),
+            10=>root.AddComponent<Gloamhollow>(),11=>root.AddComponent<LongNoon>(),
+            12 or 13=>root.AddComponent<Thornmeadow>(),14=>root.AddComponent<Erosion>(),
+            18=>root.AddComponent<Undermine>(),
+            19=>root.AddComponent<Burrow>(),16=>root.AddComponent<FieldGame>(),17=>root.AddComponent<Condemned>(),
+            27=>root.AddComponent<Colossus>(),
+            28=>root.AddComponent<Paper>(),
+            26=>root.AddComponent<Verdigris>(),
+            25=>root.AddComponent<Jazz>(),
+            >=20 and <=24=>root.AddComponent<CityGame>(),
             _=>throw new ArgumentOutOfRangeException(nameof(id))
         };
+        if(Game is CityGame city)city.Id=id;
         if(Game is Adventure adventure)adventure.Title=Catalog[id].title;
+        if(Game is MapGame board)board.Fire=id==8;
+        if(Game is TrailGame trail)trail.Id=id;
+        exit.gameObject.SetActive(true);
         Game.Begin(this);
     }
 }
@@ -264,7 +340,6 @@ public abstract class Experience:MonoBehaviour
     public abstract void Begin(Playground host);
     public abstract void Resize();
     public virtual void Close(){}
-    public virtual bool OnBack()=>false;
     protected int TouchPhase()
     {
         point=new Vector2(Input.mousePosition.x/Screen.width,1-Input.mousePosition.y/Screen.height);

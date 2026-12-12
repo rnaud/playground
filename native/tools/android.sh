@@ -36,6 +36,8 @@ cp Assets/Resources/Bundles/Notices.txt "$notices/Games.txt"
 log="$PLAYGROUND_OUTPUT/Android.log"
 "$editor" -batchmode -quit -buildTarget Android -projectPath "$project" -logFile "$log" \
   -executeMethod PlaygroundBuild.Android || { tail -60 "$log"; exit 1; }
+# Unity can return success even when a mobile shader failed to compile.
+if grep -E '^Shader error|^Compute shader error' "$log"; then exit 1; fi
 grep 'Playground:' "$log"
 bt="$ANDROID_HOME/build-tools/36.0.0"
 keys="${PLAYGROUND_KEY_DIR:-$HOME/.config/playground/android}"
@@ -47,7 +49,7 @@ apk=Playground-arm64.apk
 "$bt/zipalign" -c -P 16 4 "$apk"
 "$bt/aapt" dump badging "$apk" > Android-package.txt
 grep -F "package: name='com.rnaud.playground' versionCode='$VERSION_CODE'" Android-package.txt
-for lib in libunity libil2cpp libjsc libc++_shared; do
+for lib in libunity libil2cpp libjsc libc++_shared lib_burst_generated; do
     unzip -Z1 "$apk" "lib/arm64-v8a/$lib.so"
 done
 shasum -a 256 "$apk" > "$apk.sha256"

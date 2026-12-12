@@ -31,16 +31,8 @@ class Surface extends Element {
   restore(){[this.matrix,this.globalAlpha,this.fillStyle]=this.stack.pop()}
   translate(x,y){const m=this.matrix;m[2]+=x*m[0];m[3]+=y*m[1]}
   scale(x,y){this.matrix[0]*=x;this.matrix[1]*=y}
-  createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}}
-  putImageData(img){this.data.set(img.data)}
   drawImage(src,x,y){
-    const m=this.matrix,W=this.width;
-    x=Math.round(m[2]+x);y=Math.round(m[3]+y);
-    const a=Math.max(0,-x),b=Math.min(src.width,W-x);
-    if(b<=a)return;
-    for(let j=Math.max(0,-y);j<Math.min(src.height,this.height-y);j++){
-      this.data.set(src.data.subarray((j*src.width+a)*4,(j*src.width+b)*4),((j+y)*W+x+a)*4);
-    }
+    emit(7,this.matrix[2]+x,this.matrix[3]+y,src.slot,0);
   }
   createRadialGradient(x,y,r,xx,yy,R){
     const m=this.matrix,stops=[];
@@ -52,12 +44,22 @@ class Surface extends Element {
     w*=m[0];h*=m[1];
     if(w<0){x+=w;w=-w}
     if(h<0){y+=h;h=-h}
-    const right=Math.min(W,x+w),bottom=Math.min(this.height,y+h);
-    x=Math.max(0,x);y=Math.max(0,y);
+    const right=this.record?x+w:Math.min(W,x+w),bottom=this.record?y+h:Math.min(this.height,y+h);
+    if(!this.record){x=Math.max(0,x);y=Math.max(0,y);}
     if(x>=right||y>=bottom)return;
     const g=typeof this.fillStyle==='string'?null:this.fillStyle;
     const c=g?g.stops[0][1]:rgba(this.fillStyle);
     const a=c[3]*this.globalAlpha/255;
+    if(this===screenCanvas){
+      const rgb=c[0]+256*c[1]+65536*c[2];
+      if(!g)emit(1,x,y,right-x,bottom-y,rgb,a);
+      else{
+        const mid=g.stops[1],end=g.stops[g.stops.length-1];
+        emit(2,x,y,right-x,bottom-y,rgb,a,g.cx,g.cy,g.r,g.R,mid[0],
+          mid[1][3]*this.globalAlpha/255,end[1][3]*this.globalAlpha/255);
+      }
+      return;
+    }
     for(let j=y;j<bottom;j++){
       let k=(j*W+x)*4;
       for(let i=x;i<right;i++,k+=4){
@@ -96,4 +98,5 @@ if(stored){
 const localStorage={getItem:()=>stored,setItem:(k,v)=>{stored=v;changed=true}};
 const location={reload(){restart=true}};
 const performance={now:()=>nowMs},requestAnimationFrame=fn=>{render=fn};
-const matchMedia=()=>({matches:false}),innerWidth=396,innerHeight=globalThis.viewportHeight||840;
+const matchMedia=()=>({matches:false});
+let innerWidth=396,innerHeight=globalThis.viewportHeight||840;

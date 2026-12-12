@@ -60,9 +60,8 @@ public class Topple : Experience
     }
     public override void Resize()
     {
-        Playground.Clear(app.ScreenUI);
+        held=drawing=false;Playground.Clear(app.ScreenUI);
         cam.orthographicSize=Mathf.Max(4.92f,3.44f*Screen.height/Screen.width);
-        app.Button("Exit",12,app.Top,59,44,app.Home);
         app.Label("Topple",77,app.Top,230,44,26,Playground.Cream);
         app.Button("Layout",302,app.Top,76,44,()=>Pattern((preset+1)%3));
         status=app.Label("",0,app.Top+44,390,31,18,Playground.Cream);
@@ -73,9 +72,9 @@ public class Topple : Experience
         cursor=app.Panel(0,0,15,15,Playground.Mint).rectTransform;
         cursor.GetComponent<Image>().raycastTarget=false;
         cursor.gameObject.SetActive(false);
-        if(app.Wide&&app.Edge>160){
-            app.Label("A    Push / reset\nX    Clear\nY    Layout",-app.Edge,140,app.Edge,325,18,Playground.Cream);
-            app.Label("Stick    Move\nR1    Draw\nL1    Speed",390,140,app.Edge,325,18,Playground.Cream);
+        if(app.Pad&&app.Margin>160){
+            app.Label("A    Push / reset\nX    Clear\nY    Layout",-app.Margin,140,app.Margin,325,18,Playground.Cream);
+            app.Label("Stick    Move\nR1    Draw\nL1    Speed",390,140,app.Margin,325,18,Playground.Cream);
         }
         Labels();
     }
@@ -144,8 +143,8 @@ public class Topple : Experience
         speed.text=slow?"Slow motion":"Normal";
         play.text=rolling?"Reset":Count>=2?"Push":"Draw a run";
         status.text=rolling?$"{Fallen} / {Count} toppled":$"{names[preset]}    ·    {Count} tiles";
-        caption.text=rolling?(Fallen==Count?"Clean sweep!":app.Wide?"Press A to reset":"Tap a standing tile to help it along"):
-            app.Wide?"Hold R1 and move to draw your own run":"Drag to draw a run, then push";
+        caption.text=rolling?(Fallen==Count?"Clean sweep!":app.Pad?"Press A to reset":"Tap a standing tile to help it along"):
+            app.Pad?"Hold R1 and move to draw your own run":"Drag to draw a run, then push";
     }
     void Update()
     {
@@ -165,7 +164,7 @@ public class Topple : Experience
             point=pointer;phase=down?(drawing?2:1):0;drawing=down;
         }
         cursor.gameObject.SetActive(pad&&!rolling);
-        cursor.anchoredPosition=new Vector2((point.x-.5f)*app.Span+187,-point.y*app.Height+7);
+        cursor.anchoredPosition=new Vector2(app.UIPosition(point).x-8,-point.y*app.Height+7);
         if(phase==1||phase==2){
             var ray=cam.ViewportPointToRay(new Vector3(point.x,1-point.y,0));
             if(rolling&&phase==1&&Physics.Raycast(ray,out var hit)&&hit.rigidbody){

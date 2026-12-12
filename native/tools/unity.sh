@@ -13,4 +13,12 @@ mkdir -p "$PLAYGROUND_OUTPUT"
 log="$PLAYGROUND_OUTPUT/$method.log"
 "$editor" -batchmode -quit -buildTarget iOS -projectPath "$PWD" -logFile "$log" \
     -executeMethod "PlaygroundBuild.$method" || { tail -60 "$log"; exit 1; }
+# Unity can return success even when a mobile shader failed to compile.
+if grep -E '^Shader error|^Compute shader error' "$log"; then exit 1; fi
+if [[ "$method" == Device ]]; then
+    phone="$PLAYGROUND_OUTPUT/Device"
+    test -s "$phone/Libraries/lib_burst_generated.a"
+    grep -q 'lib_burst_generated.a in Frameworks' "$phone/Unity-iPhone.xcodeproj/project.pbxproj"
+    grep -qF 'PixelBatch+Raster' "$phone/Playground_BurstDebugInformation_DoNotShip/StaticLibraries/lib_burst_generated.txt"
+fi
 grep 'Playground:' "$log" || true

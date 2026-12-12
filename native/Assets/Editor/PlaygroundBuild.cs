@@ -32,13 +32,16 @@ public static class PlaygroundBuild
         }
         PlayerSettings.companyName="Playground";
         PlayerSettings.productName="Playground";
-        PlayerSettings.defaultInterfaceOrientation=UIOrientation.Portrait;
+        PlayerSettings.defaultInterfaceOrientation=UIOrientation.AutoRotation;
+        PlayerSettings.allowedAutorotateToPortrait=true;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown=false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft=true;
+        PlayerSettings.allowedAutorotateToLandscapeRight=true;
         PlayerSettings.defaultScreenWidth=430;
         PlayerSettings.defaultScreenHeight=932;
-        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
+        PlayerSettings.fullScreenMode=FullScreenMode.FullScreenWindow;
 #if UNITY_ANDROID
         PlayerSettings.defaultInterfaceOrientation=UIOrientation.LandscapeLeft;
-        PlayerSettings.fullScreenMode=FullScreenMode.FullScreenWindow;
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,"com.rnaud.playground");
         PlayerSettings.Android.targetArchitectures=AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
@@ -50,6 +53,7 @@ public static class PlaygroundBuild
 #else
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS,
             Environment.GetEnvironmentVariable("BUNDLE_ID")??"com.rnaud.playground");
+        PlayerSettings.iOS.hideHomeButton=true;
         PlayerSettings.iOS.targetDevice=iOSTargetDevice.iPhoneOnly;
         PlayerSettings.iOS.targetOSVersionString="16.0";
         PlayerSettings.iOS.buildNumber=Environment.GetEnvironmentVariable("BUILD_NUMBER")??"1";
@@ -81,23 +85,39 @@ public static class PlaygroundBuild
         Prepare();
         if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.iOS,BuildTarget.iOS))
             throw new Exception("Missing iOS support");
+        using(var mine=new GameScript("Dig"))
+        using(var batch=new PixelBatch(false)){
+            mine.Viewport(530,245);
+            var picture=new Texture2D(530,245,TextureFormat.RGBA32,false);
+            try{
+                var samples=new double[150];
+                for(int i=-20;i<samples.Length;i++){
+                    var timer=System.Diagnostics.Stopwatch.StartNew();
+                    var packet=mine.Step(PixelBatch.Bytes,1d/60,i==-20?1:2,.5,.5);
+                    batch.Draw(packet,picture);
+                    if(i>=0)samples[i]=timer.Elapsed.TotalMilliseconds;
+                }
+                Array.Sort(samples);
+                Debug.Log($"Playground: Mine script and raster median {samples[75]:F2} ms p95 {samples[142]:F2} ms");
+            }finally{UnityEngine.Object.DestroyImmediate(picture);}
+        }
         using(var dig=new GameScript("Dig")){
             int[] header=new int[8];
             for(int i=0;i<40;i++)
-                Marshal.Copy(dig.Step(32+198*420*4,.033f,i==0?1:i==39?3:2,.5f,.5f),header,0,8);
+                Marshal.Copy(dig.Step(PixelBatch.Bytes,.033f,i==0?1:i==39?3:2,.5f,.5f),header,0,8);
             if(header[2]<1||!dig.ReadState("saveData").Contains("dug"))throw new Exception("Dig failed");
             int gold=header[2];
             using(var reload=new GameScript("Dig",Dig.Setup(420,dig.ReadState("saveData")))){
-                Marshal.Copy(reload.Step(32+198*420*4,.033f,0,0,0),header,0,8);
+                Marshal.Copy(reload.Step(PixelBatch.Bytes,.033f,0,0,0),header,0,8);
                 if(header[2]!=gold)throw new Exception("Lost gold when reopening the mine");
             }
             Debug.Log("Playground: Dig restored gold "+header[2]);
         }
         using(var rally=new GameScript("Rally")){
-            var kart=new float[15];
-            for(int i=0;i<120;i++)Marshal.Copy(rally.Step(60,1.0/60,0,1,0),kart,0,15);
-            if(!(kart[7]>60))throw new Exception("Kart failed");
-            Debug.Log("Playground: Kart km/h "+kart[7]);
+            var kart=new float[352];
+            for(int i=0;i<360;i++)Marshal.Copy(rally.Step(1408,1.0/60,0,1,0),kart,0,15);
+            if(!(kart[0]>15))throw new Exception("Kart failed");
+            Debug.Log("Playground: Kart km/h "+kart[0]);
         }
         foreach(var title in new[]{"Bramblewick","Qanat"}){
             using var adventure=new GameScript(title);
@@ -110,7 +130,40 @@ public static class PlaygroundBuild
             if(!state.Contains("\"play\""))throw new Exception(title+" did not start: "+state);
             Debug.Log("Playground: "+title+" "+state);
         }
-        foreach(var id in new[]{"Wings","Meadow","Workshop"}){
+        using(var paris=new GameScript("Paris")){
+            using var batch=new PixelBatch(true);
+            paris.Step(PixelBatch.Bytes,0,0,0,0);
+            paris.Step(PixelBatch.Bytes,.05,0,0,1);
+            if(!paris.ReadState("gameState").Contains("josette"))throw new Exception("Libération did not start");
+        }
+        using(var heist=new GameScript("Undermine")){
+            heist.Paint(0,160,48*80,Resources.Load<TextAsset>("Bundles/Ground0").bytes);
+            heist.Command(0);
+            heist.Step(8192+160*48*80*4,.05,0,1,0,0,1);
+        }
+        using(var cave=new GameScript("Burrow")){
+            Burrow.LoadWorld(cave);
+            cave.Step(4096+2*64*64*64,.05,0,1,0,1,1);
+        }
+        using(var board=new GameScript("Bulwark")){
+            board.Step(32+360*216*4,.04,1,.5,.5);
+        }
+        using(var fire=new GameScript("Firebreak")){
+            fire.Command(0);
+            fire.Step(16416,0,1,.5,.2);
+            fire.Command(-1);
+            fire.Step(16416,.1,0,0,0);
+        }
+        foreach(var id in new[]{"Hollow","Noon","Thorns"}){
+            using var scene=new GameScript(id);
+            scene.Step(id=="Hollow"?160:id=="Noon"?12416:1600,.05,1,0,1);
+        }
+        using(var sail=new GameScript("Tidewater")){
+            var pose=new float[44];
+            Marshal.Copy(sail.Step(176,.1,0,1,0),pose,0,pose.Length);
+            if(!(pose[6]>0))throw new Exception("Boat did not accelerate");
+        }
+        foreach(var id in new[]{"Wings","Meadow","Workshop","Sea","Paris","Noon","Tunnels"}){
             var shader=Resources.Load<Shader>(id);
             if(!shader||ShaderUtil.ShaderHasError(shader))throw new Exception("Shader failed: "+id);
         }
@@ -133,8 +186,10 @@ public static class PlaygroundBuild
         path=Path.GetFullPath(Path.Combine(path,sim?"Simulator":"Device"));
         PlayerSettings.iOS.sdkVersion=sim?iOSSdkVersion.SimulatorSDK:iOSSdkVersion.DeviceSDK;
         PlayerSettings.iOS.simulatorSdkArchitecture=AppleMobileArchitectureSimulator.ARM64;
+        // The simulator disables Burst. Reusing its cached native plugins in
+        // a phone build can leave the rasterizer running as ordinary IL2CPP.
         var report=BuildPipeline.BuildPlayer(new[]{Scene},path,BuildTarget.iOS,
-          sim?BuildOptions.Development:BuildOptions.None);
+          sim?BuildOptions.Development:BuildOptions.CleanBuildCache);
         if(report.summary.result!=BuildResult.Succeeded)throw new Exception(report.summary.result.ToString());
 #if UNITY_IOS
         string file=PBXProject.GetPBXProjectPath(path);

@@ -69,6 +69,7 @@ public sealed class GameScript : IDisposable
             return result;
         } finally { JSStringRelease(s); }
     }
+    public void Viewport(int width,int height) => Eval($"viewport({width},{height})");
     public void Command(int id) => Eval("command("+id+")");
     public string ReadState(string name) => Read(Eval(name+"()"));
 

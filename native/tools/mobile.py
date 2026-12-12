@@ -11,13 +11,17 @@ import subprocess
 import tempfile
 
 REPO = "rnaud/playground"
-ROOT = Path(__file__).resolve().parents[2]
+TOOLS = Path(__file__).resolve().parent
+ROOT = Path(os.environ.get("PLAYGROUND_REPO", TOOLS.parents[1]))
 OUT = Path(os.environ.get("PLAYGROUND_OUTPUT", "/Volumes/Extra/Unity/Builds/Playground"))
 APK = "Playground-arm64.apk"
-INPUTS = ["native", "pebblepaws", "tandem-rally", "topple", "floodgate", "chimes", "bramblewick/js",
+INPUTS = ["native", "liberation/js", "liberation/assets", "bulwark/levels.js", "bulwark/geo.js",
+          "condemned/structure.js", "condemned/levels.js", "undermine", "burrow", "shared", "getaway", "open-road", "automates/game.js", "automates/art.js", "colossus", "banjo-kazooie", "verdigris/game", "verdigris/engine", "hock-shop-blues/game.js", "hock-shop-blues/upa.js", "gloamhollow/engine", "gloamhollow/assets", "gloamhollow/level.js", "gloamhollow/main.js",
+          "gloamhollow/THIRD_PARTY.md", "thornmeadow/actors.js", "thornmeadow/world.js", "thornmeadow/pixel.js",
+          "long-noon", "firebreak", "tidewater", "pebblepaws", "tandem-rally", "topple", "floodgate", "chimes", "bramblewick/js",
           "qanat/assets", "qanat/main.js", "qanat/world.js", "qanat/maps.js", "qanat/maps16.js",
           "qanat/audio.js", "qanat/font.js", "qanat/journal.js"] + [
-    "assets/previews/" + name + ".jpg" for name in ("pebblepaws", "tandem-rally", "murmuration", "topple", "floodgate", "chimes", "bramblewick", "qanat")]
+    "assets/previews/" + name + ".jpg" for name in ("pebblepaws", "tandem-rally", "murmuration", "topple", "floodgate", "chimes", "bramblewick", "qanat", "firebreak", "tidewater", "gloamhollow", "long-noon", "thornmeadow", "thornmeadow-survivors", "erosion", "liberation", "bulwark", "condemned", "undermine", "burrow", "getaway", "open-road", "automates", "voxels", "sprite-stacking", "hock-shop-blues", "verdigris", "colossus", "banjo-kazooie")]
 
 
 def read(*args):
@@ -94,14 +98,14 @@ def publish(job, state, path):
         raise RuntimeError("Build missing or APK changed")
     run("shasum", "-a", "256", "-c", APK + ".sha256", cwd=OUT)
     if not state["uploaded"]:
-        run(ROOT / "native/tools/testflight.sh", state["archive"])
+        run(TOOLS / "testflight.sh", state["archive"])
         state["uploaded"] = True
         save(path, state)
     tag, sha = job["tag"], job["headSha"]
     run("gh", "release", "create", tag, APK, APK + ".sha256", "-R", REPO, "--target", sha, "--latest",
         "--title", f"Playground for Android · {sha[:7]}",
         "--notes", "Offline Unity build for ARM64 handhelds (Android 8+). Download Playground-arm64.apk. "
-        "Left stick and A to choose, B to return. Includes Pebblepaws, Tandem Rally, Murmuration, Topple, Floodgate, Chimes, Bramblewick and Qanat. "
+        "Left stick and A to choose, B to return. Includes 29 offline experiences. Tap Exit in any game to return to its page. "
         f"[Controls and build details](https://github.com/{REPO}/blob/{sha}/native/README.md).", cwd=OUT)
     assets = json.loads(read("gh", "release", "view", tag, "-R", REPO, "--json", "assets"))["assets"]
     if not any(a["name"] == APK and a["digest"] == "sha256:" + state["digest"] for a in assets):

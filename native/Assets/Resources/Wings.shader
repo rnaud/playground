@@ -39,7 +39,12 @@ SubShader {
     o.color=half4(.13,.095,.18,.42+seed*.48);
     return o;
   }
-  half4 frag(V i):SV_Target{return i.uv.x<0?i.color:tex2D(_Sky,i.uv);}
+  half4 frag(V i):SV_Target{
+    if(i.uv.x<0)return i.color;
+    float2 d=(i.uv-float2(.73,.342))*float2(1,Aspect);
+    float r=.058*min(1.,Aspect);
+    return lerp(tex2D(_Sky,i.uv),half4(1,.953,.745,1),1.-smoothstep(.96*r,r,length(d)));
+  }
   ENDHLSL
  }
 }

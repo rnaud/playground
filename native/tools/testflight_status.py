@@ -3,6 +3,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -52,19 +53,22 @@ def get(path):
 
 
 def status(number):
+    number = str(number)
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", number):
+        raise ValueError("Expected a build number such as 5 or 5.1")
     app, = get("apps?filter%5BbundleId%5D=com.rnaud.playground")["data"]
     app_id = app["id"]
     uploads = get(f"apps/{app_id}/buildUploads?limit=100")
     for upload in uploads["data"]:
         attrs = upload["attributes"]
-        if attrs["cfBundleVersion"] != str(number):
+        if attrs["cfBundleVersion"] != number:
             continue
         state = attrs["state"]
         if state["state"] == "FAILED":
             raise RuntimeError(f"Apple rejected build {number}: {state['errors']}")
         print("Apple upload", number, state["state"])
         break
-    builds = get(f"builds?filter%5Bapp%5D={app_id}&filter%5Bversion%5D={int(number)}&include=buildBetaDetail,betaGroups")
+    builds = get(f"builds?filter%5Bapp%5D={app_id}&filter%5Bversion%5D={number}&include=buildBetaDetail,betaGroups")
     if not builds["data"]:
         print("Build not yet available in TestFlight")
     for entry in builds["data"]:
@@ -78,4 +82,4 @@ def status(number):
 
 
 if __name__ == "__main__":
-    status(int(sys.argv[1]))
+    status(sys.argv[1])

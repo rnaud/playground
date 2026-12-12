@@ -7,6 +7,7 @@
     "test": "node build.mjs && node test.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.80",
     "esbuild": "0.28.2",
     "three": "0.187.0"
   }

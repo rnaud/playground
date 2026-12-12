@@ -13,5 +13,12 @@ xcodebuild -exportArchive -archivePath "$archive" -exportPath "$dest" \
     tail -20 "$dest/export.log"
     exit 1
 }
-unzip -tq "$dest/Playground.ipa"
-echo "$dest/Playground.ipa"
+# Xcode uses the registered display name when naming the export.
+shopt -s nullglob
+packages=("$dest"/*.ipa)
+if (( ${#packages[@]} != 1 )); then
+    echo "Expected one development IPA in $dest" >&2
+    exit 1
+fi
+unzip -tq "${packages[0]}"
+echo "${packages[0]}"

@@ -101,11 +101,10 @@ public class Chimes : Experience
             app.Panel((float)stars.NextDouble()*app.Span-app.Edge,(float)stars.NextDouble()*app.Height*.7f,
                 size,size,new Color(1,1,1,.42f)).raycastTarget=false;
         }
-        app.Button("Exit",12,app.Top,58,44,app.Home);
         app.Label(tuning.name,75,app.Top-1,240,46,28,Playground.Cream);
         app.Button("Tune",318,app.Top,60,44,()=>Tune((instrument+1)%8));
         message=app.Label("",0,app.Top+57,390,46,18,accent);
-        width=app.Wide?Mathf.Min(720,app.Span-80):372;
+        width=app.Right-app.Left-10;
         y0=app.Top+125;y1=app.Bottom-112;
         float pitch=width/8;
         app.Panel(191-width/2,y0-7,width+8,12,accent,null,6).raycastTarget=false;
@@ -125,7 +124,7 @@ public class Chimes : Experience
         }
         windText=app.Button("",14,app.Bottom-50,165,48,Breeze).GetComponentInChildren<Text>();
         echoText=app.Button("",187,app.Bottom-50,189,48,Echo,null,true).GetComponentInChildren<Text>();
-        if(app.Wide)app.Label("Stick  Choose    A  Ring    X  Wind    Y  Echo    R1  Tune", -125,app.Bottom-84,640,27,15,Playground.Cream);
+        if(app.Pad&&app.Margin>125)app.Label("Stick  Choose    A  Ring    X  Wind    Y  Echo    R1  Tune", -125,app.Bottom-84,640,27,15,Playground.Cream);
         Hint();
     }
     void Hint()
@@ -171,7 +170,7 @@ public class Chimes : Experience
         }
         if(Playground.Accept){focus=Mathf.Max(focus,0);PlayKey(focus);}
         TouchPhase();
-        int key=Mathf.FloorToInt(((point.x-.5f)*app.Span/width+.5f)*8);
+        int key=Mathf.FloorToInt(((app.UIPosition(point).x-195)/width+.5f)*8);
         if(!held||point.y*app.Height<y0-10||point.y*app.Height>y1+34||key<0||key>=8)key=-1;
         if(key>=0&&key!=previous){focus=-1;PlayKey(key);}
         previous=key;

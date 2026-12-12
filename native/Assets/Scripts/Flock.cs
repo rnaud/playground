@@ -18,7 +18,6 @@ public class Flock:Experience
         app=host;
         if(!SystemInfo.supportsComputeShaders){
             app.Label("This device needs compute shader support.",25,app.Height/2,340,60,18,Playground.Cream);
-            app.Button("Back",20,app.Top,80,44,app.Home);
             enabled=false;return;
         }
         sim=Instantiate(Resources.Load<ComputeShader>("Flock"));
@@ -41,7 +40,6 @@ public class Flock:Experience
                 float dx=u-.73f,dy=(v-.342f)*2;
                 float d=Mathf.Sqrt(dx*dx+dy*dy);
                 c=Color.Lerp(c,new Color(1,.88f,.61f),Mathf.Exp(-d*8)*.45f);
-                if(d<.058f)c=Playground.Hex("fff3be");
                 if(v<ridge)c=Color.Lerp(shore,rose,.26f);
                 if(v<.216f+.044f*Mathf.PerlinNoise(4,u*9))c=shore;
                 if(v<.202f){
@@ -58,11 +56,10 @@ public class Flock:Experience
     {
         if(!sim)return;
         Playground.Clear(app.ScreenUI);
-        app.Button("Exit",15,app.Top,60,44,app.Home);
-        var button=app.Button("",215,app.Top,160,44,()=>SetCount(count==32768?2048:count*4));
+        var button=app.Button("",app.Right-165,app.Top,160,44,()=>SetCount(count==32768?2048:count*4));
         amount=button.GetComponentInChildren<Text>();
         amount.text=$"{count:N0} birds   +";
-        app.Label(app.Wide?"Stick  Part the flock    A  Bird count    B  Exit":"Touch the sky to part the flock",20,app.Bottom-54,350,44,17,Playground.Cream);
+        app.Label(app.Pad?"Stick  Part the flock    A  Bird count    B  Exit":"Touch the sky to part the flock",20,app.Bottom-54,350,44,17,Playground.Cream);
     }
     void SetCount(int n)
     {

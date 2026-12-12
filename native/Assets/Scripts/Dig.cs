@@ -16,7 +16,7 @@ public class Dig:Experience
     Text score,depth;
     Transform menu;
     bool refresh,showRoom;
-    int size;
+    PixelBatch batch;
     bool digging;
 
     public static string Setup(int height,string json)
@@ -28,23 +28,23 @@ public class Dig:Experience
     public override void Begin(Playground host){app=host;Resize();}
     public override void Resize()
     {
-        Close();held=false;menu=null;
-        Playground.Clear(app.ScreenUI);
-        int height=Mathf.Max(273,Mathf.RoundToInt(app.Height*198/390));
-        script=new GameScript("Dig",Setup(height,PlayerPrefs.GetString(Slot,"")));
-        size=198*height*4;
-        mine=Texture(198,height);room=Texture(196,108);
-        Picture(mine,0,0,390,app.Height,null);
-        app.Button("Exit",14,app.Top,56,44,app.Home);
+        held=digging=false;menu=null;
+        Playground.Clear(app.ScreenUI);app.Choose();
+        // Match the web camera's minimum sight lines and maximum render width.
+        float aspect=app.Span/app.Height;
+        int width=Mathf.Clamp(Mathf.RoundToInt(273*aspect),198,530);
+        int height=width==198||width==530?Mathf.RoundToInt(width/aspect):273;
+        script??=new GameScript("Dig",Setup(420,PlayerPrefs.GetString(Slot,"")));
+        script.Viewport(width,height);
+        batch??=new PixelBatch(false);
+        if(mine)Destroy(mine);
+        mine=Texture(width,height);
+        if(!room)room=Texture(196,108);
+        Picture(mine,-app.Edge,0,app.Span,app.Height,null);
         score=app.Button("",77,app.Top,82,44,()=>Act(-4)).GetComponentInChildren<Text>();
         depth=app.Label("",163,app.Top,72,44,17,Playground.Cream);
         app.Button("Burrow",237,app.Top,77,44,()=>Act(-3));
         app.Button("II",321,app.Top,54,44,()=>Act(-2));
-        if(app.Edge>145){
-            app.Label("PEBBLEPAWS", -app.Edge,app.Height*.36f,app.Edge,40,23,Playground.Mint);
-            app.Label("Hold A to dig\nAim with the stick\nRelease to glide", -app.Edge,app.Height*.43f,app.Edge,94,18,Playground.Cream);
-            app.Label("X    Keepsakes\nY    Burrow\nStart    Pause\nB    Back",390,app.Height*.38f,app.Edge,144,18,Playground.Cream);
-        }
         Tick(.04f,0);
     }
     Texture2D Texture(int w,int h)=>new Texture2D(w,h,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
@@ -64,6 +64,7 @@ public class Dig:Experience
     public override void Close()
     {
         if(script!=null){script.Command(-1);Store();script.Dispose();script=null;}
+        batch?.Dispose();batch=null;
         if(mine)Destroy(mine);if(room)Destroy(room);
     }
     protected override void OnApplicationPause(bool pause)
@@ -72,10 +73,6 @@ public class Dig:Experience
         if(pause&&script!=null){digging=false;script.Command(-1);Store();}
     }
     void Act(int id){held=digging=false;script.Command(id);refresh=true;}
-    public override bool OnBack(){
-        if(!menu)return false;
-        Act(-5);return true;
-    }
     void Update()
     {
         int phase=0;
@@ -86,7 +83,7 @@ public class Dig:Experience
             else if(Input.GetButton("Submit")){
                 var stick=Playground.Stick;
                 point=new Vector2(.5f,.5f);
-                if(digging)point+=new Vector2(stick.x*40/396,-stick.y*40/(size/396));
+                if(digging)point+=new Vector2(stick.x*20/mine.width,-stick.y*20/mine.height);
                 phase=digging?2:1;digging=true;
             }else if(digging){phase=3;digging=false;}
             else phase=TouchPhase();
@@ -95,15 +92,15 @@ public class Dig:Experience
     }
     public void Tick(float dt,int phase)
     {
-        var data=script.Step(32+size,dt,phase,point.x,point.y);
+        var data=script.Step(PixelBatch.Bytes,dt,phase,point.x,point.y);
         Marshal.Copy(data,info,0,8);
         bool paused=info[4]!=0;
         if(!paused){
-            mine.LoadRawTextureData(data+32,size);mine.Apply(false);
+            batch.Draw(data,mine);
             if(menu){app.Choose();menu.gameObject.SetActive(false);Destroy(menu.gameObject);menu=null;}
         }
         if(info[5]!=0)Store();
-        if(info[6]!=0){Resize();return;}
+        if(info[6]!=0){Close();Resize();return;}
         if(info[7]!=0)app.Play(info[7]);
         score.text=info[2]+" gold";depth.text=info[3]+" m";
         if(paused){
@@ -122,7 +119,7 @@ public class Dig:Experience
         var state=JsonUtility.FromJson<Menu>(script.ReadState("menuState"));
         menu=app.Panel(0,0,390,app.Height,new Color(.07f,.045f,.09f,.94f),null,0).transform;
         float y=app.Top;
-        app.Label(state.title,15,y,360,40,26,Playground.Cream,menu);y+=44;
+        app.Label(state.title,80,y,230,40,26,Playground.Cream,menu);y+=44;
         showRoom=state.title=="The burrow";
         if(showRoom){
             float h=Mathf.Min(180,(app.Bottom-y)*.29f);
@@ -146,6 +143,6 @@ public class Dig:Experience
             b.interactable=!item.disabled;buttons[i]=b;
             if(!small||i%3==2)y+=line;
         }
-        if(app.Wide)app.Choose(Array.ConvertAll(buttons,Playground.Highlight));
+        if(app.Wide||app.Pad)app.Choose(Array.ConvertAll(buttons,Playground.Highlight));
     }
 }
