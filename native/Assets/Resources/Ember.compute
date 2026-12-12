@@ -1,0 +1,33 @@
+#pragma kernel Fire
+Texture3D<float4> Last;
+SamplerState samplerLast;
+RWTexture3D<half4> Field;
+float4 Air;
+float4 Fuel[8];
+float3 Pour;
+float hash(float3 p){return frac(sin(dot(p,float3(31.7,42.3,57.1)))*15731.47);}
+[numthreads(4,4,4)]
+void Fire(uint3 id:SV_DispatchThreadID){
+ float3 uv=(id+.5)/float3(40,60,40),p=(uv-.5)*float3(2.4,3.6,2.4);p.y+=1.8;
+ float t=Air.x,dt=Air.y;
+ float4 state=Last.SampleLevel(samplerLast,uv,0);
+ float3 vel=float3(state.z+Air.z,state.w,state.x*.25*sin(t*5+p.x*6));
+ vel.y+=.68;
+ float3 prev=uv-vel*dt/float3(2.4,3.6,2.4);
+ float4 a=Last.SampleLevel(samplerLast,prev,0);
+ a.x*=exp(-dt*(1.05+p.y*1.4));a.y*=exp(-dt*.77);
+ a.zw+=dt*float2(6.5*sin(p.y*11-t*8+p.z*9)*a.x-a.z*3,8*a.x+2*a.y-a.w*2);
+ if(p.y<.68){
+   for(int i=0;i<8;i++){
+     float4 f=Fuel[i];float2 d=p.xz-f.xy;
+     float d2=dot(d,d)+pow(abs(p.y-.16),2);
+     float burn=saturate(1-d2*16)*f.z;
+     a.x+=dt*burn*(1.5+pow(hash(float3(id.xz,floor(t*8))),3)*32);a.y+=dt*burn*1.4;
+   }
+ }
+ float wet=Pour.z*saturate(1-length(p.xz-Pour.xy)*2);
+ a.x*=1-wet;a.y+=wet*.19;
+ if(Air.w>0&&p.y>.68&&p.y<1.03&&length(p.xz)<.34){a.x*=.4;a.w=0;a.z+=p.x*1.3;}
+ if(any(prev<0)||any(prev>1))a=0;
+ Field[id]=clamp(a,float4(0,0,-3,0),float4(2,1,3,4));
+}

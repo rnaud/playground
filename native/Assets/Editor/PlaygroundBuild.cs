@@ -47,6 +47,7 @@ public static class PlaygroundBuild
         PlayerSettings.Android.minSdkVersion=AndroidSdkVersions.AndroidApiLevel26;
         PlayerSettings.Android.targetSdkVersion=(AndroidSdkVersions)36;
         PlayerSettings.Android.bundleVersionCode=int.Parse(Environment.GetEnvironmentVariable("VERSION_CODE")??"1");
+        PlayerSettings.Android.forceInternetPermission=true;
         PlayerSettings.Android.useCustomKeystore=false;
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android,ScriptingImplementation.IL2CPP);
         EditorUserBuildSettings.buildAppBundle=false;
@@ -163,7 +164,7 @@ public static class PlaygroundBuild
             Marshal.Copy(sail.Step(176,.1,0,1,0),pose,0,pose.Length);
             if(!(pose[6]>0))throw new Exception("Boat did not accelerate");
         }
-        foreach(var id in new[]{"Wings","Meadow","Workshop","Sea","Paris","Noon","Tunnels"}){
+        foreach(var id in new[]{"Wings","Meadow","Workshop","Sea","Paris","Noon","Tunnels","Studio","Glass","Flame"}){
             var shader=Resources.Load<Shader>(id);
             if(!shader||ShaderUtil.ShaderHasError(shader))throw new Exception("Shader failed: "+id);
         }
@@ -196,8 +197,9 @@ public static class PlaygroundBuild
         var project=new PBXProject();
         project.ReadFromFile(file);
         project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"JavaScriptCore.framework",false);
+        project.AddFrameworkToProject(project.GetUnityFrameworkTargetGuid(),"WebKit.framework",false);
         project.WriteToFile(file);
-        // Offline build. Revisit if a new experience embeds cryptography.
+        // The model loaders use platform HTTPS. Revisit if an experience embeds cryptography.
         var info=Path.Combine(path,"Info.plist");
         var plist=new PlistDocument();
         plist.ReadFromFile(info);

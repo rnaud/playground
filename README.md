@@ -9,10 +9,11 @@ static and needs no build step.
 
 ## iPhone and Android
 
-The [native Unity project](native/README.md) includes Pebblepaws, Tandem Rally, Murmuration, Topple, Floodgate, Chimes, Bramblewick, Qanat, Firebreak, Tidewater,
-Gloamhollow, The Long Noon, Thornmeadow, Thornmeadow Survivors, Erosion,
-Libération, Bulwark, Condemned, Undermine, Burrow, Voxel Getaway, Open Road, Les Automates, Voxels, Sprite Stacking,
-Hock Shop Blues, Verdigris, Colossus, and the Banjo-Kazooie paper story. The iPhone app supports portrait and both landscape orientations, including the two displays on iPhone Duo. [Download the ARM64 Android APK](https://github.com/rnaud/playground/releases/latest/download/Playground-arm64.apk)
+The [native Unity project](native/README.md) and the website share two sections,
+[Games](https://rnaud.github.io/playground/#games) and [Tech Demos](https://rnaud.github.io/playground/#tech-demos).
+The app includes 24 games and 20 demos. Village Life and Soft Machines require
+network access and WebGPU. The native guide describes controls and mobile differences.
+The iPhone app supports portrait and both landscape orientations, including the two displays on iPhone Duo. [Download the ARM64 Android APK](https://github.com/rnaud/playground/releases/latest/download/Playground-arm64.apk)
 for a Retroid Pocket or see the project instructions for iPhone and TestFlight.
 
 ## Run locally

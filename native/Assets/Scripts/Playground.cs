@@ -84,7 +84,7 @@ public class Playground : MonoBehaviour
         ScreenUI.SetParent(canvas.transform,false);
         Face=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         new GameObject("Input",typeof(EventSystem),typeof(StandaloneInputModule)).GetComponent<EventSystem>().sendNavigationEvents=false;
-        pill=Rounded();
+        pill=Rounded();LoadLibrary();
         Pad=Array.Exists(Input.GetJoystickNames(),name=>!string.IsNullOrEmpty(name));
         // Keep navigation outside the per-game UI. Menus, resize and retries rebuild ScreenUI.
         exit=Button("Exit",0,0,64,44,Home,canvas.transform);
@@ -232,35 +232,61 @@ public class Playground : MonoBehaviour
         ("hock-shop-blues","Hock Shop Blues","New York · 1934"),
         ("verdigris","Verdigris","Six districts to explore"),
         ("colossus","Colossus","Awaken the five lanterns"),
-        ("banjo-kazooie","Banjo-Kazooie","Spiral Mountain · Paper story")
+        ("banjo-kazooie","Banjo-Kazooie","Spiral Mountain · Paper story"),
+        ("ember","Ember","Tend a woodland fire"),
+        ("pour","Pour","Mix four liquids"),
+        ("festival","Festival","A river of lanterns"),
+        ("mycelia","Mycelia","A living sculpture garden"),
+        ("nedo-lab","Soft Machines","Jelly Delivery and Motion Lab"),
+        ("texgen","Texgen","Textures and characters"),
+        ("village","Village Life","Prepare the island by dusk"),
+        ("planetfall","Planetfall","From orbit to the grass"),
+        ("leaf-kit","The Leaf Kit","Twelve animation principles"),
+        ("lantern-keeper","The Lantern Keeper","A toy on a paper stage"),
+        ("million-trees","Million Trees","Explore the forest canopy"),
+        ("ffvii-story","Final Fantasy VII","The Paper Journey"),
+        ("sand3d-live","Sand3D","100 objects from code"),
+        ("sand3d-world","A World from Code","Explore the house and garden"),
+        ("painting-styles","Painting Styles","Eight interactive studies")
     };
-    // Keep each pair of adventures and map/sea games together.
-    static readonly int[] PageStarts={0,3,6,8,10,12,15,18,20,23,25,27};
-    int Pages=>PageStarts.Length;
+    // The two ordered shelves come from the same cards as the website.
+    int[][] shelves;
+    int shelf;
+    int Pages=>(shelves[shelf].Length+2)/3;
+    void LoadLibrary(){
+        var ids=Array.ConvertAll(Catalog,g=>g.id);
+        shelves=Array.ConvertAll(Resources.Load<TextAsset>("Bundles/Shelves").text.Trim().Split('\n'),
+            line=>Array.ConvertAll(line.Trim().Split(','),name=>Array.IndexOf(ids,name)));
+    }
+    public void Shelf(int value){shelf=value;page=0;Home();}
     void Page(int step){page=(page+step+Pages)%Pages;Home();Play(4);}
     public void Home()
     {
         Unload();
         inLibrary=true;
-        int count=(page+1<Pages?PageStarts[page+1]:Catalog.Length)-PageStarts[page];
+        int count=Mathf.Min(3,shelves[shelf].Length-page*3);
         float avail=Bottom-Top;
         float margin=Mathf.Min(Margin,405);
-        var buttons=new Button[count+3];
-        Label("Playground",19-margin,Top+(Wide?43:1),183,54,32,Cream,null,TextAnchor.MiddleLeft);
+        var buttons=new Button[count+5];
+        if(!Wide||margin>350)Label("Playground",19-margin,Top+(Wide?43:1),183,54,32,Cream,null,TextAnchor.MiddleLeft);
         float y=Top+(Wide?50:7);
         buttons[count]=Button("‹",206+margin,y,42,43,()=>Page(-1));
         Label($"{page+1}/{Pages}",248+margin,y,42,43,15,Cream);
         buttons[count+1]=Button("›",290+margin,y,42,43,()=>Page(1),null,true);
         buttons[count+2]=Button("i",338+margin,y,42,43,Credits);
+        float rowY=Top+(Wide?49:60);
+        float tabX=Wide?(margin>350?39:19-margin):19;
+        buttons[count+3]=Button("Games",tabX,rowY,146,46,()=>Shelf(0),null,shelf==0);
+        buttons[count+4]=Button("Tech Demos",tabX+152,rowY,Wide?165:200,46,()=>Shelf(1),null,shelf==1);
         if(Wide&&Pad)Label("Stick    Choose          A    Play          L1 / R1    Page",Left,Bottom-60,Right-Left,38,19,Mint);
         Color[] accent={Hex("ffd28a"),Hex("ffadc8"),Mint};
-        float gap=12,card=Mathf.Min(count==2?320:245,(avail-72-(count-1)*gap)/count);
+        float gap=12,card=Mathf.Min(count==2?320:245,(avail-125-(count-1)*gap)/count);
         float cw=Wide?(352+margin*2-(count-1)*gap)/count:352+margin*2;
         if(Wide)card=avail-(Pad?220:178);
         for(int i=0;i<count;i++){
-            int id=PageStarts[page]+i;
+            int id=shelves[shelf][page*3+i];
             var game=Catalog[id];
-            var bg=Panel(19-margin+(Wide?i*(cw+gap):0),Wide?Top+136:Top+68+i*(card+gap),cw,card,Hex("242739"),null,19);
+            var bg=Panel(19-margin+(Wide?i*(cw+gap):0),Wide?Top+136:Top+120+i*(card+gap),cw,card,Hex("242739"),null,19);
             var mask=bg.gameObject.AddComponent<Mask>();mask.showMaskGraphic=true;
             var tex=Resources.Load<Texture2D>("Bundles/"+game.id);
             float thumb=card-62;
@@ -291,11 +317,20 @@ public class Playground : MonoBehaviour
         var clip=Panel(22,Top+52,346,Bottom-Top-115,Color.clear);
         clip.gameObject.AddComponent<RectMask2D>();
         var scroll=clip.gameObject.AddComponent<ScrollRect>();
-        var text=Label($"{Catalog.Length} offline experiences built with Unity.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text,
-          0,0,346,0,14,Cream,clip.transform,TextAnchor.UpperLeft,false);
-        text.resizeTextForBestFit=false;
-        text.rectTransform.sizeDelta=new Vector2(346,text.preferredHeight);
-        scroll.horizontal=false;scroll.content=text.rectTransform;
+        var copy=$"{Catalog.Length} experiences built with Unity. Village Life and Soft Machines require a connection and WebGPU.\n\n"+Resources.Load<TextAsset>("Bundles/Notices").text;
+        // A long single Text mesh exceeds the canvas vertex limit.
+        var content=Panel(0,0,346,0,Color.clear,clip.transform,0).rectTransform;
+        float y=0;
+        for(int start=0;start<copy.Length;){
+            int end=Mathf.Min(start+8000,copy.Length);
+            if(end<copy.Length){int split=copy.LastIndexOf('\n',end);if(split>start)end=split+1;}
+            var text=Label(copy.Substring(start,end-start),0,y,346,0,14,Cream,content,TextAnchor.UpperLeft,false);
+            text.resizeTextForBestFit=false;text.supportRichText=false;
+            text.rectTransform.sizeDelta=new Vector2(346,text.preferredHeight);
+            y+=text.preferredHeight;start=end;
+        }
+        content.sizeDelta=new Vector2(346,y);
+        scroll.horizontal=false;scroll.content=content;
         scroll.viewport=clip.rectTransform;
         var back=Button("Back",20,Bottom-48,350,46,Home,null,true);
         if(Wide||Pad)Choose(Highlight(back));
@@ -303,7 +338,7 @@ public class Playground : MonoBehaviour
     public void Open(int id)
     {
         Unload();
-        page=Array.FindLastIndex(PageStarts,start=>start<=id);Entered=Time.frameCount;
+        shelf=Array.FindIndex(shelves,list=>Array.IndexOf(list,id)>=0);page=Array.IndexOf(shelves[shelf],id)/3;Entered=Time.frameCount;
         var root=new GameObject("Experience");
         Game=id switch {
             0=>(Experience)root.AddComponent<Dig>(), 1=>root.AddComponent<Rally>(),
@@ -320,8 +355,20 @@ public class Playground : MonoBehaviour
             26=>root.AddComponent<Verdigris>(),
             25=>root.AddComponent<Jazz>(),
             >=20 and <=24=>root.AddComponent<CityGame>(),
+            29=>root.AddComponent<Ember>(),
+            30=>root.AddComponent<Pour>(),
+            31=>root.AddComponent<Festival>(),
+            32=>root.AddComponent<Mycelia>(),
+            36 or 39=>root.AddComponent<Landscapes>(),
+            43=>root.AddComponent<ArtStage>(),
+            33 or 35=>root.AddComponent<ComputeStage>(),
+            34=>root.AddComponent<TextureLab>(),
+            37 or 38=>root.AddComponent<ToyStage>(),
+            40=>root.AddComponent<JournalStage>(),
+            41 or 42=>root.AddComponent<Museum>(),
             _=>throw new ArgumentOutOfRangeException(nameof(id))
         };
+        if(Game is Studio demo)demo.Id=id;
         if(Game is CityGame city)city.Id=id;
         if(Game is Adventure adventure)adventure.Title=Catalog[id].title;
         if(Game is MapGame board)board.Fire=id==8;

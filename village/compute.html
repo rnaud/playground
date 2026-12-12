@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><title>Playground computation</title>
+<script type="importmap">{"imports":{"three":"../texgen/vendor/three.module.js","three/addons/":"../texgen/vendor/addons/"}}</script>
+<script type="module">
+import {makePlanner} from './planner.js';
+import {makeVoice} from './voice.js';
+import {CHARACTERS} from '../texgen/characters.js';
+import {CLIPS,PARENT,makeRig,makeState,update} from '../texgen/anim.js';
+import {sprongEngine,makeClip} from '../texgen/sprong.js';
+import {VILLAGERS} from './coast.js';
+import * as eve from './eve.js';
+import {channel,encode} from './compute.js';
+
+const mind=makePlanner({onStatus:text=>send({status:text})});
+const voice=makeVoice(text=>send({status:text}));
+const motion=sprongEngine();
+let st,sc,day=0,history;
+function start(){
+ const n=eve.scenarioFor(++day);
+ st=eve.newEvening(n,day);sc=eve.evening(n);history={};
+ send({ready:true,line:eve.welcome(sc),people:VILLAGERS.map(v=>v.name),day});
+}
+// Match the order of the rigid pieces baked by studio.mjs. Return the bind
+// transforms for the actual cast, so Unity can skin each generated gesture.
+function pose(index,motion){
+ const key=['matron','wayfarer','sage','skipper','harbor_gran','shipwright','wayfarer'][index];
+ const rig=makeRig(CHARACTERS[key].build(1).rig);
+ CLIPS.conversation=makeClip(motion);
+ const st=makeState('conversation',rig),bones=Object.keys(PARENT),poses=[];
+ for(let f=0;f<motion.frames;f++){
+   update(rig,st,1/motion.fps);
+   for(const b of bones){
+     const m=st.M[b].clone(),v=rig.o[b];
+     m.setPosition(v.clone().negate().applyMatrix4(m));
+     poses.push(...m.elements);
+   }
+ }
+ if(!poses.every(Number.isFinite))throw Error('Invalid motion');
+ return {bones:bones.length,joints:encode(poses),fps:motion.fps};
+}
+const send=channel(async ({op,index,hour,text})=>{
+ if(op==='load'){
+   send({status:'Loading LFM 2.5, SprongMotion and KittenTTS…'});
+   await Promise.all([mind.load(),voice.load(),motion.load()]);
+   start();return;
+ }
+ if(!st)return;
+ if(op==='next'){start();return}
+ const done={},came={};
+ for(const {id} of VILLAGERS){
+   came[id]=eve.attends(st,sc,id,hour);
+   done[id]=st.agreed[id]!=null && st.agreed[id]+eve.EVE.JOB_HOURS<=Math.min(hour,eve.EVE.DUSK);
+ }
+ if(op==='end'){
+   const r=eve.scoreEvening(st,sc,done,came);
+   send({end:true,line:r.rating+' · '+r.total+' / '+r.max+'\n'+r.lines.map(l=>l.text).join('\n')});return;
+ }
+ if(op==='list'){
+   const list=sc.jobs.map(j=>(done[j.who]?'✓ ':'• ')+j.thing+' — '+j.who);
+   send({line:[sc.title,...list,...st.tasks.filter(t=>t.state!=='done').map(t=>t.text)].join('\n')});return;
+ }
+ if(op==='fetch'){
+   const t=st.tasks.find(t=>t.kind==='fetch'&&t.step==='get'&&t.state!=='done');
+   send({line:t?eve.pickUp(st,t.place).text:'There is nothing to collect yet.'});return;
+ }
+ const v=VILLAGERS[index],id=v.id;
+ const hand=op==='deliver'&&eve.deliverable(st,sc,id);
+ if(op==='deliver'&&!hand){send({line:'Nothing for '+v.name+' yet.'});return}
+ const line=hand?hand.line:text;
+ const result=hand?eve.deliver(st,sc,id,hand.task,hour):eve.applyLine(st,sc,id,{hour,line,judgment:await mind.judge(eve.judgeMessages(st,sc,id,line))});
+ const turns=history[id]??=[];
+ const reply=await mind.chat(v,{text:line,history:turns,today:sc.title,facts:eve.facts(sc,id),decided:true,
+   steer:eve.steer(st,sc,id,result,hand?.task),opening:eve.opening(st,sc,id,result,hand?.task)});
+ turns.push({who:'you',text:line},{who:id,text:reply.say});
+ const [speech,clip]=await Promise.all([voice.synth(reply.say),motion.generate({prompt:reply.does||'gestures while talking',seconds:2,seed:7,loop:false})]);
+ send({line:v.name+' · '+eve.standing(st.att[id])+'\n'+reply.say,pcm:encode(speech.audio),rate:speech.rate||24000,
+   ...pose(index,clip)});
+});
+</script>

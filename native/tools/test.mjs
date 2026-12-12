@@ -504,3 +504,31 @@ console.log('Driving, walking, camera changes, garage and both Automates mission
   assert.equal(JSON.parse(paper.message()).found,5);
   console.log('Lanternback skeleton and five Spiral Mountain chapters OK');
 }
+
+const shelves=read('Shelves.txt').toString().split('\n').map(s=>s.split(','));
+assert.deepEqual(shelves.map(s=>s.length),[24,20]);
+assert.equal(new Set(shelves.flat()).size,44);
+for(const id of shelves.flat())assert(read(id+'.jpg').length>1000);
+for(const name of ['Kit','Keeper']){
+  const toy=start(name+'Script'),info=JSON.parse(toy.info());
+  assert.equal(info.names.length,12);
+  const tick=x=>toy.frame(1/60,x,0,1,9,0);
+  for(let i=0;i<40;i++)tick(1);
+  const x=tick(1)[0];assert(x>0);
+  for(let i=0;i<60;i++)tick(-1);
+  assert(tick(-1)[0]<x);
+  toy.command(0);let peak=0;
+  for(let i=0;i<150;i++){const f=tick(0);assert(f.every(Number.isFinite));peak=Math.max(peak,f[1])}
+  assert(peak>.05);assert(Math.abs(tick(0)[1])<.01);
+}
+const museum=JSON.parse(read('Museum.txt'));
+assert.equal(museum.models.length,200);
+for(let i=0;i<200;i++)assert(read('Model'+i+'.bytes').readInt32LE()>0);
+for(const spot of [...museum.spots,...museum.scatter])assert(museum.models.slice(100).some(m=>m.id===spot.id));
+for(let i=0;i<8;i++){
+  const art=start('Art'+i+'Script');art.viewport(844,390);art.command(0);assert.equal(typeof art.status(),'string');
+  assert(art.frame(.016,1,0,2,0,10001000).every(Number.isFinite));
+}
+assert.equal(start('Materials').frame(1,0,0,0,0,1).length,64*64*4);
+assert.equal(JSON.parse(read('Journey.txt')).chapters.length,12);
+console.log('Both shelves, character motion, scenes and Sand3D collections OK');

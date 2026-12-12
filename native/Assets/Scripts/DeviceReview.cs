@@ -189,6 +189,14 @@ public static class DeviceReview
         app.Open(28);
         yield return new WaitForSeconds(.6f);
         yield return Shot("Paper");
+        app.Shelf(1);
+        yield return Shot("TechDemos");
+        var additions="Ember Pour Festival Mycelia SoftMachines Texgen Village Planetfall Leaf Keeper Trees Journey Sand House Paintings".Split(' ');
+        for(int i=0;i<additions.Length;i++){
+            app.Open(i+29);
+            yield return new WaitForSeconds(i==0?2.5f:.8f);
+            yield return Shot(additions[i]);
+        }
         app.Open(9);
         var sea=(Tidewater)app.Game;
         for(int i=0;i<180;i++)sea.Tick(1/60f,i<6?.65f:0,true);

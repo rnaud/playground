@@ -9,6 +9,8 @@
   "dependencies": {
     "@napi-rs/canvas": "0.1.80",
     "esbuild": "0.28.2",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "three-bvh-csg": "0.0.19",
+    "three-mesh-bvh": "0.10.1"
   }
 }

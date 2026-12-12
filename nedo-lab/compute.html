@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><title>Soft Machines computation</title>
+<script type="module">
+import {getGPU,loadWeights} from './vendor/runtime.js';
+import {NedoSolver} from './vendor/solver.js';
+import {scarfMesh,ballMesh,point,targets,topVertex} from './scenes.js';
+import {channel,encode} from '../village/compute.js';
+let gpu,weights,solver,hand,positions,held,score,settle,lab;
+function attach(i){
+ Object.assign(solver.grab,{active:true,vertex:i,stiffness:lab?90:180,radius:lab?.055:.11,target:[...hand]});
+ solver.uploadUniforms();held=true;
+}
+const send=channel(async ({op,x,y,z})=>{
+ if(op==='load'||op==='lab'){
+   lab=op==='lab';score=settle=0;
+   gpu??=await getGPU();weights??=await loadWeights('./assets/weights.nedo');
+   const mesh=lab?scarfMesh():await ballMesh();
+   solver?.destroy?.();
+   solver=await NedoSolver.create(gpu.device,mesh,weights,{iterations:5,damping:'low',youngModulus:100000,timestep:1/300});
+   solver.reset();
+   const i=lab?mesh.anchor:topVertex(mesh);hand=point(mesh,i);attach(i);positions=mesh.restPositions;
+   send({ready:true,indices:Array.from(mesh.surfaceFacesGlobal),xyz:encode(positions),hand,held,score});return;
+ }
+ if(!solver)return;
+ const goal=[x,y,z];
+ for(let i=0;i<3;i++)hand[i]+=Math.max(-.022,Math.min(.022,goal[i]-hand[i]));
+ if(op==='grip'){
+   if(held){held=solver.grab.active=false;solver.uploadUniforms()}
+   else{
+     let best=-1,d=.23;
+     for(let i=0;i<positions.length;i+=3){
+       const r=Math.hypot(positions[i]-hand[0],positions[i+1]-hand[1],positions[i+2]-hand[2]);
+       if(r<d){d=r;best=i/3}
+     }
+     if(best>=0)attach(best);
+   }
+ }
+ if(held)solver.setGrabTarget(...hand);
+ const result=solver.advanceSteps(25,5,solver.stepCount%30<5);
+ positions=await solver.readPositions();
+ if(!lab&&score<3){
+   let lo=Infinity,hi=-Infinity,sx=0,sz=0;
+   for(let i=0;i<positions.length;i+=3){sx+=positions[i];sz+=positions[i+2];lo=Math.min(lo,positions[i+1]);hi=Math.max(hi,positions[i+1])}
+   const [tx,tz]=targets[score],n=positions.length/3;
+   settle=!held&&Math.hypot(sx/n-tx,sz/n-tz)<.135&&lo<.018&&hi<.42&&solver.diagnostics.maxSpeed<.35?settle+result.stepsCompleted/300:0;
+   if(settle>.45){score++;settle=0}
+ }
+ send({xyz:encode(positions),hand,held,score});
+});
+</script>

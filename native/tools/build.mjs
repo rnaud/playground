@@ -15,7 +15,18 @@ process.chdir(import.meta.dirname);
 const out = '../Assets/Resources/Bundles/';
 mkdirSync(out,{recursive:true});
 const put = (name,data) => writeFileSync(out+name,data);
-for(const name of ['pebblepaws','murmuration','tandem-rally','topple','floodgate','chimes','bramblewick','qanat','firebreak','tidewater','gloamhollow','long-noon','thornmeadow','thornmeadow-survivors','erosion','liberation','bulwark','condemned','undermine','burrow','getaway','open-road','automates','voxels','sprite-stacking','hock-shop-blues','verdigris','colossus','banjo-kazooie'])
+// Keep category membership, order and preview identifiers in one place.
+const home=String(source('index.html'));
+const shelves=['games','tech-demos'].map(id=>{
+  const section=home.split('<section id="'+id+'"')[1].split('</section>')[0];
+  return Array.from(section.matchAll(/src="assets\/previews\/([a-z0-9-]+)\.jpg/g),m=>m[1]);
+});
+const ids=shelves.flat();
+const library=Array.from(readFileSync('../Assets/Scripts/Playground.cs','utf8').matchAll(/^        \("([a-z0-9-]+)","/gm),m=>m[1]);
+if(new Set(ids).size!==ids.length||ids.length!==library.length||library.some(id=>!ids.includes(id)))
+  throw Error('Website and Unity library must match');
+put('Shelves.txt',shelves.map(list=>list.join(',')).join('\n'));
+for(const name of ids)
   put(name+'.jpg',source('assets/previews/'+name+'.jpg'));
 put('AppIcon.png',source('pebblepaws/paw.png'));
 put('AppIcon.png.meta',readFileSync('AppIcon.meta'));
@@ -95,3 +106,10 @@ await expeditions(put);
 await arcade(put);
 
 await cities(put);await road(put);await machines(put);await jazz(put);await verdigris(put);await paper(put);await giant(put);
+
+// Generate native data from the same authored sources as the website.
+const studio=await import('./studio.mjs');
+for(const task of ['robot','glass','toys','story','materials','forms','coast','town','trees','planet','paintings','sand'])await studio[task]();
+const credits=['million-trees/THIRD_PARTY.md','nedo-lab/THIRD_PARTY.md','nedo-lab/vendor/LICENSE-Apache-2.0'].map(f=>String(source(f)));
+credits.push('Sand3D · CC BY 4.0 · Unity mesh conversion and mobile levels of detail\n'+readFileSync(out+'SandCredits.txt','utf8'));
+put('Notices.txt',readFileSync(out+'Notices.txt','utf8')+'\n'+credits.join('\n'));

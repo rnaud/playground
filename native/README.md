@@ -1,12 +1,12 @@
 # Playground for iPhone and Android
 
-Open this folder in Unity 6000.3.30f1 with iOS Build Support on an Apple Silicon Mac. The entry scene is [Playground](Assets/Playground.unity). Press Play and switch between portrait and landscape Game views. The app runs offline using URP and Metal on iOS 16 or later.
+Open this folder in Unity 6000.3.30f1 with iOS Build Support on an Apple Silicon Mac. The entry scene is [Playground](Assets/Playground.unity). Press Play and switch between portrait and landscape Game views. The renderer uses URP and Metal on iOS 16 or later. All entries except Soft Machines and Village Life can run offline.
 
 Use the [iOS 27.1 SDK or newer](https://developer.apple.com/iphone-duo/prepare/) for edge-to-edge rendering on both iPhone Duo displays. The iOS player supports portrait and either landscape orientation. The camera fills the current window and touch controls stay inside its safe area. The two pixel adventures preserve the entire room and its original proportions. Their backgrounds extend behind the controls. Rotating or folding keeps the current game open.
 
 ## First checkout and web game changes
 
-From the repository root, use Node 24 and npm to prepare the local resources.
+From the repository root, use Node 24, npm and Python 3 with NumPy (tested with 2.0.2) to prepare the local resources. The Sand3D converter verifies the program dataset checksums before executing them.
 
 ```sh
 npm ci --prefix native/tools
@@ -20,7 +20,29 @@ Unity Hub lists the project as **native**. The build scripts default to `/Volume
 
 ## Play
 
-Use the arrows beside the page number or the shoulder buttons to switch pages. The left arrow on page 1 opens Colossus and the Spiral Mountain paper story on page 12. Pages 9–11 contain the city games, driving studies, Hock Shop Blues and Verdigris. Undermine and Burrow are on page 8. Libération, Bulwark and Condemned are on page 7. Use **Exit** at the top left of any game, including in menus. B or Android Back performs the same action. You return to that game’s library page.
+Choose **Games** or **Tech Demos**. The website is the source for both shelves, including their order. Use the arrows or shoulder buttons to switch pages. **Exit**, B and Android Back return to the same shelf and page.
+
+### New mobile controls and differences
+
+The existing web games and studies provide the source assets and logic. Mobile rendering and some simulations differ from the originals. In particular the GPU studies use smaller simulation budgets, lighting and materials differ, and audio and desktop editor controls are incomplete.
+
+| Experience | Controls and mobile scope |
+| --- | --- |
+| Soft Machines | Load NeDO to play Jelly Delivery. Drag the gripper, lower it and release inside each ring. Switch to Motion Lab for manual, circular and waving motions. Uses the original solver, mesh and weights. The browser benchmarking panel stays on the web. |
+| Village Life | Load all three models before starting. Switch among the seven islanders, type a line, check Jobs, fetch and deliver favours. Uses the original evening scenarios, judgment, relationships, voice, gestures and scoring. The app moves the camera between islanders and uses task buttons in place of free walking and background schedules. |
+| Ember | Tap to add logs, kindling, wind or water. Toggle the pot or a field slice. A smaller 3D advection and buoyancy simulation drives the volume. |
+| Pour | Select a liquid and drag to pour. Drag a vessel in Hand mode to lift and tip it. Stir, slow, drain and reset are available. Uses the web vessel profiles with a smaller particle and grid solver. |
+| Festival | Fly, walk, inspect density and ring the bell. The original town, walk grid, rig and clips run with a 3,072-person crowd. The mobile release sequence omits the full evening timetable. |
+| Mycelia | Switch between all six sculptures. Drag to orbit or apply seed, food, pruning or light. Growth runs on the reduced surface graph. |
+| Planetfall | Orbit, descend or land at Verdance Reach. Drag left to move and right to look. Uses three precomputed levels of terrain near the landing site. |
+| Million Trees | Tour, fly or walk through a deterministic grid. Detailed trees near the camera switch to simpler crowns at distance. |
+| The Leaf Kit and The Lantern Keeper | Drag left to move and right to orbit. Jump, wave, double take, run or slow time. Study toggles each of the original twelve principles. |
+| Texgen | Change material, style, overlay, seed and hue. Models opens the rotating character and prop gallery. Full world editing and exports remain on the website. |
+| Final Fantasy VII | Play, pause, walk, switch chapters and read the full text. The paper pieces and printed grounds come from the original stages. |
+| Sand3D and A World from Code | Browse the hundred objects, inspect code, rotate and animate joints, or walk around the house and garden. Python programs run during the asset build. The mobile layout uses the source placements with simpler scenery and collisions. |
+| Painting Styles | All eight original scenes have movement, actions and a guide. Use the left side to move and right to look. The Unity materials approximate the original shader effects. |
+
+### Other controls
 
 | Experience | Controls and scope |
 | --- | --- |
@@ -116,7 +138,7 @@ native/tools/simulator.sh
 native/tools/review.sh
 ```
 
-The first command after selecting a simulator exports the ARM64 development project, the next builds and launches it, and the last captures the library and all 29 experiences in `$PLAYGROUND_OUTPUT/Review`. The review runs via a development-only environment flag, skips Pebblepaws and Qanat save writes, and relaunches the normal app. It exercises scene loading and scripted gameplay. Run the review with the Duo open and closed in Device Hub. Check that the landscape captures span the full display, the controls clear the camera, and Tidewater continues through both landscape orientations and back to portrait. Fold and unfold during a storm or with the burrow open to check continuity. Check actual touch input, audio, thermal performance and interruptions on a phone.
+The first command after selecting a simulator exports the ARM64 development project, the next builds and launches it, and the last captures both shelves and all 44 experiences (including the model download screens) in `$PLAYGROUND_OUTPUT/Review`. The review runs via a development-only environment flag, skips Pebblepaws and Qanat save writes, and relaunches the normal app. It exercises scene loading and scripted gameplay. Run the review with the Duo open and closed in Device Hub. Check that the landscape captures span the full display, the controls clear the camera, and Tidewater continues through both landscape orientations and back to portrait. Fold and unfold during a storm or with the burrow open to check continuity. Check actual touch input, audio, thermal performance and interruptions on a phone.
 
 ## Device archive
 
@@ -137,7 +159,9 @@ For TestFlight, confirm the bundle identifier and app record, increment the buil
 
 ## How the bridge works
 
-- [GameScript](Assets/Scripts/GameScript.cs) creates one JavaScriptCore context per scripted game using the system framework on Apple platforms and libjsc on Android. The game returns a typed array per frame. Unity consumes it immediately. No WebView, hosted scripts or remote code updates are used.
+- [GameScript](Assets/Scripts/GameScript.cs) creates one JavaScriptCore context per scripted game using the system framework on Apple platforms and libjsc on Android. The game returns a typed array per frame. Unity consumes it immediately. These scripts are bundled at build time.
+- [ComputeStage](Assets/Scripts/ComputeStage.cs) uses an unrendered system web page to run the original WebGPU and model workers on the device. Only Soft Machines and Village Life use this path. It requires the associated GitHub Pages deployment, compatible WebGPU hardware and system web engine, plus access to the model hosting sites. Unity draws both scenes and plays generated audio. Village Life requires the full LFM 2.5, KittenTTS and SprongMotion downloads and has no dialogue fallback. Its speech and motion data stay on the device. The model downloads can exceed 700 MB. A successful launch-screen review does not test model execution.
+- [studio.mjs](tools/studio.mjs) bakes meshes, bind data, maps, paper scenes and galleries. Character studies and Painting Styles run the original update code with a Unity rendering adapter. Sand3D attributions are available from the library information button.
 - [build.mjs](tools/build.mjs) assembles Pebblepaws in the original script order. [mine.js](tools/mine.js) caches the entrance and tracks changes to tunnel tiles. [PixelBatch](Assets/Scripts/PixelBatch.cs) uses a Burst job to rasterize drawing commands directly into Unity texture memory. Smoke records script plus raster CPU times for 150 digging frames after warmup. The iOS simulator disables Burst, so measure release performance on hardware.
 - [Tandem Rally](tools/race.mjs) reuses the track, physics, teams, AI, pickups and items. The Node exporter mirrors X and bakes colors and geometry into Unity mesh buffers. The race is single-player. Rider animation and audio are simplified.
 - [Flock.compute](Assets/Resources/Flock.compute) clears the grid, accumulates birds and updates velocities. [Wings.shader](Assets/Resources/Wings.shader) reads the GPU buffer directly. The app does not read bird positions back to the CPU.
