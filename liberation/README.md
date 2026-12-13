@@ -79,9 +79,9 @@ The code is split into modules in `js/`:
 
 `tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()`, `speed`, `audio()`, `record(ms)` (records the final mix), `lit`, `lights()` (lights this frame), `scene` (force `'unlit'`, `'day'`, `'metro'` or `'dusk'`) and the game state. Raw generated audio goes in `art/audio`, which is not committed.
 
-## Movement and campaign (v13)
+## Movement and campaign (v14)
 
-The simulation runs at 60 Hz. Each hero has 16 full-body run poses, 16 running fire poses, eight turns, eight braking poses and eight frames of an idle gesture. The animation follows distance traveled. Alternate loadouts use layered art with separate shoulder and foot motion. Vertical velocity selects nine airborne poses. See `js/motion.js` for player and enemy animation.
+The simulation runs at 60 Hz. Each hero has 16 full-body run poses, 16 running fire poses, eight turns, eight braking poses and eight frames of an idle gesture. The animation follows distance traveled. Lucien and Josette have full-body runs and jumps for each loadout. Marcel and Camille combine separate upper and lower poses for special pickups. The final scene above the city follows two lift stages. Vertical velocity selects nine airborne poses. See `js/motion.js` for player and enemy animation.
 
 - On Montmartre, jump to the striped awning and look for the extra civilian. The market carts roll when struck.
 - In the Métro, listen for the two bells. Jump from a crate to catch the train roof. The rail car repeats that rhythm before a rush.
@@ -98,7 +98,7 @@ node liberation/tools/check-motion.mjs
 node liberation/tools/standalone.cjs /tmp/Liberation.html
 ```
 
-The motion check runs without a browser on Node 22+. It covers both characters, stride, crouching, jumps with and without fire, ledge grace, queued landings, sentry reactions, moving roofs, the pier transitions, all seven shortcut crossings, postcard collection, co-op rewards, save migration and ranking. The native adapter uses the same motion, stage and sprite modules.
+The motion check runs without a browser on Node 22+. It covers the four characters, stride, crouching, jumps with and without fire, ledge grace, queued landings, sentry reactions, moving roofs, the pier transitions, all seven shortcut crossings, postcard collection, co-op rewards, save migration and ranking. The native adapter uses the same motion, stage and sprite modules.
 
 ### Redrawing the motion and scenery sheets
 

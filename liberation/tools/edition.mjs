@@ -81,13 +81,18 @@ for(const ch of ['lucien','josette']){
 }
 if(process.argv.includes('--generate')){
  const {generate}=await import('./nb.mjs');
- const queue=jobs.filter(j=>process.argv.length===3||process.argv.includes(j.name));
- async function work(){
+ // Complete character references before the action sheets that depend on them.
+ const dependent=j=>j.name==='marcel'||j.name==='camille';
+ const requested=jobs.filter(j=>process.argv.length===3||process.argv.includes(j.name));
+ const missingRefs=new Set(requested.filter(j=>dependent(j)&&!fs.existsSync(dir+j.name+'.png')).map(j=>j.refs[1]));
+ async function work(queue){
    while(queue.length){
      const j=queue.shift(),file=dir+j.name+'.png';if(fs.existsSync(file))continue;
      try{await generate(file,j.prompt,j.refs,j);console.log(j.name)}
      catch(e){console.error(j.name,e.message.split(' ')[0]);process.exitCode=1}
    }
  }
- await Promise.all(Array.from({length:4},work));
+ const source=jobs.filter(j=>!dependent(j)&&(requested.includes(j)||missingRefs.has(dir+j.name+'.png')));
+ const actions=requested.filter(dependent);
+ for(const queue of [source,actions])await Promise.all(Array.from({length:4},()=>work(queue)));
 }
