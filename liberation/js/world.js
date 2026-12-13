@@ -1,10 +1,14 @@
 // Shared world state and helpers. Every module reads and writes the one G object.
 export const W = 480, H = 270, GROUND = 236, GRAV = 0.3;
+let stored;
+try { stored = JSON.parse(localStorage.getItem('liberation.hi')); } catch {}
 export const G = {
+  selected: 0, album: { open: Math.max(0, Math.min(6, stored?.open | 0)), cards: (stored?.cards | 0) & 127,
+    best: Array.isArray(stored?.best) ? stored.best : [] },
   ctx: null, cam: { x: 0, y: 0 }, frame: 0, hitstop: 0, quake: 0,
   players: [], ents: [], pendingBlasts: [], bullets: [], parts: [], popups: [], props: [], spawns: [],
   mission: null, mi: 0, state: 'play', boss: null, lockX: null, banner: null, flash: 0,
-  hiscore: +(localStorage.getItem('liberation.hi') || 0), stats: { rescued: 0, kills: 0 },
+  hiscore: Number(stored?.score ?? stored) || 0, stats: { rescued: 0, kills: 0 },
 };
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const pick = a => a[Math.floor(Math.random() * a.length)];

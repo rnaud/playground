@@ -1,19 +1,20 @@
-// LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, three missions, Montmartre to the Seine.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=11';
-import { loadAll, spr } from './assets.js?v=11';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=11';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=11';
-import { TYPES } from './types.js?v=11';
-import { updateParts, drawParts, shadow } from './fx.js?v=11';
-import { updateProps, drawProps } from './props.js?v=11';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=11';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=11';
-import './enemies.js?v=11';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=12';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=11';
-import { drawTextC } from './font.js?v=11';
-import { prepareStage, tickStage, drawStage } from './stage.js?v=12';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=11';
+// LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, seven missions, Montmartre to the Eiffel Tower.
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=13';
+import { loadAll, spr } from './assets.js?v=13';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=13';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=13';
+import { TYPES } from './types.js?v=13';
+import { updateParts, drawParts, shadow } from './fx.js?v=13';
+import { updateProps, drawProps } from './props.js?v=13';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=13';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=13';
+import './enemies.js?v=13';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=13';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=13';
+import { drawTextC } from './font.js?v=13';
+import { prepareStage, tickStage, drawStage } from './stage.js?v=13';
+import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=13';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=13';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.
@@ -32,9 +33,9 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
-const SHEETS = ['street', 'motion', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
+const SHEETS = ['encore', 'cast', 'city', 'street', 'motion', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
   'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'boom2', 'smoke', 'dust', 'impact', 'muzzle'];
-const IMAGES = ['bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
+const IMAGES = ['roofs', 'yard', 'vault', 'tour', 'cellar', 'bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
 
 let mode = 'title', titleT = 0, paused = false;
 // Preserve press edges through impact freezes. Held inputs still come from the latest poll.
@@ -45,13 +46,13 @@ function discardPresses() {
 }
 const T = { clear: 0, tally: 0, over: 0, cont: 0, win: 0 };
 
-function saveHi() { const best = Math.max(...G.players.map(p => p.score)); if (best > G.hiscore) { G.hiscore = best; localStorage.setItem('liberation.hi', best); } }
+function saveHi() { saveAlbum(); }
 
 function startGame(two) {
   initAudio(); mode = 'game'; setP2(two);
   G.players = [newPlayer(0, 60)]; if (two) G.players.push(newPlayer(1, 90));
   G.stats = { rescued: 0, kills: 0 };
-  startMission(0);
+  startMission(G.selected);
   voice(two ? 'josette' : 'lucien');
 }
 function startMission(i) {
@@ -61,10 +62,11 @@ function startMission(i) {
   const m = MISSIONS[i];
   G.banner = { text: m.name, sub: m.sub, t: 0 }; G.mstart = { ...G.stats };
   for (const p of G.players) Object.assign(p, { x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, moving: false, crouch: false, grace: 0, land: 0, brake: 0, turn: 0, exitT: 0, downShot: 0, meleeT: 0, throwT: 0, shootT: 0, fireCd: 0 });
-  music(['m1', 'm2', 'm3'][i]); setRoom(!!m.dark); G.missionT = 0;
+  music(['m1', 'm2', 'm3'][m.sound ?? i]); setRoom(!!m.dark); G.missionT = 0;
 }
 G.onExtraLife = () => sfx.coin();
 G.onBossDown = () => {
+  finishMission(MISSIONS.length);
   if (G.mi === MISSIONS.length - 1) { G.state = 'win'; T.win = 0; music('win'); voice('win'); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
   else { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
 };
@@ -89,12 +91,15 @@ function update() {
   if (sys.mute) { sys.mute = false; toggleMute(); }
   if (mode === 'title') {
     titleT++; music('title');
+    const move = Number(IN[0].hit.right) - Number(IN[0].hit.left);
+    if (move && G.album.open) G.selected = (G.selected + move + G.album.open + 1) % (G.album.open + 1);
     if (titleT > 20 && IN[1].hit.start) startGame(true);
     else if (titleT > 20 && (IN[0].hit.start || IN[0].hit.fire || IN[0].hit.jump)) startGame(false);
     return;
   }
   if (sys.pause) { sys.pause = false; if (G.state === 'play') paused = !paused; }
   if (paused) { discardPresses(); return; }
+  if (G.stage.room) { roomStep(); return; }
   if (G.hitstop > 0) {
     for (const p of G.players) if (!p.dead && !p.out)
       for (const a of ['jump', 'bomb', 'fire']) if (IN[p.id].hit[a]) frozenPresses[p.id][a] = true;
@@ -111,13 +116,14 @@ function update() {
   if (G.state === 'over') {
     T.over++; if (T.cont > 0) T.cont--; if (T.over === 150) voice('cont');
     if (T.over > 40 && T.cont > 0 && anyFire) { // insert coin: back in, score reset
+      G.stage.continues = (G.stage.continues || 0) + 1;
       G.state = 'play';
       for (const p of G.players) Object.assign(p, { out: false, lives: 3, score: 0, dead: 0, x: G.cam.x + 70 + p.id * 30, y: -30, vy: 0, inv: 150, bombs: 10, weapon: 'smg' });
-      music(G.boss ? 'boss' : ['m1', 'm2', 'm3'][G.mi]);
+      music(G.boss ? 'boss' : ['m1', 'm2', 'm3'][G.mission.sound ?? G.mi]);
     } else if (T.cont <= 0 && T.over > 120) { mode = 'title'; titleT = 0; }
     return;
   }
-  if (G.state === 'clear') { if (++T.clear > 112 || (T.clear > 24 && anyFire)) { G.state = 'tally'; T.tally = 0; const st = G.mstart; const bonus = (G.stats.rescued - st.rescued) * 500 + (G.stats.kills - st.kills) * 50; for (const p of G.players) if (!p.out) addScore(p, bonus); } }
+  if (G.state === 'clear') { if (++T.clear > 112 || (T.clear > 24 && anyFire)) { G.state = 'tally'; T.tally = 0; const st = G.mstart; const bonus = (G.stats.rescued - st.rescued) * 500 + (G.stats.kills - st.kills) * 50; for (const p of G.players) if (!p.out) addScore(p, bonus); saveHi(); } }
   if (G.state === 'tally') { T.tally++; if (anyFire) { if (T.tally > 100) startMission(G.mi + 1); else T.tally = 145; } return; }
   if (G.state === 'win') { T.win++; if (T.win > 300 && anyFire) { mode = 'title'; titleT = 0; stopMusic(); } }
 
@@ -125,8 +131,10 @@ function update() {
   if (G.state === 'play' && ++G.missionT === 150) voice('go');
   while (G.spawns.length && G.spawns[0].at <= G.cam.x) spawn(G.spawns.shift());
   // a mission without a boss ends when its locked final wave is gone
-  if (G.state === 'play' && G.mission.final === 'wave' && G.lockX != null && !G.spawns.length && !G.ents.some(e => TYPES[e.k]?.enemy && !e.dying)) { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
+  if (G.state === 'play' && G.mission.final === 'wave' && G.lockX != null && !G.spawns.length && !G.ents.some(e => TYPES[e.k]?.enemy && !e.dying)) G.onBossDown();
 
+  updateDoor();
+  if (G.stage.room) return;
   tickStage(T.win);
   for (const p of G.players) updatePlayer(p);
   for (const e of G.ents) {
@@ -162,7 +170,12 @@ function render() {
   if (lit) { nctx.setTransform(1, 0, 0, 1, 0, 0); nctx.globalAlpha = 1; nctx.fillStyle = '#8080ff'; nctx.fillRect(0, 0, W, H); ui.clearRect(0, 0, W, H); }
   if (mode === 'title') { G.ctx = ui; drawTitle(titleT); G.ctx = world; if (lit) present(actx.canvas, nctx.canvas, ui.canvas, 'unlit'); return; }
   G.ctx = world;
-  drawBackground(); drawStage();
+  if (G.stage.room) {
+    drawRoom(); G.ctx = ui; roomLabels(ui);
+    if (lit) present(actx.canvas,nctx.canvas,ui.canvas,'day');
+    return;
+  }
+  drawBackground(); drawStage(); drawDoor();
   drawProps(true);
   drawParts(false);
   drawShadows();
@@ -175,7 +188,7 @@ function render() {
   if (G.state === 'win' && T.win > 60 && !G.stage.crowd.length) { const rise = Math.min(1, (T.win - 60) / 90); spr('items', 3, G.cam.x + W / 2 + 40, GROUND - 40 * rise + 10, false); }
   G.ctx = ui;
   if (!G.reduced && G.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.18 * G.flash})`; ctx.fillRect(0, 0, W, H); }
-  drawHUD(T.clear);
+  drawHUD(T.clear); doorLabel(ui);
   if (G.state === 'tally') drawTally(T.tally, G.mission, MISSIONS[G.mi + 1]?.name);
   if (G.state === 'over') drawOver(T.over, T.cont);
   if (G.state === 'win') drawEnding(T.win);
@@ -197,7 +210,7 @@ function loop(t) {
 window.__lib = {
   G, get players() { return G.players; }, get ents() { return G.ents; }, get cam() { return G.cam; }, get state() { return G.state; }, get mode() { return mode; },
   start(two = false) { startGame(two); }, mission(i) { startMission(i); },
-  warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
+  warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'walker' || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
   god() { for (const p of G.players) { p.god = true; p.inv = 0; } },
   get p2() { return p2Joined; }, speed: 1, get lit() { return lit; }, lights: () => lightCount(), scene: null, audio: () => audioState(),
   record(ms) { return new Promise(ok => { const r = new MediaRecorder(tapMix()), ch = []; r.ondataavailable = e => ch.push(e.data); r.onstop = () => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(new Blob(ch, { type: r.mimeType })); }; r.start(); setTimeout(() => r.stop(), ms); }); },

@@ -1,9 +1,9 @@
-// Three missions: the streets of Montmartre, a Métro line under the city, and the quays of the Seine.
+import { districts } from './districts.js?v=13';
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop } from './world.js?v=11';
-import { IMG } from './assets.js?v=11';
-import { makeProp } from './props.js?v=11';
-import { sfx, music, voice } from './audio.js?v=11';
+import { G, W, GROUND, rnd, propTop } from './world.js?v=13';
+import { IMG } from './assets.js?v=13';
+import { makeProp } from './props.js?v=13';
+import { sfx, music, voice } from './audio.js?v=13';
 
 export const MISSIONS = [
   {
@@ -16,11 +16,11 @@ export const MISSIONS = [
     ],
     spawns: S => {
       S(0, 'soldier', 440, { gag: 'eat' }); S(0, 'soldier', 470, { gag: 'nap' }); S(0, 'hostage', 640, { drop: 'medal' });
-      S(200, 'soldier', 780, { gag: 'eat' }); S(200, 'soldier', 820, { onTop: true }); S(220, 'soldier', 800, { enter: true, delay: 30 });
+      S(200, 'soldier', 780, { gag: 'smoke' }); S(200, 'soldier', 820, { onTop: true }); S(220, 'soldier', 800, { enter: true, delay: 30 });
       S(415, 'hostage', 936, { drop: 'heavy', route: true }); S(450, 'officer', 1000); S(450, 'soldier', 1060, { nade: true }); S(480, 'soldier', 1120, { enter: true, delay: 40 });
       S(700, 'sidecar', 1300); S(760, 'hostage', 1290, { drop: 'shotgun' });
       S(1050, 'mg', 1572); S(1050, 'soldier', 1640, { gag: 'nap' }); S(1100, 'soldier', 1660, { enter: true, delay: 60 });
-      S(1380, 'traction', 1720); S(1400, 'soldier', 1900, { gag: 'eat' }); S(1400, 'soldier', 1960, { enter: true, delay: 40, nade: true });
+      S(1380, 'traction', 1720); S(1400, 'soldier', 1900, { gag: 'argue', partner:1 }); S(1400, 'soldier', 1960, { gag:'argue', partner:-1, nade: true });
       S(1650, 'truck', 0, { troops: 3 }); S(1700, 'hostage', 2200, { drop: 'bombs' });
       S(1950, 'soldier', 2380, { onTop: true }); S(1950, 'soldier', 2500, { gag: 'nap' }); S(2000, 'sidecar', 0);
       S(2250, 'soldier', 2700, { onTop: true, nade: true }); S(2250, 'soldier', 2690, { onTop: true, top: 'low' }); S(2300, 'officer', 2820);
@@ -74,6 +74,7 @@ export const MISSIONS = [
       S(4300 - W, 'tank', 4300 + 140);
     },
   },
+  ...districts,
 ];
 
 export function buildMission(i) {
@@ -91,17 +92,21 @@ export function spawn(s) {
   if (s.lock) G.lockX = cam.x;
   if (s.type === 'sidecar') { G.ents.push({ k: 'sidecar', x: cam.x + W + 70, y: GROUND + 2, hp: 12, t: 0, cd: 70, delay: s.delay || 0 }); sfx.engine(); return; }
   if (s.type === 'truck') { G.ents.push({ k: 'truck', x: cam.x + W + 100, y: GROUND + 2, hp: 30, t: 0, st: 'enter', troops: s.troops || 3, dropped: 0, stopX: cam.x + W - 110 }); return; }
-  if (s.type === 'tank' || s.type === 'draisine') {
-    const b = s.type === 'tank'
+  if (s.type === 'walker' || s.type === 'tank' || s.type === 'draisine') {
+    const b = s.type === 'walker' ? { k:'walker', x:s.x, y:GROUND, hp:235, max:235, phase:0 } : s.type === 'tank'
       ? { k: 'tank', x: s.x, y: GROUND + 2, hp: 320, max: 320 }
-      : { k: 'draisine', x: s.x, y: GROUND + 2, hp: 260, max: 260 };
+      : { k: 'draisine', x: s.x, y: GROUND + 2, hp: G.mi === 1 ? 190 : 230, max: G.mi === 1 ? 190 : 230 };
     Object.assign(b, { t: 0, st: 'enter', cd: 90, flash: 0, anim: 0 });
     G.lockX = cam.x; G.boss = b; G.ents.push(b); sfx.alarm(); music('boss'); voice('danger');
-    G.banner = { text: 'DANGER!', sub: s.type === 'tank' ? 'CHAR LOURD' : 'DRAISINE BLINDEE', t: 0, warn: true };
+    G.banner = { text: 'DANGER!', sub: s.type === 'walker' ? 'LE LEVIATHAN' : s.type === 'tank' ? 'CHAR LOURD' : G.mi===4 ? 'LA LOCOMOTIVE' : 'DRAISINE BLINDEE', t: 0, warn: true };
     return;
   }
   const e = { k: s.type, x: s.x, y: GROUND, vx: 0, vy: 0, t: 0, st: 'idle', hp: 1, face: -1, cd: rnd(30, 90), flash: 0, delay: s.delay || 0, anim: rnd(0, 60) | 0, nade: !!s.nade };
-  if (s.gag) { e.st = 'gag'; e.gag = s.gag; }
+  if (s.parachute) {
+    Object.assign(e,{st:'drop',y:-30, drift:s.drift || 0, landing:s.x});
+    if(s.lock) { sfx.alarm(); G.banner={text:'PARACHUTISTES !',t:0,small:true}; }
+  }
+  if (s.gag) { e.st = 'gag'; e.partner = s.partner; e.gag = s.gag; }
   if (s.enter) { e.x = cam.x + W + 20 + (s.x - cam.x - W) * 0.2; e.st = 'advance'; e.targetX = s.x; }
   if (s.onTop) { const tops = G.props.filter(p => p.tops && s.x > p.x0 && s.x < p.x1).flatMap(p => p.tops).sort((a, b) => a - b); e.y = (s.top === 'low' ? tops[1] : tops[0]) ?? GROUND; e.perch = e.y < GROUND; }
   if (s.type === 'officer') e.hp = 3;
@@ -123,6 +128,15 @@ export function drawBackground(m = G.mission, camX = G.cam.x) {
   ctx.fillStyle = m.dark ? '#120e12' : '#2a1a30'; ctx.fillRect(0, 0, W, H);
   if (m.far) tileLayer(ctx, IMG[m.far], 0.12, -6);
   for (const [name] of m.mid) { const img = IMG[name]; tileLayer(ctx, img, m.midPar, H - 70 + 8 - img.height); }
+  if (m.panorama) {
+    const img = IMG[m.panorama];
+    // Let the tower settle at center for the finale. Keep the floor locked to play speed.
+    const dx = Math.round((img.width-W) * (m.panorama === 'tour' ? .5 : 1) * camX / (m.end-W));
+    ctx.drawImage(img, dx,0,W,210,0,0,W,210);
+    for (let x = -Math.round(camX % img.width); x < W; x += img.width)
+      ctx.drawImage(img,0,210,img.width,60,x,210,img.width,60);
+    G.cam.x = cx; return;
+  }
   const g = IMG[m.ground]; tileLayer(ctx, g, 1, H - g.height);
   if (m.dark) { // tunnel gloom at the top of the screen
     const gr = ctx.createLinearGradient(0, 0, 0, 60); gr.addColorStop(0, 'rgba(10,6,10,0.85)'); gr.addColorStop(1, 'rgba(10,6,10,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, 60);

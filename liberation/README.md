@@ -1,6 +1,6 @@
 # Libération — Paris 1944
 
-An original run-and-gun arcade game: two Resistance fighters, Lucien and Josette, fight across Paris in August 1944 in three missions. **Montmartre** has sleeping and eating sentries, scaffolding snipers, cars and fuel drums that explode, sidecars, and trucks full of troops. **Le Métro** ends with an armoured rail car. **La Seine** ends with a heavy tank. The original art was generated with **Nano Banana 3** (`gemini-nano-banana-3`) and then turned into pixel-art sprites by a small pipeline.
+Lucien and Josette fight across Paris in August 1944 in seven original run-and-gun missions. Start in Montmartre, cross the Métro and the Seine, jump across the rooftops of Belleville, ride a train through the rail yard and explore the underground vaults. The last stand takes place beneath the Eiffel Tower. The campaign uses Nano Banana 3 pixel art.
 
 Controls:
 - **Player 1:** arrows to move, `Z`/`J` fire, `X`/`K`/Space jump, `C`/`L` Molotov.
@@ -8,6 +8,12 @@ Controls:
 - **Both players:** Up aims high. Down crouches, and fires downward in the air. Firing at a soldier who is close swings the baguette. Jump onto the Traction car to drive it: it has a mounted gun, and it runs soldiers over. Down+Jump gets out.
 - **Pickups:** crates give the heavy MG (H), shotgun (S), bazooka (R) and more Molotovs (M).
 - **Other:** `P` pauses and `M` mutes. Two gamepads work, and touch devices get on-screen controls.
+
+## The postcard album
+
+Find the blue door in each district. Stand at street level on foot and hold Up without firing. Both players enter the hideout together. Jump onto the central platform and take the postcard. Walk off either side to resume the street encounter. You can retry if you leave empty-handed. Each mission awards the finder 2,000 points and each active player two extra throws once per visit to the district.
+
+Completing a mission unlocks the next one. Use left and right on the title screen to replay any unlocked mission. The local save remembers your highest score, postcard collection and best rank in each district. It accepts legacy numeric high scores. Rank B requires at least half the rescues. Rank A requires all rescues, or half plus the postcard. For S, rescue everyone and collect the card without using a continue.
 
 ## Sprite pipeline
 
@@ -59,13 +65,14 @@ The code is split into modules in `js/`:
 
 `tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()`, `speed`, `audio()`, `record(ms)` (records the final mix), `lit`, `lights()` (lights this frame), `scene` (force `'unlit'`, `'day'`, `'metro'` or `'dusk'`) and the game state. Raw generated audio goes in `art/audio`, which is not committed.
 
-## Motion and mission update (v11)
+## Movement and campaign (v13)
 
-The simulation still runs at 60 Hz. The game now draws the existing upper-body art over an articulated lower body during locomotion. The legs have their own pixel art and normal maps. The two layers meet at the belt. See `js/motion.js` for the crop and anchor offsets. Movement drives the 16-pose run and 8-pose crouch cycles. Vertical velocity selects nine airborne poses. Forward and upward fire preserve the arc. The diving shot and special actions retain their authored full-body art.
+The simulation runs at 60 Hz. Each hero has 16 full-body run poses, 16 running fire poses, eight turns, eight braking poses and eight frames of an idle gesture. The animation follows distance traveled. Alternate loadouts use layered art with separate shoulder and foot motion. Vertical velocity selects nine airborne poses. See `js/motion.js` for player and enemy animation.
 
 - On Montmartre, jump to the striped awning and look for the extra civilian. The market carts roll when struck.
 - In the Métro, listen for the two bells. Jump from a crate to catch the train roof. The rail car repeats that rhythm before a rush.
 - Along the Seine, watch the barge, try the upper route and watch the piers fall away during the last encounter.
+- In Belleville, watch for moving platforms and parachutes. The yard brings a steam locomotive. In the vaults, watch the pontoons. On the Champ de Mars, the walker takes double damage when it stops to vent.
 - Each mission has a high rescue that extends a path. The tally shows the rescue total. Press fire to skip counting, then again for the next mission.
 - Use `?calm` to suppress camera shake and screen flashes. The web build also honors the system reduced motion setting.
 
@@ -77,7 +84,7 @@ node liberation/tools/check-motion.mjs
 node liberation/tools/standalone.cjs /tmp/Liberation.html
 ```
 
-The motion check runs without a browser on Node 22+. It covers both characters, stride, crouching, jumps with and without fire, ledge grace, queued landings, sentry reactions, moving roofs and the two pier transitions. The native adapter uses the same motion, stage and sprite modules.
+The motion check runs without a browser on Node 22+. It covers both characters, stride, crouching, jumps with and without fire, ledge grace, queued landings, sentry reactions, moving roofs, the pier transitions, all seven shortcut crossings, postcard collection, co-op rewards, save migration and ranking. The native adapter uses the same motion, stage and sprite modules.
 
 ### Redrawing the motion and scenery sheets
 
@@ -91,3 +98,9 @@ node tools/pack-redraw.mjs --normals
 ```
 
 Raw results stay in the ignored `art/raw/redraw/` directory. For an offline repack with the complete cache, omit both flags. To change a pose sheet, move its cached image and the corresponding atlas normal map out of that directory first. Review the regenerated frames in motion, especially the belt seam, boots and landing height.
+
+### Campaign art
+
+The four additional districts are defined in `js/districts.js`. Street activity and damage live in `js/streetlife.js`. The album, room and scoring rules live in `js/album.js`.
+
+From `liberation/`, run `node tools/campaign.mjs --generate` and then `node tools/pack-campaign.mjs --normals` to request missing campaign art from Nano Banana 3. A fresh cache uses 22 image requests and three normal maps. Both flags can incur charges. The animation guide images use the current hero and motion atlases. The second script keys and packs the results into the cast, city and encore sheets and the five scene images. Raw inputs stay in `art/raw/campaign/`. The cached images can be repacked offline without the flags. Recheck cell boundaries after regenerating any sheet.

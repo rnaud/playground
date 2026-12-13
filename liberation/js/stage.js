@@ -1,13 +1,15 @@
 // Moving scenery and optional high paths. All timing belongs to the simulation.
-import { G, W, GROUND, popup, nearestPlayer } from './world.js?v=11';
-import { body } from './motion.js?v=11';
-import { spr } from './assets.js?v=11';
-import { makeProp, breakProp } from './props.js?v=11';
-import { sfx } from './audio.js?v=11';
-import { debris, sparks, smoke, wreckage } from './fx.js?v=11';
+import { G, W, GROUND, popup, nearestPlayer } from './world.js?v=13';
+import { populate, streetStep, drawLife } from './streetlife.js?v=13';
+import { body } from './motion.js?v=13';
+import { spr } from './assets.js?v=13';
+import { makeProp, breakProp } from './props.js?v=13';
+import { sfx } from './audio.js?v=13';
+import { debris, sparks, smoke, wreckage } from './fx.js?v=13';
 
 export function prepareStage() {
   G.stage = { crossings: [80, 1010, 1990], trains: [], rescued: false, crowd: [] };
+  populate(G.stage);
   G.stage.total = G.spawns.filter(s => s.type === 'hostage').length;
 }
 function shift(p, dx) { p.x += dx; p.x0 += dx; p.x1 += dx; }
@@ -16,13 +18,13 @@ export function openRoute(x) {
   const start = G.props.find(p => p.x === x && p.tops);
   if (!start) return;
   G.stage.rescued = true;
-  const bridge = makeProp(['awning','walk','pier'][G.mi], x);
+  const bridge = makeProp(['awning','walk','pier','awning','walk','pier','awning'][G.mi], x);
   // Join the artwork edge to edge. Span the collision inset so a running
   // player can cross the seam without dropping through it.
   shift(bridge, (start.w + bridge.w) / 2);
   bridge.x0 = start.x1 - 1;
   G.props.push(bridge);
-  popup(x + 72, bridge.top - 15, ['AU CAFE !','PASSERELLE !','SUR LE QUAI !'][G.mi], '#ffdf85');
+  popup(x + 72, bridge.top - 15, ({awning:'AU CAFE !', walk:'PASSERELLE !', pier:'SUR LE QUAI !'})[bridge.n], '#ffdf85');
   sparks(x + 80, bridge.top, 8, '#f5c166');
   sfx.bell();
 }
@@ -62,8 +64,9 @@ export function breakPier() {
 }
 export function tickStage(winTime) {
   const stage = G.stage;
-  if (G.mi === 1) metro(stage);
-  if (G.state === 'play' && !G.boss && G.missionT % 270 === 85) sfx.street(G.mi);
+  streetStep(stage);
+  if (G.mi === 1 || G.mi === 4) metro(stage);
+  if (G.state === 'play' && !G.boss && G.missionT % 270 === 85) sfx.street(G.mission.sound ?? G.mi);
   if (G.mi === 2 && !G.boss && G.state !== 'win' && G.frame % 14 === 0) {
     const boat = boatX();
     if (boat > -80 && boat < 550) smoke(G.cam.x + boat + 14, 131, .26, true);
@@ -99,6 +102,7 @@ export function tickStage(winTime) {
 const boatX = () => 620 - (G.missionT * .33 + G.cam.x * .22) % 770;
 export function drawStage() {
   const c = G.ctx, stage = G.stage;
+  drawLife(stage);
   for (const tr of stage.trains) {
     if (tr.age < 45) {
       if (tr.age % 14 < 7) { c.mode = 'emit'; c.fillStyle = '#ffb54d'; c.fillRect(2, 142, 4, 12); c.mode = 'skip'; }

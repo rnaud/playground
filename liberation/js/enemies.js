@@ -1,20 +1,20 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
-// sidecars and trucks bring more of them; two bosses: the Métro rail car and the tank at the Seine.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=11';
-import { openRoute, breakPier } from './stage.js?v=12';
-import { body, march, windup } from './motion.js?v=11';
-import { S, spr } from './assets.js?v=11';
-import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=11';
-import { sfx, stopMusic, voice } from './audio.js?v=11';
-import { TYPES } from './types.js?v=11';
-import { bullet, blast } from './combat.js?v=11';
-import { playerBox, hitPlayer } from './player.js?v=11';
-import { makeProp } from './props.js?v=11';
+// sidecars and trucks bring more of them; the bosses include two rail vehicles, a tank and the steam walker.
+import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=13';
+import { openRoute, breakPier } from './stage.js?v=13';
+import { body, march, windup } from './motion.js?v=13';
+import { S, spr } from './assets.js?v=13';
+import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=13';
+import { sfx, stopMusic, voice } from './audio.js?v=13';
+import { TYPES } from './types.js?v=13';
+import { bullet, blast } from './combat.js?v=13';
+import { playerBox, hitPlayer } from './player.js?v=13';
+import { makeProp } from './props.js?v=13';
 
 // Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
 export const LANE = GROUND - 42;
-export const fireBudget = () => 3 + G.mi + (G.players.filter(p => p.active && !p.out).length > 1 ? 2 : 0);
+export const fireBudget = () => 3 + Math.min(2,G.mi) + (G.players.filter(p => p.active && !p.out).length > 1 ? 2 : 0);
 const liveShots = () => G.bullets.reduce((n, b) => n + (!b.mine && !b.shell ? 1 : 0), 0);
 export const canFire = (extra = 0) => liveShots() + extra < fireBudget();
 // no point-blank shots from foot soldiers or vehicles: up close you get the chance to swing the baguette instead
@@ -38,7 +38,12 @@ function killSoldier(e, dir, how, by) {
   const pts = e.k === 'officer' ? 500 : e.k === 'mg' ? 800 : how === 'melee' ? 300 : e.burnt ? 200 : 100;
   addScore(by, pts, e.x, e.y - 60); sfx.yelp();
   // a dead officer sends nearby troops running
-  if (e.k === 'officer') for (const o of G.ents) if (o.k === 'soldier' && !o.dying && Math.abs(o.x - e.x) < 220 && Math.random() < 0.7) { o.st = 'panic'; o.t = 0; o.pdir = Math.sign(o.x - (by ? by.x : e.x)) || 1; }
+  if (e.k === 'officer') for (const o of G.ents) if (o.k === 'soldier' && !o.dying && Math.abs(o.x - e.x) < 220 && Math.random() < 0.7) { o.st = 'surrender'; o.t = 0; o.passive = true; o.pdir = Math.sign(o.x - (by ? by.x : e.x)) || 1; }
+  // Nearby troops lose their footing briefly without delaying a committed attack.
+  for (const o of G.ents) if (o.k === 'soldier' && o.st === 'advance' && !o.dying &&
+    !o.stumbled && Math.abs(o.x - e.x)<94) {
+    o.st = 'trip'; o.stumbled = true; o.t = 0;
+  }
   // wake everyone near a commotion
   alertNear(e.x, 150);
 }
@@ -78,14 +83,32 @@ TYPES.soldier = {
     e.t++; e.anim++; if (e.flash > 0) e.flash--;
     if (e.delay > 0) { e.delay--; return; }
     if (e.dying) return stepDying(e);
+    if(e.st==='drop'){
+      e.x=e.landing+Math.sin(e.t/24+e.drift)*20;
+      e.y+=1.9;
+      if(e.y>=GROUND){
+        e.y=GROUND; e.st='trip'; e.t=0; e.targetX=e.x-52; dust(e.x,e.y,6); sfx.land();
+      }
+      return;
+    }
     soldierGravity(e);
     const P = nearestPlayer(e.x, e.y), on = onScreen(e.x, 0);
     if (G.state === 'win' && e.st !== 'panic') { e.st = 'panic'; e.t = 0; }
     if (!P) return;
     const dx = P.x - e.x, adx = Math.abs(dx);
-    if (e.st !== 'panic' && e.st !== 'gag') e.face = dx < 0 ? -1 : 1;
+    if (e.st !== 'panic' && e.st !== 'gag' && e.st !== 'surrender') e.face = dx < 0 ? -1 : 1;
     switch (e.st) {
+      case 'trip':
+        e.x += (e.runFace || e.face) * (1-e.t/21);
+        if(e.t === 8) dust(e.x,e.y,3);
+        if(e.t >= 20){ e.st='advance'; e.t=0; }
+        break;
+      case 'surrender':
+        if(e.t===1) popup(e.x,e.y-78,'ASSEZ !','#fff2b0');
+        if(e.t>50){ e.st='panic'; e.t=0; }
+        break;
       case 'gag': // eating, napping: wakes when you get close
+        if (e.gag === 'smoke' && on && e.t%60===40) smoke(e.x-16,e.y-45,.26,true);
         if (on && (adx < 110 || G.bullets.some(b => b.mine && Math.abs(e.x - b.x) < 170))) {
           surprise(e, e.gag === 'nap' ? 11 : 0); alertNear(e.x, 120);
         }
@@ -133,7 +156,17 @@ TYPES.soldier = {
       return spr('enemy_b', e.ground ? 4 : (e.vy < 0 ? 1 : 2), e.x, e.y, fl);
     }
     switch (e.st) {
+      case 'drop':
+        spr('encore',e.y<208?'silk0':'silk1',e.x,e.y-53);
+        return spr('soldier','base',e.x,e.y,fl);
+      case 'trip': return spr('city','gags'+(8+Math.min(3,Math.floor(e.t/5))),e.x,e.y,fl);
+      case 'surrender': return spr('city','gags'+(12+Math.min(3,Math.floor(e.t/7))),e.x,e.y,fl);
       case 'gag': {
+        if(e.gag==='argue'||e.gag==='smoke'){
+          const debate=e.gag==='argue', beat=debate?8:15;
+          const index=(Math.floor((e.t+(e.partner===1?16:0))/beat)%4)+(debate?0:4);
+          return spr('city','gags'+index,e.x,e.y,debate?e.partner===1:fl);
+        }
         const n = e.gag === 'nap' ? 32 : 16;
         const dy = e.wake != null ? (e.wake % 4 < 2 ? 1 : -1) : 0;
         return spr('soldier', e.gag + (Math.floor(e.anim / n) % 2), e.x, e.y + dy, fl, { white: w });
@@ -156,7 +189,10 @@ TYPES.soldier = {
       }
       case 'throw': return windup(e, w);
       case 'panic': return march(e, true, w);
-      default: return spr('soldier', 'base', e.x, e.y, fl, { white: w });
+      default: {
+        const watch = Math.floor((e.anim+e.x)%150);
+        return spr('soldier', watch>122?'aim2':'base',e.x,e.y+(watch<46?1:0),fl,{white:w});
+      }
     }
   },
 };
@@ -223,7 +259,7 @@ TYPES.sidecar = {
   update(e) {
     if (e.delay > 0) { e.delay--; e.x = G.cam.x + W + 70; return; }
     e.t++; if (e.flash > 0) e.flash--;
-    if (e.dying) { e.dying++; if (e.dying % 8 === 0 && e.dying < 120) smoke(e.x + rnd(-20, 20), e.y - 30, 0.8); if (e.dying > 200) e.dead = true; return; }
+    if (e.dying) { e.dying++; if (e.dying % 8 === 0 && e.dying < 120) smoke(e.x + rnd(-20, 20), e.y - 30, 0.8); if (e.dying > 200 && e.x < G.cam.x-80) e.dead = true; return; }
     const tx = G.cam.x + W - 120;
     if (e.x > tx + 2) { e.x -= 2.2; if (G.frame % 10 === 0) sfx.engine(); }
     else { e.x = Math.max(G.cam.x + W / 2, Math.min(tx, e.x + Math.sin(e.t * 0.03) * 0.6)); }
@@ -235,7 +271,7 @@ TYPES.sidecar = {
   },
   draw(e) {
     if (e.delay > 0) return;
-    if (e.dying) return spr('sidecar', 'wreck', e.x, e.y, e.face > 0, { alpha: e.dying > 170 ? (200 - e.dying) / 30 : 1 });
+    if (e.dying) return spr('sidecar', 'wreck', e.x, e.y, e.face > 0);
     const key = e.burst > 0 && e.t % 6 < 3 ? 'fire' : (e.t >> 3) % 2 ? 'drive1' : 'base';
     spr('sidecar', key, e.x, e.y + ((e.t >> 2) % 2), e.face > 0, { white: e.flash > 0 && e.flash % 2 === 0 });
     if (e.warn > 0 && (e.warn >> 2) % 2) glint(e.x + (e.face || -1) * 31, e.y - 35);
@@ -276,6 +312,19 @@ function bossDeath(e, big, cx = e.x) {
 }
 function bossHurt(e, n, by) {
   if (e.dying || e.st === 'enter') return; e.hp -= n; e.flash = 4; addScore(by, 10);
+  if (e.k === 'walker') {
+    const next = e.hp <= e.max*.32 ? 2 : e.hp <= e.max*.67 ? 1 : 0;
+    while (e.phase<next) {
+      e.phase++; e.st='rest'; e.cd=102; e.ct=e.pattern=0; e.y=GROUND;
+      breakPier(); wreckage(e.x-25,GROUND-55,true);
+      boom(e.x+26,e.y-73,1.2); sfx.rumble();
+      popup(e.x-70,75,e.phase===1?'PRESSION !':'SURCHAUFFE !','#ffb654');
+    }
+  }
+  if(e.k==='draisine' && !e.phase && e.hp<=e.max*.4){
+    e.phase=1; e.st='fight'; e.cd=85; e.ct=0; e.pattern=1;
+    wreckage(e.x-32,e.y-62,true); sfx.clank(); e.dir=1;
+  }
   if (e.k === 'tank') {
     const phase = e.hp <= e.max * .33 ? 2 : e.hp <= e.max * .68 ? 1 : 0;
     while ((e.phase || 0) < phase) {
@@ -342,31 +391,101 @@ TYPES.draisine = {
     }
     e.ct = (e.ct || 0) + 1;
     if (e.st === 'rush') {
+      if (e.ct === 1) popup(e.x-85,98,'RECULE !','#ffdd92');
       if (e.ct === 1 || e.ct === 28) sfx.bell();
       if (e.ct === 45) sfx.rumble();
       if (e.ct < 45) e.x = Math.min(maxX, e.x + 2);
       else if (e.ct < 78) {
-        e.x = Math.max(minX - 40, e.x - 5);
+        e.x = Math.max(minX - (G.mi===1 ? 0 : 28), e.x - (G.mi===1 ? 3.7 : 4.5));
         if (e.ct % 3 === 0) sparks(e.x + 55, GROUND - 5, 3, '#ffc766');
       } else if (e.ct === 78) { sfx.clank(); G.quake = 6; }
       else if (e.ct > 125) e.x = Math.min(maxX, e.x + 3);
     } else {
       e.x += e.dir * (rage ? 1 : 0.6); if (e.x < minX) e.dir = 1; if (e.x > maxX) e.dir = -1;
     }
-    if (e.st === 'cannon' && e.ct === 22) { lobShell(e, e.x - 80, e.y - 95); }
+    if(e.st==='cannon' && e.ct===1)sfx.alarm();
+    if (e.st === 'cannon' && e.ct === 32) { lobShell(e, e.x - 80, e.y - 95); }
     if (e.st === 'mg' && e.ct > 20 && e.ct % 8 === 0 && e.ct < 72 && fireAt(e.x - 97, e.y - 56, -3, 0, 'draisine', LANE)) muzzle(e.x - 97, e.y - 56, 'l', false, 4);
     if (e.st === 'troops' && e.ct === 10) { for (let i = 0; i < 2; i++) G.ents.push({ k: 'soldier', enemy: true, x: e.x - 20 + i * 30, y: e.y - 120, vy: -3, vx: 0, t: 0, anim: 0, hp: 1, face: -1, st: 'advance', targetX: e.x - 140 - i * 40, cd: 30 }); }
+    if (G.mi===4 && e.t%12===0)smoke(e.x-61,e.y-107,.47,true);
     if (e.ct > 70 && e.st !== 'rush') e.st = 'fight';
     if (rage && e.t % 7 === 0) { smoke(e.x + rnd(-60, 60), e.y - rnd(80, 110), rnd(0.5, 0.9)); if (Math.random() < 0.3) sparks(e.x + rnd(-60, 60), e.y - rnd(30, 90), 3); }
-    for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 84, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram'); // only touches you once you're pinned to the screen edge
+    if (e.st==='rush' && e.ct>=45 && e.ct<78 && e.x>minX-(G.mi===1?0:28)) for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 84, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram'); // only the forward charge can hit a player
   },
   draw(e) {
-    const key = e.dying ? (e.dying > 120 ? 'wreck' : 'hurt') : e.st === 'cannon' && e.ct >= 22 && e.ct < 30 ? 'fire' : e.hp < e.max * 0.4 ? 'hurt' : 'base';
-    spr('draisine', key, e.x, e.y + ((e.t >> 3) % 2 && !e.dying ? 1 : 0), false, { white: e.flash > 2 ? 0.35 : 0, dark: e.dying > 120 && key !== 'wreck' });
+    const key = e.dying ? (e.dying > 120 ? 'wreck' : 'hurt') : e.st === 'cannon' && e.ct >= 32 && e.ct < 40 ? 'fire' : e.hp < e.max * 0.4 ? 'hurt' : 'base';
+    const railYard = G.mi===4;
+    const frame = railYard ? 'engine'+({base:0,fire:1,hurt:2,wreck:3})[key] : key;
+    spr(railYard?'encore':'draisine', frame, e.x, e.y + ((e.t >> 3) % 2 && !e.dying ? 1 : 0), false, { white: e.flash > 2 ? 0.35 : 0, dark: e.dying > 120 && key !== 'wreck' });
+    if (!e.dying && e.st === 'cannon' && e.ct < 32 && e.ct%6<4) glint(e.x-80,e.y-95);
     if (!e.dying && e.st === 'rush' && e.ct < 45 && e.ct % 12 < 7) glint(e.x - 25, e.y - 116);
     if (!e.dying && e.st === 'mg' && e.ct <= 20 && (e.ct >> 2) % 2) glint(e.x - 98, e.y - 56);
   },
   shadow: e => [e.x, 100],
+};
+
+// The eye, steam vents and stomping feet telegraph separate beats.
+// Keep the lower body in the player's lane even while the machine rears up.
+TYPES.walker = {
+  enemy:true, metal:true, boss:true, name:'LE LEVIATHAN',
+  front:e=>e.x-103,
+  box:e=>({x0:e.x-98,x1:e.x+99,y0:e.y-115,y1:e.y}),
+  hurt:(e,n,dir,how,by)=>bossHurt(e,e.st==='rest'?2*n:n,by),
+  shadow:e=>[e.x,110],
+  update(e) {
+    e.t++;
+    if (e.flash>0)e.flash--;
+    if(e.dying){
+      if(e.dying%18===0 && e.dying<115)loose('wheel',e.x,e.y-72,rnd(-4,1),-5);
+      return bossDeath(e,103);
+    }
+    const home=G.lockX+364;
+    if(e.st==='enter'){
+      e.x=Math.max(home,e.x-1.55);
+      if(e.t%24===0){sfx.rumble();dust(e.x-83,GROUND,7);G.quake=4}
+      if(e.x<=home){e.st='rest';e.ct=0;e.cd=40}
+      return;
+    }
+    if(--e.cd<=0){
+      const cycle=[['stomp','pulse','vent'],['pulse','stomp','vent','stomp'],['vent','pulse','stomp']][e.phase];
+      e.st=cycle[(e.pattern||0)%cycle.length];e.pattern=(e.pattern||0)+1;
+      e.ct=0;e.cd=196-14*e.phase;
+      sfx.alarm();
+      popup(e.x-68,90,({stomp:'SAUTE !',pulse:'A TERRE !',vent:'VAPEUR !'})[e.st],'#ffe58a');
+    }
+    e.ct++;
+    const t=e.ct;
+    if(e.st==='stomp'){
+      if(t<44)e.y=GROUND-Math.round(17*Math.sin(t*Math.PI/88));
+      else if(t<=50)e.y=GROUND-Math.round((50-t)*17/6);
+      if(t===50){
+        G.quake=8;dust(e.x-75,GROUND,10);sfx.rumble();
+        bullet({mine:false,x:e.x-95,y:GROUND-7,vx:-2.35,vy:0,src:'stomp'});
+      }
+    }else if(e.st==='pulse'){
+      if(t>=46 && t<98 && (t-46)%15===0 && fireAt(e.x-98,LANE,-2.7,0,'walker',LANE))
+        muzzle(e.x-98,LANE,'l',false,5);
+    }else if(e.st==='vent'){
+      if(t<44 && t%4===0)smoke(e.x-24,e.y-111,.54,true);
+      if(t===46)lobShell(e,e.x-64,e.y-85);
+    }
+    const target=home-e.phase*26-Math.round(18*Math.sin(e.t/58));
+    e.x+=Math.max(-.8,Math.min(.8,target-e.x));
+    if(e.phase && e.t%7===0)smoke(e.x+55,e.y-85,.6);
+    if(t===108){
+      e.st='rest'; sfx.clank(); popup(e.x-50,e.y-116,'X2 !','#ffe27a');
+      for(let i=0;i<5;i++)smoke(e.x-35+i*10,e.y-104,.65,true);
+    }
+  },
+  draw(e) {
+    const t=e.ct||0, f=e.dying>94?3:e.phase===2 || e.dying?2:(e.t>>4)%2;
+    spr('city','leviathan'+f,e.x,e.dying?GROUND:e.y,false,{white:e.flash>2 ? .36 : 0,dark:e.dying>115});
+    if(e.dying)return;
+    if(e.st==='rest' && t%10<6)glint(e.x-85,e.y-72);
+    if(e.st==='stomp' && t<50)glint(e.x-88,GROUND-10);
+    if(e.st==='pulse' && t<46)glint(e.x-97,LANE);
+    if(e.st==='vent' && t<46)glint(e.x-30,e.y-105);
+  }
 };
 
 // ---------- hostages & pickups

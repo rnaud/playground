@@ -182,7 +182,7 @@ function adventure(name,initialSave=''){
       }
       p+=n;
     }
-    assert.equal(i,paris?39:43);
+    assert.equal(i,paris?47:43);
   }
   let notes=0;
   function tick(key='',dx=0){
@@ -349,7 +349,13 @@ for(const [key,hero] of [['A','josette'],['X','lucien']]){
   for(let i=0;i<9;i++)tick(i===0?'Y':'',1);
   assert.equal(tick().bombs,9);
 }
-console.log('Libération sprite pack, both heroes, buffered jump, movement, fire and throw OK');
+for (let mi=3; mi<=6; mi++) {
+  const {tick}=adventure('Paris',JSON.stringify({score:12000,cards:127,best:['B','C','S'],open:6}));
+  for(let i=0;i<mi;i++){ tick('',1); tick(); }
+  assert.equal(tick('X').mission,mi);
+  for(let i=0;i<85;i++) tick(i%6===0?'X':'',1);
+}
+console.log('Libération sprites, both heroes, input, save selection and four new districts OK');
 
 function boardFrame(board,dt=.08,press=0,x=0,y=0){
   const data=board.frame(dt,press,x,y);

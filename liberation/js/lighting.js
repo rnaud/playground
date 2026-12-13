@@ -4,7 +4,7 @@
 //    mid-grey (a zero normal) for things that glow: fire, explosions, muzzle flashes, tracers, which then ignore the lighting)
 //  - ui: HUD and screens, composited on top unlit
 // A fragment shader lights albedo with ambient + a sun + up to 32 point lights (flashes, fire, lamps), N·L per pixel.
-import { G, W, H } from './world.js?v=11';
+import { G, W, H } from './world.js?v=13';
 
 const NORM = new WeakMap(); // colour image/canvas -> { n, f } normal images (f = mirrored: red channel inverted)
 export const register = (img, n, f) => NORM.set(img, { n, f: f || n });
@@ -138,6 +138,13 @@ function collect(scene) {
     const b = G.boss;
     if (b?.st === 'rush' && b.ct < 78) add(sx(b.x - 38), 126, 35, 180, LAMP, 1.6);
   }
+  if(G.boss?.k==='walker' && !G.boss.dying){
+    const b=G.boss;
+    add(sx(b.x-85),sy(b.y-73),24,65,RED,b.st==='rest' ? .55:1.4*flick(1));
+    if(b.phase===2)add(sx(b.x),sy(b.y-71),24,99,FIRE,1.6*flick(2));
+  }
+  if(G.mi===5) for (const p of G.props) if(p.n==='lamp')
+    add(sx(p.x),sy(p.top+18),42,145,WARM,1.4*flick(p.x));
   for (const p of G.parts) {
     if (p.t < 0) continue;
     if (p.k === 'muzzle') add(sx(p.x), sy(p.y), 24, p.big ? 110 : 80, WARM, 1.5 * (1 - p.t / (p.life + 1)));

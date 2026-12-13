@@ -1,13 +1,13 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=11';
-import { stepPose, paintHero, offset } from './motion.js?v=11';
-import { S, spr } from './assets.js?v=11';
-import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=11';
-import { sfx, voice } from './audio.js?v=11';
-import { IN } from './input.js?v=11';
-import { TYPES } from './types.js?v=11';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=11';
-import { makeProp } from './props.js?v=11';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=13';
+import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=13';
+import { S, spr } from './assets.js?v=13';
+import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=13';
+import { sfx, voice } from './audio.js?v=13';
+import { IN } from './input.js?v=13';
+import { TYPES } from './types.js?v=13';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=13';
+import { makeProp } from './props.js?v=13';
 
 const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown']); // frames with the muzzle flash painted in
 // the weapon in hand: <hero>_<weapon> sheets hold every gun-holding pose; idle breaths use the base pose, and
@@ -45,7 +45,12 @@ function wreckCar(pl) {
   G.props.push(makeProp('wreck', pl.x));
   pl.vy = -6.5; pl.ground = false; pl.inv = 100; popup(pl.x, pl.y - 70, 'EJECT!', '#ffcf5c');
 }
-const tip = (pl, key, which = 't') => { const [n, k] = sheetFor(pl, key), f = S[n].f[k]; return { x: pl.x + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y + offset(pl, stepPose(pl)) - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
+const tip = (pl, key, which = 't') => { const legs = stepPose(pl), full = fullPose(pl, legs);
+  if (full) {
+    const f = S.cast.f[full];
+    return { x: pl.x + (f.tx - f.ax) * pl.face, y: pl.y + f.ty - f.ay };
+  }
+  const [n, k] = sheetFor(pl, key), f = S[n].f[k]; return { x: pl.x + shoulder(pl, legs) * pl.face + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y + offset(pl, stepPose(pl)) - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
 
 // pick the authored frame for the current state
 export function pose(pl) {
@@ -91,7 +96,7 @@ export function updatePlayer(pl) {
   if (pl.vx) pl.face = Math.sign(pl.vx);
   if (pl.meleeT > 0 || pl.throwT > 0) pl.vx *= 0.3;
   if (pl.jumpBuffer && (pl.ground || pl.grace)) {
-    pl.jumpBuffer = pl.grace = pl.land = 0; pl.crouch = false; pl.vy = -6.6; pl.ground = false;
+    pl.jumpBuffer = pl.grace = pl.land = pl.turn = pl.brake = 0; pl.crouch = false; pl.vy = -6.6; pl.ground = false;
     sfx.jump(); dust(pl.x, pl.y, 3);
   }
   pl.vy += GRAV; if (!k.jump && pl.vy < -2.5) pl.vy += 0.25;
@@ -113,18 +118,18 @@ export function updatePlayer(pl) {
     pl.brake = 0;
     if (pl.crouch) pl.lowDistance += travel;
     else {
-      if (!moving || facing !== pl.face) { pl.distance = 0; pl.turn = 2; }
+      if (!moving || facing !== pl.face) { pl.distance = 0; pl.turn = facing !== pl.face ? 8 : 0; }
       const step = Math.floor(pl.distance / 27.2);
       pl.distance += travel;
-      if (Math.floor(pl.distance / 27.2) !== step) sfx.step(G.mi, pl.y < GROUND);
+      if (Math.floor(pl.distance / 27.2) !== step) sfx.step(G.mission?.sound ?? G.mi, pl.y < GROUND);
     }
   } else if (moving && pl.ground && !pl.crouch) {
-    pl.brake = 4; dust(pl.x, pl.y, 3);
+    pl.turn = 0; pl.brake = 8; dust(pl.x, pl.y, 3);
   }
   if (pl.downShot > 0) pl.downShot--;
   // get in the car
   for (const e of G.ents) if (!pl.exitT && e.k === 'traction' && !e.rider && !e.dead && overlap(playerBox(pl), { x0: e.x - 30, x1: e.x + 30, y0: e.y - 40, y1: e.y }) && (pl.vy > 0 || k.down)) {
-    pl.veh = e; e.rider = pl; pl.x = e.x; pl.y = e.y; pl.face = 1; sfx.engine(); voice('car'); popup(pl.x, pl.y - 70, 'EN VOITURE!', '#9fd8ff'); return;
+    pl.veh = e; e.rider = pl; e.passenger = G.stats.rescued > 0; pl.x = e.x; pl.y = e.y; pl.face = 1; sfx.engine(); voice('car'); popup(pl.x, pl.y - 70, 'EN VOITURE!', '#9fd8ff'); return;
   }
   // fire / melee
   if (pl.fireCd > 0) pl.fireCd--;
@@ -181,12 +186,21 @@ TYPES.traction = {
   update(e) { if (!e.rider) { e.t = (e.t || 0) + 1; e.vy = (e.vy || 0) + GRAV; e.y = Math.min(GROUND, e.y + e.vy); } },
   draw(e) {
     const pl = e.rider, moving = pl && pl.vx, flip = pl ? pl.face < 0 : false;
-    const key = e.hp <= 2 ? 'hurt' : (moving && (G.frame >> 3) % 2) ? 'drive1' : 'base';
-    const bob = (key === 'drive1' ? -1 : 0) + (e.bounce > 3 ? 2 : e.bounce > 0 ? -1 : 0);
+    const key = e.hp <= 5 ? 'hurt' : 'base';
+    const bob = Math.round((e.spring || 0) + (moving ? Math.sin((e.angle || 0) * 1.5) : 0));
     spr('traction_empty', key, e.x, e.y + bob, flip, { white: e.flash > 0 && e.flash % 2 === 0 });
+    // Suspension rocks the body above the two independently rotating tyres.
+    const c = G.ctx;
+    for (const axle of [-39, 36]) {
+      c.save(); c.translate(Math.round(e.x - G.cam.x + (flip ? -axle : axle)), Math.round(e.y - G.cam.y) - 10);
+      c.rotate(e.angle || 0);
+      spr('motion','wheel',G.cam.x,G.cam.y + 11,false,{sc:.92});
+      c.restore();
+    }
     if (pl) { // whoever is driving sits in the window, gun out over the bonnet
       const ctx = G.ctx, d = flip ? -1 : 1, sx = Math.round(e.x - G.cam.x), sy = Math.round(e.y - G.cam.y) + bob;
       ctx.save(); ctx.beginPath(); const wx0 = d > 0 ? sx - 30 : sx + 30 - 50; ctx.rect(wx0, sy - 46, 50, 15); ctx.clip();
+      if (e.passenger) spr('hostage', 2, e.x - d * 20, e.y - 10 + bob, flip, {sc:.62});
       spr(...sheetFor(pl, pl.shootT > 4 ? 'shoot1' : 'base'), e.x + d * 1, e.y + 4 + bob, flip, { sc: 0.75 });
       ctx.restore();
       ctx.fillStyle = '#1a1020'; ctx.fillRect(d > 0 ? sx + 8 : sx - 28, sy - 35, 20, 3); ctx.fillStyle = '#4a4650'; ctx.fillRect(d > 0 ? sx + 9 : sx - 27, sy - 34, 18, 1);
@@ -201,13 +215,16 @@ function updateCar(pl, k, hit) {
   if (hit.jump && k.down) { pl.veh = null; v.rider = null; v.x = pl.x; pl.vy = -6; pl.ground = false; pl.inv = 40; pl.exitT = 46; pl.downShot = 0; pl.crouch = false; return; }
   if (hit.jump && pl.ground) { pl.vy = -4.6; pl.ground = false; sfx.jump(); }
   pl.vy += GRAV; const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
+  v.angle = (v.angle || 0) + (pl.x - v.x) / 11;
+  v.springV = ((v.springV || 0) - .22 * (v.spring || 0) + (v.bounce === 6 ? 1.9 : 0)) * .78;
+  v.spring = (v.spring || 0) + v.springV;
   const minX = G.cam.x + 46, maxX = (G.lockX != null ? G.lockX + W - 46 : G.cam.x + W - 46); pl.x = Math.max(minX, Math.min(maxX, pl.x));
   if (G.boss && !G.boss.dying) { const fx = TYPES[G.boss.k].front(G.boss) - 42; if (pl.x > fx) pl.x = fx; }
   for (const e of G.ents) if ((e.k === 'mg' || e.k === 'truck') && !e.dying && pl.x > e.x - (e.k === 'truck' ? 124 : 70) && pl.x < e.x + 20) pl.x = e.x - (e.k === 'truck' ? 124 : 70);
   pl.ground = false; if (pl.vy >= 0 && pl.y >= GROUND) { if (prevY < GROUND - 4) { v.bounce = 7; dust(pl.x - 30, GROUND, 5); dust(pl.x + 30, GROUND, 5); sfx.land(); } pl.y = GROUND; pl.vy = 0; pl.ground = true; }
   v.x = pl.x; v.y = pl.y;
   if (pl.vx && G.frame % 14 === 0) { sfx.engine(); smoke(pl.x - pl.face * 46, pl.y - 10, 0.4, true); }
-  if (v.hp <= 2 && G.frame % 8 === 0) smoke(pl.x + pl.face * 30, pl.y - 34, 0.6);
+  if (v.hp <= 5 && G.frame % (v.hp <= 2 ? 5 : 16) === 0) smoke(pl.x + pl.face * 30, pl.y - 34, 0.6);
   // run them over
   const front = { x0: pl.x - 40, x1: pl.x + 44, y0: pl.y - 40, y1: pl.y };
   for (const e of G.ents) if (isFoe(e) && !TYPES[e.k].vehicle && !TYPES[e.k].boss && e.k !== 'mg' && overlap(front, boxOf(e))) { hurt(e, 6, pl.face, 'melee', pl); sfx.crunch(); }

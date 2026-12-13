@@ -1,6 +1,6 @@
 // The upper and lower sheets meet at the belt. Frame offsets affect paint only.
-import { S, spr } from './assets.js?v=11';
-import { G } from './world.js?v=11';
+import { S, spr } from './assets.js?v=13';
+import { G } from './world.js?v=13';
 
 export function body(sheet, key, legs, x, y, flip, hip, cut, opt = {}) {
   const dy = S.motion.f[legs].dy;
@@ -23,6 +23,21 @@ export function offset(p, legs) {
   return legs ? S.motion.f[p.ch + legs].dy + (p.crouch ? 11 : 0) : 0;
 }
 
+// One lookup controls both the rendered cel and its projected action point.
+export function fullPose(p, legs) {
+  if (!legs || p.up || p.weapon !== 'smg' || !p.ground || p.crouch || p.land) return null;
+  if (!p.shootT && (p.turn || p.brake))
+    return p.ch + 'pivot' + (p.turn ? 8 - p.turn : 16 - p.brake);
+  if (p.moving) return p.ch + (p.shootT || p.autoT>1 ? 'fire' : 'run') + (Math.floor((p.distance + 1e-6) / 3.4) % 16);
+  return null;
+}
+
+// The alternate loadouts share the foot contacts, with independent shoulder travel.
+export function shoulder(p, legs) {
+  if (!legs || p.crouch || p.up) return 0;
+  const swing = p.moving ? Math.round(2 * Math.cos(p.distance * Math.PI / 27.2)) : 0;
+  return swing - (p.shootT >= 8 ? 2 : p.shootT >= 6 ? 1 : 0);
+}
 export function paintHero(p, sheet, key, legs) {
   const flip = p.face < 0;
   const opts = { white: p.inv > 0 ? 0.23 + Math.sin(p.inv * 0.24) * 0.15 : 0 };
@@ -38,12 +53,18 @@ export function paintHero(p, sheet, key, legs) {
       spr('motion', p.ch === 'lucien' ? 'blue' : 'red', G.cam.x, G.cam.y, false, opts);
       c.restore();
     }
+    const full = fullPose(p, legs);
+    if (full) return spr('cast', full, p.x - (p.shootT>=8 ? p.face : 0), p.y, flip, opts);
     const up = key.startsWith('up');
     const hip = p.crouch ? -2 : up ? -4 : -3;
-    body(sheet, key, p.ch + legs, p.x, p.y, flip, hip, p.crouch ? 24 : 26, { ...opts, lift: p.crouch ? 11 : 0 });
+    const shift = shoulder(p, legs);
+    body(sheet, key, p.ch + legs, p.x + shift * p.face, p.y, flip, hip - shift, p.crouch ? 24 : 26, { ...opts, lift: p.crouch ? 11 : 0 });
   } else {
     const breath = !p.dead && !p.shootT && !p.throwT && !p.meleeT && G.state === 'play' && p.ground;
-    if (breath && p.weapon !== 'smg') {
+    const idle = (p.anim + p.id * 73) % (p.ch === 'lucien' ? 243 : 287);
+    if (breath && !p.up && !p.crouch && !p.moving && p.weapon === 'smg' && idle>=142 && idle<206) {
+      spr('encore', p.ch+'idle'+Math.floor((idle-142)/8), p.x, p.y, flip, opts);
+    } else if (breath && p.weapon !== 'smg') {
       // Keep the boots fixed while the shoulders rise on the inhale.
       const inhale = (p.anim + 17 * p.id) % 72 < 30;
       spr(sheet, key, p.x, p.y, flip, { ...opts, trim: S[sheet].f[key].h - 25 });

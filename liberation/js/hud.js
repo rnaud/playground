@@ -1,10 +1,10 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=11';
-import { S, IMG, ui } from './assets.js?v=11';
-import { drawText, drawTextC, textWidth } from './font.js?v=11';
-import { WEAPONS } from './player.js?v=11';
-import { TYPES } from './types.js?v=11';
-import { p2Joined } from './input.js?v=11';
+import { G, W, H } from './world.js?v=13';
+import { S, IMG, ui } from './assets.js?v=13';
+import { drawText, drawTextC, textWidth } from './font.js?v=13';
+import { WEAPONS } from './player.js?v=13';
+import { TYPES } from './types.js?v=13';
+import { p2Joined } from './input.js?v=13';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
@@ -53,7 +53,7 @@ export function drawHUD(clearTime) {
   if (b && !b.dying && b.st !== 'enter') {
     const bw = 180, x = W / 2 - bw / 2, y = H - 14; c.fillStyle = '#1a1020'; c.fillRect(x - 2, y - 2, bw + 4, 8);
     c.fillStyle = '#5a2020'; c.fillRect(x, y, bw, 4); c.fillStyle = b.hp < b.max * 0.4 && (G.frame >> 3) % 2 ? '#ffb040' : '#ff5030'; c.fillRect(x, y, Math.round(bw * b.hp / b.max), 4);
-    drawTextC(c, TYPES[b.k].name, W / 2, y - 11, '#ffcf5c');
+    drawTextC(c, b.k === 'draisine' && G.mi === 4 ? 'LA LOCOMOTIVE' : TYPES[b.k].name, W / 2, y - 11, '#ffcf5c');
   }
   if (G.banner) {
     const bn = G.banner;
@@ -77,13 +77,27 @@ export function drawTitle(t) {
   drawTextC(c, 'LIBERATION', W / 2, 8 - drop, '#ffcf5c', 4, '#1a1020');
   tricolour(W / 2 - 90, 40 - drop, 180);
   drawTextC(c, 'PARIS  1944', W / 2, 46 - drop, '#ffffff', 1, '#1a1020');
+  if (G.album.open || G.album.cards) {
+    panel(108,151,264,53);
+    const grade=G.album.best[G.selected] || '-';
+    drawTextC(c,'LEFT  MISSION '+(G.selected+1)+'  RIGHT     RANK '+grade,W/2,158,'#fff2b0');
+    for(let i=0;i<7;i++){
+      const x=129+i*32;
+      if(i===G.selected) { c.fillStyle='#ffce6b'; c.fillRect(x-1,171,31,20); c.fillStyle='#231724'; c.fillRect(x,172,29,18); }
+      if(G.album.cards & (1<<i)) ui('encore','postcards'+i,x,172,.145);
+      else drawTextC(c,String(i+1),x+14,179,i===G.selected?'#ffdf68':'#a0acba');
+    }
+  }
+  if (!G.album.open && !G.album.cards && t>80) {
+    drawTextC(c,'7 MISSIONS    FIND THE BLUE DOORS', W/2, H-68, '#ffe798');
+  }
   if (t > 40) {
     if ((t >> 5) % 2 === 0) drawTextC(c, 'PRESS 1 OR ENTER: 1 PLAYER    PRESS 2: 2 PLAYERS', W / 2, H - 52, '#ffffff', 1);
     drawTextC(c, 'P1 ARROWS  Z FIRE  X JUMP  C MOLOTOV     P2 WASD  F G H', W / 2, H - 38, '#e8e0d0', 1);
     drawTextC(c, 'UP AIMS HIGH - FIRE UP CLOSE: BAGUETTE - JUMP ON THE TRACTION TO DRIVE', W / 2, H - 27, '#9fd8ff', 1);
     drawTextC(c, 'P PAUSE   M MUTE', W / 2, H - 15, '#8a8090', 1);
   }
-  drawText(c, 'HI ' + String(G.hiscore).padStart(7, '0'), 6, H - 10, '#8a8090');
+  drawText(c, 'HI ' + String(G.hiscore).padStart(7, '0'), W - 69, H - 10, '#8a8090');
 }
 
 export function drawTally(t, m, next) {
@@ -101,6 +115,7 @@ export function drawTally(t, m, next) {
   });
   if (t > 75) drawTextC(c, 'OTAGES  ' + (G.stats.rescued - st.rescued) + ' / ' + G.stage.total, W / 2, 134, '#9fd8ff', 1);
   G.players.forEach((p, i) => { if (t > 100) drawTextC(c, (i ? '2UP ' : '1UP ') + String(p.score).padStart(7, '0'), W / 2 + (G.players.length > 1 ? (i ? 70 : -70) : 0), 150, i ? '#ff9a8a' : '#ffe27a', 1); });
+  if (t > 75) drawTextC(c, 'RANK '+G.stage.grade+(G.stage.card?'    CARTE +2000':'    CARTE MANQUEE'), W/2,169,'#ffcf5c');
   if (t > 100) drawTextC(c, next ? 'PRESS FIRE: ' + next : 'PRESS FIRE', W / 2, 190, '#ffffff', 1);
 }
 
@@ -117,7 +132,7 @@ export function drawEnding(t) {
     c.fillStyle = 'rgba(12,8,16,0.55)'; c.fillRect(0, 112, W, 60);
     const tot = G.players.reduce((a, p) => a + p.score, 0);
     drawTextC(c, 'SCORE ' + tot + '   OTAGES ' + G.stats.rescued + '   ENNEMIS ' + G.stats.kills, W / 2, 124, '#ffe27a', 1);
-    drawTextC(c, 'MERCI, CAMARADES', W / 2, 140, '#ffffff', 1);
+    drawTextC(c, 'MERCI, CAMARADES   RANK '+G.stage.grade+'   CARTES '+G.album.cards.toString(2).replace(/0/g,'').length+'/7', W / 2, 140, '#ffffff', 1);
     if (t > 300 && (t >> 5) % 2 === 0) drawTextC(c, 'PRESS FIRE', W / 2, 156, '#fff', 1);
   }
 }

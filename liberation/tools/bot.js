@@ -10,7 +10,8 @@ export function start(skill = 0.85, players = [0]) {
     s.fire = (G.frame + i * 3) % 6 < 3; s.right = true;
     // turn to face a foe behind you (a quick tap back), as a player would
     const foes = G.ents.filter(e => window.__isFoe?.(e) ?? (e.hp > 0 && !e.dying && ['soldier', 'officer', 'sidecar', 'truck', 'mg'].includes(e.k)));
-    const behind = foes.find(e => e.x < p.x - 20 && e.x > G.cam.x && !e.perch), ahead = foes.find(e => e.x > p.x);
+    // Avoid turning forever toward a soldier below a platform or behind the camera.
+    const behind = foes.find(e => e.x < p.x - 20 && e.x > G.cam.x && Math.abs(e.y-p.y)<30 && !e.perch), ahead = foes.find(e => e.x > p.x);
     if (behind && !ahead) { s.right = false; s.left = p.face > 0; }
     if (G.state !== 'play') { s.right = false; return; }
     G.dbg.frames++; G.dbg.peak = Math.max(G.dbg.peak, G.bullets.filter(b => !b.mine && !b.shell).length);

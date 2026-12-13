@@ -219,7 +219,7 @@ public class Playground : MonoBehaviour
         ("thornmeadow","Thornmeadow","Awaken the runestones"),
         ("thornmeadow-survivors","Thornmeadow Survivors","Hold out until dawn"),
         ("erosion","Erosion","Sculpt a watershed"),
-        ("liberation","Libération","Paris 1944 • Three missions"),
+        ("liberation","Libération","Paris 1944 • Seven missions"),
         ("bulwark","Bulwark","Hold the gate until dawn"),
         ("condemned","Condemned","Clear eight building sites"),
         ("undermine","Undermine","Tunnel to the vault"),
