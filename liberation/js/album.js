@@ -1,12 +1,12 @@
 // One save slot shared with the native adapter. Accept the old plain high score.
-import { G, GROUND, W, addScore, popup } from './world.js?v=16';
-import { IN } from './input.js?v=16';
-import { spr, ui, IMG } from './assets.js?v=16';
-import { drawTextC } from './font.js?v=16';
-import { shadow } from './fx.js?v=16';
-import { updatePlayer, drawPlayer } from './player.js?v=16';
-import { makeProp, drawProps } from './props.js?v=16';
-import { sfx, setRoom } from './audio.js?v=16';
+import { G, GROUND, W, addScore, popup } from './world.js?v=17';
+import { IN } from './input.js?v=17';
+import { spr, ui, IMG } from './assets.js?v=17';
+import { drawTextC } from './font.js?v=17';
+import { shadow } from './fx.js?v=17';
+import { updatePlayer, drawPlayer } from './player.js?v=17';
+import { makeProp, drawProps } from './props.js?v=17';
+import { sfx, setRoom } from './audio.js?v=17';
 
 const grades = ['C','B','A','S'];
 export function finishMission(count) {
@@ -56,7 +56,7 @@ export function roomStep() {
   r.t++;
   for(const p of G.players){
     const input=IN[p.id];
-    IN[p.id]={k:{left:input.k.left,right:input.k.right,jump:input.k.jump},hit:{jump:input.hit.jump}};
+    IN[p.id]={k:{left:input.k.left,right:input.k.right,jump:input.k.jump,down:input.k.down},hit:{jump:input.hit.jump,exit:input.hit.exit}};
     updatePlayer(p); IN[p.id]=input;
     if(!s.card && Math.abs(p.x-220)<27 && p.y<=G.props[0].top+5){
       s.card=true; r.winner=p.id; r.found=r.t; sfx.pickup();
@@ -81,7 +81,7 @@ export function roomStep() {
 export function drawRoom() {
   const s=G.stage,c=G.ctx,r=s.room;
   c.drawImage(IMG['room'+G.mi],0,0);
-  spr('city','doors2',445,GROUND);
+  entrance(441,GROUND,7,2);
   spr('pageant',['people12','crossing5','finale11','district3','district15','finale13','finale15'][G.mi],120,GROUND);
   spr('decks','board',344,GROUND,false,{sc:.78});
   c.drawImage(IMG.notes,80*(s.card?7:G.mi),0,80,36,304,147,80,36);
@@ -98,19 +98,20 @@ export function roomLabels(c) {
     const scale=.23+.42*t;
     ui('encore','postcards'+G.mi,80-99*scale,61-62*scale,scale);
   }
-  drawTextC(c,'EXIT',444,144,'#ffdd88');
+  drawTextC(c,'EXIT',441,119,'#ffdd88');
+}
+function entrance(x,floor,index,state){
+  shadow(x,floor,32,floor);
+  spr('decks','entry'+index,x,floor);
+  spr('city','doors'+state,x,floor-4,false,{sc:.9});
 }
 export function drawDoor() {
   const x=doorX(),s=G.stage;
   if(x<G.cam.x-40 || x>G.cam.x+W+40)return;
   const close=G.players.some(atDoor);
-  const floor=G.mi===1?222:218;
-  shadow(x,floor,32,floor);
-  spr('decks','entry'+G.mi,x,floor);
-  spr('city','doors'+(s.visited?2:close?1:0),x,floor-4,false,{sc:.9});
-
+  entrance(x,GROUND-4,G.mi,s.visited?2:close?1:0);
 }
 export function doorLabel(c) {
   if(!G.stage.visited && G.state==='play' && !G.boss && G.players.some(atDoor))
-    drawTextC(c,'HOLD UP',Math.round(doorX()-G.cam.x),98,'#ffe398');
+    drawTextC(c,'HOLD UP',Math.round(doorX()-G.cam.x),114,'#ffe398');
 }

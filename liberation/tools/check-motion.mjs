@@ -7,16 +7,16 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.fetch = async () => ({ ok: false });
 
-const { G, GROUND } = await import('../js/world.js?v=16');
-const { S } = await import('../js/assets.js?v=16');
-const { newPlayer, updatePlayer } = await import('../js/player.js?v=16');
-const { IN } = await import('../js/input.js?v=16');
-const { stepPose, fullPose } = await import('../js/motion.js?v=16');
-const { TYPES } = await import('../js/types.js?v=16');
-const { buildMission, spawn } = await import('../js/missions.js?v=16');
-const { prepareStage, tickStage } = await import('../js/stage.js?v=16');
-await import('../js/enemies.js?v=16');
-const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=16');
+const { G, GROUND } = await import('../js/world.js?v=17');
+const { S } = await import('../js/assets.js?v=17');
+const { newPlayer, updatePlayer } = await import('../js/player.js?v=17');
+const { IN } = await import('../js/input.js?v=17');
+const { stepPose, fullPose } = await import('../js/motion.js?v=17');
+const { TYPES } = await import('../js/types.js?v=17');
+const { buildMission, spawn } = await import('../js/missions.js?v=17');
+const { prepareStage, tickStage } = await import('../js/stage.js?v=17');
+await import('../js/enemies.js?v=17');
+const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=17');
 assert.equal(G.hiscore,12500);
 for (const n of ['stride','pageant','cast','city','motion','street','props','destr','lucien','josette','soldier']) {
   S[n] = { f: JSON.parse(readFileSync(new URL('../assets/' + n + '.json', import.meta.url))).frames };
@@ -77,6 +77,21 @@ for (let i = 0; i < 4; i++) tick(late, {});
 tick(late, {jump:true}, {jump:true});
 assert(late.vy > 0, 'Ledge grace never expired');
 
+// Drop just one layer, consume the jump and leave the ledge assist disarmed.
+for(const direct of [false,true]){
+  const p=hero();p.y=138;
+  G.props=[{x:60,x0:30,x1:110,tops:[138,179]}];
+  tick(p,direct?{}:{down:true,jump:true},direct?{exit:true}:{jump:true});
+  assert(!p.ground && p.vy>0 && !p.grace && !p.jumpBuffer);
+  for(let j=0;j<20;j++)tick(p,{right:true});
+  assert(p.ground && p.y===179);
+  p.x=60;
+  tick(p,{down:true,jump:true},{jump:true});
+  for(let j=0;j<20;j++)tick(p,{down:true,jump:true});
+  assert(p.ground && p.y===GROUND);
+  tick(p,{down:true,jump:true},{jump:true});
+  assert(p.vy<0);
+}
 const lead = hero(); lead.x = 350;
 for (const [x,gag] of [[440,'eat'],[470,'nap']]) spawn({type:'soldier', x, gag});
 const heights = [[],[]];
@@ -160,12 +175,20 @@ for (let i = 1; i >= 0; i--) {
   TYPES.tank.hurt(G.boss, 110, 0, '', rider);
   assert.equal(G.props.filter(q => q.n === 'pier').length, i);
 }
+// A high mounted hit should register on the upper hull and a low one on armour.
+const {bullet,updateBullets}=await import('../js/combat.js?v=17');
+G.cam.x=G.boss.x-180;
+for(const [height,damage] of [[34,1],[80,4]]){
+  const before=G.boss.hp;
+  bullet({x:G.boss.x+6,y:G.boss.y-height,vx:8,vy:0,mine:true,mounted:true,by:rider});
+  updateBullets();assert.equal(G.boss.hp,before-damage);
+}
 console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, all seven rescue routes, train and collapsing piers passed.');
 
 // The gallery uses the same metadata as the in-game animation resolver.
-const {selectHero,tourInput,setupRush,nextMission,recordRun}=await import('../js/tour.js?v=16');
-const {hitPlayer,sheetFor}=await import('../js/player.js?v=16');
-const {holdSummit}=await import('../js/events.js?v=16');
+const {selectHero,tourInput,setupRush,nextMission,recordRun}=await import('../js/tour.js?v=17');
+const {hitPlayer,sheetFor}=await import('../js/player.js?v=17');
+const {holdSummit}=await import('../js/events.js?v=17');
 G.boss=null;G.lockX=null;G.state='play';
 for(const id of [0,1]){
   const p=hero(id);
@@ -208,6 +231,26 @@ for(let i=0;i<7;i++){
     for(let f=0;f<32;f++)tick(p,{right:true,up:true});
     assert(p.x>entry.x);
     if(v.model==='wing')assert(p.y<GROUND-25);
+    for(const dx of [-1,0,1]){
+      p.fireCd=0;
+      tick(p,{fire:true,up:true,left:dx<0,right:dx>0},{fire:true});
+      const b=G.bullets.at(-1);
+      assert(b.mine && b.vy<0 && Math.sign(b.vx)===dx);
+      assert(!dx || Math.abs(b.vx)===Math.abs(b.vy));
+      assert(Math.abs(Math.hypot(b.vx,b.vy)-8)<.001);
+    }
+    for(const hit of [{jump:true},{exit:true}]){
+      tick(p,{down:!!hit.jump,jump:!!hit.jump},hit);
+      assert(!p.veh && !v.rider && p.vy<0 && !v.dead);
+      for(let j=0;j<60;j++)tick(p,{down:!!hit.jump});
+      assert(!p.veh,'Auto-boarded again after exit');
+      tick(p,{});
+      Object.assign(p,{x:v.x,y:v.y-15,vy:1,ground:false});
+      tick(p,{down:true});assert.equal(p.veh,v);
+    }
+    v.hp=v.max;v.inv=0;
+    hitPlayer(p,'ram');hitPlayer(p,'ram');
+    assert.equal(v.hp,v.max-Math.ceil(v.max/3));
     v.hp=1;v.inv=0;hitPlayer(p);
     assert.equal(p.veh,null);assert(v.dead);
     if(v.model)assert.equal(G.stage.hulks.at(-1).key,v.model+'3');

@@ -1,5 +1,5 @@
 // Encounters are authored in world coordinates. Mobile arrivals use camera triggers.
-import { W } from './world.js?v=16';
+import { W } from './world.js?v=17';
 function district(number, sub, panorama, light, sound, end, props, script, final = 'wave') {
   return {
     name: 'MISSION ' + number, sub, panorama, light, sound, end, final, props,
@@ -15,10 +15,10 @@ function district(number, sub, panorama, light, sound, end, props, script, final
       const arrival = (at,type,opt) => S(at,type,0,opt);
       script({cast,rescue,pair,guard,arrival});
       if(number===4){
-        for(const [i,dx] of [350,204,420,295,170,390].entries())
+        for(const [i,dx] of [350,204,420,272,150,390].entries())
           S(end-W,'soldier',end-W+dx,{lock:i===0,delay:i*39,parachute:true,drift:i*2});
       } else if (final === 'wave') {
-        S(end-W,'officer',end-58,{ lock:true });
+        S(end-W,'officer',end-164,{lock:true,onTop:true});
         for(const [i,dx] of [342,276,420,300,376,204].entries())
           S(end-W,'soldier',end-W+dx,{enter:true,delay:i*46,nade:i===4});
       } else S(end-W, final, end+120);
@@ -29,9 +29,9 @@ export const districts = [
   district(4,'LES TOITS - BELLEVILLE','roofs','day',0,3330,[
     ['crates',350],['walk',490],['scaffold',660],['drum',794],['awning',1040],
     ['cart',1390],['scaffold',1620],['walk',1745],['walk',1883],['crates',2040],
-    ['drum',2180],['barricade',2460],['scaffold',2670],['crates',2890],
+    ['drum',2180],['barricade',2460],['scaffold',2670],['crates',2890],['walk',3122],
   ],({cast,rescue,pair,guard})=>{
-    pair(430); rescue(660,'heavy'); guard(770,{enter:true}); guard(890,{gag:'smoke'});
+    pair(430); guard(510,{onTop:true}); rescue(660,'heavy'); guard(770,{enter:true}); guard(890,{gag:'smoke'});
     rescue(1040,'medal',true); guard(1270,{nade:true}); cast(1410,'officer');
     guard(1510); guard(1620,{onTop:true}); rescue(1745,'bombs');
     guard(1883,{onTop:true}); guard(2100,{enter:true}); pair(2210);
@@ -52,12 +52,12 @@ export const districts = [
   district(6,'SOUS PARIS - LES VOUTES','vault','metro',1,3210,[
     ['lamp',180],['pier',410],['drum',610],['lamp',800],['pier',960],['lamp',1260],
     ['crates',1380],['pier',1490],['drum',1720],['lamp',1850],['sand',2040],
-    ['pier',2190],['pier',2298],['lamp',2440],['barricade',2580],['crates',2760],
+    ['pier',2190],['pier',2298],['lamp',2440],['barricade',2580],['crates',2760],['walk',3046],
   ],({cast,rescue,guard,pair,arrival})=>{
-    guard(410,{gag:'nap'}); guard(565,{enter:true}); rescue(710,'heavy'); pair(820);
+    guard(410,{onTop:true}); guard(565,{enter:true}); rescue(710,'heavy'); pair(820);
     rescue(960,'medal',true); guard(1230,{nade:true}); guard(1380,{onTop:true});
     rescue(1490,'shotgun'); cast(1590,'officer'); guard(1740); guard(1800,{enter:true});
-    cast(2040,'mg'); guard(2120,{gag:'smoke'}); rescue(2298,'bombs');
+    cast(2040,'mg'); guard(2190,{onTop:true}); rescue(2298,'bombs');
     guard(2440,{enter:true,nade:true}); guard(2580,{onTop:true}); rescue(2690,'rocket');
   }),
   district(7,'CHAMP DE MARS - 25 AOUT 1944','tour','dusk',2,3540,[

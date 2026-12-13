@@ -1,10 +1,10 @@
-import { specs, rideFloor } from './rides.js?v=16';
-import { districts } from './districts.js?v=16';
+import { specs, rideFloor } from './rides.js?v=17';
+import { districts } from './districts.js?v=17';
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop, topsAt } from './world.js?v=16';
-import { IMG } from './assets.js?v=16';
-import { makeProp } from './props.js?v=16';
-import { sfx, music, voice } from './audio.js?v=16';
+import { G, W, GROUND, rnd, propTop, topsAt } from './world.js?v=17';
+import { IMG } from './assets.js?v=17';
+import { makeProp } from './props.js?v=17';
+import { sfx, music, voice } from './audio.js?v=17';
 
 export const MISSIONS = [
   {
@@ -113,6 +113,8 @@ export function spawn(s) {
   if (s.enter) { e.x = cam.x + W + 20 + (s.x - cam.x - W) * 0.2; e.st = 'advance'; e.targetX = s.x; }
   if(span){e.perch=true;e.y=span.top}
   if (s.onTop) { const tops = G.props.filter(p=>!p.transient).flatMap(p=>topsAt(p,s.x)).sort((a, b) => a - b); e.y = (s.top === 'low' ? tops[1] : tops[0]) ?? GROUND; e.perch = e.y < GROUND; }
+  // Lookouts are already watching the approach. Keep the full aim tell.
+  if (e.perch) e.cd=rnd(20,42);
   if (s.type === 'officer') e.hp = 3;
   if (s.type === 'mg') { e.hp = 14; e.y = GROUND - 4; e.cd = 60; }
   G.ents.push(e);

@@ -1,6 +1,6 @@
 // The upper and lower sheets meet at the belt. Frame offsets affect paint only.
-import { S, spr } from './assets.js?v=16';
-import { G } from './world.js?v=16';
+import { S, spr } from './assets.js?v=17';
+import { G } from './world.js?v=17';
 
 export function body(sheet, key, legs, x, y, flip, hip, cut, opt = {}) {
   const dy = S.motion.f[legs].dy;
@@ -19,8 +19,11 @@ export function stepPose(p) {
   return null;
 }
 
-export function offset(p, legs) {
-  return legs ? S.motion.f[p.ch + legs].dy + (p.crouch ? 11 : 0) : 0;
+// Register each low torso by the beret. Individual crouch cels have
+// different foot pivots, even on consecutive frames of the same hero.
+export const CROUCH_HEIGHT=52;
+export function offset(p, legs, frame) {
+  return legs ? S.motion.f[p.ch + legs].dy + (p.crouch ? frame.ay-CROUCH_HEIGHT : 0) : 0;
 }
 
 // One lookup controls both the rendered cel and its projected action point.
@@ -67,17 +70,21 @@ export function paintHero(p, sheet, key, legs) {
     }
     const full = fullPose(p, legs);
     if (full) return spr(S.stride.f[full]?'stride':'cast',full,p.x-(p.shootT>=8?p.face:0),p.y,flip,opts);
+    if(p.crouch){
+      const f=S[sheet].f[key], lift=f.ay-CROUCH_HEIGHT;
+      return body(sheet,key,p.ch+legs,p.x,p.y,flip,-2,lift+13,{...opts,lift});
+    }
     if(p.alt){
-      if(p.crouch||p.land)return spr(sheet,key,p.x,p.y,flip,opts);
+      if(p.land)return spr(sheet,key,p.x,p.y,flip,opts);
       const foot=p.ch+'extra'+(p.ground?Math.floor(p.distance/3.4)%16:16+Math.min(7,Number(legs.slice(3))));
       const f=S.stride.f[foot], dy=offset(p,legs);
       spr('stride',foot,p.x,p.y,flip,{...opts,trim:f.h-26});
       return spr(sheet,key,p.x+shoulder(p,legs)*p.face,p.y+dy,flip,{...opts,crop:25+dy});
     }
     const up = key.startsWith('up');
-    const hip = p.crouch ? -2 : up ? -4 : -3;
+    const hip = up ? -4 : -3;
     const shift = shoulder(p, legs);
-    body(sheet, key, p.ch + legs, p.x + shift * p.face, p.y, flip, hip - shift, p.crouch ? 24 : 26, { ...opts, lift: p.crouch ? 11 : 0 });
+    body(sheet, key, p.ch + legs, p.x + shift * p.face, p.y, flip, hip - shift, 26, opts);
   } else {
     const breath = !p.dead && !p.shootT && !p.throwT && !p.meleeT && G.state === 'play' && p.ground;
     const idle = (p.anim + p.id * 73) % (p.ch === 'lucien' ? 243 : 287);

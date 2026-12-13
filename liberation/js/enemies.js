@@ -1,26 +1,30 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; the bosses include two rail vehicles, a tank and the steam walker.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, surfaceAt, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=16';
-import { openRoute, breakPier } from './stage.js?v=16';
-import { civilian, march, windup } from './motion.js?v=16';
-import { S, spr } from './assets.js?v=16';
-import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=16';
-import { sfx, stopMusic, voice } from './audio.js?v=16';
-import { TYPES } from './types.js?v=16';
-import { bullet, blast } from './combat.js?v=16';
-import { playerBox, hitPlayer } from './player.js?v=16';
-import { makeProp } from './props.js?v=16';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, surfaceAt, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=17';
+import { openRoute, breakPier } from './stage.js?v=17';
+import { civilian, march, windup } from './motion.js?v=17';
+import { S, spr } from './assets.js?v=17';
+import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=17';
+import { sfx, stopMusic, voice } from './audio.js?v=17';
+import { TYPES } from './types.js?v=17';
+import { bullet, blast } from './combat.js?v=17';
+import { playerBox, hitPlayer } from './player.js?v=17';
+import { makeProp } from './props.js?v=17';
 
-// Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
+// Enemy fire is readable and fair: ground shots fly flat above a crouched head (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
-export const LANE = GROUND - 42;
+export const LANE = GROUND - 58;
 export const fireBudget = () => 3 + Math.min(2,G.mi) + (G.players.filter(p => p.active && !p.out).length > 1 ? 2 : 0);
 const liveShots = () => G.bullets.reduce((n, b) => n + (!b.mine && !b.shell ? 1 : 0), 0);
 export const canFire = (extra = 0) => liveShots() + extra < fireBudget();
 // no point-blank shots from foot soldiers or vehicles: up close you get the chance to swing the baguette instead
 const pointBlank = (x, y) => G.players.some(p => p.active && !p.dead && !p.out && Math.abs(p.x - x) < 40 && Math.abs(p.y - 30 - y) < 50);
 const fireAt = (x, y, vx, vy = 0, src = '?', lane) => { if (!canFire() || (src !== 'tank' && src !== 'draisine' && pointBlank(x, y))) return false; bullet({ mine: false, x, y, vx, vy, life: 260, src, lane }); sfx.enemyShot(); G.dbg && (G.dbg.shots[src] = (G.dbg.shots[src] || 0) + 1); return true; };
-const flat = (e, dir, speed, src) => fireAt(e.x + dir * 30, LANE, dir * speed, 0, src);
+function highLane(x) {
+  const p=nearestPlayer(x);
+  return p?.veh && p.ground ? p.y-30 : LANE;
+}
+const flat = (e, dir, speed, src) => fireAt(e.x + dir * 30, e.y - 38, dir * speed, 0, src, highLane(e.x));
 function aimed(e, P, speed, src) { // from a perch: straight at the player's chest
   if (Math.abs(P.x - e.x) < 64) return false; // too close below the perch: hold fire
   const x = e.x + e.face * 26, y = e.y - 40, dx = P.x - x, dy = (P.y - 34) - y, d = Math.hypot(dx, dy) || 1;
@@ -98,7 +102,9 @@ TYPES.soldier = {
       e.y+=1.9;
       const floor=surfaceAt(e.x,e.y-1.9,e.y);
       if(e.y>=floor){
-        e.y=floor; e.st='trip'; e.t=0; e.targetX=e.x-52; dust(e.x,e.y,6); sfx.land();
+        e.y=floor; e.t=0; dust(e.x,e.y,6); sfx.land();
+        if(floor<GROUND){e.perch=true;e.st='idle';e.cd=22}
+        else {e.st='trip';e.targetX=e.x-52}
       }
       return;
     }
@@ -145,8 +151,8 @@ TYPES.soldier = {
         break;
       }
       case 'shoot':
-        if (e.t === 28) { const ok = e.y < GROUND - 4 ? aimed(e, P, 1.8, 'sniper') : flat(e, e.face, 2.3, 'soldier'); if (!ok) e.t = 20; }
-        if (e.t > 58) { e.st = 'idle'; e.cd = rnd(50, 110); }
+        if (e.t === 28) { const ok = e.y < GROUND - 4 ? aimed(e, P, e.trainGuard ? 1.8 : 2, 'sniper') : flat(e, e.face, 2.3, 'soldier'); if (!ok) e.t = 20; }
+        if (e.t > 58) { e.st = 'idle'; e.cd = e.perch && !e.trainGuard ? rnd(26,54) : rnd(50,110); }
         break;
       case 'throw':
         if (e.t === 22) G.ents.push({ k: 'grenade', x: e.x + e.face * 6, y: e.y - 56, vx: e.face * Math.min(3.2, adx / 46), vy: -3.8, t: 0, bounces: 0 });
@@ -242,11 +248,14 @@ TYPES.mg = {
   update(e) {
     e.t++; if (e.flash > 0) e.flash--; if (e.dying) { if (++e.dying > 30) e.dead = true; return; }
     const P = nearestPlayer(e.x); if (!P || !onScreen(e.x, 0)) return;
-    // a 36-frame wind-up (the gunner's barrel glints) before each 4-shot burst at chest height
-    if (--e.cd === 36) e.warn = 36;
+    // a 36-frame wind-up (the gunner's barrel glints) before each 4-shot burst above a crouched head
+    if (--e.cd === 36) {
+      e.warn=36; sfx.alert();
+      if(!P.veh && P.y===GROUND)popup(e.x-24,e.y-86,'DUCK!','#ffe27a');
+    }
     if (e.warn > 0) e.warn--;
     if (e.cd < 0) { e.burst = 4; e.cd = 150; }
-    if (e.burst > 0 && e.t % 8 === 0 && fireAt(e.x - 26, LANE, -2.8, 0, 'mg')) e.burst--;
+    if (e.burst > 0 && e.t % 8 === 0 && fireAt(e.x - 26, LANE, -2.8, 0, 'mg',highLane(e.x))) e.burst--;
     e.shooting = e.burst > 0;
   },
   draw(e) { if (e.dying) return; spr('soldier', e.shooting && (e.t % 8) < 3 ? 'aim1' : 'aim0', e.x + 6, e.y - 16, false, { white: e.flash > 0 && e.flash % 2 === 0 }); if (e.warn > 0 && (e.warn >> 2) % 2) glint(e.x - 28, LANE); },
@@ -278,7 +287,7 @@ TYPES.sidecar = {
     if (e.warn > 0) e.warn--;
     if (e.cd < 0) { e.burst = 4; e.cd = 150; }
     const P = nearestPlayer(e.x); if (P && e.x <= tx + 2 && Math.abs(P.x - e.x) > 30) e.face = P.x < e.x ? -1 : 1; // turns to face you
-    if (e.burst > 0 && e.t % 7 === 0 && fireAt(e.x + (e.face || -1) * 30, e.y - 35, (e.face || -1) * 3, 0, 'sidecar', LANE)) e.burst--;
+    if (e.burst > 0 && e.t % 7 === 0 && fireAt(e.x + (e.face || -1) * 30, e.y - 35, (e.face || -1) * 3, 0, 'sidecar',highLane(e.x))) e.burst--;
   },
   draw(e) {
     if (e.delay > 0) return;
@@ -349,9 +358,9 @@ function bossHurt(e, n, by) {
     while ((e.phase || 0) < phase) {
       e.phase = (e.phase || 0) + 1;
       breakPier();
-      e.push = 45; e.st = 'fight'; e.cd = 90;
+      e.push = 82; e.st = 'fight'; e.cd = 110;
       wreckage(e.x + 66, e.y - 35, false);
-      popup(e.x + 30, e.y - 123, e.phase === 1 ? 'ATTENTION !' : 'DERNIER ASSAUT !', '#ffbd67');
+      popup(e.x + 30, e.y - 123, 'BACK UP !', '#ffbd67');
     }
   }
   if (e.hp <= 0) { G.bullets=G.bullets.filter(b=>b.mine); credit(by);e.dying = 1; addScore(by, 10000, e.x, e.y - 120); G.hitstop = 8; stopMusic(); }
@@ -372,16 +381,17 @@ TYPES.tank = {
     if (e.st === 'enter') { e.x -= 0.8; if (e.x <= maxX) { e.st = 'fight'; e.dir = -1; } for (const p of G.players) if (p.x > e.x - 10) p.x = e.x - 10; }
     else {
       if (e.push > 0) {
-        e.push--; e.x = Math.max(minX, e.x - 1.6);
-        if (e.push % 6 === 0) dust(e.x + 25, GROUND, 5);
+        e.push--;
+        if(e.push<45)e.x = Math.max(minX, e.x - 1.6);
+        if (e.push<45 && e.push % 6 === 0) dust(e.x + 25, GROUND, 5);
       } else e.x += e.dir * (rage ? 0.7 : 0.45); if (e.x < minX) e.dir = 1; if (e.x > maxX) e.dir = -1;
       if (--e.cd <= 0) { e.st = ['cannon', 'mg', 'cannon', 'cannon'][(e.attack = (e.attack || 0) + 1) % (rage ? 4 : 2)]; e.ct = 0; e.cd = rage ? 95 : 140; }
       if (e.st === 'cannon') { e.ct++; if (e.ct === 24) { lobShell(e, e.x - 6, e.y - 102); e.recoil = 8; } if (e.ct > 40) e.st = 'fight'; }
-      if (e.st === 'mg') { e.ct++; if (e.ct > 20 && e.ct % 8 === 0 && e.ct < 70) fireAt(e.x + 18, e.y - 46, -3, 0, 'tank', LANE); if (e.ct > 80) e.st = 'fight'; }
+      if (e.st === 'mg') { e.ct++; if (e.ct > 20 && e.ct % 8 === 0 && e.ct < 70) fireAt(e.x + 18, e.y - 46, -3, 0, 'tank',highLane(e.x)); if (e.ct > 80) e.st = 'fight'; }
       if (e.recoil > 0) e.recoil--;
       if (e.t % 4 === 0) smoke(e.x + 190, e.y - 70, 0.3, true);
       if (rage && e.t % 6 === 0) smoke(e.x + rnd(80, 160), e.y - rnd(80, 100), rnd(0.6, 1));
-      for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x + 14, x1: e.x + 190, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram');
+      if(e.push>0 && e.push<45)for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x + 5, x1: e.x + 190, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram');
     }
   },
   draw(e) {
@@ -424,12 +434,12 @@ TYPES.draisine = {
     }
     if(e.st==='cannon' && e.ct===1)sfx.alarm();
     if (e.st === 'cannon' && e.ct === 32) { lobShell(e, e.x - 80, e.y - 95); }
-    if (e.st === 'mg' && e.ct > 20 && e.ct % 8 === 0 && e.ct < 72 && fireAt(e.x - 97, e.y - 56, -3, 0, 'draisine', LANE)) muzzle(e.x - 97, e.y - 56, 'l', false, 4);
+    if (e.st === 'mg' && e.ct > 20 && e.ct % 8 === 0 && e.ct < 72 && fireAt(e.x - 97, e.y - 56, -3, 0, 'draisine',highLane(e.x))) muzzle(e.x - 97, e.y - 56, 'l', false, 4);
     if (e.st === 'troops' && e.ct === 10) { for (let i = 0; i < 2; i++) G.ents.push({ k: 'soldier', enemy: true, x: e.x - 20 + i * 30, y: e.y - 120, vy: -3, vx: 0, t: 0, anim: 0, hp: 1, face: -1, st: 'advance', targetX: e.x - 140 - i * 40, cd: 30 }); }
     if (G.mi===4 && e.t%12===0)smoke(e.x-61,e.y-107,.47,true);
     if (e.ct > 70 && e.st !== 'rush') e.st = 'fight';
     if (rage && e.t % 7 === 0) { smoke(e.x + rnd(-60, 60), e.y - rnd(80, 110), rnd(0.5, 0.9)); if (Math.random() < 0.3) sparks(e.x + rnd(-60, 60), e.y - rnd(30, 90), 3); }
-    if (e.st==='rush' && e.ct>=45 && e.ct<78 && e.x>minX-(G.mi===1?0:28)) for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 84, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram'); // only the forward charge can hit a player
+    if (e.st==='rush' && e.ct>=45 && e.ct<78 && e.x>minX-(G.mi===1?0:28)) for (const p of G.players) if (p.active && !p.dead && overlap(playerBox(p), { x0: e.x - 95, x1: e.x + 90, y0: e.y - 60, y1: e.y })) hitPlayer(p, 'ram'); // only the forward charge can hit a player
   },
   draw(e) {
     const key = e.dying ? (e.dying > 120 ? 'wreck' : 'hurt') : e.st === 'cannon' && e.ct >= 32 && e.ct < 40 ? 'fire' : e.hp < e.max * 0.4 ? 'hurt' : 'base';
@@ -482,7 +492,7 @@ TYPES.walker = {
         bullet({mine:false,x:e.x-95,y:GROUND-7,vx:-2.35,vy:0,src:'stomp'});
       }
     }else if(e.st==='pulse'){
-      if(t>=46 && t<98 && (t-46)%15===0 && fireAt(e.x-98,LANE,-2.7,0,'walker',LANE))
+      if(t>=46 && t<98 && (t-46)%15===0 && fireAt(e.x-98,LANE,-2.7,0,'walker',highLane(e.x)))
         muzzle(e.x-98,LANE,'l',false,5);
     }else if(e.st==='vent'){
       if(t<44 && t%4===0)smoke(e.x-24,e.y-111,.54,true);
@@ -563,7 +573,7 @@ TYPES.mill={
     if(t>=52 && t<81){
       e.x=Math.max(G.lockX+218,e.x-3.65);
       if(t%3===0)dust(e.x-91,GROUND,3);
-      for(const p of G.players)if(!p.dead && !p.out && p.x>=e.x-107 && p.y>GROUND-17 && !(p.veh && p.veh.model==='tram'))hitPlayer(p,'brush');
+      for(const p of G.players)if(!p.dead && !p.out && playerBox(p).x1>=e.x-107 && p.y>GROUND-17 && !(p.veh && p.veh.model==='tram'))hitPlayer(p,'brush');
     }
     if(t===81){
       e.st='stall';G.quake=6;sfx.crunch();popup(e.x-60,110,'X2 !');

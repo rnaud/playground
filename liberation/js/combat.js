@@ -1,11 +1,11 @@
 // Bullets, thrown and fired projectiles, fire on the ground, and area blasts.
-import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=16';
-import { S, spr } from './assets.js?v=16';
-import { boom, impact, sparks, smoke, dust, debris } from './fx.js?v=16';
-import { sfx } from './audio.js?v=16';
-import { hurtProp, propBox } from './props.js?v=16';
-import { TYPES } from './types.js?v=16';
-import { hitPlayer, playerBox } from './player.js?v=16';
+import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=17';
+import { S, spr } from './assets.js?v=17';
+import { boom, impact, sparks, smoke, dust, debris } from './fx.js?v=17';
+import { sfx } from './audio.js?v=17';
+import { hurtProp, propBox } from './props.js?v=17';
+import { TYPES } from './types.js?v=17';
+import { hitPlayer, playerBox } from './player.js?v=17';
 
 export const isFoe = e => !e.dead && TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
 export const boxOf = e => TYPES[e.k].box(e);
@@ -37,7 +37,7 @@ export function bullet(o) { G.bullets.push({ life: 80, dmg: 1, ...o }); }
 export function updateBullets() {
   for (const b of G.bullets) {
     b.life--; if (b.shell) b.vy += GRAV;
-    if (b.lane != null) b.y += (b.lane - b.y) * 0.22; // enemy MG rounds rise from the muzzle into the chest-height lane
+    if (b.lane != null) b.y += (b.lane - b.y) * 0.22; // enemy MG rounds rise from the muzzle into the high lane
     b.x += b.vx; b.y += b.vy;
     if (b.life <= 0 || b.x < G.cam.x - 30 || b.x > G.cam.x + W + 30 || b.y < -30) { b.dead = true; continue; }
     if (b.shell) {
@@ -48,7 +48,19 @@ export function updateBullets() {
     const bb = { x0: b.x - 3, x1: b.x + 3, y0: b.y - 2, y1: b.y + 2 };
     if (b.mine) {
       for (const e of G.ents) {
-        if (isFoe(e) && overlap(bb, boxOf(e))) { b.dead = true; hurt(e, b.dmg, Math.sign(b.vx) || 1, 'gun', b.by); impact(b.x, b.y); const metal = TYPES[e.k].metal; sparks(b.x, b.y, 2, metal ? '#fff' : '#ffd27a'); metal ? sfx.clank() : sfx.hit(); break; }
+        if (isFoe(e) && overlap(bb, boxOf(e))) {
+          b.dead=true;
+          // A mounted shot high on the boss rewards lining up a diagonal
+          // approach, jumping, or flying over the lower armour.
+          const armour=b.mounted && TYPES[e.k].boss;
+          const high=armour && b.y<e.y-62;
+          hurt(e,armour ? (high?4:1) : b.dmg, Math.sign(b.vx)||1,'gun',b.by);
+          impact(b.x,b.y);
+          const metal=TYPES[e.k].metal;
+          sparks(b.x,b.y,high?6:2,high?'#ffcf5c':metal?'#fff':'#ffd27a');
+          metal ? sfx.clank() : sfx.hit();
+          break;
+        }
         if (e.k === 'hostage' && e.st === 'tied' && overlap(bb, { x0: e.x - 12, x1: e.x + 12, y0: e.y - 36, y1: e.y })) { b.dead = true; TYPES.hostage.free(e, b.by); break; }
       }
       if (!b.dead) for (const p of G.props) if (p.hp && !p.d.blastOnly && overlap(bb, propBox(p))) { b.dead = true; hurtProp(p,b.dmg,'gun',b.by);impact(b.x,b.y);
@@ -70,7 +82,10 @@ export function drawBullets() {
     if (b.mine) {
       const c = b.pellet ? '#ffe0a0' : b.heavy ? '#ff9a3a' : '#fff2a0', th = b.heavy ? 3 : 2, len = b.pellet ? 4 : 7;
       ctx.fillStyle = c;
-      if (Math.abs(b.vx) >= Math.abs(b.vy)) { ctx.fillRect(x - (b.vx > 0 ? len - 1 : 0), y - 1, len, th); ctx.fillStyle = '#fff'; ctx.fillRect(x + (b.vx > 0 ? -1 : 0), y - 1, 2, 2); }
+      if (b.heavy && Math.abs(b.vx)>1 && Math.abs(b.vy)>1) {
+        for(let j=5;j>=0;j--)ctx.fillRect(x-j*Math.sign(b.vx)-1,y-j*Math.sign(b.vy)-1,th,th);
+        ctx.fillStyle='#fff';ctx.fillRect(x-1,y-1,2,2);
+      } else if (Math.abs(b.vx) >= Math.abs(b.vy)) { ctx.fillRect(x - (b.vx > 0 ? len - 1 : 0), y - 1, len, th); ctx.fillStyle = '#fff'; ctx.fillRect(x + (b.vx > 0 ? -1 : 0), y - 1, 2, 2); }
       else { ctx.fillRect(x - 1, y - (b.vy < 0 ? 0 : len - 1), th, len); }
     } else { // enemy rounds: big, outlined and trailed so you can read their lane
       const d = Math.sign(b.vx) || 0; ctx.fillStyle = 'rgba(255,80,48,0.45)'; ctx.fillRect(x-d*9,y-Math.round(b.vy*3)-1,2,2);ctx.fillRect(x-d*6,y-Math.round(b.vy*2)-1,2,2);

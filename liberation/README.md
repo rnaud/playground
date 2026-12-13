@@ -5,7 +5,8 @@ Lucien and Josette fight across Paris in August 1944 in seven original run-and-g
 Controls:
 - **Player 1:** arrows to move, `Z`/`J` fire, `X`/`K`/Space jump, `C`/`L` Molotov.
 - **Player 2:** press `2` to join, then WASD to move, `F` fire, `G` jump, `H` Molotov.
-- **Both players:** Up aims high. Down crouches, and fires downward in the air. Firing at a soldier who is close swings the baguette. Jump onto the Traction car to drive it: it has a mounted gun, and it runs soldiers over. Down+Jump gets out.
+- **Both players** can aim up, crouch with Down, or fire down while airborne. Crouch under high shots. A round that crosses your head still hits you. Firing next to a soldier swings the baguette.
+- **Drop or exit** with Down + Jump, E for player 1, R for player 2, or the left shoulder on a web gamepad. Touch shows DROP or EXIT when available. Dropping skips one surface and lands on the next. Down + Jump on the street still jumps.
 - **Pickups:** crates give the heavy MG (H), shotgun (S), bazooka (R) and more Molotovs (M).
 - **Other:** `P` pauses and `M` mutes. Two gamepads work, and touch devices get on-screen controls.
 
@@ -17,7 +18,7 @@ Use Up and Down at the title to select Campaign, Arcade, Boss Rush or Gallery. E
 - Arcade starts from Montmartre on one credit. Consecutive infantry knockouts less than two seconds apart build a multiplier up to five.
 - Boss Rush is a single credit against the sweeper, armoured railcar, tank, locomotive and steam walker. Each fight starts with fresh supplies. The two challenge modes keep separate team records.
 - Press C and H on the title to cycle the first and second fighters. Two different postcards unlock Marcel's high jump. Four unlock Camille's fast run.
-- Land on a vehicle or press Down beside it. Hold Down and tap Jump to get out. The sidecar accelerates quickly, the armoured half-track takes more hits, the tram brakes with Left, the launch coasts and the plane unfolds for flight when you hold Up or Jump. Drive all six, including the original Traction, to fill the gallery.
+- Land on a vehicle or press Down beside it. Hold Up and fire straight up. Add Left or Right to fire diagonally. Mounted shots hitting the upper part of a boss deal four times the damage of a low hit. Back off when a boss signals a charge. Heavy impacts take at least a third of a vehicle’s health. The sidecar accelerates quickly, the armoured half-track takes more hits, the tram brakes with Left, the launch coasts and the plane climbs with Jump. Up also lifts the plane while you are not firing. Drive all six, including the original Traction, to fill the gallery.
 
 ## The postcard album
 

@@ -16,6 +16,19 @@ export function start(skill = 0.85, players = [0]) {
     if (G.state !== 'play') { s.right = false; return; }
     G.dbg.frames++; G.dbg.peak = Math.max(G.dbg.peak, G.bullets.filter(b => !b.mine && !b.shell).length);
     if (Math.random() < skill) m.react = 1; else m.react = 0;
+    // Board at street level instead of waiting to land on a moving seat.
+    if(!p.veh && p.ground && G.ents.some(e=>e.k==='traction' && !e.dead && !e.rider && Math.abs(e.x-p.x)<20))s.down=true;
+    // Look up at the upper route. Get a run-up for a jump shot if needed.
+    const perch=foes.find(e=>e.perch && !e.delay && !e.dead && !e.passive && e.x>G.cam.x && (G.lockX!=null || e.x>p.x) && e.y<p.y-30 && Math.abs(e.x-p.x)<(G.lockX!=null?480:160));
+    if(perch){
+      const dx=perch.x-p.x;
+      s.left=dx<-10;s.right=dx>10;
+      s.up=!!p.veh || Math.abs(dx)<12;
+      if (p.veh && G.lockX==null){s.left=false;s.right=true}
+      if (p.veh && G.lockX!=null && Math.abs(dx)<85 && p.bombs && G.frame%90===0)s.bomb=true;
+      if(!p.veh && p.ground && !s.up && !m.jump && Math.abs(dx)<88)m.jump=21;
+    }
+    if(m.jump>0){m.jump--;s.jump=true}
     // threats
     for (const b of G.bullets) {
       if (b.mine) continue;
@@ -26,12 +39,20 @@ export function start(skill = 0.85, players = [0]) {
         continue;
       }
       if (!toward || Math.abs(dx) > 80) continue;
-      if (Math.abs(b.vy) < 0.05 && b.y > 186 && b.y < 200) { if (m.react) m.duck = 14; }
+      if (Math.abs(b.vy) < 0.05 && Math.abs(b.y - (p.y-58)) < 4) { if (m.react) m.duck = 14; }
       else if (Math.abs(dx) < 60 && m.react) { if (p.ground) s.jump = true; }
     }
     for (const e of G.ents) if (e.k === 'grenade' && Math.abs(e.x - p.x) < 50 && m.react) m.back = 24;
     if (m.back > 0) { m.back--; s.right = false; s.left = true; }
     if (m.duck > 0) { m.duck--; s.down = true; s.right = false; s.left = false; s.jump = false; }
+    const boss=G.boss;
+    if(boss && !boss.dying && p.veh && !perch){
+      const gap=boss.x-p.x-(boss.k==='tank'?0:96);
+      const retreat=boss.st==='rush'||boss.st==='bell'||boss.push>0;
+      s.left=retreat && gap<164;
+      s.right=!s.left && gap>80;
+      if(!retreat && gap<85 && p.ground && !s.down)s.jump=true;
+    }
     // hop when stuck against something
     if (Math.abs(p.x - m.lastX) < 0.2 && s.right && !s.down) { if (++m.stuck > 20 && p.ground) { s.jump = true; m.stuck = 0; } } else m.stuck = 0;
     m.lastX = p.x;

@@ -1,9 +1,10 @@
 // Set pieces use world coordinates so a second player can take the lower route.
-import { G, W, GROUND, moveLedge, onScreen, popup, clamp } from './world.js?v=16';
-import { spr, IMG } from './assets.js?v=16';
-import { smoke, debris, dust, sparks, loose } from './fx.js?v=16';
-import { sfx } from './audio.js?v=16';
-import { spawn } from './missions.js?v=16';
+import { G, W, GROUND, moveLedge, onScreen, popup, clamp } from './world.js?v=17';
+import { IN } from './input.js?v=17';
+import { spr, IMG } from './assets.js?v=17';
+import { smoke, debris, dust, sparks, loose } from './fx.js?v=17';
+import { sfx } from './audio.js?v=17';
+import { spawn } from './missions.js?v=17';
 
 const top=(x,y,w,key)=>({n:'roof',transient:true,d:{},x,x0:x-w/2,x1:x+w/2,top:y,tops:[y],key});
 const over=(p,b)=>p.x>b.x0 && p.x<b.x1;
@@ -33,6 +34,7 @@ function crossing(s){
     b.age=(b.age||0)+1;
     if(b.line){
       for(const p of G.players)if(p.ground && !p.veh && p.y===b.top && over(p,b)){
+        if(IN[p.id].hit.exit || (IN[p.id].hit.jump && IN[p.id].k.down))continue;
         p.vy=-5.6;p.ground=false;b.wobble=16;sfx.swing();
       }
       if(b.wobble)b.wobble--;

@@ -1,14 +1,14 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=16';
-import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=16';
-import { S, spr } from './assets.js?v=16';
-import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=16';
-import { sfx, voice } from './audio.js?v=16';
-import { IN } from './input.js?v=16';
-import { TYPES } from './types.js?v=16';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=16';
-import { specs, rideFloor, drive, park, drawRide, board, wreck } from './rides.js?v=16';
-import { makeProp } from './props.js?v=16';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=17';
+import { CROUCH_HEIGHT, stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=17';
+import { S, spr } from './assets.js?v=17';
+import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=17';
+import { sfx, voice } from './audio.js?v=17';
+import { IN } from './input.js?v=17';
+import { TYPES } from './types.js?v=17';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=17';
+import { specs, rideFloor, drive, park, rideAim, drawRide, board, wreck } from './rides.js?v=17';
+import { makeProp } from './props.js?v=17';
 
 const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown']); // frames with the muzzle flash painted in
 // the weapon in hand: <hero>_<weapon> sheets hold every gun-holding pose; idle breaths use the base pose, and
@@ -36,13 +36,23 @@ export function newPlayer(id, x) {
 export function playerBox(pl) {
   if(pl.veh?.model){const d=specs[pl.veh.model];return {x0:pl.x-d.r,x1:pl.x+d.r,y0:pl.y-Math.max(40,d.seat+10),y1:pl.y}}
   if (pl.veh) return { x0: pl.x - 44, x1: pl.x + 44, y0: pl.y - 44, y1: pl.y };
-  const h = pl.crouch && pl.ground ? 36 : 54; return { x0: pl.x - 9, x1: pl.x + 9, y0: pl.y - h, y1: pl.y };
+  const h = pl.crouch && pl.ground && !pl.throwT && !pl.meleeT ? CROUCH_HEIGHT : 64; return { x0: pl.x - 9, x1: pl.x + 9, y0: pl.y - h, y1: pl.y };
 }
 export function hitPlayer(pl, src = '?') {
   if (pl.dead || pl.out || G.boss?.dying || G.state !== 'play') return;
   if (G.dbg && !(pl.inv > 0) && !(pl.veh && pl.veh.inv > 0)) { G.dbg.hits[src] = (G.dbg.hits[src] || 0) + 1; G.dbg.log.push([G.mi, Math.round(pl.x), src, pl.crouch ? 'c' : pl.ground ? 's' : 'a']); }
   if (pl.god) return;
-  if (pl.veh) { const v = pl.veh; if (v.inv > 0) return; v.hp--; v.flash = 6; v.inv = 20; sfx.clank(); if (v.hp <= 0) wreckCar(pl); return; }
+  if (pl.veh) {
+    const v=pl.veh;
+    if (v.inv > 0) return;
+    // One impact per charge, even if a vehicle stays against the bumper.
+    const heavy=['ram','brush','stomp','shell'].includes(src);
+    v.hp-=heavy ? Math.ceil(v.max/3) : 1;
+    v.flash=6; v.inv=heavy ? 45 : 20;
+    sfx.clank();
+    if (v.hp<=0) wreckCar(pl);
+    return;
+  }
   if (pl.inv > 0) return;
   pl.vault=pl.dodge=0;pl.dead = 1; pl.jumpBuffer = pl.grace = pl.throwT = pl.meleeT = pl.shootT = pl.fireCd = pl.downShot = 0; pl.crouch = pl.moving = false; pl.vy = -4.5; pl.vx = -1.6 * pl.face; pl.ground = false; pl.weapon = 'smg'; sfx.hurt(pl.ch); G.hitstop = 6; G.quake = 8;
 }
@@ -57,7 +67,7 @@ const tip = (pl, key, which = 't') => { const legs = stepPose(pl), full = fullPo
     const f = S.stride.f[full]||S.cast.f[full];
     return { x: pl.x + (f.tx - f.ax) * pl.face, y: pl.y + f.ty - f.ay };
   }
-  const [n, k] = sheetFor(pl, key), f = S[n].f[k]; return { x: pl.x + shoulder(pl, legs) * pl.face + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y + offset(pl, stepPose(pl)) - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
+  const [n, k] = sheetFor(pl, key), f = S[n].f[k]; return { x: pl.x + shoulder(pl, legs) * pl.face + ((which === 'u' ? f.ux : which === 'b' ? f.bx : f.tx) - f.ax + 1) * pl.face, y: pl.y + offset(pl, legs, f) - (f.ay - (which === 'u' ? f.uy : which === 'b' ? f.by : f.ty)) }; };
 
 // pick the authored frame for the current state
 export function pose(pl) {
@@ -67,7 +77,9 @@ export function pose(pl) {
   if (pl.throwT > 0) return pl.throwT > 10 ? 'throw0' : pl.throwT > 5 ? 'throw1' : 'throw2';
   // Aiming and firing change the torso without cancelling the airborne arc or the stride.
   if (!pl.ground && pl.downShot > 0) return 'jumpdown';
-  if (pl.crouch) return pl.shootT > 5 ? 'crouch1' : 'crouch0';
+  // Josette's second low cel points 13 px lower. Keep the sight line
+  // steady for her and Camille and use the animated flash from fire().
+  if (pl.crouch) return pl.shootT > 5 && pl.ch==='lucien' ? 'crouch1' : 'crouch0';
   if (pl.up) return pl.shootT > 5 ? 'up1' : 'up0';
   if (pl.moving || !pl.ground || pl.turn || pl.land || pl.brake) return pl.ch === 'lucien' ? 'run2' : 'run6';
   if (pl.shootT > 0) return pl.shootT > 7 ? 'shoot0' : pl.shootT > 4 ? 'shoot1' : 'shoot2';
@@ -112,11 +124,17 @@ export function updatePlayer(pl) {
   }
   if (pl.veh) return updateCar(pl, k, hit);
   if (pl.exitT) pl.exitT--;
+  if (!k.down) pl.exitHeld=false;
   if(pl.vault)pl.vault--; if(pl.dodge)pl.dodge--;
   if(k.fire||k.up||k.down||hit.bomb)pl.vault=pl.dodge=0;
   const previousX = pl.x, facing = pl.face, moving = pl.moving;
   pl.crouch = k.down && pl.ground; pl.up = k.up && !k.down;
-  if (hit.jump) pl.jumpBuffer = 5;
+  if (pl.ground && pl.y < GROUND && (hit.exit || (hit.jump && k.down))) {
+    // Move below just this tread. Keep lower platforms eligible for landing.
+    pl.y += 2; pl.vy = 2.5;
+    pl.ground = pl.crouch = false;
+    pl.jumpBuffer = pl.grace = pl.vault = pl.land = pl.brake = pl.turn = 0;
+  } else if (hit.jump) pl.jumpBuffer = 5;
   if (pl.turn) pl.turn--;
   if (pl.brake) pl.brake--;
   const speed = (pl.crouch ? 0.8 : pl.alt==='camille'?2.05:1.7)*(pl.wading?.76:1);
@@ -131,7 +149,7 @@ export function updatePlayer(pl) {
   const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
   clampX(pl);
   const was = pl.ground; pl.ground = false;
-  if (pl.vy >= 0) { const sy = pl.spawnFall ? GROUND : surfaceAt(pl.x, prevY, pl.y); if (pl.y >= sy) { pl.y = sy; pl.vy = 0; pl.ground = true; pl.spawnFall = false; } } // a respawn drops to the street, never onto a sniper's perch
+  if (pl.vy >= 0) { const sy = pl.spawnFall ? GROUND : surfaceAt(pl.x, prevY, pl.y); if (pl.y >= sy) { pl.y = sy; pl.vy = 0; pl.ground = true; pl.spawnFall = false; pl.downShot = 0; pl.crouch = !!k.down; } } // a respawn drops to the street, never onto a sniper's perch
   if (pl.ground && pl.y < GROUND && propTop(pl.x, pl.y - 2) > pl.y + 2) pl.ground = false;
   if(!pl.ground && pl.vx && pl.vy>=0 && pl.vy<2.5 && !k.fire && !k.down && !k.up && !pl.throwT && !pl.meleeT){
     // Catch a missed ledge only while pressing into its edge.
@@ -161,7 +179,7 @@ export function updatePlayer(pl) {
   }
   if (pl.downShot > 0) pl.downShot--;
   // get in the car
-  for (const e of G.ents) if (!pl.exitT && e.k === 'traction' && !e.rider && !e.dead && overlap(playerBox(pl), { x0: e.x - 30, x1: e.x + 30, y0: e.y - 40, y1: e.y }) && (pl.vy > 0 || k.down)) {
+  for (const e of G.ents) if (!pl.spawnFall && !pl.exitT && !pl.exitHeld && e.k === 'traction' && !e.rider && !e.dead && overlap(playerBox(pl), { x0: e.x - 30, x1: e.x + 30, y0: e.y - 40, y1: e.y }) && (pl.vy > 0 || k.down)) {
     pl.veh = e; e.rider = pl; e.passenger = G.stats.rescued > 0; pl.x = e.x; pl.y = e.y; pl.face = 1; board(e,pl); sfx.engine(); voice('car'); if(!e.model)popup(pl.x, pl.y - 70, 'EN VOITURE!', '#9fd8ff'); return;
   }
   // fire / melee
@@ -253,9 +271,17 @@ TYPES.traction = {
 function updateCar(pl, k, hit) {
   const v = pl.veh; if (v.bounce) v.bounce--; if (v.flash > 0) v.flash--; if (v.inv > 0) v.inv--;
   const d=specs[v.model],r=d?.r||46;
+  if (hit.exit || (hit.jump && k.down) || (hit.down && k.jump)) {
+    v.rider=null; v.stopped=true; v.speed=0; v.open=false;
+    pl.veh=null; pl.vy=-6; pl.vx=0; pl.ground=false;
+    pl.inv=Math.max(pl.inv,40); pl.exitT=46; pl.exitHeld=!!k.down;
+    pl.jumpBuffer=pl.grace=pl.downShot=pl.shootT=0;
+    pl.crouch=pl.up=false;
+    sfx.jump();
+    return;
+  }
   if (!d && pl.vx && !(k.right || k.left)) { v.bounce = 7; dust(v.x, v.y, 5); }
   if(d)drive(pl,k,hit);else {pl.vx = (k.right ? 2.3 : 0) - (k.left ? 2.3 : 0); if (pl.vx) pl.face = Math.sign(pl.vx);}
-  if (hit.jump && k.down) { pl.veh = null; v.rider = null; v.stopped=true; v.speed=0; v.x = pl.x; pl.vy = -6; pl.ground = false; pl.inv = 40; pl.exitT = 46; pl.downShot = 0; pl.crouch = false; return; }
   if (!d && hit.jump && pl.ground) { pl.vy = -4.6; pl.ground = false; sfx.jump(); }
   pl.vy += GRAV; const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
   v.facing=pl.face;
@@ -282,10 +308,13 @@ function updateCar(pl, k, hit) {
   const front = { x0: pl.x - 40, x1: pl.x + 44, y0: pl.y - 40, y1: pl.y };
   for (const e of G.ents) if (isFoe(e) && !TYPES[e.k].vehicle && !TYPES[e.k].boss && e.k !== 'mg' && overlap(front, boxOf(e))) { hurt(e, 6, pl.face, 'melee', pl); sfx.crunch(); }
   if (pl.fireCd > 0) pl.fireCd--;
+  pl.up = !!k.up;
   if ((hit.fire || k.fire) && pl.fireCd <= 0) {
     pl.fireCd = 6; pl.shootT = 8;
-    const tx = pl.x + (d ? d.r-6 : 30) * pl.face, ty = pl.y - 34; muzzle(tx, ty, pl.face > 0 ? 'r' : 'l', true, 4);
-    bullet({ mine: true, by: pl, x: tx, y: ty + rnd(-1, 1), vx: 8 * pl.face, vy: v.model==='wing' && k.down?3:rnd(-0.15, 0.15), dmg: 2, heavy: true }); sfx.heavy(); shell(tx - pl.face * 20, ty, pl.face);
+    const shot=rideAim(pl,k);
+    muzzle(shot.x,shot.y,Math.atan2(shot.vy,shot.vx),true,4);
+    bullet({mine:true,by:pl,...shot,dmg:2,mounted:true,heavy:true});
+    sfx.heavy(); shell(shot.x-pl.face*15,shot.y,pl.face);
   }
   if (pl.shootT > 0) pl.shootT--;
   if (hit.bomb && pl.bombs > 0) { pl.bombs--; sfx.throw(); G.ents.push({ k: 'molotov', by: pl, x: pl.x + pl.face * 10, y: pl.y - 50, vx: 3.4 * pl.face + pl.vx * 0.5, vy: -3.6, t: 0 }); }

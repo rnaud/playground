@@ -1,14 +1,14 @@
 // Moving scenery and optional high paths. All timing belongs to the simulation.
-import { G, W, GROUND, moveLedge, popup, nearestPlayer } from './world.js?v=16';
-import { bistroStep, bistroDraw } from './bistro.js?v=16';
-import { setupEvents, tickEvents, drawEvents } from './events.js?v=16';
-import { spawn } from './missions.js?v=16';
-import { populate, streetStep, drawLife } from './streetlife.js?v=16';
-import { civilian } from './motion.js?v=16';
-import { spr, IMG } from './assets.js?v=16';
-import { makeProp, breakProp } from './props.js?v=16';
-import { sfx } from './audio.js?v=16';
-import { shadow, debris, sparks, smoke, wreckage } from './fx.js?v=16';
+import { G, W, GROUND, moveLedge, popup, nearestPlayer } from './world.js?v=17';
+import { bistroStep, bistroDraw } from './bistro.js?v=17';
+import { setupEvents, tickEvents, drawEvents } from './events.js?v=17';
+import { spawn } from './missions.js?v=17';
+import { populate, streetStep, drawLife } from './streetlife.js?v=17';
+import { civilian } from './motion.js?v=17';
+import { spr, IMG } from './assets.js?v=17';
+import { makeProp, breakProp } from './props.js?v=17';
+import { sfx } from './audio.js?v=17';
+import { shadow, debris, sparks, smoke, wreckage } from './fx.js?v=17';
 
 export function prepareStage() {
   G.stage = { hulks:[], crossings: [80, 1010, 1990], trains: [], rescued: false, crowd: [] };

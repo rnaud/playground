@@ -10,4 +10,7 @@ Use the project's Nano Banana 3 pipeline for pixel art. Keep credentials and the
 - Check the actual selected frame IDs for both alternate heroes across all loadouts. A generic fallback can hide missing poses.
 - Watch the boss defeat through the final score with two players. Repeat with both players pressed against one screen edge and in reverse order. Check fleeing soldiers, the crowd's feet, hands and flags, shadows, and overlap with the wreck and text.
 
+- Test Down + Jump on stacked ledges, moving roofs and every vehicle. Check the dedicated action, a quick release during hit-stop and holding Down after exit. Compare the crouched head against both a high shot and one through the beret. Check upward and diagonal fire while moving in both directions.
+- For balance comparisons, start each district on its own with the same seeds, no invulnerability or continues. Compare holding Right + Fire, adding deliberate vehicle boarding, and active play. Recheck the full campaign with both player counts.
+
 Run `node tools/check-motion.mjs` and `node tools/check-grounding.mjs` from this directory. For visual changes, inspect rendered gameplay and the exported video when one is provided. A green test cannot establish that a pose looks natural.

@@ -1,10 +1,10 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=16';
-import { S, IMG, ui } from './assets.js?v=16';
-import { drawText, drawTextC, textWidth } from './font.js?v=16';
-import { WEAPONS } from './player.js?v=16';
-import { TYPES } from './types.js?v=16';
-import { p2Joined } from './input.js?v=16';
+import { G, W, H } from './world.js?v=17';
+import { S, IMG, ui } from './assets.js?v=17';
+import { drawText, drawTextC, textWidth } from './font.js?v=17';
+import { WEAPONS } from './player.js?v=17';
+import { TYPES } from './types.js?v=17';
+import { p2Joined, contextAction } from './input.js?v=17';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
@@ -34,6 +34,8 @@ function playerPanel(pl, right) {
   drawText(c, 'MOLO', tx + 52, 19, '#ffcf5c'); drawText(c, String(pl.bombs), tx + 78, 19, '#fff');
   for (let i = 0; i < Math.min(6, Math.max(0, pl.lives)); i++) head(pl.ch==='josette'?1:0, tx + i * 12, 30);
   if (pl.lives > 6) drawText(c, 'x' + pl.lives, tx + 74, 33, '#fff');
+  const action=contextAction(pl);
+  if(action) drawText(c,action+'  DOWN+JUMP',tx,43,'#ffe27a',1,'#150f1c');
   if (pl.veh) { const v = pl.veh, bw = 40; c.fillStyle = '#1a1020'; c.fillRect(tx + 50, 32, bw + 2, 5); c.fillStyle = '#4ac05a'; c.fillRect(tx + 51, 33, Math.round(bw * v.hp / v.max), 3); }
   if (pl.out && G.state === 'play') drawText(c, 'OUT', tx, 31, '#ff5030');
 }
@@ -51,11 +53,12 @@ export function drawHUD(clearTime) {
     const left=p1.x<=p2.x?p1:p2;
     for (const p of G.players) {
       const x = Math.max(9,Math.min(W-9,Math.round(p.x-G.cam.x)+(p===left?-9:9)));
-      drawTextC(c, p.id ? '2P' : '1P', x, Math.max(42, Math.round(p.y - 82)), p.id ? '#ff987d' : '#8fdaff', 1, '#150f1c');
+      drawTextC(c, p.id ? '2P' : '1P', x, Math.max(54, Math.round(p.y - 82)), p.id ? '#ff987d' : '#8fdaff', 1, '#150f1c');
     }
   }
   const b = G.boss;
   if (b && !b.dying && b.st !== 'enter') {
+    if (G.players.some(p=>p.veh)) drawTextC(c,'AIM HIGH  X4',240,30,'#ffe27a');
     const bw = 180, x = W / 2 - bw / 2, y = H - 14; c.fillStyle = '#1a1020'; c.fillRect(x - 2, y - 2, bw + 4, 8);
     c.fillStyle = '#5a2020'; c.fillRect(x, y, bw, 4); c.fillStyle = b.hp < b.max * 0.4 && (G.frame >> 3) % 2 ? '#ffb040' : '#ff5030'; c.fillRect(x, y, Math.round(bw * b.hp / b.max), 4);
     drawTextC(c, b.k === 'draisine' && G.mi === 4 ? 'LA LOCOMOTIVE' : TYPES[b.k].name, W / 2, y - 11, '#ffcf5c');

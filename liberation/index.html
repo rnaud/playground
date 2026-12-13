@@ -21,13 +21,14 @@
     color:#ffcf5c; font:bold 3vmin system-ui, sans-serif; }
   #touch button.on { background:rgba(255,207,92,.45); color:#1a1020; }
   #touch [data-act=fire] { right:0; bottom:0; } #touch [data-act=jump] { right:17vmin; bottom:4vmin; } #touch [data-act=bomb] { right:6vmin; bottom:17vmin; }
+  #touch [data-act=exit] { right:23vmin; bottom:21vmin; width:14vmin; height:9vmin; border-radius:3vmin; font-size:2.6vmin; }
   #touch [data-act=start] { right:0; top:-48vh; width:12vmin; height:7vmin; border-radius:3vmin; font-size:2.4vmin; }
 </style>
 </head>
 <body>
 <canvas id="game" width="480" height="270"></canvas>
 <a class="back" href="../">← Playground</a>
-<div id="touch"><div class="dpad"></div><div class="btns"><button data-act="fire">FEU</button><button data-act="jump">SAUT</button><button data-act="bomb">MOLO</button><button data-act="start">START</button></div></div>
-<script type="module" src="js/main.js?v=16"></script>
+<div id="touch"><div class="dpad"></div><div class="btns"><button data-act="fire">FEU</button><button data-act="jump">SAUT</button><button data-act="bomb">MOLO</button><button data-act="exit" hidden></button><button data-act="start">START</button></div></div>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>

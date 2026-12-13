@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd, propTop } from './world.js?v=16';
-import { S, spr } from './assets.js?v=16';
-import { sfx } from './audio.js?v=16';
+import { G, GROUND, GRAV, rnd, propTop } from './world.js?v=17';
+import { S, spr } from './assets.js?v=17';
+import { sfx } from './audio.js?v=17';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 // Props keep moving independently of their owner, even when it has already gone.
@@ -101,7 +101,7 @@ export function drawParts(front) {
     }
     else if (p.k === 'muzzle') {
       const sh = S.muzzle, f = sh.f[Math.min(3, Math.floor(p.t * 4 / p.life))], sc = p.big ? 1.5 : 1;
-      ctx.save(); ctx.translate(x, y); ctx.rotate({ r: 0, l: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[p.dir]); if (p.dir === 'l') ctx.scale(1, -1);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(typeof p.dir==='number' ? p.dir : { r: 0, l: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[p.dir]); if (p.dir === 'l') ctx.scale(1, -1);
       ctx.drawImage(sh.img, f.x, f.y, f.w, f.h, -2, Math.round(-f.h * sc / 2), Math.round(f.w * sc), Math.round(f.h * sc)); ctx.restore();
     }
     else if (p.k === 'impact') { const f = S.impact.f[Math.min(4, p.t >> 1)]; ctx.drawImage(S.impact.img, f.x, f.y, f.w, f.h, x - (f.w >> 1), y - (f.h >> 1), f.w, f.h); }

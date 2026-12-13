@@ -1,8 +1,8 @@
-import { G, GROUND, popup, clamp } from './world.js?v=16';
-import { S, spr } from './assets.js?v=16';
-import { fleet } from './tour.js?v=16';
-import { loose, sparks, debris } from './fx.js?v=16';
-import { sfx } from './audio.js?v=16';
+import { G, GROUND, popup, clamp } from './world.js?v=17';
+import { S, spr } from './assets.js?v=17';
+import { fleet } from './tour.js?v=17';
+import { loose, sparks, debris } from './fx.js?v=17';
+import { sfx } from './audio.js?v=17';
 
 // Acceleration, coasting and suspension vary independently of the hero.
 // The launch rides the river below the footpath. Its physics, boarding
@@ -23,7 +23,7 @@ export function board(v,p){
   p.vx=v.speed;p.vy=0;p.ground=v.y>=rideFloor(v.model);p.up=p.crouch=false;p.moving=false;
   p.meleeT=p.throwT=p.vault=p.dodge=0;
   if(first)G.save?.();
-  if(v.model)popup(v.x,v.y-93,v.model==='wing'?'HOLD UP TO FLY':v.model==='tram'?'LEFT TO BRAKE':'DOWN + JUMP TO EXIT','#fff1af');
+  if(v.model)popup(v.x,v.y-93,v.model==='wing'?'HOLD JUMP TO FLY':v.model==='tram'?'LEFT TO BRAKE':'UP + FIRE TO AIM','#fff1af');
 }
 export function park(v){
   if(v.model==='tram' && !v.started && v.x-G.cam.x<315){
@@ -46,7 +46,7 @@ export function drive(p,k,hit){
   v.speed+=clamp(goal-v.speed,-rate,rate);p.vx=v.speed;
   if(Math.abs(p.vx)>.05)p.face=Math.sign(p.vx);
   if(v.model==='wing'){
-    const lift=k.up||k.jump;
+    const lift=k.jump || (k.up && !k.fire);
     p.vy=clamp(p.vy+(lift?-.24:k.down?.32:.1),-2.55,3.5);
     if(p.y<=83 && p.vy<0)p.vy=0;
     p.vy-=.3; // Gravity is integrated once by the common vehicle step.
@@ -60,6 +60,20 @@ export function wreck(v){
   loose(d.part,v.x,v.y-35,1.7,-5);
   G.stage.hulks.push({key:v.model+'3',x:v.x,y:v.y,vy:0,flip:v.rider.face<0});
 }
+const seats={moto:-8,blind:19,tram:47,launch:0,wing:-4};
+export function rideAim(p,k) {
+  const model=p.veh.model, d=specs[model];
+  const horizontal=Number(!!k.right)-Number(!!k.left);
+  const dy=k.up ? -1 : model==='wing' && k.down ? 1 : 0;
+  const dx=dy ? horizontal : p.face;
+  const speed=8/Math.hypot(dx,dy);
+  const cabin=model==='tram'||!model;
+  const x=p.x+(seats[model]||0)*p.face;
+  const y=p.y-(cabin?34:model==='blind' && !dy?44:d.seat+9);
+  const reach=cabin?30:23;
+  return {x:x+(dy<0 ? (dx || p.face)*12 : dx*reach),
+    y:y+(dy<0 ? -25 : dy*15), vx:dx*speed, vy:dy*speed};
+}
 export function drawRide(v,sheetFor){
   const p=v.rider,d=specs[v.model],flip=(p?.face??v.facing)<0,sign=flip?-1:1;
   const moving=Math.abs(v.speed||0)>.1;
@@ -70,9 +84,9 @@ export function drawRide(v,sheetFor){
   c.save();c.translate(Math.round(v.x-G.cam.x),Math.round(v.y-G.cam.y+bounce));c.rotate(lean*sign);
   spr('pageant',v.model+frame,G.cam.x,G.cam.y,flip,{white:v.flash>0 && v.flash%2===0});
   if(p){
-    const [sheet,id]=sheetFor(p,p.shootT>4?'shoot1':'base');
+    const [sheet,id]=sheetFor(p,p.up && v.model!=='tram'?'up0':p.shootT>4?'shoot1':'base');
     const crop=Math.min(31,S[sheet].f[id].h-25);
-    const dx=({moto:-8,blind:19,tram:47,launch:0,wing:-4})[v.model]*sign;
+    const dx=seats[v.model]*sign;
     // Put the waist inside the cockpit or cab. The window on the tram
     // is smaller, so keep the driver behind the window frame.
     const sc=v.model==='tram' ? .72 : .88;

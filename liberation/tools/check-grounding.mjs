@@ -6,19 +6,20 @@ import {blank,load,bounds} from './atlas.mjs';
 globalThis.window=globalThis;
 globalThis.addEventListener=()=>{};
 globalThis.fetch=async()=>({ok:false});
-const {G,W,H,GROUND,propTop,surfaceAt}=await import('../js/world.js?v=16');
-const {S,IMG}=await import('../js/assets.js?v=16');
-const {buildMission,spawn}=await import('../js/missions.js?v=16');
-const {prepareStage,tickStage,drawStage,drawCrowd,lineUp}=await import('../js/stage.js?v=16');
-const {drawWater,holdSummit}=await import('../js/events.js?v=16');
-const {newPlayer,updatePlayer,sheetFor}=await import('../js/player.js?v=16');
-const {IN}=await import('../js/input.js?v=16');
-const {TYPES}=await import('../js/types.js?v=16');
-const {boom,updateParts}=await import('../js/fx.js?v=16');
-await import('../js/enemies.js?v=16');
+const {G,W,H,GROUND,propTop,surfaceAt}=await import('../js/world.js?v=17');
+const {S,IMG}=await import('../js/assets.js?v=17');
+const {buildMission,spawn}=await import('../js/missions.js?v=17');
+const {prepareStage,tickStage,drawStage,drawCrowd,lineUp}=await import('../js/stage.js?v=17');
+const {drawWater,holdSummit}=await import('../js/events.js?v=17');
+const {newPlayer,updatePlayer,sheetFor,drawPlayer,playerBox}=await import('../js/player.js?v=17');
+const {IN}=await import('../js/input.js?v=17');
+const {TYPES}=await import('../js/types.js?v=17');
+const {boom,updateParts}=await import('../js/fx.js?v=17');
+const {LANE}=await import('../js/enemies.js?v=17');
+const {bullet,updateBullets}=await import('../js/combat.js?v=17');
 
 const file=n=>fileURLToPath(new URL('../assets/'+n,import.meta.url));
-for(const n of ['street','pageant','bursts','pedestrians','decks','props','destr','items','city','soldier','stride']){
+for(const n of ['street','pageant','bursts','pedestrians','decks','props','destr','items','city','soldier','stride','motion',...['lucien','josette'].flatMap(ch=>[ch,ch+'_heavy',ch+'_shotgun',ch+'_rocket'])]){
   const {cv}=await load(file(n+'.png'));
   S[n]={img:cv,white:cv,f:JSON.parse(readFileSync(file(n+'.json'))).frames};
 }
@@ -43,6 +44,26 @@ const full={x:0,y:0,w:W,h:H};
 function visible(){
   return bounds({w:W,pixels:G.ctx.getImageData(0,0,W,H)},full);
 }
+// Compare the collision box to the actual rendered beret, in both directions.
+scene(0,0);
+for (const ch of ['lucien','josette']) for (const alt of [null,ch==='lucien'?'marcel':'camille'])
+for (const weapon of ['smg','heavy','shotgun','rocket']) for (const face of [-1,1])
+for (const shootT of [0,8]) for (const lowDistance of [0,8]) {
+  const p=Object.assign(newPlayer(0,140),{y:GROUND,ch,alt,weapon,face,shootT,lowDistance,inv:0,ground:true,crouch:true});
+  clear();drawPlayer(p);
+  const pixels=visible();
+  assert(Math.abs(playerBox(p).y0-pixels.y)<=2 && LANE+3<pixels.y);
+  assert.equal(pixels.y+pixels.h,GROUND);
+  G.players=[p];G.bullets=[];
+  const round=y=>{bullet({x:p.x+5,y,vx:-5,vy:0});updateBullets()};
+  round(LANE);assert(!p.dead);
+  round(pixels.y+5);assert(p.dead);
+}
+const standing=Object.assign(newPlayer(0,140),{y:GROUND,ground:true,inv:0});
+G.players=[standing];
+bullet({x:145,y:LANE,vx:-5,vy:0});updateBullets();assert(standing.dead);
+G.hitstop=G.quake=0;G.bullets=[];
+assert(S.decks.f.entry7);
 assert.equal(Object.keys(S.pedestrians.f).length,56);
 for(const [id,f] of Object.entries(S.pedestrians.f)){
   const r=rows(f,S.pedestrians.img);
