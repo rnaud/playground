@@ -4,7 +4,7 @@
 //    mid-grey (a zero normal) for things that glow: fire, explosions, muzzle flashes, tracers, which then ignore the lighting)
 //  - ui: HUD and screens, composited on top unlit
 // A fragment shader lights albedo with ambient + a sun + up to 32 point lights (flashes, fire, lamps), N·L per pixel.
-import { G, W, H } from './world.js?v=9';
+import { G, W, H } from './world.js?v=11';
 
 const NORM = new WeakMap(); // colour image/canvas -> { n, f } normal images (f = mirrored: red channel inverted)
 export const register = (img, n, f) => NORM.set(img, { n, f: f || n });
@@ -132,6 +132,12 @@ function collect(scene) {
     }
   }
   if (scene.streetLamps) for (const p of G.props) if (p.n === 'lamp') { const x = sx(p.x), y = sy(p.top + 14); if (x > -120 && x < W + 120) add(x, y, 40, 140, LAMP, 1.3 * flick(p.x, 0.04)); }
+  if (scene.lamps) {
+    for (const p of G.players) if (!p.out) add(sx(p.x) - 10, sy(p.y - 27), 26, 84, [.48,.65,.92], .54);
+    for (const tr of G.stage?.trains || []) if (tr.age >= 45) add(sx(tr.x + 100), 168, 24, 160, LAMP, 1.5);
+    const b = G.boss;
+    if (b?.st === 'rush' && b.ct < 78) add(sx(b.x - 38), 126, 35, 180, LAMP, 1.6);
+  }
   for (const p of G.parts) {
     if (p.t < 0) continue;
     if (p.k === 'muzzle') add(sx(p.x), sy(p.y), 24, p.big ? 110 : 80, WARM, 1.5 * (1 - p.t / (p.life + 1)));

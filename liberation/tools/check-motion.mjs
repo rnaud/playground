@@ -1,0 +1,87 @@
+// Run with Node 22+ from any directory. Exercise the actual gameplay modules without rendering.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+globalThis.localStorage = { getItem: () => null };
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+globalThis.fetch = async () => ({ ok: false });
+
+const { G, GROUND } = await import('../js/world.js?v=11');
+const { S } = await import('../js/assets.js?v=11');
+const { newPlayer, updatePlayer } = await import('../js/player.js?v=11');
+const { IN } = await import('../js/input.js?v=11');
+const { stepPose } = await import('../js/motion.js?v=11');
+const { TYPES } = await import('../js/types.js?v=11');
+const { buildMission, spawn } = await import('../js/missions.js?v=11');
+const { prepareStage, tickStage } = await import('../js/stage.js?v=11');
+await import('../js/enemies.js?v=11');
+for (const n of ['motion','street','props','destr','lucien','josette','soldier']) {
+  S[n] = { f: JSON.parse(readFileSync(new URL('../assets/' + n + '.json', import.meta.url))).frames };
+}
+function hero(id = 0) {
+  G.ents = []; G.props = []; G.bullets = [];
+  const p = Object.assign(newPlayer(id, 60), { y: GROUND, ground: true });
+  G.players = [p]; return p;
+}
+function tick(p, k, hit = {}) {
+  IN[p.id] = { k, hit };
+  updatePlayer(p);
+  const pose = stepPose(p);
+  if (pose) assert(S.motion.f[p.ch + pose], 'Missing ' + p.ch + pose);
+  return pose;
+}
+for (const id of [0, 1]) {
+  const p = hero(id);
+  const run = Array.from({ length: 60 }, () => tick(p, { right: true }));
+  assert.equal(Math.round(p.x - 60), 102);
+  assert.equal(new Set(run.filter(k => k.startsWith('run'))).size, 16);
+  const crouch = Array.from({ length: 60 }, () => tick(p, { down: true, right: true }));
+  assert.equal(Math.round(p.x - 162), 48);
+  assert.equal(new Set(crouch).size, 8);
+  const arc = fire => {
+    const h = hero(id);
+    return Array.from({ length: 43 }, (_, i) => tick(h, { jump: true, right: true, fire }, { jump: !i, fire: !i }));
+  };
+  assert.deepEqual(arc(true), arc(false));
+  assert.equal(new Set(arc(true)).size, 9);
+  assert(arc(true).every(k => k.startsWith('air')));
+}
+const p = hero();
+p.ground = false; p.y = GROUND - 3; p.vy = 2;
+tick(p, {jump: true}, {jump: true}); tick(p, {}); tick(p, {});
+assert(p.vy < 0, 'Pre-landing jump was lost');
+const h = hero();
+h.x = 10;
+for (let i = 0; i < 12; i++) tick(h, {left:true});
+assert.equal(h.distance, 0, 'Feet should stop at camera boundary');
+h.x = 60; h.y = 190;
+tick(h, {}); tick(h, {}); tick(h, {jump:true}, {jump:true});
+assert(h.vy < 0, 'Ledge grace failed');
+const late = hero(); late.y = 190;
+for (let i = 0; i < 4; i++) tick(late, {});
+tick(late, {jump:true}, {jump:true});
+assert(late.vy > 0, 'Ledge grace never expired');
+
+const lead = hero(); lead.x = 350;
+for (const [x,gag] of [[440,'eat'],[470,'nap']]) spawn({type:'soldier', x, gag});
+const heights = [[],[]];
+for (let i = 0; i < 55; i++) for (const [j,e] of G.ents.entries()) {
+  TYPES.soldier.update(e); heights[j].push(GROUND - e.y);
+}
+assert(heights.every(a => Math.max(...a) > 9));
+assert(heights[1].findIndex(v => v > 0) > heights[0].findIndex(v => v > 0));
+const rider = hero(); buildMission(1); prepareStage();
+G.cam.x = 90; G.missionT = 150;
+for (let i = 0; i < 120; i++) tickStage(0);
+const roof = G.props.find(p => p.n === 'roof');
+rider.y = roof.tops[0]; rider.x = roof.x;
+tickStage(0); assert.equal(rider.x, roof.x);
+for (let i = 0; i < 300; i++) tickStage(0);
+assert(!G.props.includes(roof));
+buildMission(2); prepareStage(); spawn(G.spawns.at(-1));
+G.boss.st = 'fight';
+for (let i = 1; i >= 0; i--) {
+  TYPES.tank.hurt(G.boss, 110, 0, '', rider);
+  assert.equal(G.props.filter(q => q.n === 'pier').length, i);
+}
+console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, train and collapsing piers passed.');

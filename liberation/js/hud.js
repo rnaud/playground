@@ -1,10 +1,10 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=9';
-import { S, IMG, ui } from './assets.js?v=9';
-import { drawText, drawTextC, textWidth } from './font.js?v=9';
-import { WEAPONS } from './player.js?v=9';
-import { TYPES } from './types.js?v=9';
-import { p2Joined } from './input.js?v=9';
+import { G, W, H } from './world.js?v=11';
+import { S, IMG, ui } from './assets.js?v=11';
+import { drawText, drawTextC, textWidth } from './font.js?v=11';
+import { WEAPONS } from './player.js?v=11';
+import { TYPES } from './types.js?v=11';
+import { p2Joined } from './input.js?v=11';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
@@ -19,7 +19,8 @@ function playerPanel(pl, right) {
   const px = right ? W - 32 : 6;
   // portrait in a frame
   c.fillStyle = '#1a1020'; c.fillRect(px - 1, 4, 28, 30); c.fillStyle = pl.id ? '#d04a3a' : '#3a6ad0'; c.fillRect(px, 5, 26, 28);
-  ui('portraits', pl.id, px, 5);
+  ui('portraits', pl.id, px, pl.dead && pl.dead < 15 ? 7 : 5);
+  if (pl.dead) { c.fillStyle = 'rgba(210,42,34,0.46)'; c.fillRect(px, 5, 26, 28); }
   if (pl.out) { c.fillStyle = 'rgba(10,6,14,0.6)'; c.fillRect(px, 5, 26, 28); }
   const tx = right ? x0 : x0 + 30;
   drawText(c, (pl.id ? '2UP ' : '1UP ') + String(pl.score).padStart(7, '0'), tx, 6, pl.id ? '#ff9a8a' : '#ffe27a');
@@ -34,7 +35,7 @@ function playerPanel(pl, right) {
   if (pl.out && G.state === 'play') drawText(c, 'OUT', tx, 31, '#ff5030');
 }
 
-export function drawHUD() {
+export function drawHUD(clearTime) {
   const c = ctx();
   const [p1, p2] = G.players;
   if (p1) playerPanel(p1, false);
@@ -42,6 +43,12 @@ export function drawHUD() {
   else if (!p2Joined && G.state === 'play' && (G.frame >> 5) % 2) drawText(c, 'PRESS 2 TO JOIN', W - 96, 8, '#c8c8d8');
   drawTextC(c, 'HI ' + String(Math.max(G.hiscore, ...G.players.map(p => p.score))).padStart(7, '0'), W / 2, 6, '#c8c8d8');
   drawTextC(c, 'OTAGES ' + G.stats.rescued, W / 2, 16, '#9fd8ff');
+  if (p2 && !p1.dead && !p2.dead && !p1.out && !p2.out && Math.abs(p1.x - p2.x) < 50) {
+    for (const p of G.players) {
+      const x = Math.round(p.x - G.cam.x) + (p.id ? 9 : -9);
+      drawTextC(c, p.id ? '2P' : '1P', x, Math.max(42, Math.round(p.y - 82)), p.id ? '#ff987d' : '#8fdaff', 1, '#150f1c');
+    }
+  }
   const b = G.boss;
   if (b && !b.dying && b.st !== 'enter') {
     const bw = 180, x = W / 2 - bw / 2, y = H - 14; c.fillStyle = '#1a1020'; c.fillRect(x - 2, y - 2, bw + 4, 8);
@@ -49,17 +56,13 @@ export function drawHUD() {
     drawTextC(c, TYPES[b.k].name, W / 2, y - 11, '#ffcf5c');
   }
   if (G.banner) {
-    const bn = G.banner; bn.t++;
-    const show = bn.win ? Infinity : bn.small ? 70 : 160;
-    if (bn.t > show) G.banner = null;
-    else {
-      const n = Math.min(bn.text.length, Math.floor(bn.t / 3)), sc = bn.small ? 2 : 3, y = bn.small ? 58 : 70;
-      if (!bn.warn || (bn.t >> 3) % 2) drawTextC(c, bn.text.slice(0, n), W / 2, y, bn.warn ? '#ff5030' : bn.win ? '#ffffff' : '#ffcf5c', sc, '#1a1020');
-      if (bn.sub && bn.t > bn.text.length * 3 + 10) drawTextC(c, bn.sub, W / 2, y + 26, '#ffffff', 1);
-    }
+    const bn = G.banner;
+    const n = Math.min(bn.text.length, Math.floor(bn.t / 3)), sc = bn.small ? 2 : 3, y = bn.small ? 58 : 70;
+    if (!bn.warn || (bn.t >> 3) % 2) drawTextC(c, bn.text.slice(0, n), W / 2, y, bn.warn ? '#ff5030' : bn.win ? '#ffffff' : '#ffcf5c', sc, '#1a1020');
+    if (bn.sub && bn.t > bn.text.length * 3 + 10) drawTextC(c, bn.sub, W / 2, y + 26, '#ffffff', 1);
   }
   for (const p of G.popups) drawTextC(c, p.text, Math.round(p.x - G.cam.x), Math.round(p.y - G.cam.y - p.t * 0.4), p.c, 1);
-  if (G.state === 'clear' && G.clearT > 40) drawTextC(c, 'MISSION COMPLETE!', W / 2, 90, '#ffcf5c', 3, '#1a1020');
+  if (G.state === 'clear' && clearTime > 12) drawTextC(c, 'MISSION COMPLETE!', W / 2, 90, '#ffcf5c', 3, '#1a1020');
 }
 
 function tricolour(x, y, w) { const c = ctx(), t = Math.round(w / 3); c.fillStyle = '#1f3c9a'; c.fillRect(x, y, t, 3); c.fillStyle = '#f4f0e8'; c.fillRect(x + t, y, t, 3); c.fillStyle = '#d02a2a'; c.fillRect(x + 2 * t, y, w - 2 * t, 3); }
@@ -92,12 +95,13 @@ export function drawTally(t, m, next) {
   const st = G.mstart || { rescued: 0, kills: 0 }, rows = [['OTAGES LIBERES', G.stats.rescued - st.rescued, 500], ['ENNEMIS', G.stats.kills - st.kills, 50]];
   rows.forEach(([label, n, pts], i) => {
     if (t < 30 + i * 30) return;
-    const shown = Math.min(n, Math.floor((t - 30 - i * 30) / 3));
+    const shown = Math.min(n, Math.ceil(n * (t - 30 - i * 30) / 40));
     drawText(c, label, W / 2 - 110, 100 + i * 18, '#ffffff');
     drawText(c, String(shown).padStart(3, ' ') + ' X ' + pts, W / 2 + 20, 100 + i * 18, '#9fd8ff');
   });
+  if (t > 75) drawTextC(c, 'OTAGES  ' + (G.stats.rescued - st.rescued) + ' / ' + G.stage.total, W / 2, 134, '#9fd8ff', 1);
   G.players.forEach((p, i) => { if (t > 100) drawTextC(c, (i ? '2UP ' : '1UP ') + String(p.score).padStart(7, '0'), W / 2 + (G.players.length > 1 ? (i ? 70 : -70) : 0), 150, i ? '#ff9a8a' : '#ffe27a', 1); });
-  if (t > 140 && (t >> 5) % 2 === 0) drawTextC(c, next ? 'PRESS FIRE: ' + next : 'PRESS FIRE', W / 2, 190, '#ffffff', 1);
+  if (t > 100) drawTextC(c, next ? 'PRESS FIRE: ' + next : 'PRESS FIRE', W / 2, 190, '#ffffff', 1);
 }
 
 export function drawOver(t, cont) {

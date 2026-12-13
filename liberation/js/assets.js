@@ -1,8 +1,8 @@
 // Sprite atlases: <name>.png + <name>.json. Old sheets list frames in an array, new ones in a dict by name.
-import { G } from './world.js?v=9';
-import { register, solid, mirrored } from './lighting.js?v=9';
+import { G } from './world.js?v=11';
+import { register, solid, mirrored } from './lighting.js?v=11';
 export const S = {}, IMG = {};
-const V = 9;
+const V = 11;
 const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + src)); i.src = src; });
 function whiteOf(img) {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
@@ -13,7 +13,7 @@ function darkOf(img) { // charred version for burnt and wrecked things
   const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(20,14,16,0.72)'; x.fillRect(0, 0, c.width, c.height); return c;
 }
 // normal maps: <name>_n.png painted by Nano Banana where listed; glowing or distant ones get a zero normal (unlit), the rest flat
-export const NORMALS = new Set(['lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'enemy_b', 'officer', 'hostage', 'tank', 'props', 'enemy_run',
+export const NORMALS = new Set(['motion', 'street', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'enemy_b', 'officer', 'hostage', 'tank', 'props', 'enemy_run',
   'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground']);
 export const GLOW = new Set(['fire', 'boom2', 'muzzle', 'impact', 'bg_far', 'title']); // glowing, or too far away to catch the light
 async function normalsFor(n, img, targets) {
@@ -43,9 +43,10 @@ export function spr(name, key, x, y, flip = false, opt = {}) {
   ctx.save(); ctx.translate(Math.round(x - cam.x), Math.round(y - cam.y + (opt.dy || 0))); if (flip) ctx.scale(-1, 1);
   if (sc !== 1) ctx.scale(sc, sc);
   if (opt.alpha != null) ctx.globalAlpha = opt.alpha;
-  const dx = -Math.round(ax), dy = -(f.ay ?? f.h);
-  ctx.drawImage(opt.dark ? sh.dark : sh.img, f.x, f.y, f.w, f.h, dx, dy, f.w, f.h);
-  if (opt.white) { ctx.globalAlpha = (opt.alpha ?? 1) * (typeof opt.white === 'number' ? opt.white : 0.6); ctx.drawImage(sh.white, f.x, f.y, f.w, f.h, dx, dy, f.w, f.h); }
+  const dx = -Math.round(ax), trim = opt.trim || 0, dy = trim - (f.ay ?? f.h);
+  const h = f.h - trim - (opt.crop || 0);
+  ctx.drawImage(opt.dark ? sh.dark : sh.img, f.x, f.y + trim, f.w, h, dx, dy, f.w, h);
+  if (opt.white) { ctx.globalAlpha = (opt.alpha ?? 1) * (typeof opt.white === 'number' ? opt.white : 0.6); ctx.drawImage(sh.white, f.x, f.y + trim, f.w, h, dx, dy, f.w, h); }
   ctx.restore();
 }
 // draw a frame unanchored at screen coords (for UI)

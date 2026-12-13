@@ -96,6 +96,20 @@ function noise(dur, vol, freq, q = 1, type = 'lowpass', f1, t = ac.currentTime, 
 }
 const on = () => !!ac;
 export const sfx = {
+  street(mi) {
+    if (!on()) return;
+    noise(2.4, .065, [620, 245, 1250][mi], .8, 'bandpass', [340, 120, 670][mi], ac.currentTime, .35);
+    if (mi === 2) tone('sine', 165, 157, .86, .045);
+    if (mi === 0) tone('sine', 765, 1020, .15, .03);
+  },
+  step(mi, raised) {
+    if (!on()) return;
+    const pitch = (raised ? 310 : [190, 460, 240][mi]) * rp(0.09);
+    noise(0.055, 0.07, pitch * 4, 1.4, 'bandpass');
+    tone('sine', pitch, pitch / 2, 0.055, 0.06);
+  },
+  bell() { if (on()) for (const hz of [880, 1320]) tone('sine', hz, hz, .42, .15); },
+  rumble() { if (on()) { noise(1.7, .29, 185, 1, 'lowpass', 70); tone('sine', 72, 36, 1.2, .12); } },
   shot() { if (!on()) return; const p = rp(0.09); noise(0.01, 0.3, 5000 * p, 0.7, 'highpass'); noise(0.08, 0.3, (1800 + Math.random() * 1200) * p, 0.9, 'lowpass', 420); tone('sine', 150 * p, 55, 0.07, 0.3); },
   heavy() { if (!on()) return; const p = rp(0.08); noise(0.012, 0.35, 4500 * p, 0.7, 'highpass'); noise(0.12, 0.4, (1300 + Math.random() * 700) * p, 0.8, 'lowpass', 220); tone('sine', 100 * p, 40, 0.12, 0.5); },
   enemyShot() { if (!on()) return; const p = rp(0.1); noise(0.11, 0.2, 1300 * p, 1.1, 'bandpass', 600); tone('square', 230 * p, 90, 0.06, 0.035); },

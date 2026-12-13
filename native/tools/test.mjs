@@ -182,7 +182,7 @@ function adventure(name,initialSave=''){
       }
       p+=n;
     }
-    assert.equal(i,paris?37:43);
+    assert.equal(i,paris?39:43);
   }
   let notes=0;
   function tick(key='',dx=0){

@@ -1,6 +1,6 @@
 # Libération — Paris 1944
 
-An original run-and-gun arcade game: two Resistance fighters, Lucien and Josette, fight across Paris in August 1944 in three missions. **Montmartre** has sleeping and eating sentries, scaffolding snipers, cars and fuel drums that explode, sidecars, and trucks full of troops. **Le Métro** ends with an armoured rail car. **La Seine** ends with a heavy tank. All the art was generated with **Nano Banana 3** (`gemini-nano-banana-3`) and then turned into pixel-art sprites by a small pipeline.
+An original run-and-gun arcade game: two Resistance fighters, Lucien and Josette, fight across Paris in August 1944 in three missions. **Montmartre** has sleeping and eating sentries, scaffolding snipers, cars and fuel drums that explode, sidecars, and trucks full of troops. **Le Métro** ends with an armoured rail car. **La Seine** ends with a heavy tank. The original art was generated with **Nano Banana 3** (`gemini-nano-banana-3`) and then turned into pixel-art sprites by a small pipeline.
 
 Controls:
 - **Player 1:** arrows to move, `Z`/`J` fire, `X`/`K`/Space jump, `C`/`L` Molotov.
@@ -24,7 +24,7 @@ art/prompts/*.txt  --tools/gen.mjs-->  art/raw/*.jpg  --tools/build.sh (slice.py
 
 7. **Grounding and motion.** The first ground was a flat wall of cobbles, so the characters looked pasted on. It's now a street seen from slightly above, with decor on the sidewalk, cover on the road, and a pixel blob shadow under everyone. The first run sheet looped only 3 distinct frames, and the gun jumped between hip and chest. The run is now 6 frames whose prompt fixes the upper body so only the legs move. The muzzle flash is drawn at a gun tip that `slice.py` measures in each frame, so you can run and shoot. Explosions (8 frames), smoke, dust and bullet impacts are authored sprite sheets, not rectangles. Effect sheets are cut with `--bands` (empty row bands, then column gaps) and `--cols` (even cells), because their faint wisps break blob detection.
 
-8. **Frame-by-frame animation.** Sheets drift: a pose in a sheet of six never quite matches its neighbours. So each character is now locked as one `base.png` on magenta, and every frame is a separate Nano Banana *edit* of that base ("same character, same colours, now the left foot forward…"). This gives 42 frames for each hero, 11 for the soldier and 4 for each vehicle. `tools/jobs.mjs` lists every edit, and `tools/batch.mjs <stage>` runs them 6 at a time, skipping frames that already exist. `tools/frames.py` downscales a whole folder by one shared factor taken from the base, quantises it to one shared palette (so colours never flicker between frames), anchors it on the head centre and the feet, measures the gun tip for forward, up and down shots, and packs an atlas keyed by frame name. Running while aiming up uses full-body frames (`runup0-7`) edited from the run frames, not a separate torso layered over the legs. One whole-body frame per state keeps the outline, the shading and the hand on the gun consistent. A split body would need a second rig and seam fixes for every pose.
+8. **Frame-by-frame animation.** Sheets drift: a pose in a sheet of six never quite matches its neighbours. So each character is now locked as one `base.png` on magenta, and every frame is a separate Nano Banana *edit* of that base ("same character, same colours, now the left foot forward…"). This gives 42 frames for each hero, 11 for the soldier and 4 for each vehicle. `tools/jobs.mjs` lists every edit, and `tools/batch.mjs <stage>` runs them 6 at a time, skipping frames that already exist. `tools/frames.py` downscales a whole folder by one shared factor taken from the base, quantises it to one shared palette (so colours never flicker between frames), anchors it on the head centre and the feet, measures the gun tip for forward, up and down shots, and packs an atlas keyed by frame name. The original full-body run and upward-aim frames are still available. See the motion update below for the current movement layers.
 
 9. **Sound.** Music is from **Lyria 3.5**: a title theme, one track per mission, a boss track, a victory piece, and short stingers for mission complete and game over. `tools/sound.mjs` calls the API and `tools/sounds.sh` lists every prompt. Asking for "acoustic orchestral instruments only, no synthesizers" mattered: without it, the Métro track came back as synthwave. The French voice callouts are from **Gemini 3.1 Flash TTS**: the announcer, hostages saying *merci*, both heroes, grunts and screams. Use the form `Direction: line`. Gemini 3.8 TTS reads the direction out loud. `tools/audio.sh` trims silence, matches loudness and writes MP3s to `assets/audio`. `tools/listen.mjs` asks a Gemini model what it hears in each file. It caught a broken fade filter that had silenced every voice, and a music track in the wrong style. In the game, `js/audio.js` crossfades the loops, ducks the music under callouts, and keeps the weapons and explosions synthesised, with a bigger room reverb in the Métro.
 10. **Fair enemy fire.** Ground shots, machine-gun nests, sidecars and boss guns fly flat at chest height, so crouching ducks under them and jumping clears them. Machine-gun rounds rise from the real muzzle into that lane. Snipers on scaffolding aim down at you, and every gun glints before it fires. Only 3 to 7 enemy bullets can be in the air at once (more in later missions and in co-op). Soldiers can't open fire within 24 frames of each other, only one grenade is in the air at a time, and grenades fizz for half a second before going off. You get an extra life at 20 000 points, then every 60 000. `tools/bot.js` is a test bot that runs, shoots, ducks and backs off. `window.__lib.speed` fast-forwards the game. The bot clears all three missions alone and in co-op.
@@ -58,3 +58,36 @@ The code is split into modules in `js/`:
 - `missions` holds the scenery, props and spawn scripts. `hud` draws the HUD and screens. `lighting` lights the scene in WebGL. `main` runs the loop and the camera.
 
 `tools/drive.mjs` plays the game in headless Chrome and takes screenshots. For tests, `window.__lib` exposes `start(twoPlayers)`, `mission(i)`, `warp(x)`, `god()`, `speed`, `audio()`, `record(ms)` (records the final mix), `lit`, `lights()` (lights this frame), `scene` (force `'unlit'`, `'day'`, `'metro'` or `'dusk'`) and the game state. Raw generated audio goes in `art/audio`, which is not committed.
+
+## Motion and mission update (v11)
+
+The simulation still runs at 60 Hz. The game now draws the existing upper-body art over an articulated lower body during locomotion. The legs have their own pixel art and normal maps. The two layers meet at the belt. See `js/motion.js` for the crop and anchor offsets. Movement drives the 16-pose run and 8-pose crouch cycles. Vertical velocity selects nine airborne poses. Forward and upward fire preserve the arc. The diving shot and special actions retain their authored full-body art.
+
+- On Montmartre, jump to the striped awning and look for the extra civilian. The market carts roll when struck.
+- In the Métro, listen for the two bells. Jump from a crate to catch the train roof. The rail car repeats that rhythm before a rush.
+- Along the Seine, watch the barge, try the upper route and watch the piers fall away during the last encounter.
+- Each mission has a high rescue that extends a path. The tally shows the rescue total. Press fire to skip counting, then again for the next mission.
+- Use `?calm` to suppress camera shake and screen flashes. The web build also honors the system reduced motion setting.
+
+The game ships with the packed sprites. Run these commands from the repository root to test and package it offline.
+
+```sh
+(cd native/tools && npm ci)
+node liberation/tools/check-motion.mjs
+node liberation/tools/standalone.cjs /tmp/Liberation.html
+```
+
+The motion check runs without a browser on Node 22+. It covers both characters, stride, crouching, jumps with and without fire, ledge grace, queued landings, sentry reactions, moving roofs and the two pier transitions. The native adapter uses the same motion, stage and sprite modules.
+
+### Redrawing the motion and scenery sheets
+
+Use **Nano Banana 3** (`gemini-nano-banana-3`) for new pixel art. The files under `art/guides` are pose and layout references only. The model supplies all sprite colors. The packer removes magenta, scales the artwork to the game grid and registers the two generated normal maps. The tiny ribbons use flat lighting. The game never loads the guides or the API key.
+
+From `liberation/`, with the native tooling dependencies installed, these commands generate any missing art and pack it. Both flags enable paid Gemini calls with `GEMINI_API_KEY` from `~/projects/.env`. A fresh run requests 13 color images and two normal maps.
+
+```sh
+node tools/redraw.mjs --generate
+node tools/pack-redraw.mjs --normals
+```
+
+Raw results stay in the ignored `art/raw/redraw/` directory. For an offline repack with the complete cache, omit both flags. To change a pose sheet, move its cached image and the corresponding atlas normal map out of that directory first. Review the regenerated frames in motion, especially the belt seam, boots and landing height.

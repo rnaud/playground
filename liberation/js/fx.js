@@ -1,14 +1,30 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd } from './world.js?v=9';
-import { S } from './assets.js?v=9';
-import { sfx } from './audio.js?v=9';
+import { G, GROUND, GRAV, rnd } from './world.js?v=11';
+import { S, spr } from './assets.js?v=11';
+import { sfx } from './audio.js?v=11';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
+// Props keep moving independently of their owner, even when it has already gone.
+export function loose(key, x, y, vx, vy, life = 95) {
+  P({ k: 'loose', key, x, y, vx, vy, life, gravity: .24, angle: 0, spin: vx * .1 });
+}
+export function wreckage(x, y, vehicle) {
+  if (vehicle) {
+    loose('wheel', x - 36, y - 2, -2.2, -4, 150);
+    loose('panel', x + 28, y - 39, 1.4, -6, 175);
+    P({ k: 'aftershock', x: x + 26, y, t: -14 });
+  } else {
+    for (let i = 0; i < 4; i++) loose('plank', x + i * 11 - 20, y - 50, (i - 1.5) * 1.4, -2 - i, 145 + i * 15);
+  }
+}
 export function boom(x, y, big = 1, quiet = false) {
   P({ k: 'boom', x, y, big });
   for (let i = 0; i < 2 + big * 2; i++) P({ k: 'smoke', x: x + rnd(-14, 14) * big, y: y - rnd(20, 50) * big, vx: rnd(-0.3, 0.3), vy: rnd(-0.7, -0.3), t: -rnd(10, 22), life: rnd(50, 80), sc: big * rnd(0.8, 1.3) });
   for (let i = 0; i < 6 * big; i++) P({ k: 'debris', x, y: y - 10, vx: rnd(-2.5, 2.5) * big, vy: rnd(-4, -1.5) * big, life: rnd(30, 60), c: Math.random() < 0.5 ? '#3a2f2a' : '#8a7a6a' });
-  G.quake = Math.max(G.quake, big > 1.5 ? 14 : 8); G.flash = Math.max(G.flash, big > 1.4 ? 3 : 0);
+  if (!G.shakeLock) {
+    G.quake = Math.max(G.quake, big > 1.5 ? 10 : 6);
+    G.flash = Math.max(G.flash, big > 1.4 ? 2 : 0); G.shakeLock = 14;
+  }
   if (!quiet) sfx.boom(big);
 }
 export function smoke(x, y, sc = 1, light = false) { P({ k: 'smoke', x, y, vx: rnd(-0.2, 0.3), vy: rnd(-0.9, -0.4), life: rnd(50, 80), sc, light }); }
@@ -23,11 +39,22 @@ export const muzzle = (x, y, dir, big = false, life = 6) => P({ k: 'muzzle', x, 
 export const shell = (x, y, face, c = '#e8b040') => P({ k: 'shell', x, y, vx: -face * rnd(0.6, 1.4), vy: rnd(-2.5, -1.5), life: 50, c });
 
 export function updateParts() {
+  if (G.shakeLock) G.shakeLock--;
   for (const p of G.parts) {
     p.t++;
     if (p.k === 'boom') { if (p.t >= 24) p.dead = true; continue; }
     if (p.k === 'muzzle') { if (p.t >= p.life) p.dead = true; continue; }
     if (p.t < 0) continue;
+    if (p.k === 'aftershock') { p.dead = true; boom(p.x, p.y - 10, .75, true); sfx.clank(); continue; }
+    if (p.k === 'loose') {
+      p.vy += p.gravity; p.angle += p.spin;
+      if (p.y + p.vy >= GROUND && p.vy > 0) {
+        p.y = GROUND;
+        p.vy = p.vy > 1.2 ? -p.vy * .42 : 0;
+        if (p.key === 'wheel') { p.vx *= .98; p.spin = p.vx / 12; }
+        else { p.vx *= .48; if (!p.vy) p.angle = p.spin = 0; }
+      }
+    }
     p.x += p.vx || 0; p.y += p.vy || 0;
     if (p.k === 'debris' || p.k === 'spark' || p.k === 'shell') { p.vy += GRAV * 0.8; if (p.y > GROUND + 2 && p.vy > 0) { p.y = GROUND + 2; p.vy *= -0.35; p.vx *= 0.6; } }
     if (p.t > p.life) p.dead = true;
@@ -39,6 +66,13 @@ export function drawParts(front) {
   for (const p of G.parts) {
     if (p.t < 0) continue;
     const x = Math.round(p.x - cam.x), y = Math.round(p.y - cam.y);
+    if (p.k === 'loose') {
+      if (front !== (p.y < GROUND - 3)) continue;
+      const h = p.key === 'wheel' ? 12 : 4;
+      ctx.save(); ctx.translate(x, y - h); ctx.rotate(p.angle);
+      spr('motion', p.key, cam.x, cam.y + h, false, { alpha: Math.min(1, (p.life - p.t) / 24) });
+      ctx.restore(); continue;
+    }
     if (p.k === 'smoke') {
       if (front) continue;
       const sh = S.smoke, i = Math.min(3, Math.floor(p.t / p.life * 4)), f = sh.f[i], sc = p.sc || 1;
