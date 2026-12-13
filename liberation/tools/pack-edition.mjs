@@ -43,7 +43,18 @@ for(const ch of ['lucien','josette']){
 for(const [name,w,h] of [['moto',92,42],['blind',138,72],['tram',156,94],['launch',128,45],['wing',122,55],['mill',204,139]]){
  await group(name,2,2,i=>[w,i===3?Math.round(.6*h):h,true]);
 }
-for(let j=0;j<3;j++)await group('tumble'+j,4,4,(i,s)=>[76,64,false,{},'fall'+(j*16+i)]);
+// Helmet diameters measured on the packed attack/defeat sheets, in frame order.
+// Register the actor against the standing soldier (18 px across the helmet).
+// Raised arms, a flying helmet and folded legs must never resize his body.
+const helmet = [
+  19,18,21,22, 22,22,23,30, 24,26,24,25, 22,22,25,26,
+  22,25,24,24, 21,22,23,30, 23,29,25,25, 24,26,26,30,
+  24,26,23,27, 22,27,26,23, 20,21,21,22, 27,28,29,30
+];
+for(let j=0;j<3;j++)await group('tumble'+j,4,4,i=>{
+ const k=j*16+i;
+ return [76,64,false,{sc:+(18/helmet[k]).toFixed(3)},'fall'+k];
+});
 await group('people',4,4,i=>i<8?[64,60]:i<12?[38,25]:[[50,41],[16,12],[11,10],[9,23]][i-12]);
 await group('district',4,4,i=>i<3?[132,56,true]:i<8?[54,48]:i<11?[52,54,true]:[[24,24],[154,50,true],[80,70],[40,34],[32,32]][i-11]);
 await group('finale',4,4,i=>i<4?[57,56]:[[46,46],[26,40],[35,35],[24,32],[150,31,true],[138,45,true],[65,48],[38,32],[19,13],[16,23],[14,16],[23,22]][i-4]);

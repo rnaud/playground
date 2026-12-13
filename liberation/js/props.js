@@ -1,26 +1,26 @@
 // Street furniture and destructibles. Decor stands on the sidewalk; cover and destructibles stand on the road.
-import { G, H, GROUND, rnd } from './world.js?v=14';
-import { S, spr } from './assets.js?v=14';
-import { boom, debris, smoke, sparks, wreckage } from './fx.js?v=14';
-import { sfx } from './audio.js?v=14';
+import { G, H, GROUND, rnd } from './world.js?v=15';
+import { S, spr } from './assets.js?v=15';
+import { shadow, boom, debris, smoke, sparks, wreckage } from './fx.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 // sheet, frame, back = decor on the sidewalk, tops = platform heights as fractions of the sprite height from its top (or px if > 1)
 export const PROPDEF = {
-  awning: { sh: 'street', f: 'awning', tops: [0] },
-  walk: { sh: 'street', f: 'walk', tops: [0] },
-  pier: { sh: 'street', f: 'pier', tops: [0] },
+  awning: { sh: 'street', f: 'awning', tops: [8] },
+  walk: { sh: 'street', f: 'walk', tops: [3] },
+  pier: { sh: 'street', f: 'pier', tops: [4] },
   barricade: { sh: 'props', f: 0, tops: [18] },
   wreck: { sh: 'props', f: 1, tops: [22] },
   lamp: { sh: 'props', f: 2, back: true },
   column: { sh: 'props', f: 3, back: true },
-  cratesOld: { sh: 'props', f: 4, tops: [6] },
+  cratesOld: { sh: 'props', f: 4, tops: [5,31], cap:[-15,14] },
   stall: { sh: 'props', f: 5, back: true },
   metro: { sh: 'props', f: 6, back: true },
   sand: { sh: 'props', f: 7 },
-  car: { sh: 'destr', f: 0, tops: [0.3], hp: 14, brk: 'car' },
+  car: { sh: 'destr', f: 0, tops: [5,32], cap:[-33,19], hp: 14, brk: 'car' },
   drum: { sh: 'destr', f: 1, hp: 4, brk: 'drum', tops: [3] },
-  scaffold: { sh: 'destr', f: 3, tops: [0.05, 0.5], hp: 26, brk: 'scaffold', blastOnly: true },
-  crates: { sh: 'destr', f: 4, tops: [4], hp: 6, brk: 'crates' },
+  scaffold: { sh: 'destr', f: 3, tops: [16,63], hp: 26, brk: 'scaffold', blastOnly: true },
+  crates: { sh: 'destr', f: 4, tops: [5,36], cap:[-18,18], hp: 6, brk: 'crates' },
   cart: { sh: 'destr', f: 5, hp: 5, brk: 'cart' },
 };
 const SIDEWALK = H - 70 + 17;
@@ -29,6 +29,7 @@ export function makeProp(n, x) {
   const top = foot - f.h;
   const p = { n, d, x, w: f.w, h: f.h, back, foot, top, x0: x - f.w / 2 + 5, x1: x + f.w / 2 - 5, hp: d.hp || 0, maxhp: d.hp || 0, flash: 0 };
   if (d.tops && !back) p.tops = d.tops.map(t => Math.round(top + (t <= 1 ? t * f.h : t)));
+  if(n==='walk'||n==='pier'||n==='awning')p.top=p.tops[0];
   if (n === 'sand') p.tops = null; // machine-gun nests are walls
   return p;
 }
@@ -70,6 +71,12 @@ export function drawProps(back) {
   for (const p of G.props) {
     if (p.n === 'roof' || p.back !== back) continue;
     if (p.x + p.w < G.cam.x - 10 || p.x - p.w > G.cam.x + 480 + 10) continue;
+    if(!p.hoist)shadow(p.x,p.foot,p.w*.43,p.foot-1);
+    if(p.hoist){
+      for(const dx of [-59,59])spr('decks','cable',p.x+dx,p.top+4);
+      spr('decks','hanger',p.x,p.top);
+      continue;
+    }
     const f = p.n === 'drum' && p.hp < p.maxhp ? 2 : p.d.f;
     spr(p.d.sh, f, p.x, p.foot + (p.rolling ? (G.frame >> 2) % 2 : 0), false, { anchor: 'foot', white: p.flash > 0 && p.flash % 2 === 1 });
   }

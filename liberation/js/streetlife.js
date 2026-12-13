@@ -1,17 +1,17 @@
 // Decorative actors live in world space. They never consume combat spawns.
-import { G, GROUND, W, nearestPlayer, onScreen, rnd } from './world.js?v=14';
-import { spr } from './assets.js?v=14';
-import { debris, dust, loose, smoke, sparks } from './fx.js?v=14';
-import { sfx } from './audio.js?v=14';
+import { G, GROUND, W, moveLedge, nearestPlayer, onScreen, rnd } from './world.js?v=15';
+import { spr } from './assets.js?v=15';
+import { debris, dust, loose, smoke, sparks } from './fx.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 export function populate(s) {
-  s.cafes = [[515,1710,2420,3420],[],[650,1910,3260],[],[],[],[700,1900]][G.mi]
+  s.cafes = [[515,1710,2420,3420],[],[650],[],[],[],[700,1900]][G.mi]
     .map(x=>({x,damage:0,step:0,next:0}));
   s.birds=[];
   if (!G.mission.dark) for(let x=275; x<G.mission.end-530; x+=690)
     for(let i=0;i<3;i++) s.birds.push({x:x+23*i,y:225+i%2*4,i,flight:0});
   s.lifts=G.props.filter(p=>(G.mi===3 && p.n==='walk') || (G.mi===5 && p.n==='pier' && p.x>2000));
-  for(const p of s.lifts)p.rest=p.foot;
+  for(const p of s.lifts){p.rest=p.top;p.hoist=G.mi===3}
 }
 function crumble(cafe) {
   const x=cafe.x, n=++cafe.step;
@@ -28,12 +28,10 @@ function crumble(cafe) {
 }
 export function streetStep(s) {
   for(const p of s.lifts){
-    const old=p.top;
-    // Hanging roof hoists and floating pontoons have different periods.
-    const lift=G.mi===3?Math.round(21+21*Math.sin(G.frame/38+p.x/98)):Math.round(5*Math.sin(G.frame/24+p.x/60));
-    p.foot=p.rest-lift; p.top=p.tops[0]=p.foot-p.h;
-    for(const h of G.players)if(h.ground && !h.veh && h.y===old && h.x>p.x0 && h.x<p.x1)h.y=p.top;
-    for(const e of G.ents)if((e.perch || e.k==='hostage') && e.y===old && e.x>p.x0 && e.x<p.x1)e.y=p.top;
+    const lift=p.hoist?Math.round(19+19*Math.sin(G.frame/38+p.x/98)):
+      Math.max(0,GROUND-s.water-10)+Math.round(3*Math.sin(G.frame/24+p.x/60));
+    const y=p.rest-lift;
+    p.foot+=y-p.top; moveLedge(p,0,y);
   }
   for(const cafe of s.cafes){
     if(cafe.step===3 || !onScreen(cafe.x,90))continue;

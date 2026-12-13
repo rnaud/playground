@@ -1,7 +1,8 @@
-import { G, GROUND, W, nearestPlayer, onScreen, popup } from './world.js?v=14';
-import { spr, IMG } from './assets.js?v=14';
-import { loose, debris } from './fx.js?v=14';
-import { sfx } from './audio.js?v=14';
+import { G, GROUND, W, nearestPlayer, onScreen, popup } from './world.js?v=15';
+import { spr, IMG } from './assets.js?v=15';
+import { loose, debris, shadow } from './fx.js?v=15';
+import { civilian } from './motion.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 export function bistroStep(s){
   for(const f of s.cafes){
@@ -31,13 +32,18 @@ export function bistroStep(s){
 }
 function flag(x,y){spr('pageant','district'+(8+[0,1,2,1][(G.frame>>3)%4]),x,y)}
 export function bistroDraw(s){
-  for(let x=235,j=0;x<G.mission.end-435;x+=640,j++){
+  for(let x=G.mi===2?285:235,j=0;x<G.mission.end-550;x+=640,j++){
     if(!onScreen(x,155))continue;
-    spr('pageant','district'+(4+(j+G.mi)%3),x,142,false,{sc:.76});
-    if(!G.mission.dark)flag(x+88,103);
+    if(G.mi===2 && x>1500)continue;
+    spr('decks','board',x,221);
+    spr('pageant','district'+(4+(j+G.mi)%3),x,141,false,{sc:.70});
+    if(!G.mission.dark){
+      spr('decks','post',x+65,220);
+      flag(x+88,108);
+    }
     if(!j){
       const c=G.ctx;
-      c.save();c.translate(Math.round(x-62-G.cam.x),119);c.rotate(-.07);
+      c.save();spr('decks','board',x-62,221);c.translate(Math.round(x-62-G.cam.x),126);c.rotate(-.07);
       c.drawImage(IMG.notes,G.mi*80,0,80,36,-36,-16,72,32);c.restore();
     }
   }
@@ -64,13 +70,16 @@ export function bistroDraw(s){
   if(s.cheer && s.card){
     const x=G.cam.x+W-s.cheer*2.6;
     spr('pageant','finale12',x,118+Math.sin(s.cheer/18)*15,true,{sc:1.4});
-    if(s.perfect)flag(G.cam.x+W/2,Math.max(94,210-s.cheer*2));
+    if(s.perfect){
+      spr('decks','post',G.cam.x+W/2-23,GROUND);
+      flag(G.cam.x+W/2,Math.max(124,210-s.cheer*2));
+    }
   }
-  if(s.cheer)for(const [i,x] of [38,83,W-82,W-37].entries()){
+  if(s.cheer && G.state==='clear')for(const [i,x] of [38,83,W-82,W-37].entries()){
     if(i%2 && !s.perfect)continue;
     const a=Math.min(1,s.cheer/29),xx=G.cam.x+(x<W/2?x*a:W-(W-x)*a);
-    const y=215-Math.max(0,Math.sin((G.frame+12*i)/7)*9);
-    spr('hostage',2,xx,y,i>1);
-    if(i%2)flag(xx+9,y-30);
+    shadow(xx,GROUND,13,GROUND);
+    civilian(xx,GROUND,i>1,a<1?a*x:null);
+    if(i%2)flag(xx+9,GROUND-30);
   }
 }

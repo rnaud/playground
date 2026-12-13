@@ -1,14 +1,14 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=14';
-import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=14';
-import { S, spr } from './assets.js?v=14';
-import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=14';
-import { sfx, voice } from './audio.js?v=14';
-import { IN } from './input.js?v=14';
-import { TYPES } from './types.js?v=14';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=14';
-import { specs, drive, park, drawRide, board, wreck } from './rides.js?v=14';
-import { makeProp } from './props.js?v=14';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=15';
+import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=15';
+import { S, spr } from './assets.js?v=15';
+import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=15';
+import { sfx, voice } from './audio.js?v=15';
+import { IN } from './input.js?v=15';
+import { TYPES } from './types.js?v=15';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=15';
+import { specs, rideFloor, drive, park, drawRide, board, wreck } from './rides.js?v=15';
+import { makeProp } from './props.js?v=15';
 
 const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown']); // frames with the muzzle flash painted in
 // the weapon in hand: <hero>_<weapon> sheets hold every gun-holding pose; idle breaths use the base pose, and
@@ -78,7 +78,18 @@ export function updatePlayer(pl) {
   if (!pl.active || pl.out) return;
   const k = IN[pl.id].k, hit = IN[pl.id].hit;
   if (pl.inv > 0) pl.inv--;
-  if (G.state !== 'play') { pl.winT++; pl.vx = 0; if (!pl.ground) { pl.vy += GRAV; pl.y = Math.min(GROUND, pl.y + pl.vy); if (pl.y >= GROUND) pl.ground = true; } return; }
+  if (G.state !== 'play') {
+    // A train can leave or a platform collapse during the celebration.
+    pl.winT++; pl.vx=0;
+    if(!pl.veh){
+      pl.vy+=GRAV;
+      const floor=surfaceAt(pl.x,pl.y,pl.y+pl.vy);
+      pl.y+=pl.vy;
+      pl.ground=pl.vy>=0 && pl.y>=floor;
+      if(pl.ground){pl.y=floor;pl.vy=0}
+    }
+    return;
+  }
   if (pl.dead) {
     pl.dead++; pl.vy += GRAV; pl.x += pl.vx; pl.y += pl.vy;
     const gy = propTop(pl.x, pl.y - 10);
@@ -117,7 +128,7 @@ export function updatePlayer(pl) {
   if(!pl.ground && pl.vx && pl.vy>=0 && pl.vy<2.5 && !k.fire && !k.down && !k.up && !pl.throwT && !pl.meleeT){
     // Catch a missed ledge only while pressing into its edge.
     const top=propTop(pl.x+pl.face*6,pl.y-8);
-    if(top<GROUND && top<pl.y && pl.y-top<8){pl.x+=pl.face*6;clampX(pl);pl.y=top;pl.vy=0;pl.ground=true;pl.vault=6}
+    if(top<GROUND && top<pl.y && pl.y-top<8){pl.x+=pl.face*6;clampX(pl);if(propTop(pl.x,top)===top){pl.y=top;pl.vy=0;pl.ground=true;pl.vault=6}}
   }
   if (pl.ground && !was) { pl.land = 5; dust(pl.x, pl.y, 4); sfx.land(); }
   if (pl.land > 0) pl.land--;
@@ -197,7 +208,7 @@ function fire(pl) {
 
 // ---------- the Traction: a commandeered car with mattresses on the roof
 TYPES.traction = {
-  update(e) { if (!e.rider) { if(e.model)park(e); e.t = (e.t || 0) + 1; e.vy = (e.vy || 0) + GRAV; e.y = Math.min(GROUND, e.y + e.vy); } },
+  update(e) { if (!e.rider) { if(e.model)park(e); e.t = (e.t || 0) + 1; e.vy = (e.vy || 0) + GRAV; e.y = Math.min(rideFloor(e.model), e.y + e.vy); } },
   draw(e) {
     if(e.model)return drawRide(e,sheetFor);
     const pl = e.rider, moving = pl && pl.vx, flip = pl ? pl.face < 0 : false;
@@ -237,7 +248,16 @@ function updateCar(pl, k, hit) {
   const minX = G.cam.x + r, maxX = G.cam.x + W - r; pl.x = Math.max(minX, Math.min(maxX, pl.x));
   if (G.boss && !G.boss.dying) { const fx = TYPES[G.boss.k].front(G.boss) - r + 4; if (pl.x > fx) pl.x = fx; }
   for (const e of G.ents) if ((e.k === 'mg' || e.k === 'truck') && pl.y>158 && !e.dying && pl.x > e.x - (e.k === 'truck' ? 124 : 70) && pl.x < e.x + 20) pl.x = e.x - (e.k === 'truck' ? 124 : 70);
-  pl.ground = false; if (pl.vy >= 0 && pl.y >= GROUND) { if (prevY < GROUND - 4) { v.bounce = 7; dust(pl.x - 30, GROUND, 5); dust(pl.x + 30, GROUND, 5); sfx.land(); } pl.y = GROUND; pl.vy = 0; pl.ground = true; }
+  const floor=rideFloor(v.model);
+  pl.ground=false;
+  if(pl.vy>=0 && pl.y>=floor){
+    if(prevY<floor-4){
+      v.bounce=7;
+      if(v.model!=='launch'){dust(pl.x-30,floor,5);dust(pl.x+30,floor,5)}
+      sfx.land();
+    }
+    pl.y=floor;pl.vy=0;pl.ground=true;
+  }
   v.x = pl.x; v.y = pl.y;
   if (pl.vx && G.frame % 14 === 0) { sfx.engine(); smoke(pl.x - pl.face * 46, pl.y - 10, 0.4, true); }
   if (v.hp <= 5 && G.frame % (v.hp <= 2 ? 5 : 16) === 0) smoke(pl.x + pl.face * 30, pl.y - 34, 0.6);

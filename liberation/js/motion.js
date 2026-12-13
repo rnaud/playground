@@ -1,6 +1,6 @@
 // The upper and lower sheets meet at the belt. Frame offsets affect paint only.
-import { S, spr } from './assets.js?v=14';
-import { G } from './world.js?v=14';
+import { S, spr } from './assets.js?v=15';
+import { G } from './world.js?v=15';
 
 export function body(sheet, key, legs, x, y, flip, hip, cut, opt = {}) {
   const dy = S.motion.f[legs].dy;
@@ -93,17 +93,26 @@ export function paintHero(p, sheet, key, legs) {
   }
 }
 
-// The soldier art faces left, while the new leg sheet faces right.
+// Full figures stay on one baseline. Advance by distance, including the
+// last short step before a stop, so a stationary crowd never runs in place.
+const strides = {
+  march:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
+  flee:[0,1,7,2,3,4,6,5,8,9,10,11,12,13,15,14],
+  civilian:[0,1,2,5,7,8,10,9,12,13,14,15,4,6,11,3]
+};
 export function march(e, panic, white) {
-  const left = (panic ? e.pdir : e.runFace || e.face) < 0;
-  const frame = Math.floor((e.stride || 0) / (panic ? 2.7 : 3)) % 16;
-  const legs = 'soldierrun' + frame;
-  const dy = S.motion.f[legs].dy + (e.gait===1 ? Math.round(2*Math.sin(frame*Math.PI/4)) : e.gait===2?2:0);
-  spr('motion', legs, e.x + (left ? 4 : -4), e.y, left, { white });
-  if (panic) {
-    spr('enemy_b', 3, e.x, e.y + dy - 1, left, { crop: 22, trim: 14, white });
-  } else {
-    spr('soldier', 'aim0', e.x+(e.gait===2?(left?-3:3):0), e.y + dy, !left, { crop: 23, white });
+  const left=(panic?e.pdir:e.runFace||e.face)<0;
+  const action=panic?'flee':'march';
+  const phase=Math.floor((e.stride||0)/(panic?3.7:4.2))%16;
+  spr('pedestrians',action+strides[action][phase],e.x,e.y,left,{white});
+}
+export function civilian(x,y,left,distance){
+  if(distance==null){
+    const wave=Math.floor((G.frame+Math.abs(Math.round(x))) / 7)%14;
+    spr('pedestrians','salute'+Math.min(wave,14-wave),x,y,left);
+  }else{
+    const phase=Math.floor(distance/4)%16;
+    spr('pedestrians','civilian'+strides.civilian[phase],x,y,left);
   }
 }
 

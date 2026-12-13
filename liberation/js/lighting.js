@@ -4,7 +4,7 @@
 //    mid-grey (a zero normal) for things that glow: fire, explosions, muzzle flashes, tracers, which then ignore the lighting)
 //  - ui: HUD and screens, composited on top unlit
 // A fragment shader lights albedo with ambient + a sun + up to 32 point lights (flashes, fire, lamps), N·L per pixel.
-import { G, W, H } from './world.js?v=14';
+import { G, W, H } from './world.js?v=15';
 
 const NORM = new WeakMap(); // colour image/canvas -> { n, f } normal images (f = mirrored: red channel inverted)
 export const register = (img, n, f) => NORM.set(img, { n, f: f || n });
@@ -148,7 +148,7 @@ function collect(scene) {
   for (const p of G.parts) {
     if (p.t < 0) continue;
     if (p.k === 'muzzle') add(sx(p.x), sy(p.y), 24, p.big ? 110 : 80, WARM, 1.5 * (1 - p.t / (p.life + 1)));
-    else if (p.k === 'boom') add(sx(p.x), sy(p.y - 24 * p.big), 46, 170 * Math.min(1.6, p.big), FIRE, 2.4 * Math.max(0, 1 - p.t / 24));
+    else if (p.k === 'boom') add(sx(p.x), sy(p.base==null?p.y-p.t*.42:p.base-24*p.big), 46, 170 * Math.min(1.6, p.big), FIRE, 2.4 * Math.max(0, 1 - p.t / 24));
     else if (p.k === 'impact') add(sx(p.x), sy(p.y), 14, 34, WARM, 0.8);
   }
   for (const e of G.ents) {

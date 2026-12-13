@@ -1,22 +1,26 @@
-import { G, GROUND, popup, clamp } from './world.js?v=14';
-import { S, spr } from './assets.js?v=14';
-import { fleet } from './tour.js?v=14';
-import { loose, sparks, debris } from './fx.js?v=14';
-import { sfx } from './audio.js?v=14';
+import { G, GROUND, popup, clamp } from './world.js?v=15';
+import { S, spr } from './assets.js?v=15';
+import { fleet } from './tour.js?v=15';
+import { loose, sparks, debris } from './fx.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 // Acceleration, coasting and suspension vary independently of the hero.
+// The launch rides the river below the footpath. Its physics, boarding
+// box, driver and rendered hull all use the same waterline.
+export const rideFloor=model=>model==='launch'?GROUND+20:GROUND;
 export const specs={
   moto:  {speed:3.35,acc:.28,drag:.22,jump:5.4,hp:7,seat:22,r:38,part:'wheel'},
   blind: {speed:1.95,acc:.09,drag:.13,jump:3.2,hp:18,seat:55,r:59,part:'district15'},
   tram:  {speed:3.1,acc:.04,drag:.035,jump:0,hp:14,seat:40,r:69,part:'finale7'},
-  launch:{speed:2.85,acc:.12,drag:.05,jump:3.7,hp:9,seat:31,r:52,part:'finale11'},
+  launch:{speed:2.85,acc:.12,drag:.05,jump:3.7,hp:9,seat:26,r:52,part:'finale11'},
   wing:  {speed:3,acc:.16,drag:.09,jump:0,hp:8,seat:35,r:49,part:'finale12'}
 };
 export function board(v,p){
+  if(v.boardHint)v.boardHint.t=50;
   const first=!(G.album.vehicles & (1<<fleet.indexOf(v.model||'traction')));
   G.album.vehicles|=1<<fleet.indexOf(v.model||'traction');
   v.speed=v.speed||0;v.landing=8;
-  p.vx=v.speed;p.vy=0;p.ground=v.y>=GROUND;p.up=p.crouch=false;p.moving=false;
+  p.vx=v.speed;p.vy=0;p.ground=v.y>=rideFloor(v.model);p.up=p.crouch=false;p.moving=false;
   p.meleeT=p.throwT=p.vault=p.dodge=0;
   if(first)G.save?.();
   if(v.model)popup(v.x,v.y-93,v.model==='wing'?'HOLD UP TO FLY':v.model==='tram'?'LEFT TO BRAKE':'DOWN + JUMP TO EXIT','#fff1af');
@@ -69,7 +73,8 @@ export function drawRide(v,sheetFor){
     const [sheet,id]=sheetFor(p,p.shootT>4?'shoot1':'base');
     const crop=Math.min(31,S[sheet].f[id].h-25);
     const dx=({moto:-8,blind:19,tram:47,launch:0,wing:-4})[v.model]*sign;
-    spr(sheet,id,G.cam.x+dx,G.cam.y-d.seat+crop*.7+(v.landing||0)*.5,flip,{sc:.7,crop});
+    const sc=v.model==='launch' ? .9 : .7;
+    spr(sheet,id,G.cam.x+dx,G.cam.y-d.seat+crop*sc+(v.landing||0)*.5,flip,{sc,crop});
     if(v.model==='moto' && v.passenger)spr('hostage',2,G.cam.x+12*sign,G.cam.y-4,flip,{sc:.57,crop:18});
   }else if((G.frame>>4)%2) spr('pageant','finale14',G.cam.x,G.cam.y-S.pageant.f[v.model+frame].h-4);
   c.restore();

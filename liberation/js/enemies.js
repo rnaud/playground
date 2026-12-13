@@ -1,15 +1,15 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; the bosses include two rail vehicles, a tank and the steam walker.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=14';
-import { openRoute, breakPier } from './stage.js?v=14';
-import { body, march, windup } from './motion.js?v=14';
-import { S, spr } from './assets.js?v=14';
-import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=14';
-import { sfx, stopMusic, voice } from './audio.js?v=14';
-import { TYPES } from './types.js?v=14';
-import { bullet, blast } from './combat.js?v=14';
-import { playerBox, hitPlayer } from './player.js?v=14';
-import { makeProp } from './props.js?v=14';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, surfaceAt, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=15';
+import { openRoute, breakPier } from './stage.js?v=15';
+import { civilian, march, windup } from './motion.js?v=15';
+import { S, spr } from './assets.js?v=15';
+import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=15';
+import { sfx, stopMusic, voice } from './audio.js?v=15';
+import { TYPES } from './types.js?v=15';
+import { bullet, blast } from './combat.js?v=15';
+import { playerBox, hitPlayer } from './player.js?v=15';
+import { makeProp } from './props.js?v=15';
 
 // Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
@@ -92,11 +92,13 @@ TYPES.soldier = {
     e.t++; e.anim++; if (e.flash > 0) e.flash--;
     if (e.delay > 0) { e.delay--; return; }
     if (e.dying) return stepDying(e);
+    if(G.boss?.dying && e.st!=='drop'){e.st='panic';e.passive=true}
     if(e.st==='drop'){
       e.x=e.landing+Math.sin(e.t/24+e.drift)*20;
       e.y+=1.9;
-      if(e.y>=GROUND){
-        e.y=GROUND; e.st='trip'; e.t=0; e.targetX=e.x-52; dust(e.x,e.y,6); sfx.land();
+      const floor=surfaceAt(e.x,e.y-1.9,e.y);
+      if(e.y>=floor){
+        e.y=floor; e.st='trip'; e.t=0; e.targetX=e.x-52; dust(e.x,e.y,6); sfx.land();
       }
       return;
     }
@@ -262,7 +264,7 @@ TYPES.sidecar = {
     if (e.dying) return; e.hp -= n; e.flash = 4;
     if (e.hp <= 0) {
       e.dying = 1; credit(by,2); addScore(by, 1000, e.x, e.y - 70); boom(e.x, e.y - 10, 1.5);
-      for (const ox of [-14, 16]) G.ents.push({ k: 'soldier', enemy: true, x: e.x + ox, y: e.y - 30, vx: rnd(1.5, 3) * (ox > 0 ? 1 : -1), vy: -5, t: 0, anim: 0, hp: 0, face: -1, dying: 1, ground: false, st: 'idle' });
+      for (const ox of [-14, 16]) G.ents.push({ k: 'soldier', enemy: true, x: e.x + ox, y: e.y - 30, vx: rnd(1.5, 3) * (ox > 0 ? 1 : -1), vy: -5, t: 0, anim: 0, hp: 0, face: -1, fall:ox<0?16:28, dying: 1, ground: false, st: 'idle' });
     }
   },
   update(e) {
@@ -511,6 +513,7 @@ TYPES.hostage = {
   update(h) {
     h.t++;
     const gy = propTop(h.x, h.y - 4); if (h.y < gy) { h.vy = (h.vy || 0) + GRAV; h.y = Math.min(gy, h.y + h.vy); } else h.y = gy;
+    if(h.y===gy)h.vy=0;
     if (h.st === 'tied') { for (const p of G.players) if (p.active && !p.dead && (!h.route || p.y < h.y + 15) && overlap(playerBox(p), { x0: h.x - 14, x1: h.x + 14, y0: h.y - 40, y1: h.y })) TYPES.hostage.free(h, p); }
     else if (h.st === 'freed') { if (h.t > 30) { h.st = 'salute'; h.t = 0; } }
     else if (h.st === 'salute') { if (h.t === 20) G.ents.push({ k: 'item', type: h.drop, x: h.x + 12, y: h.y - 30, vx: Math.max(-2.5, Math.min(3.6, ((h.rescuer?.x ?? h.x) - h.x) / 25 + (h.rescuer?.vx || 0))), vy: -3, t: 0 }); if (h.t > 50) { h.st = 'run'; h.t = 0; } }
@@ -518,10 +521,10 @@ TYPES.hostage = {
   },
   free(h, by) { if (h.st !== 'tied') return; h.st = 'freed'; h.t = 0; h.rescuer = by; if (h.route) openRoute(h.x); G.stats.rescued++; if(by)by.rescues++; sfx.free(); addScore(by, 200, h.x, h.y - 50); popup(h.x, h.y - 62, 'MERCI!', '#9fd8ff'); },
   draw(h) {
-    if (h.st === 'run') return body('hostage', 3, 'civilianrun' + (Math.floor(h.t * 2.2 / 2.7) % 16), h.x, h.y, true, -10, 20);
+    if(h.st==='run')return civilian(h.x,h.y,true,h.t*2.2);
+    if(h.st==='salute')return civilian(h.x,h.y,false);
     const i = { tied: 0, freed: 1, salute: 2 }[h.st];
-    const dy = h.st === 'freed' ? -Math.max(0, Math.sin(h.t / 30 * Math.PI)) * 10 : 0;
-    spr('hostage', i, h.x, h.y, false, { dy });
+    spr('hostage',i,h.x,h.y);
   },
 };
 TYPES.item = {

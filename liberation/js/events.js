@@ -1,30 +1,32 @@
 // Set pieces use world coordinates so a second player can take the lower route.
-import { G, W, GROUND, onScreen, popup, clamp } from './world.js?v=14';
-import { spr } from './assets.js?v=14';
-import { smoke, debris, dust, sparks, loose } from './fx.js?v=14';
-import { sfx } from './audio.js?v=14';
-import { spawn } from './missions.js?v=14';
+import { G, W, GROUND, moveLedge, onScreen, popup, clamp } from './world.js?v=15';
+import { spr, IMG } from './assets.js?v=15';
+import { smoke, debris, dust, sparks, loose } from './fx.js?v=15';
+import { sfx } from './audio.js?v=15';
+import { spawn } from './missions.js?v=15';
 
-const top=(x,y,w,key)=>({n:'roof',d:{},x,x0:x-w/2,x1:x+w/2,top:y,tops:[y],key});
+const top=(x,y,w,key)=>({n:'roof',transient:true,d:{},x,x0:x-w/2,x1:x+w/2,top:y,tops:[y],key});
 const over=(p,b)=>p.x>b.x0 && p.x<b.x1;
 function remove(b){G.props=G.props.filter(q=>q!==b)}
 function cue(text,sub){G.banner={text,sub,t:0,small:true};sfx.bell()}
 export function setupEvents(s){
   s.spans=[];s.water=290;s.elevation=0;
+  if(G.mi===2)s.water=241;
   if(G.run===2)return;
-  if(G.mi===2 || G.mi===3){
-    const roofs=G.mi===3;
-    for(let i=0;i<(roofs?8:6);i++){
-      const line=roofs && i%3===1;
-      const b=top((roofs?1200:2080)+i*151,line?137:182,line?148:152,line?'district12':roofs?'crossing4':'crossing3');
-      b.line=line;s.spans.push(b);
-    }
-    // Install only when approached. Existing rescue platforms keep their authored heights.
+  if(G.mi===2){
+    // The bridge occupies a dedicated stretch between the crates and the sandbags.
+    for(const x of [2160,2312,2464,2616])s.spans.push(top(x,183,153,'bridge'));
+    s.water=241;
+  }
+  if(G.mi===3){
+    // Leave space for the two hoists, rescue extension and scaffolds.
+    for(const x of [1490,2310,2789])s.spans.push(top(x,182,152,'rooftop'));
+    for(const x of [1336,2114,2564])s.spans.push({...top(x,137,144,'district12'),line:true});
   }
 }
 function crossing(s){
   for(const b of s.spans){
-    if(!b.active && onScreen(b.x,90)){b.active=true;G.props.push(b)}
+    if(!b.active && onScreen(b.x,160)){b.active=true;G.props.push(b)}
     if(!b.active || b.gone)continue;
     const near=G.players.some(p=>!p.dead&&!p.out&&p.x>b.x0+10);
     if(!near && !b.age)continue;
@@ -46,8 +48,7 @@ function crossing(s){
 }
 function tide(s){
   if(G.mi===2){
-    s.water=290-clamp((G.cam.x-1350)*.45,0,70);
-    if(G.boss)s.water=G.boss.phase?209:220;
+    s.water=241;
   }else if(G.mi===5 && G.cam.x>750){
     if(!s.flood){s.flood=1;cue('LA CRUE !','JUMP BETWEEN PONTOONS')}
     s.water=G.lockX==null?Math.max(179,s.water-.118):Math.min(290,s.water+1);
@@ -75,7 +76,7 @@ export function holdSummit(){
   const s=G.stage;
   if(G.mi!==6 || s.summit || G.cam.x<G.mission.end-W)return false;
   if(!s.liftsUp){
-    s.liftsUp=[top(G.cam.x+115,188,150,'crossing2'),top(G.cam.x+298,136,150,'crossing2')];
+    s.liftsUp=[top(G.cam.x+80,188,130,'lift'),top(G.cam.x+227,136,130,'lift')];
     G.props.push(...s.liftsUp);
     cue('PREMIER ETAGE','RIDE THE LIFTS   REACH THE TOP FOR A BONUS');
     s.climb=0;
@@ -85,15 +86,13 @@ export function holdSummit(){
   if(t===165)cue('DEUXIEME ETAGE','ENCORE UN EFFORT !');
   if(t===50||t===132||t===214)spawn({type:'soldier',parachute:true,x:G.cam.x+(t===132?126:370),drift:0});
   for(const [i,b] of s.liftsUp.entries()){
-    const old=b.top;
-    b.top=b.tops[0]=(i?136:188)+Math.round(12*Math.sin(t/26));
-    for(const p of G.players)if(!p.veh && p.ground && p.y===old && over(p,b)){
-      p.y=b.top;
+    moveLedge(b,0,(i?136:188)+Math.round(12*Math.sin(t/26)));
+    for(const p of G.players)if(!p.veh && p.ground && p.y===b.top && over(p,b)){
       if(i && !p.liftPrize){p.liftPrize=true;p.bombs+=3;popup(p.x,p.y-70,'+3 MOLO')}
     }
   }
   if(t<320)return true;
-  for(const b of s.liftsUp)remove(b);
+  // Lock the same decks in place for the boss. Each drops at a phase change.
   s.summit=true;s.liftsUp=null;G.quake=6;sfx.bell();
   return false;
 }
@@ -113,20 +112,38 @@ export function tickEvents(s){
 }
 export function drawEvents(s){
   for(const b of s.spans)if(b.active&&!b.gone && onScreen(b.x,85)){
-    const dy=b.drop || (b.wobble?Math.sin(b.wobble)*3:b.age>35?G.frame%3:0);
-    spr('pageant',b.key,b.x,b.top+(b.line?44:56)+dy);
+    if(b.line){
+      for(const dx of [-71,71])spr('decks','post',b.x+dx,GROUND,false,{sc:.92});
+      spr('pageant',b.key,b.x,b.top+45+(b.wobble?Math.sin(b.wobble)*2:0));
+    }else{
+      spr('decks',b.key,b.x,b.top+(b.drop||0),false,{white:b.age>35 && !b.drop && b.age%10<3?.18:0});
+    }
   }
   if(s.chase&&!G.boss)spr('encore','engine1',s.chase.x,229,true);
   for(const h of s.hulks)if(onScreen(h.x,100))spr('pageant',h.key,h.x,h.y,h.flip);
-  if(s.liftsUp){
-    for(let i=-1;i<3;i++)for(let j=0;j<4;j++)
-      spr('pageant','finale8',G.cam.x+j*150+75,i*125+s.elevation%125,false,{alpha:.72});
-    for(const b of s.liftsUp)spr('pageant',b.key,b.x,b.top+58);
+  if(s.liftsUp || s.summit){
+    for(const b of G.props)if(b.key==='lift'){
+      for(const dx of [-56,56]){
+        const x=b.x+dx;
+        // Vertical guides pass behind the deck. The hook meets its top edge.
+        const offset=s.liftsUp?Math.floor(s.elevation%148):0;
+        for(let y=offset;y<GROUND+148;y+=148){
+          const bottom=Math.min(y,GROUND);
+          if(bottom>0)spr('decks','iron',x,bottom,false,{alpha:.83,trim:156-(bottom-y+148)});
+        }
+        spr('decks','cable',x,b.top+3,false,{sc:1.16});
+      }
+      spr('decks','lift',b.x,b.top);
+    }
   }
 }
 export function drawWater(){
   const s=G.stage;
   if(s.water>270)return;
+  if(G.mi===2){
+    // Fully opaque water behind the crests, including at tile boundaries.
+    G.ctx.drawImage(IMG.seine,0,212,W,25,0,249-G.cam.y,W,25);
+  }
   const dx=(G.frame+G.cam.x)%160;
-  for(let i=0;i<4;i++)spr('pageant','crossing'+((G.frame>>4)%2),G.cam.x+80-dx+160*i,s.water+83,i%2===1,{alpha:G.mi===2?.67:.52});
+  for(let i=0;i<4;i++)spr('pageant','crossing'+((G.frame>>4)%2),G.cam.x+80-dx+160*i,s.water+83,i%2===1,{alpha:G.mi===2?1:.64});
 }

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node test.mjs"
+    "test": "node build.mjs && node test.mjs && node ../../liberation/tools/check-grounding.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "0.1.80",

@@ -1,11 +1,12 @@
 // One save slot shared with the native adapter. Accept the old plain high score.
-import { G, GROUND, W, addScore, popup } from './world.js?v=14';
-import { IN } from './input.js?v=14';
-import { spr, ui, IMG } from './assets.js?v=14';
-import { drawTextC } from './font.js?v=14';
-import { updatePlayer, drawPlayer } from './player.js?v=14';
-import { makeProp, drawProps } from './props.js?v=14';
-import { sfx, setRoom } from './audio.js?v=14';
+import { G, GROUND, W, addScore, popup } from './world.js?v=15';
+import { IN } from './input.js?v=15';
+import { spr, ui, IMG } from './assets.js?v=15';
+import { drawTextC } from './font.js?v=15';
+import { shadow } from './fx.js?v=15';
+import { updatePlayer, drawPlayer } from './player.js?v=15';
+import { makeProp, drawProps } from './props.js?v=15';
+import { sfx, setRoom } from './audio.js?v=15';
 
 const grades = ['C','B','A','S'];
 export function finishMission(count) {
@@ -81,10 +82,11 @@ export function drawRoom() {
   c.drawImage(IMG['room'+G.mi],0,0);
   spr('city','doors2',445,GROUND);
   spr('pageant',['people12','crossing5','finale11','district3','district15','finale13','finale15'][G.mi],120,GROUND);
+  spr('decks','board',344,GROUND,false,{sc:.78});
   c.drawImage(IMG.notes,80*(s.card?7:G.mi),0,80,36,304,147,80,36);
   drawProps(false);
   if(!s.card)spr('encore','postcards'+G.mi,220,G.props[0].top-16+Math.round(3*Math.sin(r.t/12)),false,{sc:.23});
-  for(const p of G.players)drawPlayer(p);
+  for(const p of G.players){shadow(p.x,p.y,14,p.ground?p.y:GROUND);drawPlayer(p)}
 }
 export function roomLabels(c) {
   const s=G.stage;

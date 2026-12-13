@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd } from './world.js?v=14';
-import { S, spr } from './assets.js?v=14';
-import { sfx } from './audio.js?v=14';
+import { G, GROUND, GRAV, rnd, propTop } from './world.js?v=15';
+import { S, spr } from './assets.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 // Props keep moving independently of their owner, even when it has already gone.
@@ -18,7 +18,10 @@ export function wreckage(x, y, vehicle) {
   }
 }
 export function boom(x, y, big = 1, quiet = false) {
-  P({ k: 'boom', x, y, big });
+  // A footed plume needs a floor. Elevated impacts expand around the hit.
+  const floor = propTop(x, y - 2);
+  const base = floor-y <= 12 ? floor : null;
+  P({ k: 'boom', x, y, big, base });
   for (let i = 0; i < 2 + big * 2; i++) P({ k: 'smoke', x: x + rnd(-14, 14) * big, y: y - rnd(20, 50) * big, vx: rnd(-0.3, 0.3), vy: rnd(-0.7, -0.3), t: -rnd(10, 22), life: rnd(50, 80), sc: big * rnd(0.8, 1.3) });
   for (let i = 0; i < 6 * big; i++) P({ k: 'debris', x, y: y - 10, vx: rnd(-2.5, 2.5) * big, vy: rnd(-4, -1.5) * big, life: rnd(30, 60), c: Math.random() < 0.5 ? '#3a2f2a' : '#8a7a6a' });
   if (!G.shakeLock) {
@@ -81,7 +84,13 @@ export function drawParts(front) {
       continue;
     }
     if (!front) continue;
-    if (p.k === 'boom') { const f = S.boom2.f[Math.min(7, Math.floor(p.t / 3))], sc = Math.round(p.big * 4) / 4; ctx.drawImage(S.boom2.img, f.x, f.y, f.w, f.h, Math.round(x - f.w * sc / 2), Math.round(y + 6 - f.h * sc), Math.round(f.w * sc), Math.round(f.h * sc)); }
+    if (p.k === 'boom') {
+      const air = p.base == null;
+      const frame = Math.min(11,Math.floor(p.t/2));
+      const rise = air ? p.t*.42 : Math.max(0,p.t-14)*.85;
+      spr('bursts',(air?'burst':'plume')+frame,p.x,(air?p.y:p.base+2)-rise,false,
+        {sc:Math.round(p.big*8)/8,alpha:Math.min(1,(24-p.t)/6)});
+    }
     else if (p.k === 'muzzle') {
       const sh = S.muzzle, f = sh.f[Math.min(3, Math.floor(p.t * 4 / p.life))], sc = p.big ? 1.5 : 1;
       ctx.save(); ctx.translate(x, y); ctx.rotate({ r: 0, l: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[p.dir]); if (p.dir === 'l') ctx.scale(1, -1);
@@ -99,8 +108,10 @@ export function drawParts(front) {
 }
 // soft pixel blob shadow on the surface below
 export function shadow(x, y, rx, surfaceY) {
-  const ctx = G.ctx, gy = surfaceY, k = Math.max(0.35, 1 - (gy - y) / 120), r = Math.round(rx * k), ry = Math.max(2, Math.round(r * 0.28));
-  ctx.fillStyle = `rgba(14,10,24,${0.42 * k})`;
+  const ctx = G.ctx, gy = surfaceY, k = Math.min(1,Math.max(.35,1-(gy-y)/145));
+  if(x+rx<G.cam.x || x-rx>G.cam.x+480)return;
+  const r = Math.round(rx*k), ry = Math.max(2,Math.min(6,Math.round(r*.19)));
+  ctx.fillStyle = `rgba(14,10,24,${0.54 * k})`;
   const cx = Math.round(x - G.cam.x), cy = Math.round(gy - G.cam.y);
   for (let j = -ry; j <= ry; j++) { const w = Math.round(r * Math.sqrt(1 - (j / (ry + 0.5)) ** 2)); ctx.fillRect(cx - w, cy + j, w * 2, 1); }
 }

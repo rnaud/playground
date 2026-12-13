@@ -1,5 +1,5 @@
 // Encounters are authored in world coordinates. Mobile arrivals use camera triggers.
-import { W } from './world.js?v=14';
+import { W } from './world.js?v=15';
 function district(number, sub, panorama, light, sound, end, props, script, final = 'wave') {
   return {
     name: 'MISSION ' + number, sub, panorama, light, sound, end, final, props,
@@ -63,7 +63,7 @@ export const districts = [
   district(7,'CHAMP DE MARS - 25 AOUT 1944','tour','dusk',2,3540,[
     ['lamp',110],['cart',420],['car',680],['drum',780],['lamp',940],['awning',1120],
     ['lamp',1460],['barricade',1610],['car',1840],['drum',1920],['lamp',2120],
-    ['scaffold',2270],['walk',2400],['crates',2630],['drum',2770],['lamp',2930],['pier',3120],['pier',3228],
+    ['scaffold',2270],['walk',2400],['crates',2630],['drum',2770],['lamp',2930],
   ],({cast,rescue,guard,pair,arrival})=>{
     pair(485); rescue(620,'heavy'); guard(725,{enter:true}); arrival(490,'sidecar');
     rescue(1120,'rocket',true); guard(1380,{nade:true}); cast(1480,'officer');

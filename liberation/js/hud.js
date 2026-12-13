@@ -1,10 +1,10 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=14';
-import { S, IMG, ui } from './assets.js?v=14';
-import { drawText, drawTextC, textWidth } from './font.js?v=14';
-import { WEAPONS } from './player.js?v=14';
-import { TYPES } from './types.js?v=14';
-import { p2Joined } from './input.js?v=14';
+import { G, W, H } from './world.js?v=15';
+import { S, IMG, ui } from './assets.js?v=15';
+import { drawText, drawTextC, textWidth } from './font.js?v=15';
+import { WEAPONS } from './player.js?v=15';
+import { TYPES } from './types.js?v=15';
+import { p2Joined } from './input.js?v=15';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
@@ -123,13 +123,13 @@ export function drawOver(t, cont) {
 export function drawEnding(t) {
   const c = ctx();
   if (t > 200) {
-    c.fillStyle = 'rgba(12,8,16,0.55)'; c.fillRect(0, 112, W, 60);
-    results(c,184);
-    drawTextC(c,G.run===2?'BOSS RUSH COMPLETE':G.stage.ending,240,94,'#ffe27a',2);
+    c.fillStyle = 'rgba(12,8,16,0.55)'; c.fillRect(0, 47, W, 110);
+    results(c,111);
+    drawTextC(c,G.run===2?'BOSS RUSH COMPLETE':G.stage.ending,240,54,'#ffe27a',2);
     const tot = G.players.reduce((a, p) => a + p.score, 0);
-    drawTextC(c, 'SCORE ' + tot + '   OTAGES ' + G.stats.rescued + '   ENNEMIS ' + G.stats.kills, W / 2, 124, '#ffe27a', 1);
-    drawTextC(c, 'MERCI, CAMARADES   RANK '+G.stage.grade+'   CARTES '+G.album.cards.toString(2).replace(/0/g,'').length+'/7', W / 2, 140, '#ffffff', 1);
-    if (t > 300 && (t >> 5) % 2 === 0) drawTextC(c, 'PRESS FIRE', W / 2, 156, '#fff', 1);
+    drawTextC(c, 'SCORE ' + tot + '   OTAGES ' + G.stats.rescued + '   ENNEMIS ' + G.stats.kills, W / 2, 78, '#ffe27a', 1);
+    drawTextC(c, 'MERCI, CAMARADES   RANK '+G.stage.grade+'   CARTES '+G.album.cards.toString(2).replace(/0/g,'').length+'/7', W / 2, 94, '#ffffff', 1);
+    if (t > 300 && (t >> 5) % 2 === 0) drawTextC(c, 'PRESS FIRE', W / 2, 142, '#fff', 1);
   }
 }
 export { textWidth };

@@ -27,6 +27,12 @@ Completing a mission unlocks the next one. Use left and right on the title scree
 
 ## Edition artwork and checks
 
+### Scene and character checks
+
+Run `node tools/check-grounding.mjs` after installing the native tools dependencies. It renders the shipped sprites on a headless canvas and checks the contact points of moving platforms, actors, crates, the launch and the victory crowd. It also checks the sizes of the soldier's fall poses and distinguishes round aerial bursts from ground plumes. The mobile workflow runs it on pushes to main. See AGENTS.md for the visual checks.
+
+Run `node tools/grounding.mjs` from this directory to repack cached art under `art/raw/grounding/`. The flags `--generate` and `--normals` request missing Nano Banana 3 images and normal maps respectively and can incur charges. Fall registration lives in `tools/pack-edition.mjs`. Recheck the helmet measurements whenever the source drawings change.
+
 Run `node tools/check-motion.mjs` to exercise the movement cycles, rooms, saves, vehicles, lift and boss order without a browser. To repack the new artwork, run `node tools/edition.mjs --generate` and then `node tools/pack-edition.mjs --normals` from this directory. These options make paid Nano Banana 3 requests for missing source art. The raw cache stays under the ignored `art/raw/edition` directory. The packer uses the project's native tools dependencies and can rebuild from a full cache without the network. The game loads only the committed packed artwork.
 
 ## Sprite pipeline
@@ -95,6 +101,7 @@ The game ships with the packed sprites. Run these commands from the repository r
 ```sh
 (cd native/tools && npm ci)
 node liberation/tools/check-motion.mjs
+node liberation/tools/check-grounding.mjs
 node liberation/tools/standalone.cjs /tmp/Liberation.html
 ```
 

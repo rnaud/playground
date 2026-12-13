@@ -1,22 +1,22 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, seven missions, Montmartre to the Eiffel Tower.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=14';
-import { selectHero, setupRush, nextMission, recordRun, tourInput, drawTour } from './tour.js?v=14';
-import { loadAll, spr } from './assets.js?v=14';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=14';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=14';
-import { TYPES } from './types.js?v=14';
-import { updateParts, drawParts, shadow } from './fx.js?v=14';
-import { updateProps, drawProps } from './props.js?v=14';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=14';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=14';
-import { drawMachinery } from './enemies.js?v=14';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=14';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=14';
-import { drawTextC } from './font.js?v=14';
-import { holdSummit, drawWater } from './events.js?v=14';
-import { prepareStage, tickStage, drawStage } from './stage.js?v=14';
-import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=14';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=14';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=15';
+import { selectHero, setupRush, nextMission, recordRun, tourInput, drawTour } from './tour.js?v=15';
+import { loadAll, spr } from './assets.js?v=15';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=15';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=15';
+import { TYPES } from './types.js?v=15';
+import { updateParts, drawParts, shadow } from './fx.js?v=15';
+import { updateProps, drawProps } from './props.js?v=15';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=15';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=15';
+import { drawMachinery } from './enemies.js?v=15';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=15';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=15';
+import { drawTextC } from './font.js?v=15';
+import { holdSummit, drawWater } from './events.js?v=15';
+import { prepareStage, tickStage, drawStage, drawCrowd } from './stage.js?v=15';
+import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=15';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=15';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.
@@ -36,8 +36,8 @@ function fit() {
 addEventListener('resize', fit); fit();
 
 const SHEETS = ['stride', 'pageant', 'encore', 'cast', 'city', 'street', 'motion', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
-  'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'boom2', 'smoke', 'dust', 'impact', 'muzzle'];
-const IMAGES = ['notes', 'plan', 'summit', 'room0', 'room1', 'room2', 'room3', 'room4', 'room5', 'room6', 'roofs', 'yard', 'vault', 'tour', 'cellar', 'bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
+  'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'decks', 'pedestrians', 'bursts', 'smoke', 'dust', 'impact', 'muzzle'];
+const IMAGES = ['station', 'shaft', 'notes', 'plan', 'summit', 'room0', 'room1', 'room2', 'room3', 'room4', 'room5', 'room6', 'roofs', 'yard', 'vault', 'tour', 'cellar', 'bg_far', 'bg_street', 'seine', 'wharf', 'ground2', 'metro_bg', 'metro_ground', 'title'];
 
 let mode = 'title', titleT = 0, paused = false;
 // Preserve press edges through impact freezes. Held inputs still come from the latest poll.
@@ -145,7 +145,7 @@ function update() {
   for (const p of G.players) updatePlayer(p);
   for (const e of G.ents) {
     TYPES[e.k]?.update?.(e);
-    if (!TYPES[e.k]?.boss && e.x < G.cam.x - 160 && !e.rider) e.dead = true;
+    if (!TYPES[e.k]?.boss && e.x < G.cam.x - 160 && !e.rider && !e.trainGuard) e.dead = true;
   }
   G.ents = G.ents.filter(e => !e.dead);
   updatePending(); updateProps(); updateBullets(); updateParts();
@@ -155,14 +155,14 @@ function update() {
 }
 
 function drawShadows() {
-  for (const p of G.players) if (p.active && !p.out && !(p.dead > 80)) shadow(p.x, p.y, p.veh ? 50 : p.ground && p.dead ? 22 : 14, propTop(p.x, p.y - 4));
+  for (const p of G.players) if (p.active && !p.out && !(p.dead > 80) && p.veh?.model!=='launch') shadow(p.x, p.y, p.veh ? 50 : p.ground && p.dead ? 22 : 14, p.veh?GROUND:p.ground?p.y:propTop(p.x,p.y));
   for (const e of G.ents) {
     if (e.delay > 0 || e.k === 'mg') continue;
     const T0 = TYPES[e.k];
     if (T0?.shadow) { const [x, r] = T0.shadow(e); shadow(x, e.y, r, GROUND); }
     else if (e.k === 'sidecar') shadow(e.x, e.y, 46, GROUND + 2);
     else if (e.k === 'truck') shadow(e.x, e.y, 76, GROUND + 2);
-    else if (e.k === 'traction' && !e.rider) shadow(e.x, e.y, 50, GROUND);
+    else if (e.k === 'traction' && !e.rider && e.model!=='launch') shadow(e.x, e.y, 50, GROUND);
     else if (T0?.enemy) shadow(e.x, e.y, e.dying && e.ground ? 24 : 13, propTop(e.x, e.y - 4));
     else if (e.k === 'hostage') shadow(e.x, e.y, 13, propTop(e.x, e.y - 4));
     else if (e.k === 'item') shadow(e.x, e.y, 9, propTop(e.x, e.y - 4));
@@ -171,7 +171,7 @@ function drawShadows() {
 }
 // troops climbing out of a truck walk behind it until they come round its bonnet
 const behindTruck = e => e.behind && !e.behind.dead && !e.dying && e.x > e.behind.x - 92 && e.x < e.behind.x + 96;
-const isBack = e => { const t = TYPES[e.k]; return t?.back || t?.behindProps || t?.boss || e.k === 'hostage' || e.k === 'truck'; };
+const isBack = e => { const t = TYPES[e.k]; return t?.back || t?.behindProps || t?.boss || e.k === 'truck'; };
 function render() {
   if (lit) { nctx.setTransform(1, 0, 0, 1, 0, 0); nctx.globalAlpha = 1; nctx.fillStyle = '#8080ff'; nctx.fillRect(0, 0, W, H); ui.clearRect(0, 0, W, H); }
   if (mode === 'title') { G.ctx = ui; drawTitle(titleT); drawTour(titleT); G.ctx = world; if (lit) present(actx.canvas, nctx.canvas, ui.canvas, 'unlit'); return; }
@@ -184,15 +184,19 @@ function render() {
   drawBackground(); drawStage(); drawDoor();
   drawProps(true);
   drawParts(false);
-  drawShadows();
+
   for (const e of G.ents) if (behindTruck(e)) TYPES[e.k].draw(e);
   for (const e of G.ents) if (isBack(e)) TYPES[e.k].draw(e);
   if(G.boss&&!G.boss.dead)drawMachinery(G.boss);
   drawProps(false);
-  for (const e of G.ents) if (!isBack(e) && !behindTruck(e) && TYPES[e.k]?.draw && !(e.k === 'traction' && e.rider)) TYPES[e.k].draw(e);
-  for (const p of G.players) { if (p.veh) TYPES.traction.draw(p.veh); drawPlayer(p); }
+  drawShadows();
+  for (const e of G.ents) if (!isBack(e) && !behindTruck(e) && TYPES[e.k]?.draw && !(e.k === 'traction' && (e.rider||e.model==='launch'))) TYPES[e.k].draw(e);
+  if(G.state==='win')drawCrowd();
+  // On overlapping jumps the nearer pair of feet belongs in front.
+  const players=G.players.length===2 && G.players[0].y>G.players[1].y?[G.players[1],G.players[0]]:G.players;
+  for(const p of players){if(p.veh && p.veh.model!=='launch')TYPES.traction.draw(p.veh);drawPlayer(p)}
+  for(const v of G.ents)if(v.model==='launch')TYPES.traction.draw(v);
   drawWater(); drawBullets(); drawParts(true);
-  if (G.state === 'win' && T.win > 60 && !G.stage.crowd.length) { const rise = Math.min(1, (T.win - 60) / 90); spr('items', 3, G.cam.x + W / 2 + 40, GROUND - 40 * rise + 10, false); }
   G.ctx = ui;
   if (!G.reduced && G.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.18 * G.flash})`; ctx.fillRect(0, 0, W, H); }
   drawHUD(T.clear); doorLabel(ui);
