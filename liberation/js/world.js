@@ -3,7 +3,7 @@ export const W = 480, H = 270, GROUND = 236, GRAV = 0.3;
 let stored;
 try { stored = JSON.parse(localStorage.getItem('liberation.hi')); } catch {}
 export const G = {
-  selected: 0, album: { open: Math.max(0, Math.min(6, stored?.open | 0)), cards: (stored?.cards | 0) & 127,
+  run: 0, selected: 0, album: { vehicles: stored?.vehicles & 63, arcade: stored?.arcade|0, rush: stored?.rush|0, open: Math.max(0, Math.min(6, stored?.open | 0)), cards: (stored?.cards | 0) & 127,
     best: Array.isArray(stored?.best) ? stored.best : [] },
   ctx: null, cam: { x: 0, y: 0 }, frame: 0, hitstop: 0, quake: 0,
   players: [], ents: [], pendingBlasts: [], bullets: [], parts: [], popups: [], props: [], spawns: [],

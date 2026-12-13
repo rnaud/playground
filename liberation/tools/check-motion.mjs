@@ -7,18 +7,18 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.fetch = async () => ({ ok: false });
 
-const { G, GROUND } = await import('../js/world.js?v=13');
-const { S } = await import('../js/assets.js?v=13');
-const { newPlayer, updatePlayer } = await import('../js/player.js?v=13');
-const { IN } = await import('../js/input.js?v=13');
-const { stepPose, fullPose } = await import('../js/motion.js?v=13');
-const { TYPES } = await import('../js/types.js?v=13');
-const { buildMission, spawn } = await import('../js/missions.js?v=13');
-const { prepareStage, tickStage } = await import('../js/stage.js?v=13');
-await import('../js/enemies.js?v=13');
-const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=13');
+const { G, GROUND } = await import('../js/world.js?v=14');
+const { S } = await import('../js/assets.js?v=14');
+const { newPlayer, updatePlayer } = await import('../js/player.js?v=14');
+const { IN } = await import('../js/input.js?v=14');
+const { stepPose, fullPose } = await import('../js/motion.js?v=14');
+const { TYPES } = await import('../js/types.js?v=14');
+const { buildMission, spawn } = await import('../js/missions.js?v=14');
+const { prepareStage, tickStage } = await import('../js/stage.js?v=14');
+await import('../js/enemies.js?v=14');
+const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=14');
 assert.equal(G.hiscore,12500);
-for (const n of ['cast','city','motion','street','props','destr','lucien','josette','soldier']) {
+for (const n of ['stride','pageant','cast','city','motion','street','props','destr','lucien','josette','soldier']) {
   S[n] = { f: JSON.parse(readFileSync(new URL('../assets/' + n + '.json', import.meta.url))).frames };
 }
 function hero(id = 0) {
@@ -161,3 +161,69 @@ for (let i = 1; i >= 0; i--) {
   assert.equal(G.props.filter(q => q.n === 'pier').length, i);
 }
 console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, all seven rescue routes, train and collapsing piers passed.');
+
+// The gallery uses the same metadata as the in-game animation resolver.
+const {selectHero,tourInput,setupRush,nextMission,recordRun}=await import('../js/tour.js?v=14');
+const {hitPlayer,sheetFor}=await import('../js/player.js?v=14');
+const {holdSummit}=await import('../js/events.js?v=14');
+G.boss=null;G.lockX=null;G.state='play';
+for(const id of [0,1]){
+  const p=hero(id);
+  for(const wp of ['smg','heavy','shotgun','rocket']){
+    p.weapon=wp;
+    for(const [moving,shootT,ground,n] of [[true,0,true,16],[true,8,true,16],[false,0,false,9]]){
+      const used=new Set();
+      for(let i=0;i<n;i++){
+        Object.assign(p,{moving,shootT,ground,vy:-6.6+1.5*i,distance:3.4*i});
+        const key=fullPose(p,stepPose(p)), f=S.stride.f[key]||S.cast.f[key];
+        assert(f && Number.isFinite(f.tx+f.ty+f.ax+f.ay),key);
+        used.add(key);
+      }
+      assert.equal(used.size,n);
+    }
+  }
+}
+IN[0]={hit:{bomb:true},k:{}};IN[1]={hit:{},k:{}};
+tourInput();tourInput();
+const alt=selectHero(hero());
+assert.equal(alt.alt,'marcel');
+for(const wp of ['smg','heavy','shotgun','rocket']){
+  alt.weapon=wp;
+  for(const pose of ['base','run2','up0','up1','jumpdown','crouch1','shoot1','throw1','hurt0','win0']){
+    const [sh,key]=sheetFor(alt,pose);
+    assert(S[sh].f[key],key);
+  }
+}
+tourInput();assert.equal(selectHero(hero()).alt,'camille');
+const rides=new Set();
+for(let i=0;i<7;i++){
+  const p=hero();G.cam.x=0;buildMission(i);prepareStage();
+  for(const entry of G.spawns.filter(s=>s.type==='traction')){
+    spawn(entry);
+    const v=G.ents.at(-1);
+    rides.add(v.model||'traction');
+    G.cam.x=v.x-100;
+    Object.assign(p,{x:v.x,y:GROUND-15,vy:1,ground:false,exitT:0,inv:0});
+    tick(p,{});assert.equal(p.veh,v);
+    for(let f=0;f<32;f++)tick(p,{right:true,up:true});
+    assert(p.x>entry.x);
+    if(v.model==='wing')assert(p.y<GROUND-25);
+    v.hp=1;v.inv=0;hitPlayer(p);
+    assert.equal(p.veh,null);assert(v.dead);
+    if(v.model)assert.equal(G.stage.hulks.at(-1).key,v.model+'3');
+  }
+}
+assert.equal(rides.size,6);assert.equal(G.album.vehicles,63);
+G.cam.x=G.mission.end-480;
+for(let t=1;t<320;t++)assert(holdSummit());
+assert(!holdSummit() && G.stage.summit);
+G.run=2;
+for(const [i,mi] of [0,1,2,4,6].entries()){
+  hero();buildMission(mi);prepareStage();setupRush();
+  assert.equal(G.spawns.length,1);
+  spawn(G.spawns[0]);assert(TYPES[G.boss.k].boss);
+  assert.equal(nextMission(),[1,2,4,6,undefined][i]);
+}
+G.players[0].score=4300;recordRun();assert.equal(G.album.rush,4300);
+G.run=1;recordRun();assert.equal(G.album.arcade,4300);
+console.log('All loadout cycles, unlocks, six vehicles, tower ascent, boss sequence and mode scores passed.');

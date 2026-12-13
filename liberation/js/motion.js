@@ -1,6 +1,6 @@
 // The upper and lower sheets meet at the belt. Frame offsets affect paint only.
-import { S, spr } from './assets.js?v=13';
-import { G } from './world.js?v=13';
+import { S, spr } from './assets.js?v=14';
+import { G } from './world.js?v=14';
 
 export function body(sheet, key, legs, x, y, flip, hip, cut, opt = {}) {
   const dy = S.motion.f[legs].dy;
@@ -25,7 +25,15 @@ export function offset(p, legs) {
 
 // One lookup controls both the rendered cel and its projected action point.
 export function fullPose(p, legs) {
-  if (!legs || p.up || p.weapon !== 'smg' || !p.ground || p.crouch || p.land) return null;
+  if (!legs || p.up || p.crouch || p.land || p.vault || p.dodge) return null;
+  const step=Math.floor((p.distance+1e-6)/3.4)%16;
+  if (!p.ground) {
+    const frame=Number(legs.slice(3));
+    if(p.alt)return p.weapon==='smg'?p.ch+'extra'+(16+Math.min(7,frame)):null;
+    return p.ch+'air'+(['smg','heavy','shotgun','rocket'].indexOf(p.weapon)*9+frame);
+  }
+  if (p.alt) return p.moving && p.weapon==='smg'?p.ch+'extra'+step:null;
+  if (p.weapon!=='smg')return p.moving?p.ch+p.weapon+(step+(p.shootT||p.autoT>1?16:0)):null;
   if (!p.shootT && (p.turn || p.brake))
     return p.ch + 'pivot' + (p.turn ? 8 - p.turn : 16 - p.brake);
   if (p.moving) return p.ch + (p.shootT || p.autoT>1 ? 'fire' : 'run') + (Math.floor((p.distance + 1e-6) / 3.4) % 16);
@@ -41,6 +49,10 @@ export function shoulder(p, legs) {
 export function paintHero(p, sheet, key, legs) {
   const flip = p.face < 0;
   const opts = { white: p.inv > 0 ? 0.23 + Math.sin(p.inv * 0.24) * 0.15 : 0 };
+  if((p.vault || p.dodge) && !p.dead && G.state==='play'){
+    const k=p.alt?p.alt+'smgland':'land';
+    return spr(p.alt?'stride':p.ch,k,p.x,p.y,flip,opts);
+  }
   if (legs) {
     // The loose end of each armband follows the stride a little late.
     if (!p.crouch && !p.up && (p.moving || !p.ground)) {
@@ -54,7 +66,14 @@ export function paintHero(p, sheet, key, legs) {
       c.restore();
     }
     const full = fullPose(p, legs);
-    if (full) return spr('cast', full, p.x - (p.shootT>=8 ? p.face : 0), p.y, flip, opts);
+    if (full) return spr(S.stride.f[full]?'stride':'cast',full,p.x-(p.shootT>=8?p.face:0),p.y,flip,opts);
+    if(p.alt){
+      if(p.crouch||p.land)return spr(sheet,key,p.x,p.y,flip,opts);
+      const foot=p.ch+'extra'+(p.ground?Math.floor(p.distance/3.4)%16:16+Math.min(7,Number(legs.slice(3))));
+      const f=S.stride.f[foot], dy=offset(p,legs);
+      spr('stride',foot,p.x,p.y,flip,{...opts,trim:f.h-26});
+      return spr(sheet,key,p.x+shoulder(p,legs)*p.face,p.y+dy,flip,{...opts,crop:25+dy});
+    }
     const up = key.startsWith('up');
     const hip = p.crouch ? -2 : up ? -4 : -3;
     const shift = shoulder(p, legs);
@@ -62,6 +81,7 @@ export function paintHero(p, sheet, key, legs) {
   } else {
     const breath = !p.dead && !p.shootT && !p.throwT && !p.meleeT && G.state === 'play' && p.ground;
     const idle = (p.anim + p.id * 73) % (p.ch === 'lucien' ? 243 : 287);
+    if(p.alt)return spr(sheet,key,p.x,p.y,flip,opts);
     if (breath && !p.up && !p.crouch && !p.moving && p.weapon === 'smg' && idle>=142 && idle<206) {
       spr('encore', p.ch+'idle'+Math.floor((idle-142)/8), p.x, p.y, flip, opts);
     } else if (breath && p.weapon !== 'smg') {
@@ -78,12 +98,12 @@ export function march(e, panic, white) {
   const left = (panic ? e.pdir : e.runFace || e.face) < 0;
   const frame = Math.floor((e.stride || 0) / (panic ? 2.7 : 3)) % 16;
   const legs = 'soldierrun' + frame;
-  const dy = S.motion.f[legs].dy;
+  const dy = S.motion.f[legs].dy + (e.gait===1 ? Math.round(2*Math.sin(frame*Math.PI/4)) : e.gait===2?2:0);
   spr('motion', legs, e.x + (left ? 4 : -4), e.y, left, { white });
   if (panic) {
     spr('enemy_b', 3, e.x, e.y + dy - 1, left, { crop: 22, trim: 14, white });
   } else {
-    spr('soldier', 'aim0', e.x, e.y + dy, !left, { crop: 23, white });
+    spr('soldier', 'aim0', e.x+(e.gait===2?(left?-3:3):0), e.y + dy, !left, { crop: 23, white });
   }
 }
 

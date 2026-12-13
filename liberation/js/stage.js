@@ -1,15 +1,18 @@
 // Moving scenery and optional high paths. All timing belongs to the simulation.
-import { G, W, GROUND, popup, nearestPlayer } from './world.js?v=13';
-import { populate, streetStep, drawLife } from './streetlife.js?v=13';
-import { body } from './motion.js?v=13';
-import { spr } from './assets.js?v=13';
-import { makeProp, breakProp } from './props.js?v=13';
-import { sfx } from './audio.js?v=13';
-import { debris, sparks, smoke, wreckage } from './fx.js?v=13';
+import { G, W, GROUND, popup, nearestPlayer } from './world.js?v=14';
+import { bistroStep, bistroDraw } from './bistro.js?v=14';
+import { setupEvents, tickEvents, drawEvents } from './events.js?v=14';
+import { spawn } from './missions.js?v=14';
+import { populate, streetStep, drawLife } from './streetlife.js?v=14';
+import { body } from './motion.js?v=14';
+import { spr } from './assets.js?v=14';
+import { makeProp, breakProp } from './props.js?v=14';
+import { sfx } from './audio.js?v=14';
+import { debris, sparks, smoke, wreckage } from './fx.js?v=14';
 
 export function prepareStage() {
-  G.stage = { crossings: [80, 1010, 1990], trains: [], rescued: false, crowd: [] };
-  populate(G.stage);
+  G.stage = { hulks:[], crossings: [80, 1010, 1990], trains: [], rescued: false, crowd: [] };
+  populate(G.stage);setupEvents(G.stage);
   G.stage.total = G.spawns.filter(s => s.type === 'hostage').length;
 }
 function shift(p, dx) { p.x += dx; p.x0 += dx; p.x1 += dx; }
@@ -31,27 +34,37 @@ export function openRoute(x) {
 
 function metro(stage) {
   if (stage.crossings.length && G.cam.x >= stage.crossings[0]) {
-    stage.crossings.shift(); stage.trains.push({ age: 0, x: G.cam.x - 130 });
+    stage.crossings.shift(); stage.trains.push({ age: 0, x: G.cam.x - 130, y:112, dx:4.5 });
+    if(G.mi===1)stage.trains.push({age:0,x:G.cam.x+555,y:173,dx:-1.65,near:true});
   }
   for (const train of stage.trains) {
     train.age++;
     if (train.age === 1 || train.age === 28) sfx.bell();
     if (train.age === 45) sfx.rumble();
     if (train.age < 45) continue;
-    train.x += 4.5;
+    train.x += train.dx;
     // One continuous roof across the three cars. Moving off either end restores normal gravity.
     if (!train.roof) {
-      train.roof = { n: 'roof', d: {}, x: train.x, x0: train.x - 550, x1: train.x + 103, tops: [112] };
+      train.roof = { n: 'roof', d: {}, x: train.x, x0: train.x - (train.near?100:550), x1: train.x + (train.near?550:103), tops: [train.y] };
       G.props.push(train.roof);
+      if(G.mi===1){
+        spawn({type:'soldier',x:train.x+(train.near?65:-76)});
+        train.guard=G.ents.at(-1);
+        Object.assign(train.guard,{y:train.y,perch:true,st:'idle',cd:68});
+      }
     } else {
-      for (const p of G.players) if (p.ground && !p.dead && !p.veh && p.y === 112 && p.x >= train.roof.x0 && p.x <= train.roof.x1)
-        p.x += 4.5;
-      shift(train.roof, 4.5);
+      for (const p of G.players) if (p.ground && !p.dead && !p.veh && p.y === train.y && p.x >= train.roof.x0 && p.x <= train.roof.x1)
+        p.x += train.dx;
+      if(train.guard && !train.guard.dying)train.guard.x+=train.dx;
+      shift(train.roof, train.dx);
     }
-    if (train.x >= G.cam.x + 1060) G.props = G.props.filter(q => q !== train.roof);
+    if(train.x >= G.cam.x+1060 || train.x<G.cam.x-600){
+      G.props=G.props.filter(q=>q!==train.roof);train.done=true;
+      if(train.guard)train.guard.dead=true;
+    }
     if (train.age % 12 === 0 && train.age < 260) sfx.step(1, false);
   }
-  stage.trains = stage.trains.filter(tr => tr.x < G.cam.x + 1060);
+  stage.trains = stage.trains.filter(tr => !tr.done);
 }
 
 // A shelf is a separate, optional path. Losing it always leaves the street reachable.
@@ -64,7 +77,7 @@ export function breakPier() {
 }
 export function tickStage(winTime) {
   const stage = G.stage;
-  streetStep(stage);
+  streetStep(stage);bistroStep(stage);tickEvents(stage);
   if (G.mi === 1 || G.mi === 4) metro(stage);
   if (G.state === 'play' && !G.boss && G.missionT % 270 === 85) sfx.street(G.mission.sound ?? G.mi);
   if (G.mi === 2 && !G.boss && G.state !== 'win' && G.frame % 14 === 0) {
@@ -77,14 +90,14 @@ export function tickStage(winTime) {
     if (G.frame % 6 === 0) debris(p.x - 25, GROUND, 2, ['#8c6e55']);
     const obstacle = G.props.find(q => q !== p && !q.back && q.x > p.x && q.x0 < p.x + 34);
     if (obstacle || ++p.rolling > 155) {
-      if (obstacle?.n === 'drum') breakProp(obstacle);
+      if (obstacle?.n === 'drum') {obstacle.by=p.by;breakProp(obstacle)}
       breakProp(p); sfx.crunch();
     }
   }
   for (const v of G.ents) if (v.k === 'traction' && !v.rider && !v.hinted) {
     const p = nearestPlayer(v.x);
     if (p && Math.abs(v.x - p.x) < 145) {
-      v.hinted = true; popup(v.x, v.y - 80, 'JUMP IN!', '#ffdd72');
+      v.hinted = true; if(!v.started)popup(v.x, v.y - 80, 'JUMP IN!', '#ffdd72');
     }
   }
   if (G.state !== 'win') return;
@@ -102,13 +115,13 @@ export function tickStage(winTime) {
 const boatX = () => 620 - (G.missionT * .33 + G.cam.x * .22) % 770;
 export function drawStage() {
   const c = G.ctx, stage = G.stage;
-  drawLife(stage);
+  drawLife(stage);bistroDraw(stage);drawEvents(stage);
   for (const tr of stage.trains) {
     if (tr.age < 45) {
       if (tr.age % 14 < 7) { c.mode = 'emit'; c.fillStyle = '#ffb54d'; c.fillRect(2, 142, 4, 12); c.mode = 'skip'; }
     } else for (let i = 0; i < 3; i++) {
-      const x = tr.x - 224 * i;
-      if (Math.abs(x - G.cam.x - W/2) < 360) spr('street', 'metro', x, 206, false);
+      const x = tr.x + (tr.near?224:-224)*i;
+      if (Math.abs(x - G.cam.x - W/2) < 360) spr('street', 'metro', x, tr.y+94, !!tr.near);
     }
   }
   if (G.mi === 2 && !G.boss) spr('street','barge',G.cam.x + boatX(), 184 + Math.round(Math.sin(G.frame / 20)), false);

@@ -1,15 +1,15 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; the bosses include two rail vehicles, a tank and the steam walker.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=13';
-import { openRoute, breakPier } from './stage.js?v=13';
-import { body, march, windup } from './motion.js?v=13';
-import { S, spr } from './assets.js?v=13';
-import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=13';
-import { sfx, stopMusic, voice } from './audio.js?v=13';
-import { TYPES } from './types.js?v=13';
-import { bullet, blast } from './combat.js?v=13';
-import { playerBox, hitPlayer } from './player.js?v=13';
-import { makeProp } from './props.js?v=13';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=14';
+import { openRoute, breakPier } from './stage.js?v=14';
+import { body, march, windup } from './motion.js?v=14';
+import { S, spr } from './assets.js?v=14';
+import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=14';
+import { sfx, stopMusic, voice } from './audio.js?v=14';
+import { TYPES } from './types.js?v=14';
+import { bullet, blast } from './combat.js?v=14';
+import { playerBox, hitPlayer } from './player.js?v=14';
+import { makeProp } from './props.js?v=14';
 
 // Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
@@ -29,14 +29,23 @@ function aimed(e, P, speed, src) { // from a perch: straight at the player's che
 
 // ---------- foot soldiers
 function soldierBox(e) { return { x0: e.x - 11, x1: e.x + 11, y0: e.y - 54, y1: e.y }; }
+function credit(by,n=1){
+  G.stats.kills+=n;
+  if(!by)return;
+  by.kills+=n;
+  by.streak=G.frame-by.chainAt<120?Math.min(5,by.streak+1):1;
+  by.chainAt=G.frame;
+}
 function killSoldier(e, dir, how, by) {
   if (e.st === 'gag') scatter(e);
-  e.dying = 1; e.ground = false; G.stats.kills++;
+  e.dying = 1; e.ground = false; credit(by);
+  const kind=how==='melee'?1:how==='boom'?2:0;
+  e.fall=(G.stats.kills%4+kind*4)*4; e.knock=dir<0;
   e.burnt = how === 'fire' || (how === 'boom' && Math.random() < 0.45);
   if (e.burnt) { e.vx = 0; e.vy = how === 'boom' ? -2 : 0; }
   else { e.vx = (dir || 1) * (how === 'boom' ? 3 : how === 'melee' ? 3.4 : 1.6); e.vy = how === 'boom' ? -5 : how === 'melee' ? -3.5 : -2.6; }
   const pts = e.k === 'officer' ? 500 : e.k === 'mg' ? 800 : how === 'melee' ? 300 : e.burnt ? 200 : 100;
-  addScore(by, pts, e.x, e.y - 60); sfx.yelp();
+  addScore(by, pts*(G.run===1 && by?by.streak:1), e.x, e.y - 60); sfx.yelp();
   // a dead officer sends nearby troops running
   if (e.k === 'officer') for (const o of G.ents) if (o.k === 'soldier' && !o.dying && Math.abs(o.x - e.x) < 220 && Math.random() < 0.7) { o.st = 'surrender'; o.t = 0; o.passive = true; o.pdir = Math.sign(o.x - (by ? by.x : e.x)) || 1; }
   // Nearby troops lose their footing briefly without delaying a committed attack.
@@ -127,7 +136,7 @@ TYPES.soldier = {
         break;
       case 'advance': case 'retreat': {
         const d = (e.targetX ?? e.x) - e.x; e.runFace = Math.sign(d) || e.face;
-        const step = Math.min(Math.abs(d), e.st === 'retreat' ? 1.7 : 1.3);
+        const step = Math.min(Math.abs(d), e.st === 'retreat' ? 1.7 : [1.3,1.55,1.05][e.gait||0]);
         e.stride = (e.stride || 0) + step;
         e.x += Math.sign(d) * step;
         if (Math.abs(d) < 2 || e.t > 200) { e.st = 'idle'; e.cd = rnd(10, 50); }
@@ -153,7 +162,7 @@ TYPES.soldier = {
     const fl = e.face > 0, w = e.flash > 0 && e.flash % 2 === 0;
     if (e.dying) {
       if (e.burnt) return spr('soldier', e.dying < 50 ? 'burnt0' : 'burnt1', e.x + (e.dying < 50 && (e.dying >> 1) % 2 ? 1 : 0), e.y, fl);
-      return spr('enemy_b', e.ground ? 4 : (e.vy < 0 ? 1 : 2), e.x, e.y, fl);
+      return spr('pageant','fall'+(e.fall+Math.min(3,Math.floor(e.dying/6))),e.x,e.y,e.knock);
     }
     switch (e.st) {
       case 'drop':
@@ -223,7 +232,7 @@ TYPES.mg = {
   hurt(e, n, dir, how, by) {
     if (e.dying) return; e.hp -= n; e.flash = 4;
     if (e.hp <= 0) {
-      e.dying = 1; G.stats.kills++; addScore(by, 800, e.x, e.y - 60); boom(e.x, e.y - 10, 1.6); boom(e.x + 18, e.y - 30, 1);
+      e.dying = 1; credit(by); addScore(by, 800, e.x, e.y - 60); boom(e.x, e.y - 10, 1.6); boom(e.x + 18, e.y - 30, 1);
       G.props = G.props.filter(p => !(p.n === 'sand' && Math.abs(p.x - e.x) < 30));
       debris(e.x, e.y - 20, 14, ['#c8a060', '#8a6a3a']);
     }
@@ -252,7 +261,7 @@ TYPES.sidecar = {
   hurt(e, n, dir, how, by) {
     if (e.dying) return; e.hp -= n; e.flash = 4;
     if (e.hp <= 0) {
-      e.dying = 1; G.stats.kills += 2; addScore(by, 1000, e.x, e.y - 70); boom(e.x, e.y - 10, 1.5);
+      e.dying = 1; credit(by,2); addScore(by, 1000, e.x, e.y - 70); boom(e.x, e.y - 10, 1.5);
       for (const ox of [-14, 16]) G.ents.push({ k: 'soldier', enemy: true, x: e.x + ox, y: e.y - 30, vx: rnd(1.5, 3) * (ox > 0 ? 1 : -1), vy: -5, t: 0, anim: 0, hp: 0, face: -1, dying: 1, ground: false, st: 'idle' });
     }
   },
@@ -307,7 +316,15 @@ function bossDeath(e, big, cx = e.x) {
   if (e.dying === 46 || e.dying === 104) wreckage(cx + (e.dying === 46 ? -15 : 21), e.y - 16, true);
   if (e.dying === 120) { boom(cx, e.y - 60, 2.2); G.hitstop = 10; }
   if (e.dying % 5 === 0) smoke(cx + rnd(-big * 0.6, big * 0.6), e.y - rnd(70, 110), rnd(0.9, 1.4));
-  if (e.dying === 170) G.onBossDown?.();
+  const beat=[12,15,21,0,11,0,8][G.mi];
+  if(e.dying<114 && !(e.dying%beat)){
+    loose(['district15','finale6','finale11','','finale5','','finale7'][G.mi],cx,e.y-90,rnd(-3,2),-5);
+    if(G.mi===2)debris(cx-68,GROUND,12,['#96def4','#f0faff']);
+    if(G.mi===4)smoke(cx-67,127,1.7,true);
+    if(G.mi===6)sparks(cx+rnd(-95,90),99,15,'#ffe8a0');
+  }
+  if(e.dying===124){popup(cx-156,GROUND-59,['MON MOULIN !','MES BILLETS !','A LA NAGE !','','EN RETARD !','','OH LA LA !'][G.mi]);sfx.thwack()}
+  if (e.dying === (G.mi===6?207:170)) G.onBossDown?.();
   if (e.dying === 235 && e.k === 'tank') e.dead = true;
 }
 function bossHurt(e, n, by) {
@@ -335,7 +352,7 @@ function bossHurt(e, n, by) {
       popup(e.x + 30, e.y - 123, e.phase === 1 ? 'ATTENTION !' : 'DERNIER ASSAUT !', '#ffbd67');
     }
   }
-  if (e.hp <= 0) { e.dying = 1; addScore(by, 10000, e.x, e.y - 120); G.hitstop = 8; stopMusic(); }
+  if (e.hp <= 0) { G.bullets=G.bullets.filter(b=>b.mine); credit(by);e.dying = 1; addScore(by, 10000, e.x, e.y - 120); G.hitstop = 8; stopMusic(); }
 }
 function lobShell(e, x, y) {
   const P = nearestPlayer(x); if (!P) return;
@@ -499,7 +516,7 @@ TYPES.hostage = {
     else if (h.st === 'salute') { if (h.t === 20) G.ents.push({ k: 'item', type: h.drop, x: h.x + 12, y: h.y - 30, vx: Math.max(-2.5, Math.min(3.6, ((h.rescuer?.x ?? h.x) - h.x) / 25 + (h.rescuer?.vx || 0))), vy: -3, t: 0 }); if (h.t > 50) { h.st = 'run'; h.t = 0; } }
     else if (h.st === 'run') { h.x -= 2.2; if (h.x < G.cam.x - 40) h.dead = true; }
   },
-  free(h, by) { if (h.st !== 'tied') return; h.st = 'freed'; h.t = 0; h.rescuer = by; if (h.route) openRoute(h.x); G.stats.rescued++; sfx.free(); addScore(by, 200, h.x, h.y - 50); popup(h.x, h.y - 62, 'MERCI!', '#9fd8ff'); },
+  free(h, by) { if (h.st !== 'tied') return; h.st = 'freed'; h.t = 0; h.rescuer = by; if (h.route) openRoute(h.x); G.stats.rescued++; if(by)by.rescues++; sfx.free(); addScore(by, 200, h.x, h.y - 50); popup(h.x, h.y - 62, 'MERCI!', '#9fd8ff'); },
   draw(h) {
     if (h.st === 'run') return body('hostage', 3, 'civilianrun' + (Math.floor(h.t * 2.2 / 2.7) % 16), h.x, h.y, true, -10, 20);
     const i = { tied: 0, freed: 1, salute: 2 }[h.st];
@@ -523,3 +540,59 @@ TYPES.item = {
   },
   draw(it) { const [sh, f] = ITEMSPR[it.type]; spr(sh, f, it.x, it.y, false, { dy: Math.round(Math.sin(it.t * 0.12) * 1.5) - 1 }); },
 };
+
+// The downhill sweeper backs up with a warning bell, charges, then stalls.
+TYPES.mill={
+  ...TYPES.walker,name:'LE MOULIN FOU',
+  hurt:(e,n,dir,how,by)=>bossHurt(e,e.st==='stall'?2*n:n,by),
+  update(e){
+    e.t++;if(e.flash)e.flash--;
+    if(e.dying)return bossDeath(e,97);
+    const home=G.lockX+364;
+    if(e.st==='enter'){
+      e.x=Math.max(home,e.x-2);
+      if(e.x===home){e.st='bell';e.ct=0}
+      return;
+    }
+    const t=++e.ct;
+    if(t===1||t===24){sfx.bell();if(t===1)popup(e.x-68,79,'JUMP THE BRUSH !')}
+    if(t===52){e.st='rush';sfx.rumble()}
+    if(t>=52 && t<81){
+      e.x=Math.max(G.lockX+218,e.x-3.65);
+      if(t%3===0)dust(e.x-91,GROUND,3);
+      for(const p of G.players)if(!p.dead && !p.out && p.x>=e.x-107 && p.y>GROUND-17 && !(p.veh && p.veh.model==='tram'))hitPlayer(p,'brush');
+    }
+    if(t===81){
+      e.st='stall';G.quake=6;sfx.crunch();popup(e.x-60,110,'X2 !');
+      loose('district15',e.x,e.y-65,-1,-4);
+    }
+    if(t>=130){
+      e.st='reverse';e.x=Math.min(home,e.x+2.3);
+      if(e.hp<e.max*.5 && t===164)lobShell(e,e.x-60,e.y-88);
+      if(t===206){e.st='bell';e.ct=0}
+    }
+  },
+  draw(e){
+    const i=e.dying>90?3:e.hp<e.max*.5?2:e.st==='rush'?1:0;
+    spr('pageant','mill'+i,e.x,e.y,false,{white:e.flash>2?.4:0,dark:e.dying>126});
+    if(e.st==='bell' && !e.dying && (e.t>>2)%2)glint(e.x-86,GROUND-13);
+  }
+};
+export function drawMachinery(e){
+  const x=e.x+(e.k==='tank'?100:0),t=e.dying||0, rail=e.k==='draisine';
+  const y=e.y-(e.k==='mill'?86:rail?101:111);
+  const c=G.ctx;
+  if(t<68){
+    const dx=e.k==='mill'?-75:rail?27:57;
+    const dy=e.k==='mill'?18:rail?21:51;
+    c.save();c.translate(Math.round(x+dx-G.cam.x),Math.round(e.y-dy-G.cam.y));
+    c.rotate(e.t*(e.st==='rush'?.32:.09));
+    spr('pageant','finale4',G.cam.x,G.cam.y+16,false,{sc:.69});c.restore();
+    if(e.hp>e.max*.4)spr('pageant','finale6',x+24,y+49+Math.sin(e.t/4)*4,false,{sc:.66});
+    else spr('pageant','finale7',x+24,y+44,false,{sc:.68});
+  }
+  const flight=Math.min(1,Math.max(0,(t-48)/76));
+  const dx=flight*145, rise=4*flight*(1-flight)*(G.mi===6?115:86);
+  const f=t>123?3:t>48?2:t||e.flash>1||e.st==='enter'?1:0;
+  if(t<212)spr('pageant','finale'+f,x-18-dx,(y+11)*(1-flight)+GROUND*flight-rise+Math.sin(e.t/7)*2,true,{sc:.73});
+}

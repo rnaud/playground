@@ -1,13 +1,13 @@
 // Bullets, thrown and fired projectiles, fire on the ground, and area blasts.
-import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=13';
-import { S, spr } from './assets.js?v=13';
-import { boom, impact, sparks, smoke, dust } from './fx.js?v=13';
-import { sfx } from './audio.js?v=13';
-import { hurtProp, propBox } from './props.js?v=13';
-import { TYPES } from './types.js?v=13';
-import { hitPlayer, playerBox } from './player.js?v=13';
+import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=14';
+import { S, spr } from './assets.js?v=14';
+import { boom, impact, sparks, smoke, dust, debris } from './fx.js?v=14';
+import { sfx } from './audio.js?v=14';
+import { hurtProp, propBox } from './props.js?v=14';
+import { TYPES } from './types.js?v=14';
+import { hitPlayer, playerBox } from './player.js?v=14';
 
-export const isFoe = e => TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
+export const isFoe = e => !e.dead && TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
 export const boxOf = e => TYPES[e.k].box(e);
 export function hurt(e, n, dir, how, by) { const T = TYPES[e.k]; if (T?.hurt) T.hurt(e, n, dir, how, by); }
 
@@ -18,11 +18,17 @@ export function blast(x, y, r, dmg, o = {}) {
       if (Math.hypot(cx - x, cy - y) < r) hurt(e, dmg, Math.sign(e.x - x) || 1, 'boom', o.by);
     } else if (e.k === 'hostage' && Math.abs(e.x - x) < r) TYPES.hostage.free(e, o.by);
   }
-  for (const p of [...G.props]) if (p.hp && !p.dead) { const b = propBox(p); const cx = Math.max(b.x0, Math.min(x, b.x1)), cy = Math.max(b.y0, Math.min(y, b.y1)); if (Math.hypot(cx - x, cy - y) < r) hurtProp(p, dmg, 'boom'); }
+  for (const p of [...G.props]) if (p.hp && !p.dead) { const b = propBox(p); const cx = Math.max(b.x0, Math.min(x, b.x1)), cy = Math.max(b.y0, Math.min(y, b.y1)); if (Math.hypot(cx - x, cy - y) < r) hurtProp(p, dmg, 'boom',o.by); }
+  if(o.hurtsPlayers)for(const p of G.players){
+    const dist=Math.abs(p.x-x);
+    if(!p.dead && !p.veh && dist>=r-6 && dist<r+23 && Math.abs(p.y-y)<r+30){
+      p.dodge=10;dust(p.x,p.y,3);
+    }
+  }
   if (o.hurtsPlayers) for (const pl of G.players) if (pl.active && !pl.dead && Math.abs(pl.x - x) < r - 6 && Math.abs(pl.y - 20 - y) < r) hitPlayer(pl, o.src || 'blast');
 }
 export function updatePending() {
-  for (const b of G.pendingBlasts) if (--b.t <= 0) { b.done = true; blast(b.x, b.y, b.r, b.dmg, { hurtsPlayers: false }); }
+  for (const b of G.pendingBlasts) if (--b.t <= 0) { b.done = true; blast(b.x, b.y, b.r, b.dmg, { hurtsPlayers: false,by:b.by }); }
   G.pendingBlasts = G.pendingBlasts.filter(b => !b.done);
 }
 
@@ -45,8 +51,10 @@ export function updateBullets() {
         if (isFoe(e) && overlap(bb, boxOf(e))) { b.dead = true; hurt(e, b.dmg, Math.sign(b.vx) || 1, 'gun', b.by); impact(b.x, b.y); const metal = TYPES[e.k].metal; sparks(b.x, b.y, 2, metal ? '#fff' : '#ffd27a'); metal ? sfx.clank() : sfx.hit(); break; }
         if (e.k === 'hostage' && e.st === 'tied' && overlap(bb, { x0: e.x - 12, x1: e.x + 12, y0: e.y - 36, y1: e.y })) { b.dead = true; TYPES.hostage.free(e, b.by); break; }
       }
-      if (!b.dead) for (const p of G.props) if (p.hp && !p.d.blastOnly && overlap(bb, propBox(p))) { b.dead = true; hurtProp(p, b.dmg, 'gun'); impact(b.x, b.y); sfx.clank(); break; }
-      if (!b.dead && b.y > GROUND) { b.dead = true; impact(b.x, GROUND); }
+      if (!b.dead) for (const p of G.props) if (p.hp && !p.d.blastOnly && overlap(bb, propBox(p))) { b.dead = true; hurtProp(p,b.dmg,'gun',b.by);impact(b.x,b.y);
+        if(p.n==='crates'||p.n==='cart'){debris(b.x,b.y,4,['#ac6839','#e3af63']);sfx.thwack()}
+        else {sparks(b.x,b.y,5,'#daf6ff');sfx.clank()} break; }
+      if (!b.dead && b.y > GROUND) { b.dead = true; dust(b.x,GROUND,3);impact(b.x, GROUND); }
     } else {
       for (const pl of G.players) if (pl.active && !pl.dead && overlap(bb, playerBox(pl))) { b.dead = true; hitPlayer(pl, b.src || 'bullet'); break; }
       if (b.y > GROUND) b.dead = true;
@@ -58,14 +66,14 @@ export function drawBullets() {
   const ctx = G.ctx; ctx.mode = 'emit'; // tracers glow: they stay bright in the dark
   for (const b of G.bullets) {
     const x = Math.round(b.x - G.cam.x), y = Math.round(b.y - G.cam.y);
-    if (b.shell) { ctx.fillStyle = '#2a2420'; ctx.fillRect(x - 4, y - 3, 8, 6); ctx.fillStyle = '#6a5a48'; ctx.fillRect(x - 3, y - 2, 3, 2); ctx.fillStyle = '#ffb040'; ctx.fillRect(x + 3, y - 1, 2, 2); continue; }
+    if (b.shell) { ctx.fillStyle='#ff9b4b';ctx.fillRect(x-5,y-4,10,8);ctx.fillStyle = '#2a2420'; ctx.fillRect(x - 4, y - 3, 8, 6); ctx.fillStyle = '#6a5a48'; ctx.fillRect(x - 3, y - 2, 3, 2); ctx.fillStyle = '#ffb040'; ctx.fillRect(x + 3, y - 1, 2, 2); continue; }
     if (b.mine) {
       const c = b.pellet ? '#ffe0a0' : b.heavy ? '#ff9a3a' : '#fff2a0', th = b.heavy ? 3 : 2, len = b.pellet ? 4 : 7;
       ctx.fillStyle = c;
       if (Math.abs(b.vx) >= Math.abs(b.vy)) { ctx.fillRect(x - (b.vx > 0 ? len - 1 : 0), y - 1, len, th); ctx.fillStyle = '#fff'; ctx.fillRect(x + (b.vx > 0 ? -1 : 0), y - 1, 2, 2); }
       else { ctx.fillRect(x - 1, y - (b.vy < 0 ? 0 : len - 1), th, len); }
     } else { // enemy rounds: big, outlined and trailed so you can read their lane
-      const d = Math.sign(b.vx) || 0; ctx.fillStyle = 'rgba(255,80,48,0.45)'; ctx.fillRect(x - d * 9 - (d > 0 ? 0 : 0), y - 1, 2, 2); ctx.fillRect(x - d * 6, y - 1, 2, 2);
+      const d = Math.sign(b.vx) || 0; ctx.fillStyle = 'rgba(255,80,48,0.45)'; ctx.fillRect(x-d*9,y-Math.round(b.vy*3)-1,2,2);ctx.fillRect(x-d*6,y-Math.round(b.vy*2)-1,2,2);
       ctx.fillStyle = '#1a1020'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#ff5030'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ffe080'; ctx.fillRect(x - 1, y - 1, 2, 2); }
   }
   ctx.mode = 'skip';

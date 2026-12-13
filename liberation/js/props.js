@@ -1,8 +1,8 @@
 // Street furniture and destructibles. Decor stands on the sidewalk; cover and destructibles stand on the road.
-import { G, H, GROUND, rnd } from './world.js?v=13';
-import { S, spr } from './assets.js?v=13';
-import { boom, debris, smoke, sparks, wreckage } from './fx.js?v=13';
-import { sfx } from './audio.js?v=13';
+import { G, H, GROUND, rnd } from './world.js?v=14';
+import { S, spr } from './assets.js?v=14';
+import { boom, debris, smoke, sparks, wreckage } from './fx.js?v=14';
+import { sfx } from './audio.js?v=14';
 
 // sheet, frame, back = decor on the sidewalk, tops = platform heights as fractions of the sprite height from its top (or px if > 1)
 export const PROPDEF = {
@@ -34,7 +34,8 @@ export function makeProp(n, x) {
 }
 export const propBox = p => ({ x0: p.x0, x1: p.x1, y0: p.top + 4, y1: p.foot });
 
-export function hurtProp(p, n, how) {
+export function hurtProp(p, n, how, by) {
+  if(by)p.by=by;
   if (!p.hp || p.dead) return false;
   if (p.n === 'cart' && how === 'gun') {
     if (!p.rolling) { p.rolling = 1; sfx.crunch(); }
@@ -50,8 +51,8 @@ export function breakProp(p) {
   const cx = p.x, cy = p.foot - p.h / 2;
   if (p.n === 'car' || p.n === 'cart' || p.n === 'scaffold' || p.n === 'crates') wreckage(cx, p.foot, p.n === 'car');
   switch (p.d.brk) {
-    case 'car': boom(cx, p.foot - 10, 1.7); G.pendingBlasts.push({ x: cx, y: p.foot - 20, r: 60, dmg: 12, t: 2 }); G.props.push(makeProp('wreck', cx)); for (let i = 0; i < 4; i++) smoke(cx + rnd(-30, 30), p.foot - 40, 1.2); break;
-    case 'drum': boom(cx, p.foot - 4, 1.35); G.pendingBlasts.push({ x: cx, y: p.foot - 16, r: 50, dmg: 10, t: 4 }); break;
+    case 'car': boom(cx, p.foot - 10, 1.7); G.pendingBlasts.push({ x: cx, y: p.foot - 20, r: 89, by:p.by, dmg: 12, t: 2 }); G.props.push(makeProp('wreck', cx)); for (let i = 0; i < 4; i++) smoke(cx + rnd(-30, 30), p.foot - 40, 1.2); break;
+    case 'drum': boom(cx, p.foot - 4, 1.35); G.pendingBlasts.push({ x: cx, y: p.foot - 16, r: 79, by:p.by, dmg: 10, t: 4 }); break;
     case 'crates': debris(cx, cy, 16, ['#b98a4a', '#7a5428', '#e0b070']); sfx.thwack(); if (Math.random() < 0.45) G.ents.push({ k: 'item', type: Math.random() < 0.5 ? 'bombs' : 'medal', x: cx, y: cy, vy: -3, t: 0 }); break;
     case 'cart': debris(cx, cy, 18, ['#6ab04a', '#3a8030', '#8a5a2a']); sfx.thwack(); break;
     case 'scaffold': debris(cx, cy, 30, ['#a07040', '#6a4a26', '#c89860']); debris(cx, p.top + 20, 14, ['#a07040', '#6a4a26']); sfx.boom(0.6); G.quake = Math.max(G.quake, 8); break;

@@ -1,5 +1,5 @@
 // Encounters are authored in world coordinates. Mobile arrivals use camera triggers.
-import { W } from './world.js?v=13';
+import { W } from './world.js?v=14';
 function district(number, sub, panorama, light, sound, end, props, script, final = 'wave') {
   return {
     name: 'MISSION ' + number, sub, panorama, light, sound, end, final, props,

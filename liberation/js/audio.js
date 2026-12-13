@@ -96,6 +96,15 @@ function noise(dur, vol, freq, q = 1, type = 'lowpass', f1, t = ac.currentTime, 
 }
 const on = () => !!ac;
 export const sfx = {
+  accordion() {
+    if(!on())return;
+    const phrase=[392,494,587,659,587,494,440,523,659,784,698,659];
+    phrase.forEach((f,i)=>{
+      const t=ac.currentTime+i*.18,v=.022*Math.sin(Math.PI*(i+1)/13);
+      for(const offset of [-2,2])tone('sawtooth',f+offset,f+offset,.25,v,t);
+      tone('triangle',i%3?330:196,i%3?330:196,.2,v*1.3,t);
+    });
+  },
   street(mi) {
     if (!on()) return;
     noise(2.4, .065, [620, 245, 1250][mi], .8, 'bandpass', [340, 120, 670][mi], ac.currentTime, .35);

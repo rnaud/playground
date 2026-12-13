@@ -1,20 +1,22 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, seven missions, Montmartre to the Eiffel Tower.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=13';
-import { loadAll, spr } from './assets.js?v=13';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=13';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=13';
-import { TYPES } from './types.js?v=13';
-import { updateParts, drawParts, shadow } from './fx.js?v=13';
-import { updateProps, drawProps } from './props.js?v=13';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=13';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=13';
-import './enemies.js?v=13';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=13';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=13';
-import { drawTextC } from './font.js?v=13';
-import { prepareStage, tickStage, drawStage } from './stage.js?v=13';
-import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=13';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=13';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=14';
+import { selectHero, setupRush, nextMission, recordRun, tourInput, drawTour } from './tour.js?v=14';
+import { loadAll, spr } from './assets.js?v=14';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=14';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=14';
+import { TYPES } from './types.js?v=14';
+import { updateParts, drawParts, shadow } from './fx.js?v=14';
+import { updateProps, drawProps } from './props.js?v=14';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=14';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=14';
+import { drawMachinery } from './enemies.js?v=14';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=14';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=14';
+import { drawTextC } from './font.js?v=14';
+import { holdSummit, drawWater } from './events.js?v=14';
+import { prepareStage, tickStage, drawStage } from './stage.js?v=14';
+import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=14';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=14';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.
@@ -33,9 +35,9 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
-const SHEETS = ['encore', 'cast', 'city', 'street', 'motion', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
+const SHEETS = ['stride', 'pageant', 'encore', 'cast', 'city', 'street', 'motion', 'lucien', 'josette', 'lucien_heavy', 'lucien_shotgun', 'lucien_rocket', 'josette_heavy', 'josette_shotgun', 'josette_rocket', 'soldier', 'sidecar', 'truck', 'traction', 'traction_empty', 'draisine', 'destr', 'items2', 'fire', 'portraits',
   'enemy_b', 'officer', 'hostage', 'tank', 'items', 'props', 'enemy_run', 'boom2', 'smoke', 'dust', 'impact', 'muzzle'];
-const IMAGES = ['roofs', 'yard', 'vault', 'tour', 'cellar', 'bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
+const IMAGES = ['notes', 'plan', 'summit', 'room0', 'room1', 'room2', 'room3', 'room4', 'room5', 'room6', 'roofs', 'yard', 'vault', 'tour', 'cellar', 'bg_far', 'bg_street', 'bg_quai', 'ground2', 'metro_bg', 'metro_ground', 'title'];
 
 let mode = 'title', titleT = 0, paused = false;
 // Preserve press edges through impact freezes. Held inputs still come from the latest poll.
@@ -52,7 +54,8 @@ function startGame(two) {
   initAudio(); mode = 'game'; setP2(two);
   G.players = [newPlayer(0, 60)]; if (two) G.players.push(newPlayer(1, 90));
   G.stats = { rescued: 0, kills: 0 };
-  startMission(G.selected);
+  G.players.forEach(selectHero);
+  startMission(G.run ? 0 : G.selected);
   voice(two ? 'josette' : 'lucien');
 }
 function startMission(i) {
@@ -61,19 +64,22 @@ function startMission(i) {
   buildMission(i); prepareStage();
   const m = MISSIONS[i];
   G.banner = { text: m.name, sub: m.sub, t: 0 }; G.mstart = { ...G.stats };
-  for (const p of G.players) Object.assign(p, { x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, moving: false, crouch: false, grace: 0, land: 0, brake: 0, turn: 0, exitT: 0, downShot: 0, meleeT: 0, throwT: 0, shootT: 0, fireCd: 0 });
+  for (const p of G.players) Object.assign(p, { liftPrize:false, wading:false, kills:0, rescues:0, streak:0, vault:0, dodge:0, x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, moving: false, crouch: false, grace: 0, land: 0, brake: 0, turn: 0, exitT: 0, downShot: 0, meleeT: 0, throwT: 0, shootT: 0, fireCd: 0 });
+  if(G.run===2)setupRush();
   music(['m1', 'm2', 'm3'][m.sound ?? i]); setRoom(!!m.dark); G.missionT = 0;
 }
+G.save=saveAlbum;
 G.onExtraLife = () => sfx.coin();
 G.onBossDown = () => {
+  recordRun();
   finishMission(MISSIONS.length);
   if (G.mi === MISSIONS.length - 1) { G.state = 'win'; T.win = 0; music('win'); voice('win'); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
   else { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
 };
 function joinP2() {
   setP2(true);
-  const p = newPlayer(1, G.cam.x + 70); G.players.push(p);
-  G.banner = { text: 'JOSETTE REJOINT!', t: 0, small: true }; voice('josette');
+  const p = newPlayer(1, G.cam.x + 70); G.players.push(selectHero(p));
+  G.banner = { text: (p.alt||p.ch)+' REJOINT!', t: 0, small: true }; voice('josette');
 }
 
 function updateCamera() {
@@ -81,7 +87,7 @@ function updateCamera() {
   if (G.state === 'play' && live.length) {
     const lead = Math.max(...live.map(p => p.veh ? p.x + 40 : p.x)), rear = Math.min(...live.map(p => p.x));
     let target = Math.min(G.mission.end - W, lead - (live.some(p => p.vx > 0) ? 176 : 190), rear - 30);
-    if (target > G.cam.x) G.cam.x = Math.min(target, G.cam.x + 2.2);
+    if (target > G.cam.x) G.cam.x = Math.min(target, G.cam.x + (live.some(p=>p.veh?.model)?3.4:2.2));
   }
   if (G.lockX != null) G.cam.x = G.lockX;
 }
@@ -91,8 +97,7 @@ function update() {
   if (sys.mute) { sys.mute = false; toggleMute(); }
   if (mode === 'title') {
     titleT++; music('title');
-    const move = Number(IN[0].hit.right) - Number(IN[0].hit.left);
-    if (move && G.album.open) G.selected = (G.selected + move + G.album.open + 1) % (G.album.open + 1);
+    if(!tourInput())return;
     if (titleT > 20 && IN[1].hit.start) startGame(true);
     else if (titleT > 20 && (IN[0].hit.start || IN[0].hit.fire || IN[0].hit.jump)) startGame(false);
     return;
@@ -100,10 +105,11 @@ function update() {
   if (sys.pause) { sys.pause = false; if (G.state === 'play') paused = !paused; }
   if (paused) { discardPresses(); return; }
   if (G.stage.room) { roomStep(); return; }
-  if (G.hitstop > 0) {
+  const slow = !G.reduced && G.boss?.dying>0 && G.boss.dying<32 && (G.slowTick=!G.slowTick);
+  if (G.hitstop > 0 || slow) {
     for (const p of G.players) if (!p.dead && !p.out)
       for (const a of ['jump', 'bomb', 'fire']) if (IN[p.id].hit[a]) frozenPresses[p.id][a] = true;
-    G.hitstop--; return;
+    if(G.hitstop)G.hitstop--; return;
   }
   for (let i = 0; i < 2; i++) { Object.assign(IN[i].hit, frozenPresses[i]); frozenPresses[i] = {}; }
   if (G.banner && ++G.banner.t > (G.banner.small ? 65 : G.banner.win ? 190 : 120)) G.banner = null;
@@ -112,7 +118,7 @@ function update() {
   const anyFire = IN[0].hit.fire || IN[0].hit.start || IN[1].hit.fire || IN[1].hit.start;
 
   if (G.state === 'play' && !G.players[1] && IN[1].hit.start) joinP2();
-  if (G.state === 'play' && G.players.every(p => p.out)) { G.state = 'over'; T.over = 0; T.cont = 600; music('over'); voice('over'); saveHi(); }
+  if (G.state === 'play' && G.players.every(p => p.out)) { G.state = 'over'; T.over = 0; T.cont = G.run ? 0 : 600; recordRun(); music('over'); voice('over'); saveHi(); }
   if (G.state === 'over') {
     T.over++; if (T.cont > 0) T.cont--; if (T.over === 150) voice('cont');
     if (T.over > 40 && T.cont > 0 && anyFire) { // insert coin: back in, score reset
@@ -124,12 +130,12 @@ function update() {
     return;
   }
   if (G.state === 'clear') { if (++T.clear > 112 || (T.clear > 24 && anyFire)) { G.state = 'tally'; T.tally = 0; const st = G.mstart; const bonus = (G.stats.rescued - st.rescued) * 500 + (G.stats.kills - st.kills) * 50; for (const p of G.players) if (!p.out) addScore(p, bonus); saveHi(); } }
-  if (G.state === 'tally') { T.tally++; if (anyFire) { if (T.tally > 100) startMission(G.mi + 1); else T.tally = 145; } return; }
+  if (G.state === 'tally') { T.tally++; if (anyFire || (G.run && T.tally>155)) { if (T.tally > 100) startMission(nextMission()); else T.tally = 145; } return; }
   if (G.state === 'win') { T.win++; if (T.win > 300 && anyFire) { mode = 'title'; titleT = 0; stopMusic(); } }
 
   updateCamera();
   if (G.state === 'play' && ++G.missionT === 150) voice('go');
-  while (G.spawns.length && G.spawns[0].at <= G.cam.x) spawn(G.spawns.shift());
+  if(!holdSummit())while (G.spawns.length && G.spawns[0].at <= G.cam.x) spawn(G.spawns.shift());
   // a mission without a boss ends when its locked final wave is gone
   if (G.state === 'play' && G.mission.final === 'wave' && G.lockX != null && !G.spawns.length && !G.ents.some(e => TYPES[e.k]?.enemy && !e.dying)) G.onBossDown();
 
@@ -168,7 +174,7 @@ const behindTruck = e => e.behind && !e.behind.dead && !e.dying && e.x > e.behin
 const isBack = e => { const t = TYPES[e.k]; return t?.back || t?.behindProps || t?.boss || e.k === 'hostage' || e.k === 'truck'; };
 function render() {
   if (lit) { nctx.setTransform(1, 0, 0, 1, 0, 0); nctx.globalAlpha = 1; nctx.fillStyle = '#8080ff'; nctx.fillRect(0, 0, W, H); ui.clearRect(0, 0, W, H); }
-  if (mode === 'title') { G.ctx = ui; drawTitle(titleT); G.ctx = world; if (lit) present(actx.canvas, nctx.canvas, ui.canvas, 'unlit'); return; }
+  if (mode === 'title') { G.ctx = ui; drawTitle(titleT); drawTour(titleT); G.ctx = world; if (lit) present(actx.canvas, nctx.canvas, ui.canvas, 'unlit'); return; }
   G.ctx = world;
   if (G.stage.room) {
     drawRoom(); G.ctx = ui; roomLabels(ui);
@@ -181,15 +187,16 @@ function render() {
   drawShadows();
   for (const e of G.ents) if (behindTruck(e)) TYPES[e.k].draw(e);
   for (const e of G.ents) if (isBack(e)) TYPES[e.k].draw(e);
+  if(G.boss&&!G.boss.dead)drawMachinery(G.boss);
   drawProps(false);
   for (const e of G.ents) if (!isBack(e) && !behindTruck(e) && TYPES[e.k]?.draw && !(e.k === 'traction' && e.rider)) TYPES[e.k].draw(e);
   for (const p of G.players) { if (p.veh) TYPES.traction.draw(p.veh); drawPlayer(p); }
-  drawBullets(); drawParts(true);
+  drawWater(); drawBullets(); drawParts(true);
   if (G.state === 'win' && T.win > 60 && !G.stage.crowd.length) { const rise = Math.min(1, (T.win - 60) / 90); spr('items', 3, G.cam.x + W / 2 + 40, GROUND - 40 * rise + 10, false); }
   G.ctx = ui;
   if (!G.reduced && G.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.18 * G.flash})`; ctx.fillRect(0, 0, W, H); }
   drawHUD(T.clear); doorLabel(ui);
-  if (G.state === 'tally') drawTally(T.tally, G.mission, MISSIONS[G.mi + 1]?.name);
+  if (G.state === 'tally') drawTally(T.tally, G.mission, MISSIONS[nextMission()]?.name);
   if (G.state === 'over') drawOver(T.over, T.cont);
   if (G.state === 'win') drawEnding(T.win);
   if (paused) drawTextC(ctx, 'PAUSE', W / 2, 120, '#fff', 3);
@@ -210,7 +217,7 @@ function loop(t) {
 window.__lib = {
   G, get players() { return G.players; }, get ents() { return G.ents; }, get cam() { return G.cam; }, get state() { return G.state; }, get mode() { return mode; },
   start(two = false) { startGame(two); }, mission(i) { startMission(i); },
-  warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'walker' || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
+  warp(x) { G.cam.x = x; G.spawns = G.spawns.filter(s => s.at >= x - 60 || s.lock || s.type === 'mill' || s.type === 'walker' || s.type === 'tank' || s.type === 'draisine'); for (const p of G.players) { p.x = x + 80 + p.id * 30; p.y = -20; } },
   god() { for (const p of G.players) { p.god = true; p.inv = 0; } },
   get p2() { return p2Joined; }, speed: 1, get lit() { return lit; }, lights: () => lightCount(), scene: null, audio: () => audioState(),
   record(ms) { return new Promise(ok => { const r = new MediaRecorder(tapMix()), ch = []; r.ondataavailable = e => ch.push(e.data); r.onstop = () => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(new Blob(ch, { type: r.mimeType })); }; r.start(); setTimeout(() => r.stop(), ms); }); },

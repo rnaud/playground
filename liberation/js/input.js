@@ -1,5 +1,5 @@
 // Per-player input: keyboard (shared), gamepads 0/1, and on-screen touch controls for player 1.
-import { initAudio } from './audio.js?v=13';
+import { initAudio } from './audio.js?v=14';
 const raw = new Set(), pressed = new Set(), touchPress = new Set();
 const momentary = new Set(['fire', 'bomb', 'jump', 'start']);
 const ACTIONS = ['left', 'right', 'up', 'down', 'fire', 'jump', 'bomb', 'start'];
@@ -40,6 +40,7 @@ export function poll() {
       if (Object.values(s).some(Boolean)) initAudio();
     }
     if (i === 0) for (const a of ACTIONS) s[a] ||= !!touch[a];
+    if (i===1 && raw.has('KeyH')) s.bomb=true;
     if (window.__bot) window.__bot(i, s); // test bot (tools/bot.js) can drive either player
     const hit = {};
     for (const a of ACTIONS) { hit[a] = s[a] && !prev[i][a]; prev[i][a] = s[a]; }
@@ -47,6 +48,7 @@ export function poll() {
     for (const code of pressed) {
       const a = K1[code], b = K2[code];
       const action = i === 0 ? a || (!p2Joined && b !== 'start' && b) : (p2Joined || b === 'start') && b;
+      if (i===1 && code==='KeyH')hit.bomb=true;
       if (action) hit[action] = true;
     }
     if (!i) for (const a of touchPress) hit[a] = true;

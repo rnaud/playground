@@ -67,12 +67,15 @@ export async function liberation(put){
         events.set([wave,hz,hz*end,.125,0,duration,.003,0],8+8*events[0]++);
       }
       const hit=()=>tone(500),blast=()=>tone(220,.1,.5),fire=()=>tone(900,.2,.12);
-      export const sfx={street:mi=>tone([765,120,165][mi],mi===0?1.3:.8,.14,0),step:(mi,raised)=>tone(raised?305:mi===1?440:180,.45,.045,1),bell:()=>tone(880,1,.4,0),rumble:()=>tone(95,.4,.8,3),shot:fire,enemyShot:()=>tone(600,.3,.07),boom:blast,rocket:blast,cannon:blast,
+      export const sfx={accordion:()=>{tone(392,1,.36,2);tone(495,1,.36,2)},street:mi=>tone([765,120,165][mi],mi===0?1.3:.8,.14,0),step:(mi,raised)=>tone(raised?305:mi===1?440:180,.45,.045,1),bell:()=>tone(880,1,.4,0),rumble:()=>tone(95,.4,.8,3),shot:fire,enemyShot:()=>tone(600,.3,.07),boom:blast,rocket:blast,cannon:blast,
         shotgun:()=>tone(520,.1,.22),heavy:fire,jump:()=>tone(210,2,.18,1),land:hit,
         hurt:ch=>voice(ch==='josette'?'hurt_f':'hurt_m'),alert:()=>voice('alert'),
         yelp:()=>voice('die1',{chance:.3}),coin:()=>tone(730,2,.32,0),pickup:()=>tone(550,1.5,.25,1),
         clank:()=>tone(1650,.8,.09,2),crunch:()=>tone(145,.4,.2),glass:()=>tone(2900,.2,.21),free:()=>tone(700,1.5,.18,1),hit,alarm:()=>tone(440,2,.4,2),
         swing:()=>tone(950,.15,.14),thwack:()=>tone(260,.24,.14),throw:()=>tone(350,2,.13),engine:()=>tone(100,1.2,.12,3)};`,
+    tour:web('tour').replace('ENTER  SOLO       2  CO-OP       P  PAUSE       M  MUTE','X LUCIEN    A JOSETTE    Y CHANGE HERO')
+      .replace('ARROWS   Z FIRE   X JUMP   C THROW       P2 WASD   F G H','X FIRE    A JUMP    Y THROW')
+      .replace("text('C  '+crew[heroes[0]]+'     H  '+crew[heroes[1]]","text('Y  '+crew[heroes[0]]"),
     input:web('input').split('// ---- touch overlay')[0],
     hud:web('hud').replace(/  else if \(!p2Joined.*\n/,'\n')
       .replace('if ((t >> 5) % 2 === 0) drawTextC', 'drawTextC')
@@ -88,7 +91,7 @@ export async function liberation(put){
        const lit=false,ui=new ParisCanvas(true),ctx=ui,world=new ParisCanvas();G.ctx=world;
        `+section(main,"let mode = 'title'",'let last = 0')
       .replace('titleT = 0, paused','titleT = 45, paused')
-      .replace("voice(two ? 'josette' : 'lucien');","G.players[0].ch=IN[0].hit.jump?'josette':'lucien';voice(G.players[0].ch);")+
+      .replace("voice(two ? 'josette' : 'lucien');","if(!G.players[0].alt && IN[0].hit.jump)G.players[0].ch='josette';voice(G.players[0].ch);")+
       readFileSync('paris.js','utf8')
   };
   const pixels=readFileSync('pixels.js','utf8');

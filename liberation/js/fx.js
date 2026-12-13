@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd } from './world.js?v=13';
-import { S, spr } from './assets.js?v=13';
-import { sfx } from './audio.js?v=13';
+import { G, GROUND, GRAV, rnd } from './world.js?v=14';
+import { S, spr } from './assets.js?v=14';
+import { sfx } from './audio.js?v=14';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 // Props keep moving independently of their owner, even when it has already gone.
@@ -70,7 +70,7 @@ export function drawParts(front) {
       if (front !== (p.y < GROUND - 3)) continue;
       const h = p.key === 'wheel' ? 12 : 4;
       ctx.save(); ctx.translate(x, y - h); ctx.rotate(p.angle);
-      spr(p.key.startsWith('life') ? 'city' : 'motion', p.key, cam.x, cam.y + h, false, { alpha: Math.min(1, (p.life - p.t) / 24) });
+      spr(S.pageant.f[p.key]?'pageant':p.key.startsWith('life') ? 'city' : 'motion', p.key, cam.x, cam.y + h, false, { alpha: Math.min(1, (p.life - p.t) / 24) });
       ctx.restore(); continue;
     }
     if (p.k === 'smoke') {
