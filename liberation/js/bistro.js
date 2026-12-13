@@ -1,8 +1,8 @@
-import { G, GROUND, W, nearestPlayer, onScreen, popup } from './world.js?v=15';
-import { spr, IMG } from './assets.js?v=15';
-import { loose, debris, shadow } from './fx.js?v=15';
-import { civilian } from './motion.js?v=15';
-import { sfx } from './audio.js?v=15';
+import { G, GROUND, W, nearestPlayer, onScreen, popup } from './world.js?v=16';
+import { spr, IMG } from './assets.js?v=16';
+import { loose, debris, shadow } from './fx.js?v=16';
+import { civilian } from './motion.js?v=16';
+import { sfx } from './audio.js?v=16';
 
 export function bistroStep(s){
   for(const f of s.cafes){
@@ -31,13 +31,23 @@ export function bistroStep(s){
   }
 }
 function flag(x,y){spr('pageant','district'+(8+[0,1,2,1][(G.frame>>3)%4]),x,y)}
+// Space the sidewalk signs around doors, lamps, hoists and cafe fronts.
+// The first pair in each district includes a handwritten note on the left.
+const signs=[
+  [218,665,1250,2000,2485,3020,3740],
+  [240,710,1290,2060,2740],
+  [285,920],
+  [232,1404,1974,2500],
+  [210,772,1410,1900,2580],
+  [297,1095,1630,2060,2540],
+  [248,1250,1680,2510]
+];
 export function bistroDraw(s){
-  for(let x=G.mi===2?285:235,j=0;x<G.mission.end-550;x+=640,j++){
+  for(const [j,x] of signs[G.mi].entries()){
     if(!onScreen(x,155))continue;
-    if(G.mi===2 && x>1500)continue;
     spr('decks','board',x,221);
     spr('pageant','district'+(4+(j+G.mi)%3),x,141,false,{sc:.70});
-    if(!G.mission.dark){
+    if(!G.mission.dark && !(G.mi===0 && !j)){
       spr('decks','post',x+65,220);
       flag(x+88,108);
     }
@@ -79,7 +89,8 @@ export function bistroDraw(s){
     if(i%2 && !s.perfect)continue;
     const a=Math.min(1,s.cheer/29),xx=G.cam.x+(x<W/2?x*a:W-(W-x)*a);
     shadow(xx,GROUND,13,GROUND);
-    civilian(xx,GROUND,i>1,a<1?a*x:null);
-    if(i%2)flag(xx+9,GROUND-30);
+    const left=i>1;
+    civilian(xx,GROUND,left,a<1?a*(left?W-x:x):null);
+    if(a===1 && i%2)spr('items',3,xx+(left?-14:14),GROUND-37,left,{sc:.85});
   }
 }

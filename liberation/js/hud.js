@@ -1,10 +1,10 @@
 // HUD, banners, title, tally, game over and the ending.
-import { G, W, H } from './world.js?v=15';
-import { S, IMG, ui } from './assets.js?v=15';
-import { drawText, drawTextC, textWidth } from './font.js?v=15';
-import { WEAPONS } from './player.js?v=15';
-import { TYPES } from './types.js?v=15';
-import { p2Joined } from './input.js?v=15';
+import { G, W, H } from './world.js?v=16';
+import { S, IMG, ui } from './assets.js?v=16';
+import { drawText, drawTextC, textWidth } from './font.js?v=16';
+import { WEAPONS } from './player.js?v=16';
+import { TYPES } from './types.js?v=16';
+import { p2Joined } from './input.js?v=16';
 
 const ctx = () => G.ctx;
 function panel(x, y, w, h) { const c = ctx(); c.fillStyle = 'rgba(20,14,24,0.72)'; c.fillRect(x, y, w, h); c.fillStyle = '#ffe27a'; c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); }
@@ -47,8 +47,10 @@ export function drawHUD(clearTime) {
   drawTextC(c, 'HI ' + String(Math.max(G.hiscore, ...G.players.map(p => p.score))).padStart(7, '0'), W / 2, 6, '#c8c8d8');
   drawTextC(c, G.run===2?'BOSS RUSH':G.run===1?'CHAIN X'+Math.max(...G.players.map(p=>G.frame-p.chainAt<120?p.streak:1)):'OTAGES ' + G.stats.rescued, W / 2, 16, '#9fd8ff');
   if (p2 && !p1.dead && !p2.dead && !p1.out && !p2.out && Math.abs(p1.x - p2.x) < 50) {
+    // Keep the labels on the outside even when 2P crosses to the left.
+    const left=p1.x<=p2.x?p1:p2;
     for (const p of G.players) {
-      const x = Math.round(p.x - G.cam.x) + (p.id ? 9 : -9);
+      const x = Math.max(9,Math.min(W-9,Math.round(p.x-G.cam.x)+(p===left?-9:9)));
       drawTextC(c, p.id ? '2P' : '1P', x, Math.max(42, Math.round(p.y - 82)), p.id ? '#ff987d' : '#8fdaff', 1, '#150f1c');
     }
   }
@@ -71,7 +73,13 @@ export function drawHUD(clearTime) {
     if (!bn.warn || (bn.t >> 3) % 2) drawTextC(c, bn.text.slice(0, n), W / 2, y, bn.warn ? '#ff5030' : bn.win ? '#ffffff' : '#ffcf5c', sc, '#1a1020');
     if (bn.sub && bn.t > bn.text.length * 3 + 10) drawTextC(c, bn.sub, W / 2, y + 26, '#ffffff', 1);
   }
-  for (const p of G.popups) drawTextC(c, p.text, Math.round(p.x - G.cam.x), Math.round(p.y - G.cam.y - p.t * 0.4), p.c, 1);
+  for (const p of G.popups) {
+    const half=Math.ceil(textWidth(p.text)/2)+4;
+    const x=Math.round(p.x-G.cam.x);
+    if(x < -half || x > W+half)continue;
+    const y=Math.max(44,Math.round(p.y-G.cam.y-p.t*.4));
+    drawTextC(c,p.text,Math.max(half,Math.min(W-half,x)),y,p.c,1);
+  }
   if (G.state === 'clear' && clearTime > 12) drawTextC(c, 'MISSION COMPLETE!', W / 2, 90, '#ffcf5c', 3, '#1a1020');
 }
 

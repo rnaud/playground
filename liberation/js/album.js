@@ -1,12 +1,12 @@
 // One save slot shared with the native adapter. Accept the old plain high score.
-import { G, GROUND, W, addScore, popup } from './world.js?v=15';
-import { IN } from './input.js?v=15';
-import { spr, ui, IMG } from './assets.js?v=15';
-import { drawTextC } from './font.js?v=15';
-import { shadow } from './fx.js?v=15';
-import { updatePlayer, drawPlayer } from './player.js?v=15';
-import { makeProp, drawProps } from './props.js?v=15';
-import { sfx, setRoom } from './audio.js?v=15';
+import { G, GROUND, W, addScore, popup } from './world.js?v=16';
+import { IN } from './input.js?v=16';
+import { spr, ui, IMG } from './assets.js?v=16';
+import { drawTextC } from './font.js?v=16';
+import { shadow } from './fx.js?v=16';
+import { updatePlayer, drawPlayer } from './player.js?v=16';
+import { makeProp, drawProps } from './props.js?v=16';
+import { sfx, setRoom } from './audio.js?v=16';
 
 const grades = ['C','B','A','S'];
 export function finishMission(count) {
@@ -29,11 +29,12 @@ export function saveAlbum() {
   try { localStorage.setItem('liberation.hi', JSON.stringify({...G.album, score:G.hiscore})); } catch {}
 }
 export function doorX() { return [1440,936,1150,735,990,745,865][G.mi]; }
+const atDoor=p=>p.active && !p.out && !p.dead && !p.veh && p.ground &&
+  Math.abs(p.x-doorX())<29 && Math.abs(p.y-GROUND)<4;
 export function updateDoor() {
   if (G.state !== 'play' || G.stage.visited || G.boss) return;
   const s = G.stage;
-  const near = G.players.find(p => p.active && !p.out && !p.dead && !p.veh && p.ground &&
-    Math.abs(p.x-doorX()) < 29 && Math.abs(p.y-GROUND)<4 && IN[p.id].k.up && !IN[p.id].k.fire);
+  const near = G.players.find(p => atDoor(p) && IN[p.id].k.up && !IN[p.id].k.fire);
   s.hold = near ? (s.hold || 0) + 1 : 0;
   if (s.hold < 10) return;
   // Freeze the exact street encounter. The room uses its own actors and collision list.
@@ -102,11 +103,14 @@ export function roomLabels(c) {
 export function drawDoor() {
   const x=doorX(),s=G.stage;
   if(x<G.cam.x-40 || x>G.cam.x+W+40)return;
-  const close=G.players.some(p=>!p.dead && !p.out && Math.abs(p.x-x)<50);
-  spr('city','doors'+(s.visited?2:close?1:0),x,218);
+  const close=G.players.some(atDoor);
+  const floor=G.mi===1?222:218;
+  shadow(x,floor,32,floor);
+  spr('decks','entry'+G.mi,x,floor);
+  spr('city','doors'+(s.visited?2:close?1:0),x,floor-4,false,{sc:.9});
 
 }
 export function doorLabel(c) {
-  if(!G.stage.visited && G.players.some(p=>!p.dead && !p.out && !p.veh && Math.abs(p.x-doorX())<50))
-    drawTextC(c,'HOLD UP',Math.round(doorX()-G.cam.x),126,'#ffe398');
+  if(!G.stage.visited && G.state==='play' && !G.boss && G.players.some(atDoor))
+    drawTextC(c,'HOLD UP',Math.round(doorX()-G.cam.x),98,'#ffe398');
 }

@@ -1,5 +1,5 @@
 // Encounters are authored in world coordinates. Mobile arrivals use camera triggers.
-import { W } from './world.js?v=15';
+import { W } from './world.js?v=16';
 function district(number, sub, panorama, light, sound, end, props, script, final = 'wave') {
   return {
     name: 'MISSION ' + number, sub, panorama, light, sound, end, final, props,
@@ -27,7 +27,7 @@ function district(number, sub, panorama, light, sound, end, props, script, final
 }
 export const districts = [
   district(4,'LES TOITS - BELLEVILLE','roofs','day',0,3330,[
-    ['crates',350],['walk',490],['scaffold',660],['drum',830],['awning',1040],
+    ['crates',350],['walk',490],['scaffold',660],['drum',794],['awning',1040],
     ['cart',1390],['scaffold',1620],['walk',1745],['walk',1883],['crates',2040],
     ['drum',2180],['barricade',2460],['scaffold',2670],['crates',2890],
   ],({cast,rescue,pair,guard})=>{
@@ -62,7 +62,7 @@ export const districts = [
   }),
   district(7,'CHAMP DE MARS - 25 AOUT 1944','tour','dusk',2,3540,[
     ['lamp',110],['cart',420],['car',680],['drum',780],['lamp',940],['awning',1120],
-    ['lamp',1460],['barricade',1610],['car',1840],['drum',1920],['lamp',2120],
+    ['lamp',1520],['barricade',1610],['car',1840],['drum',1920],['lamp',2120],
     ['scaffold',2270],['walk',2400],['crates',2630],['drum',2770],['lamp',2930],
   ],({cast,rescue,guard,pair,arrival})=>{
     pair(485); rescue(620,'heavy'); guard(725,{enter:true}); arrival(490,'sidecar');

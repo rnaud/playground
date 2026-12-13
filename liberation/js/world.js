@@ -42,8 +42,14 @@ export function moveLedge(b,dx,y){
   const old=b.tops[0];
   const resting=a=>a.x>b.x0 && a.x<b.x1 && a.y===old && !a.dead && !a.veh && !(a.vy<0);
   for(const p of G.players)if(p.ground && resting(p)){p.x+=dx;p.y=y}
-  for(const e of G.ents)if(['soldier','hostage','item','grenade'].includes(e.k) && resting(e)){
+  for(const e of G.ents)if(['soldier','hostage','item','grenade','fire'].includes(e.k) && resting(e)){
     e.x+=dx;e.y=y;
+  }
+  // Contact effects ride the same tread as the actors.
+  for(const p of G.parts){
+    if(p.x<=b.x0 || p.x>=b.x1)continue;
+    if(p.k==='boom' && p.base===old){p.base=y;p.x+=dx;p.y+=y-old}
+    if(p.k==='dust' && p.y===old+1){p.x+=dx;p.y=y+1}
   }
   b.x+=dx;b.x0+=dx;b.x1+=dx;b.top=b.tops[0]=y;
 }

@@ -6,6 +6,8 @@ Use the project's Nano Banana 3 pipeline for pixel art. Keep credentials and the
 - Compare heads and torsos against a standing reference across every pose. Keep the pivot at the soles or the seated contact point. Never resize a kneeling or falling person to fill a standing box. Review entire cycles in both directions, including transitions, for waist gaps and sliding.
 - Keep scenery behind walkable surfaces. Check both Métro trains with crates in front, the Seine below the wharf and through the wave troughs, and the tower lifts through the transition to the summit. Play the approach, boarding and exit at speed.
 - Check effects both on a floor and in midair. Only the ground version can have a foot. Check the outermost pixels and the last smoke frames.
-- Watch the boss defeat through the final score with two players. Check fleeing soldiers, the crowd's feet, hands and flags, shadows, and overlap with the wreck and text.
+- Inspect door prompts from the ground and the air, signs against nearby lamps, pilots inside both facing directions of each vehicle, and lingering effects as a train exits.
+- Check the actual selected frame IDs for both alternate heroes across all loadouts. A generic fallback can hide missing poses.
+- Watch the boss defeat through the final score with two players. Repeat with both players pressed against one screen edge and in reverse order. Check fleeing soldiers, the crowd's feet, hands and flags, shadows, and overlap with the wreck and text.
 
 Run `node tools/check-motion.mjs` and `node tools/check-grounding.mjs` from this directory. For visual changes, inspect rendered gameplay and the exported video when one is provided. A green test cannot establish that a pose looks natural.

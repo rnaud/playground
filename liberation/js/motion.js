@@ -1,6 +1,6 @@
 // The upper and lower sheets meet at the belt. Frame offsets affect paint only.
-import { S, spr } from './assets.js?v=15';
-import { G } from './world.js?v=15';
+import { S, spr } from './assets.js?v=16';
+import { G } from './world.js?v=16';
 
 export function body(sheet, key, legs, x, y, flip, hip, cut, opt = {}) {
   const dy = S.motion.f[legs].dy;

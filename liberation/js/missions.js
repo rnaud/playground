@@ -1,17 +1,17 @@
-import { specs, rideFloor } from './rides.js?v=15';
-import { districts } from './districts.js?v=15';
+import { specs, rideFloor } from './rides.js?v=16';
+import { districts } from './districts.js?v=16';
 // Each lists its scenery, its props, and a spawn script triggered as the camera's left edge passes `at`.
-import { G, W, GROUND, rnd, propTop, topsAt } from './world.js?v=15';
-import { IMG } from './assets.js?v=15';
-import { makeProp } from './props.js?v=15';
-import { sfx, music, voice } from './audio.js?v=15';
+import { G, W, GROUND, rnd, propTop, topsAt } from './world.js?v=16';
+import { IMG } from './assets.js?v=16';
+import { makeProp } from './props.js?v=16';
+import { sfx, music, voice } from './audio.js?v=16';
 
 export const MISSIONS = [
   {
     name: 'MISSION 1', sub: 'MONTMARTRE - 19 AOUT 1944', end: 4700, final: 'boss', boss:'mill', light: 'day',
     far: 'bg_far', mid: [['bg_street', 0]], ground: 'ground2', midPar: 0.55,
     props: [
-      ['lamp', 120], ['drum', 330], ['drum',392], ['column', 300], ['car', 560], ['scaffold', 820], ['awning', 936], ['cart', 1105], ['barricade', 1230], ['lamp', 1380],
+      ['lamp', 86], ['drum', 330], ['drum',392], ['column', 300], ['car', 560], ['scaffold', 820], ['awning', 936], ['cart', 1105], ['barricade', 1230], ['lamp', 1380],
       ['sand', 1560], ['drum', 1720], ['cart', 1900], ['lamp', 2120], ['car', 2360], ['drum', 2440], ['scaffold', 2700], ['column', 2640],
       ['crates', 2980], ['sand', 3200], ['lamp', 3340], ['drum', 3480], ['car', 3640], ['scaffold', 3900], ['stall', 4080], ['cart', 4250], ['lamp', 4420],
     ],
@@ -21,7 +21,7 @@ export const MISSIONS = [
       S(415, 'hostage', 936, { drop: 'heavy', route: true }); S(450, 'officer', 1000); S(450, 'soldier', 1060, { nade: true }); S(480, 'soldier', 1120, { enter: true, delay: 40 });
       S(700, 'sidecar', 1300); S(760, 'hostage', 1290, { drop: 'shotgun' });
       S(1050, 'mg', 1572); S(1050, 'soldier', 1640, { gag: 'nap' }); S(1100, 'soldier', 1660, { enter: true, delay: 60 });
-      S(1380, 'traction', 1720); S(1400, 'soldier', 1900, { gag: 'argue', partner:1 }); S(1400, 'soldier', 1960, { gag:'argue', partner:-1, nade: true });
+      S(1470, 'traction', 1810); S(1400, 'soldier', 1900, { gag: 'argue', partner:1 }); S(1400, 'soldier', 1960, { gag:'argue', partner:-1, nade: true });
       S(1650, 'truck', 0, { troops: 3 }); S(1700, 'hostage', 2200, { drop: 'bombs' });
       S(1950, 'soldier', 2380, { onTop: true }); S(1950, 'soldier', 2500, { gag: 'nap' }); S(2000, 'sidecar', 0);
       S(2250, 'soldier', 2700, { onTop: true, nade: true }); S(2250, 'soldier', 2690, { onTop: true, top: 'low' }); S(2300, 'officer', 2820);
@@ -82,7 +82,7 @@ export function buildMission(i) {
   G.mission = m; G.mi = i;
   G.props = m.props.map(([n, x]) => makeProp(n, x));
   const s = []; m.spawns((at, type, x, o = {}) => s.push({ at, type, x, ...o }));
-  const fleet=[[[2580,'tram']],[[195,'moto']],[[1940,'launch']],[[1150,'wing']],[[210,'blind']],[[280,'moto']],[[1200,'wing']]];
+  const fleet=[[[2580,'tram']],[[195,'moto']],[[1940,'launch']],[[880,'wing']],[[210,'blind']],[[280,'moto']],[[1422,'wing']]];
   for(const [x,model] of fleet[i])s.push({at:Math.max(0,x-459),type:'traction',x,model});
   G.spawns = s.sort((a, b) => a.at - b.at);
 }

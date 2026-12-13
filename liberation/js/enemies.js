@@ -1,15 +1,15 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; the bosses include two rail vehicles, a tank and the steam walker.
-import { G, GROUND, GRAV, W, rnd, pick, overlap, surfaceAt, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=15';
-import { openRoute, breakPier } from './stage.js?v=15';
-import { civilian, march, windup } from './motion.js?v=15';
-import { S, spr } from './assets.js?v=15';
-import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=15';
-import { sfx, stopMusic, voice } from './audio.js?v=15';
-import { TYPES } from './types.js?v=15';
-import { bullet, blast } from './combat.js?v=15';
-import { playerBox, hitPlayer } from './player.js?v=15';
-import { makeProp } from './props.js?v=15';
+import { G, GROUND, GRAV, W, rnd, pick, overlap, surfaceAt, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=16';
+import { openRoute, breakPier } from './stage.js?v=16';
+import { civilian, march, windup } from './motion.js?v=16';
+import { S, spr } from './assets.js?v=16';
+import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=16';
+import { sfx, stopMusic, voice } from './audio.js?v=16';
+import { TYPES } from './types.js?v=16';
+import { bullet, blast } from './combat.js?v=16';
+import { playerBox, hitPlayer } from './player.js?v=16';
+import { makeProp } from './props.js?v=16';
 
 // Enemy fire is readable and fair: ground shots fly flat at chest height (LANE), so crouching ducks under them and
 // jumping clears them; perched snipers aim down at you; and only a few enemy bullets may be in the air at once.
@@ -179,8 +179,8 @@ TYPES.soldier = {
           return spr('city','gags'+index,e.x,e.y,debate?e.partner===1:fl);
         }
         const n = e.gag === 'nap' ? 32 : 16;
-        const dy = e.wake != null ? (e.wake % 4 < 2 ? 1 : -1) : 0;
-        return spr('soldier', e.gag + (Math.floor(e.anim / n) % 2), e.x, e.y + dy, fl, { white: w });
+        const dx = e.wake != null ? (e.wake % 4 < 2 ? 1 : -1) : 0;
+        return spr('soldier', e.gag + (Math.floor(e.anim / n) % 2), e.x+dx, e.y, fl, { white: w });
       }
       case 'alert': {
         if (e.t < 2) return spr('soldier', 'base', e.x, e.y + 1, fl);
@@ -202,7 +202,7 @@ TYPES.soldier = {
       case 'panic': return march(e, true, w);
       default: {
         const watch = Math.floor((e.anim+e.x)%150);
-        return spr('soldier', watch>122?'aim2':'base',e.x,e.y+(watch<46?1:0),fl,{white:w});
+        return spr('soldier', watch>122?'aim2':'base',e.x,e.y,fl,{white:w});
       }
     }
   },

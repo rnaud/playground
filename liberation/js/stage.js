@@ -1,14 +1,14 @@
 // Moving scenery and optional high paths. All timing belongs to the simulation.
-import { G, W, GROUND, moveLedge, popup, nearestPlayer } from './world.js?v=15';
-import { bistroStep, bistroDraw } from './bistro.js?v=15';
-import { setupEvents, tickEvents, drawEvents } from './events.js?v=15';
-import { spawn } from './missions.js?v=15';
-import { populate, streetStep, drawLife } from './streetlife.js?v=15';
-import { civilian } from './motion.js?v=15';
-import { spr, IMG } from './assets.js?v=15';
-import { makeProp, breakProp } from './props.js?v=15';
-import { sfx } from './audio.js?v=15';
-import { shadow, debris, sparks, smoke, wreckage } from './fx.js?v=15';
+import { G, W, GROUND, moveLedge, popup, nearestPlayer } from './world.js?v=16';
+import { bistroStep, bistroDraw } from './bistro.js?v=16';
+import { setupEvents, tickEvents, drawEvents } from './events.js?v=16';
+import { spawn } from './missions.js?v=16';
+import { populate, streetStep, drawLife } from './streetlife.js?v=16';
+import { civilian } from './motion.js?v=16';
+import { spr, IMG } from './assets.js?v=16';
+import { makeProp, breakProp } from './props.js?v=16';
+import { sfx } from './audio.js?v=16';
+import { shadow, debris, sparks, smoke, wreckage } from './fx.js?v=16';
 
 export function prepareStage() {
   G.stage = { hulks:[], crossings: [80, 1010, 1990], trains: [], rescued: false, crowd: [] };
@@ -75,6 +75,20 @@ export function breakPier() {
   G.props = G.props.filter(q => q !== p);
   G.quake = 9; sfx.crunch();
 }
+// Preserve left/right order even when the heroes finish on top of one
+// another. Walk them into the open space beside the wreck before saluting.
+export function lineUp(){
+  const cast=G.players.filter(p=>p.active&&!p.out&&!p.dead).sort((a,b)=>a.x-b.x);
+  for(const [i,p] of cast.entries()){
+    if(p.veh){
+      Object.assign(p.veh,{rider:null,stopped:true,speed:0,vy:0});
+      p.veh=null;p.ground=false;p.vy=-4;
+    }
+    p.finishX=G.cam.x+132+(i-(cast.length-1)/2)*48;
+    p.crouch=p.up=p.moving=false;
+    p.brake=p.turn=p.land=p.shootT=p.autoT=p.throwT=p.meleeT=p.downShot=p.dodge=p.vault=0;
+  }
+}
 export function tickStage(winTime) {
   const stage = G.stage;
   streetStep(stage);bistroStep(stage);tickEvents(stage);
@@ -107,7 +121,7 @@ export function tickStage(winTime) {
     const i = stage.crowd.length;
     // Fill from the middle out. Leave a space around each player.
     stage.places ??= [214,266,176,304,138,342,100,380,62,418,24,456].filter(x=>
-      G.players.every(p=>p.out || Math.abs(x+G.cam.x-p.x)>(p.veh?65:32)));
+      G.players.every(p=>p.out || Math.abs(x+G.cam.x-(p.finishX??p.x))>(p.veh?65:32)));
     const target=stage.places[i];
     if(target!=null)stage.crowd.push({ stride: i * 3, x: target>W/2 ? W + 22 : -22, target });
   }

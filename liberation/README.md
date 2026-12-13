@@ -33,6 +33,8 @@ Run `node tools/check-grounding.mjs` after installing the native tools dependenc
 
 Run `node tools/grounding.mjs` from this directory to repack cached art under `art/raw/grounding/`. The flags `--generate` and `--normals` request missing Nano Banana 3 images and normal maps respectively and can incur charges. Fall registration lives in `tools/pack-edition.mjs`. Recheck the helmet measurements whenever the source drawings change.
 
+The alternate heroes each have 48 poses. The base 6×6 sheet holds 36. Run `node tools/complete-poses.mjs --generate` after the edition packer to request the remaining 12 poses per hero and a shared normal map. This can incur charges. A full cache repacks offline with the edition packer. The grounding test checks the actual sheet keys for every alternate loadout to catch accidental fallback frames.
+
 Run `node tools/check-motion.mjs` to exercise the movement cycles, rooms, saves, vehicles, lift and boss order without a browser. To repack the new artwork, run `node tools/edition.mjs --generate` and then `node tools/pack-edition.mjs --normals` from this directory. These options make paid Nano Banana 3 requests for missing source art. The raw cache stays under the ignored `art/raw/edition` directory. The packer uses the project's native tools dependencies and can rebuild from a full cache without the network. The game loads only the committed packed artwork.
 
 ## Sprite pipeline

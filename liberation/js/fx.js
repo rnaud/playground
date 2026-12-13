@@ -1,7 +1,7 @@
 // Visual effects: explosions, smoke, dust, impacts, muzzle flashes, debris, casings. Authored sprites where we have them.
-import { G, GROUND, GRAV, rnd, propTop } from './world.js?v=15';
-import { S, spr } from './assets.js?v=15';
-import { sfx } from './audio.js?v=15';
+import { G, GROUND, GRAV, rnd, propTop } from './world.js?v=16';
+import { S, spr } from './assets.js?v=16';
+import { sfx } from './audio.js?v=16';
 
 const P = (o) => G.parts.push({ t: 0, ...o });
 // Props keep moving independently of their owner, even when it has already gone.
@@ -45,7 +45,15 @@ export function updateParts() {
   if (G.shakeLock) G.shakeLock--;
   for (const p of G.parts) {
     p.t++;
-    if (p.k === 'boom') { if (p.t >= 24) p.dead = true; continue; }
+    if (p.k === 'boom') {
+      if (p.t >= 24) p.dead = true;
+      // A floor can disappear during the effect. Release the cloud at its
+      // current centre instead of leaving the plume's foot in the sky.
+      if(p.base!=null && propTop(p.x,p.base)!==p.base){
+        p.y=p.base-30*p.big; p.base=null;
+      }
+      continue;
+    }
     if (p.k === 'muzzle') { if (p.t >= p.life) p.dead = true; continue; }
     if (p.t < 0) continue;
     if (p.k === 'aftershock') { p.dead = true; boom(p.x, p.y - 10, .75, true); sfx.clank(); continue; }
@@ -73,7 +81,7 @@ export function drawParts(front) {
       if (front !== (p.y < GROUND - 3)) continue;
       const h = p.key === 'wheel' ? 12 : 4;
       ctx.save(); ctx.translate(x, y - h); ctx.rotate(p.angle);
-      spr(S.pageant.f[p.key]?'pageant':p.key.startsWith('life') ? 'city' : 'motion', p.key, cam.x, cam.y + h, false, { alpha: Math.min(1, (p.life - p.t) / 24) });
+      spr(S.pageant.f[p.key]?'pageant':p.key.startsWith('life') ? 'city' : 'motion', p.key, cam.x, cam.y + h, false, { sc:p.key==='plank' ? .65 : 1, alpha: Math.min(1, (p.life - p.t) / 24) });
       ctx.restore(); continue;
     }
     if (p.k === 'smoke') {

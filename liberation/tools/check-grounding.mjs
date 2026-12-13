@@ -6,19 +6,19 @@ import {blank,load,bounds} from './atlas.mjs';
 globalThis.window=globalThis;
 globalThis.addEventListener=()=>{};
 globalThis.fetch=async()=>({ok:false});
-const {G,W,H,GROUND,propTop,surfaceAt}=await import('../js/world.js?v=15');
-const {S,IMG}=await import('../js/assets.js?v=15');
-const {buildMission,spawn}=await import('../js/missions.js?v=15');
-const {prepareStage,tickStage,drawStage,drawCrowd}=await import('../js/stage.js?v=15');
-const {drawWater,holdSummit}=await import('../js/events.js?v=15');
-const {newPlayer,updatePlayer}=await import('../js/player.js?v=15');
-const {IN}=await import('../js/input.js?v=15');
-const {TYPES}=await import('../js/types.js?v=15');
-const {boom}=await import('../js/fx.js?v=15');
-await import('../js/enemies.js?v=15');
+const {G,W,H,GROUND,propTop,surfaceAt}=await import('../js/world.js?v=16');
+const {S,IMG}=await import('../js/assets.js?v=16');
+const {buildMission,spawn}=await import('../js/missions.js?v=16');
+const {prepareStage,tickStage,drawStage,drawCrowd,lineUp}=await import('../js/stage.js?v=16');
+const {drawWater,holdSummit}=await import('../js/events.js?v=16');
+const {newPlayer,updatePlayer,sheetFor}=await import('../js/player.js?v=16');
+const {IN}=await import('../js/input.js?v=16');
+const {TYPES}=await import('../js/types.js?v=16');
+const {boom,updateParts}=await import('../js/fx.js?v=16');
+await import('../js/enemies.js?v=16');
 
 const file=n=>fileURLToPath(new URL('../assets/'+n,import.meta.url));
-for(const n of ['street','pageant','bursts','pedestrians','decks','props','destr','items','city','soldier']){
+for(const n of ['street','pageant','bursts','pedestrians','decks','props','destr','items','city','soldier','stride']){
   const {cv}=await load(file(n+'.png'));
   S[n]={img:cv,white:cv,f:JSON.parse(readFileSync(file(n+'.json'))).frames};
 }
@@ -49,6 +49,21 @@ for(const [id,f] of Object.entries(S.pedestrians.f)){
   assert(f.ay===f.h && r.at(-1)>0,id+' sole');
   assert(r.slice(3,-3).every(n=>n>=2),id+' disconnected figure');
 }
+for(const alt of ['marcel','camille'])for(const weapon of ['smg','heavy','shotgun','rocket']){
+  for(const pose of ['base','crouch0','crouch1','jumpdown','shoot0','shoot1','shoot2','up0','up1']){
+    const id=alt+weapon+pose;
+    assert.deepEqual(sheetFor({alt,weapon},pose),['stride',id]);
+    const f=S.stride.f[id];
+    assert(rows(f,S.stride.img).slice(-2).some(Boolean),id+' missing feet');
+  }
+}
+for(let i=0;i<7;i++){
+  scene(i,0);
+  assert(S.decks.f['entry'+i]);
+  for(const ride of G.spawns.filter(s=>s.type==='traction')){
+    assert(!G.props.some(p=>!p.back && ride.x>p.x0 && ride.x<p.x1),'vehicle inside '+i+' scenery');
+  }
+}
 scene(0,0);
 for(let i=0;i<48;i++){
   clear();
@@ -74,10 +89,17 @@ assert.equal(propTop(box.x+25),box.tops[1]);
 assert.equal(surfaceAt(box.x,box.top-1,GROUND),box.tops[0]);
 for(let t=0;t<170;t++){G.frame++;tickStage(0)}
 assert.equal(G.stage.trains.length,2);
+const roof=G.stage.trains[0];
+const fire={k:'fire',x:roof.x,y:roof.y,w:54,t:0,life:150};
+G.ents.push(fire);
+boom(fire.x,fire.y,1,true);
+const burst=G.parts.find(p=>p.k==='boom');
 const before=G.stage.trains.map(tr=>tr.x);
 G.players=G.stage.trains.map((tr,id)=>Object.assign(newPlayer(id,tr.x),{y:tr.y,ground:true}));
 tickStage(0);
 G.stage.trains.forEach((tr,i)=>assert.equal(G.players[i].x,before[i]+tr.dx));
+TYPES.fire.update(fire);
+assert(!fire.dead && fire.x===roof.x && burst.x===roof.x && burst.base===roof.y);
 for(const tr of G.stage.trains){
   assert.equal(tr.guard.y,tr.y);
   assert(tr.guard.x>tr.roof.x0 && tr.guard.x<tr.roof.x1);
@@ -89,7 +111,10 @@ const strip=()=>G.ctx.getImageData(0,GROUND-12,W,H-GROUND+12).data;
 const platform=strip();
 assert(platform.every((v,i)=>i%4!==3 || v===255));
 for(const tr of G.stage.trains)G.props=G.props.filter(p=>p!==tr.roof);
-G.stage.trains=[];clear();drawStage();
+G.stage.trains=[];
+TYPES.fire.update(fire);updateParts();
+assert(fire.dead && burst.base==null,'effect left floating on a missing train');
+clear();drawStage();
 const stripData=strip();
 assert(platform.every((v,i)=>v===stripData[i]),'train visible through station');
 
@@ -128,7 +153,16 @@ for(let i=1;i<320;i++){
   lifts.forEach((b,j)=>assert.equal(G.players[j].y,b.top));
 }
 G.state='win';G.stats.rescued=28;
-for(let t=1;t<=250;t++){G.frame++;tickStage(t)}
+for(const p of G.players){p.x=G.cam.x+470;p.y=GROUND;IN[p.id]={k:{},hit:{}}}
+lineUp();
+for(let t=1;t<=250;t++){
+  G.frame++;tickStage(t);
+  for(const p of G.players){
+    const old=p.x;updatePlayer(p);assert(Math.abs(p.x-old)<3,'victory teleport');
+  }
+}
+assert(G.players.every(p=>p.ground && p.x===p.finishX && p.x<G.cam.x+W-30 && !p.moving));
+assert(Math.abs(G.players[0].x-G.players[1].x)>=40);
 assert.equal(G.stage.crowd.length,8);
 for(const h of G.stage.crowd){
   assert.equal(h.target,h.x);
@@ -139,4 +173,4 @@ for(const h of G.stage.crowd){
   const feet=G.ctx.getImageData(h.x-12,GROUND-2,24,2).data;
   assert(feet.some((v,i)=>i%4===3 && v>200),'floating crowd member');
 }
-console.log('Grounding passed for 56 full figures, 48 falls, 24 effects, trains, crates, launch, river, lifts and victory crowd.');
+console.log('Grounding passed for 56 full figures, 72 alternate poses, 48 falls, 24 effects, trains, crates, launch, river, lifts and victory crowd.');

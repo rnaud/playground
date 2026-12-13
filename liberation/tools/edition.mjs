@@ -71,7 +71,8 @@ for(const ch of ['lucien','josette']){
    if(wp==='smg')poses.push('melee0','melee1','melee2','throw0','throw1','throw2','hurt0','hurt1','dead0','win0','win1','land');
    for(const k of poses){
      const f=meta(n)[k];
-     c.drawImage(pic.cv,f.x,f.y,f.w,f.h,index%6*100+Math.floor((100-f.w)/2),Math.floor(index/6)*100+Math.floor((100-f.h)/2),f.w,f.h);
+     // Reserve the final 12 poses for the supplemental 4x3 guide.
+     if(index<36)c.drawImage(pic.cv,f.x,f.y,f.w,f.h,index%6*100+Math.floor((100-f.w)/2),Math.floor(index/6)*100+Math.floor((100-f.h)/2),f.w,f.h);
      refs.push([wp,k,f]);index++;
    }
  }

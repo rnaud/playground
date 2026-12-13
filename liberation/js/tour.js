@@ -1,8 +1,8 @@
-import { G, W } from './world.js?v=15';
-import { S, IMG, ui } from './assets.js?v=15';
-import { drawTextC } from './font.js?v=15';
-import { IN } from './input.js?v=15';
-import { sfx } from './audio.js?v=15';
+import { G, W } from './world.js?v=16';
+import { S, IMG, ui } from './assets.js?v=16';
+import { drawTextC } from './font.js?v=16';
+import { IN } from './input.js?v=16';
+import { sfx } from './audio.js?v=16';
 
 const modes=['CAMPAIGN','ARCADE','BOSS RUSH','GALLERY'];
 const names=['MONTMARTRE','LE METRO','LA SEINE','LES TOITS','LA GARE','LES VOUTES','TOUR EIFFEL'];

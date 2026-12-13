@@ -1,22 +1,22 @@
 // LIBÉRATION — Paris, août 1944. An original run-and-gun: two Resistance fighters, seven missions, Montmartre to the Eiffel Tower.
-import { G, W, H, GROUND, propTop, addScore } from './world.js?v=15';
-import { selectHero, setupRush, nextMission, recordRun, tourInput, drawTour } from './tour.js?v=15';
-import { loadAll, spr } from './assets.js?v=15';
-import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=15';
-import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=15';
-import { TYPES } from './types.js?v=15';
-import { updateParts, drawParts, shadow } from './fx.js?v=15';
-import { updateProps, drawProps } from './props.js?v=15';
-import { updatePending, updateBullets, drawBullets } from './combat.js?v=15';
-import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=15';
-import { drawMachinery } from './enemies.js?v=15';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=15';
-import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=15';
-import { drawTextC } from './font.js?v=15';
-import { holdSummit, drawWater } from './events.js?v=15';
-import { prepareStage, tickStage, drawStage, drawCrowd } from './stage.js?v=15';
-import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=15';
-import { Dual, initGL, present, lightCount } from './lighting.js?v=15';
+import { G, W, H, GROUND, propTop, addScore } from './world.js?v=16';
+import { selectHero, setupRush, nextMission, recordRun, tourInput, drawTour } from './tour.js?v=16';
+import { loadAll, spr } from './assets.js?v=16';
+import { initAudio, music, stopMusic, toggleMute, voice, setRoom, sfx, audioState, tapMix } from './audio.js?v=16';
+import { IN, poll, sys, setP2, p2Joined, setupTouch } from './input.js?v=16';
+import { TYPES } from './types.js?v=16';
+import { updateParts, drawParts, shadow } from './fx.js?v=16';
+import { updateProps, drawProps } from './props.js?v=16';
+import { updatePending, updateBullets, drawBullets } from './combat.js?v=16';
+import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=16';
+import { drawMachinery } from './enemies.js?v=16';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=16';
+import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=16';
+import { drawTextC } from './font.js?v=16';
+import { holdSummit, drawWater } from './events.js?v=16';
+import { prepareStage, tickStage, drawStage, drawCrowd, lineUp } from './stage.js?v=16';
+import { finishMission, saveAlbum, updateDoor, roomStep, drawRoom, roomLabels, drawDoor, doorLabel } from './album.js?v=16';
+import { Dual, initGL, present, lightCount } from './lighting.js?v=16';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.
 // ?light=0 (or no WebGL) draws straight to the page canvas as before.
@@ -64,7 +64,7 @@ function startMission(i) {
   buildMission(i); prepareStage();
   const m = MISSIONS[i];
   G.banner = { text: m.name, sub: m.sub, t: 0 }; G.mstart = { ...G.stats };
-  for (const p of G.players) Object.assign(p, { liftPrize:false, wading:false, kills:0, rescues:0, streak:0, vault:0, dodge:0, x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, moving: false, crouch: false, grace: 0, land: 0, brake: 0, turn: 0, exitT: 0, downShot: 0, meleeT: 0, throwT: 0, shootT: 0, fireCd: 0 });
+  for (const p of G.players) Object.assign(p, { finishX:null, liftPrize:false, wading:false, kills:0, rescues:0, streak:0, vault:0, dodge:0, x: 60 + p.id * 34, y: -30 - p.id * 20, vx: 0, vy: 0, ground: false, veh: null, dead: 0, inv: 120, winT: 0, moving: false, crouch: false, grace: 0, land: 0, brake: 0, turn: 0, exitT: 0, downShot: 0, meleeT: 0, throwT: 0, shootT: 0, fireCd: 0 });
   if(G.run===2)setupRush();
   music(['m1', 'm2', 'm3'][m.sound ?? i]); setRoom(!!m.dark); G.missionT = 0;
 }
@@ -73,7 +73,7 @@ G.onExtraLife = () => sfx.coin();
 G.onBossDown = () => {
   recordRun();
   finishMission(MISSIONS.length);
-  if (G.mi === MISSIONS.length - 1) { G.state = 'win'; T.win = 0; music('win'); voice('win'); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
+  if (G.mi === MISSIONS.length - 1) { G.state = 'win'; lineUp(); T.win = 0; music('win'); voice('win'); G.banner = { text: 'PARIS LIBEREE!', sub: '25 AOUT 1944', t: 0, win: true }; saveHi(); }
   else { G.state = 'clear'; T.clear = 0; music('clear'); voice('clear'); }
 };
 function joinP2() {
@@ -105,7 +105,9 @@ function update() {
   if (sys.pause) { sys.pause = false; if (G.state === 'play') paused = !paused; }
   if (paused) { discardPresses(); return; }
   if (G.stage.room) { roomStep(); return; }
-  const slow = !G.reduced && G.boss?.dying>0 && G.boss.dying<32 && (G.slowTick=!G.slowTick);
+  // Never swallow alternate input edges on the continue screen if the
+  // final player fell during the first beats of a boss defeat.
+  const slow = G.state==='play' && !G.reduced && G.boss?.dying>0 && G.boss.dying<32 && (G.slowTick=!G.slowTick);
   if (G.hitstop > 0 || slow) {
     for (const p of G.players) if (!p.dead && !p.out)
       for (const a of ['jump', 'bomb', 'fire']) if (IN[p.id].hit[a]) frozenPresses[p.id][a] = true;

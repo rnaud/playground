@@ -1,14 +1,14 @@
 // The two Resistance fighters: movement, frame-by-frame animation, weapons, Molotovs, baguette, and riding the Traction.
-import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=15';
-import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=15';
-import { S, spr } from './assets.js?v=15';
-import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=15';
-import { sfx, voice } from './audio.js?v=15';
-import { IN } from './input.js?v=15';
-import { TYPES } from './types.js?v=15';
-import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=15';
-import { specs, rideFloor, drive, park, drawRide, board, wreck } from './rides.js?v=15';
-import { makeProp } from './props.js?v=15';
+import { G, GROUND, GRAV, W, rnd, overlap, surfaceAt, propTop, popup } from './world.js?v=16';
+import { stepPose, paintHero, offset, fullPose, shoulder } from './motion.js?v=16';
+import { S, spr } from './assets.js?v=16';
+import { dust, muzzle, shell, boom, smoke, sparks, wreckage } from './fx.js?v=16';
+import { sfx, voice } from './audio.js?v=16';
+import { IN } from './input.js?v=16';
+import { TYPES } from './types.js?v=16';
+import { bullet, isFoe, boxOf, hurt, blast } from './combat.js?v=16';
+import { specs, rideFloor, drive, park, drawRide, board, wreck } from './rides.js?v=16';
+import { makeProp } from './props.js?v=16';
 
 const BAKED = new Set(['shoot0', 'shoot1', 'up1', 'crouch1', 'jumpdown']); // frames with the muzzle flash painted in
 // the weapon in hand: <hero>_<weapon> sheets hold every gun-holding pose; idle breaths use the base pose, and
@@ -80,8 +80,16 @@ export function updatePlayer(pl) {
   if (pl.inv > 0) pl.inv--;
   if (G.state !== 'play') {
     // A train can leave or a platform collapse during the celebration.
-    pl.winT++; pl.vx=0;
+    pl.winT++; pl.vx=0; pl.moving=false;
     if(!pl.veh){
+      if(G.state==='win' && pl.finishX!=null){
+        const dx=pl.finishX-pl.x;
+        pl.vx=Math.sign(dx)*Math.min(2.35,Math.abs(dx));
+        pl.x+=pl.vx;pl.face=dx?Math.sign(dx):1;
+        pl.moving=!!dx;
+        pl.distance+=Math.abs(pl.vx);
+        pl.anim++;
+      }
       pl.vy+=GRAV;
       const floor=surfaceAt(pl.x,pl.y,pl.y+pl.vy);
       pl.y+=pl.vy;
@@ -208,10 +216,18 @@ function fire(pl) {
 
 // ---------- the Traction: a commandeered car with mattresses on the roof
 TYPES.traction = {
-  update(e) { if (!e.rider) { if(e.model)park(e); e.t = (e.t || 0) + 1; e.vy = (e.vy || 0) + GRAV; e.y = Math.min(rideFloor(e.model), e.y + e.vy); } },
+  update(e) {
+    if(e.rider)return;
+    if(e.model)park(e);
+    e.t = (e.t || 0) + 1;
+    const floor=rideFloor(e.model);
+    e.vy = (e.vy || 0) + GRAV;
+    e.y = Math.min(floor, e.y + e.vy);
+    if(e.y===floor)e.vy=0;
+  },
   draw(e) {
     if(e.model)return drawRide(e,sheetFor);
-    const pl = e.rider, moving = pl && pl.vx, flip = pl ? pl.face < 0 : false;
+    const pl = e.rider, moving = pl && pl.vx, flip = (pl?.face??e.facing)<0;
     const key = e.hp <= 5 ? 'hurt' : 'base';
     const bob = Math.round((e.spring || 0) + (moving ? Math.sin((e.angle || 0) * 1.5) : 0));
     spr('traction_empty', key, e.x, e.y + bob, flip, { white: e.flash > 0 && e.flash % 2 === 0 });
@@ -242,7 +258,7 @@ function updateCar(pl, k, hit) {
   if (hit.jump && k.down) { pl.veh = null; v.rider = null; v.stopped=true; v.speed=0; v.x = pl.x; pl.vy = -6; pl.ground = false; pl.inv = 40; pl.exitT = 46; pl.downShot = 0; pl.crouch = false; return; }
   if (!d && hit.jump && pl.ground) { pl.vy = -4.6; pl.ground = false; sfx.jump(); }
   pl.vy += GRAV; const prevY = pl.y; pl.x += pl.vx; pl.y += pl.vy;
-  v.angle = (v.angle || 0) + (pl.x - v.x) / 11;
+  v.facing=pl.face;
   v.springV = ((v.springV || 0) - .22 * (v.spring || 0) + (v.bounce === 6 ? 1.9 : 0)) * .78;
   v.spring = (v.spring || 0) + v.springV;
   const minX = G.cam.x + r, maxX = G.cam.x + W - r; pl.x = Math.max(minX, Math.min(maxX, pl.x));
@@ -258,6 +274,7 @@ function updateCar(pl, k, hit) {
     }
     pl.y=floor;pl.vy=0;pl.ground=true;
   }
+  v.angle = (v.angle || 0) + (pl.x - v.x) / 11;
   v.x = pl.x; v.y = pl.y;
   if (pl.vx && G.frame % 14 === 0) { sfx.engine(); smoke(pl.x - pl.face * 46, pl.y - 10, 0.4, true); }
   if (v.hp <= 5 && G.frame % (v.hp <= 2 ? 5 : 16) === 0) smoke(pl.x + pl.face * 30, pl.y - 34, 0.6);
@@ -277,6 +294,11 @@ function updateCar(pl, k, hit) {
 export function drawPlayer(pl) {
   if (!pl.active || pl.out || pl.veh) return;
 
+  if(!pl.dead && (G.state==='win' || G.state==='clear') && (!pl.ground || pl.moving)){
+    const legs=pl.ground?'run'+Math.floor(pl.distance/3.4)%16:'air'+Math.min(8,Math.max(0,Math.floor((pl.vy+6.75)/1.5)));
+    const [sheet,key]=sheetFor(pl,'base');
+    return paintHero(pl,sheet,key,legs);
+  }
   const [n, k] = sheetFor(pl, pose(pl));
   paintHero(pl, n, k, stepPose(pl));
 }

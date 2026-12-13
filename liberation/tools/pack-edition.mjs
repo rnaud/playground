@@ -102,4 +102,8 @@ async function normals(name){
   save(dst,'assets/'+name+'_n.png');
 }
 await Promise.all(Object.keys(atlas).map(normals));
+// The first 6x6 reference only has room for 36 of 48 poses.
+if(fs.existsSync(dir+'marcel-tail.png') && fs.existsSync(dir+'camille-tail.png') && fs.existsSync(dir+'tail-normal.png')){
+  await import('./complete-poses.mjs');
+}else console.warn('Alternate poses incomplete. Run node tools/complete-poses.mjs --generate.');
 for(const [sheet,dict] of Object.entries(frames))for(const [k,a] of Object.entries(dict))for(const [n,b] of Object.entries(dict))if(k<n && a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h)throw Error(sheet+' overlap '+k+' '+n);

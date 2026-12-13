@@ -7,6 +7,7 @@ const grid=' Sheets must have solid uniform bright magenta #ff00ff background, c
 const effects='Exactly 4 columns x 3 rows sheet. Twelve sequential animation cels left to right. Each individual sprite fits inside the middle 75 percent of a square cell. Comic stylised explosion, tiny white flash to growing brilliant yellow orange fireball, billowing ochre and crimson smoke lobes, dark charcoal puffs breaking apart into floating cinders. Last row fading, smaller smoke wisps. ';
 const cycle='One identical adult character across all 16 cels. An exact 4 column by 4 row sprite sheet with one complete FULL BODY character per cell, running to the RIGHT in profile, head to boots, anatomically coherent, connected at hips. Precisely centered, same body proportions and size. One smooth complete 16-frame running loop in reading order. Frames 1-4 left foot reaches forward, contacts ground and pushes back. 5-8 left leg kicks back as right leg swings forward. Frames 9-16 repeat swapping legs. Include passing poses with feet close together. Keep face, upper body, hands and clothes very consistent.'+grid;
 const jobs=[
+  ['entrances','16:9','A 4 column by 2 row sprite grid with exactly EIGHT freestanding small European stairwell entrance buildings. Orthographic front elevation, slightly taller than wide. Each consists of a blank solid masonry wall under a low roof with a cornice and a pair of small yellow sconces at the far sides. We overlay a blue door in the game, so leave the center flat solid undecorated wall. Grounded on one flat stone step, horizontal base. Every structure fills its own cell neatly. Row one left to right: ornate pale limestone kiosk with slate roof, ivory tiled Metro station booth, wooden harbor office with teal metal roof, rooftop stairwell with zinc roof. Row two left to right: red brick railway office, stone medieval crypt entry, Belle Epoque stone pavilion with mansard crown, abandoned railway kiosk. NO text, NO people, NO doors or windows. '+grid,['decks','city']],
   ['seine','21:9','Widescreen side-scrolling game BACKGROUND ART, full bleed, low waterline view looking across the broad river Seine in Paris 1944. MUST show a vast expanse of rippling deep blue water in the ENTIRE LOWER HALF, from left edge to right edge and to the very bottom. Dramatic shimmering liquid reflections on the water, streaks of luminous gold. Middle distance a magnificent multi arch Paris limestone bridge above the water extending from the left side toward the center. Far bank across the river is a narrow tree lined stone embankment with Paris apartments, the distinctive two towers of Notre Dame near the right third and small moored barges. Golden peach sunset, violet clouds, French romantic colors. No foreground shore, no floor, no boats in foreground. Water right up to the bottom edge. No aerial views.',['bg_quai']],
   ['wharf','21:9','A seamless horizontal tile of an old Paris river wharf. The entire image is JUST the dock viewed from slightly above. Wide worn horizontal oak boardwalk planks from the top of the image to 2/3 height. Weathered perpendicular beams at intervals. Lower third is the cutaway side face of the pier, dark wood with iron bolts and metal rings. Straight horizontal lines, no perspective, no objects on top. Full bleed edge to edge game terrain texture.',['ground2']],
 
@@ -55,11 +56,12 @@ await sheet('bursts',['burst','plume'].map((name,j)=>[name,4,3,(i,s)=>{
   return [name+i,(i%6)*96+3,96*(2*j+Math.floor(i/6))+2,w,h,j?h:h>>1];
 }]),576,384);
 await sheet('decks',[
+  ['entrances',4,2,i=>['entry'+i,2+76*(i%4),211+109*Math.floor(i/4),72,104]],
   ['decks',1,4,i=>[['lift',2,2,140,29,5],['bridge',2,40,152,59,6],
     ['rooftop',2,106,152,60,7],['hanger',2,174,138,29,5]][i]],
   ['supports',4,1,i=>[['iron',166,2,23,156],['cable',195,2,10,183],
     ['board',216,2,61,111],['post',289,2,11,116]][i]]
-],308,210);
+],308,430);
 for(const [n,w,h] of [['shaft',480,270],['station',226,64],['seine',698,237],['wharf',256,58]]){
   const src=await load(dir+n+'.png'),dst=blank(w,h);
   fit(src,{x:0,y:0,w:src.w,h:src.h},dst,{x:0,y:0,w,h});save(dst,'assets/'+n+'.png');

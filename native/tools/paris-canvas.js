@@ -11,7 +11,11 @@ class ParisCanvas {
   scale(x,y){this.sx*=x;this.sy*=y}
   rotate(r){this.angle+=r}
   beginPath(){}
-  rect(x,y,w,h){this.path=[x,y,x+w,y+h]}
+  // Both cab windows are axis aligned. The tram draws in local coordinates.
+  rect(x,y,w,h){
+    const left=this.x+x*this.sx,top=this.y+y*this.sy;
+    this.path=[left,top,left+w*this.sx,top+h*this.sy];
+  }
   clip(){this.bounds=this.path}
   createLinearGradient(){return {stops:[],addColorStop(t,c){this.stops.push(color(c))}}}
   fillRect(x,y,w,h){

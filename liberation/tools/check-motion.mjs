@@ -7,16 +7,16 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.fetch = async () => ({ ok: false });
 
-const { G, GROUND } = await import('../js/world.js?v=15');
-const { S } = await import('../js/assets.js?v=15');
-const { newPlayer, updatePlayer } = await import('../js/player.js?v=15');
-const { IN } = await import('../js/input.js?v=15');
-const { stepPose, fullPose } = await import('../js/motion.js?v=15');
-const { TYPES } = await import('../js/types.js?v=15');
-const { buildMission, spawn } = await import('../js/missions.js?v=15');
-const { prepareStage, tickStage } = await import('../js/stage.js?v=15');
-await import('../js/enemies.js?v=15');
-const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=15');
+const { G, GROUND } = await import('../js/world.js?v=16');
+const { S } = await import('../js/assets.js?v=16');
+const { newPlayer, updatePlayer } = await import('../js/player.js?v=16');
+const { IN } = await import('../js/input.js?v=16');
+const { stepPose, fullPose } = await import('../js/motion.js?v=16');
+const { TYPES } = await import('../js/types.js?v=16');
+const { buildMission, spawn } = await import('../js/missions.js?v=16');
+const { prepareStage, tickStage } = await import('../js/stage.js?v=16');
+await import('../js/enemies.js?v=16');
+const { updateDoor, roomStep, doorX, finishMission } = await import('../js/album.js?v=16');
 assert.equal(G.hiscore,12500);
 for (const n of ['stride','pageant','cast','city','motion','street','props','destr','lucien','josette','soldier']) {
   S[n] = { f: JSON.parse(readFileSync(new URL('../assets/' + n + '.json', import.meta.url))).frames };
@@ -163,9 +163,9 @@ for (let i = 1; i >= 0; i--) {
 console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, all seven rescue routes, train and collapsing piers passed.');
 
 // The gallery uses the same metadata as the in-game animation resolver.
-const {selectHero,tourInput,setupRush,nextMission,recordRun}=await import('../js/tour.js?v=15');
-const {hitPlayer,sheetFor}=await import('../js/player.js?v=15');
-const {holdSummit}=await import('../js/events.js?v=15');
+const {selectHero,tourInput,setupRush,nextMission,recordRun}=await import('../js/tour.js?v=16');
+const {hitPlayer,sheetFor}=await import('../js/player.js?v=16');
+const {holdSummit}=await import('../js/events.js?v=16');
 G.boss=null;G.lockX=null;G.state='play';
 for(const id of [0,1]){
   const p=hero(id);

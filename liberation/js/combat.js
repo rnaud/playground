@@ -1,11 +1,11 @@
 // Bullets, thrown and fired projectiles, fire on the ground, and area blasts.
-import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=15';
-import { S, spr } from './assets.js?v=15';
-import { boom, impact, sparks, smoke, dust, debris } from './fx.js?v=15';
-import { sfx } from './audio.js?v=15';
-import { hurtProp, propBox } from './props.js?v=15';
-import { TYPES } from './types.js?v=15';
-import { hitPlayer, playerBox } from './player.js?v=15';
+import { G, GROUND, GRAV, W, rnd, overlap, propTop } from './world.js?v=16';
+import { S, spr } from './assets.js?v=16';
+import { boom, impact, sparks, smoke, dust, debris } from './fx.js?v=16';
+import { sfx } from './audio.js?v=16';
+import { hurtProp, propBox } from './props.js?v=16';
+import { TYPES } from './types.js?v=16';
+import { hitPlayer, playerBox } from './player.js?v=16';
 
 export const isFoe = e => !e.dead && TYPES[e.k]?.enemy && !e.dying && !(e.delay > 0) && !e.passive;
 export const boxOf = e => TYPES[e.k].box(e);
@@ -122,7 +122,10 @@ TYPES.molotov = { // player's Molotov cocktail: shatters on anything and leaves 
 };
 TYPES.fire = {
   update(f) {
-    f.t++; if (f.t > f.life) { f.dead = true; return; }
+    // An elevated patch belongs to its support. Extinguish it if that
+    // support collapses, leaves the station, or goes underwater.
+    f.t++;
+    if (f.t > f.life || propTop(f.x,f.y)!==f.y || f.y>G.stage.water) { f.dead = true; return; }
     if (f.t % 8 === 0) {
       const box = { x0: f.x - f.w / 2, x1: f.x + f.w / 2, y0: f.y - 26, y1: f.y + 2 };
       for (const e of G.ents) if (isFoe(e) && overlap(box, boxOf(e))) hurt(e, 1, 0, 'fire', f.by);
@@ -132,9 +135,11 @@ TYPES.fire = {
   },
   draw(f) {
     const a = f.t > f.life - 30 ? (f.life - f.t) / 30 : Math.min(1, f.t / 6), i = (f.t >> 2) % 6;
-    const sh = S.fire, fr = sh.f[i]; const ctx = G.ctx; ctx.globalAlpha = a;
-    for (const ox of [-15, 0, 15]) { const fi = sh.f[(i + (ox ? 2 : 0) + 6) % 6]; ctx.drawImage(sh.img, fi.x, fi.y, fi.w, fi.h, Math.round(f.x + ox - G.cam.x - fi.w / 2), Math.round(f.y - G.cam.y - fi.h + 2), fi.w, fi.h); }
-    ctx.globalAlpha = 1; void fr;
+    const sh = S.fire, ctx = G.ctx; ctx.globalAlpha = a;
+    for (const ox of [-15, 0, 15]) {
+      if(propTop(f.x+ox,f.y)!==f.y)continue;
+      const fi = sh.f[(i + (ox ? 2 : 0) + 6) % 6]; ctx.drawImage(sh.img, fi.x, fi.y, fi.w, fi.h, Math.round(f.x + ox - G.cam.x - fi.w / 2), Math.round(f.y - G.cam.y - fi.h + 2), fi.w, fi.h); }
+    ctx.globalAlpha = 1;
   },
   back: true,
 };

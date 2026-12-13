@@ -1,9 +1,9 @@
 // Set pieces use world coordinates so a second player can take the lower route.
-import { G, W, GROUND, moveLedge, onScreen, popup, clamp } from './world.js?v=15';
-import { spr, IMG } from './assets.js?v=15';
-import { smoke, debris, dust, sparks, loose } from './fx.js?v=15';
-import { sfx } from './audio.js?v=15';
-import { spawn } from './missions.js?v=15';
+import { G, W, GROUND, moveLedge, onScreen, popup, clamp } from './world.js?v=16';
+import { spr, IMG } from './assets.js?v=16';
+import { smoke, debris, dust, sparks, loose } from './fx.js?v=16';
+import { sfx } from './audio.js?v=16';
+import { spawn } from './missions.js?v=16';
 
 const top=(x,y,w,key)=>({n:'roof',transient:true,d:{},x,x0:x-w/2,x1:x+w/2,top:y,tops:[y],key});
 const over=(p,b)=>p.x>b.x0 && p.x<b.x1;
