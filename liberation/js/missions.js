@@ -10,7 +10,7 @@ export const MISSIONS = [
     name: 'MISSION 1', sub: 'MONTMARTRE - 19 AOUT 1944', end: 4700, final: 'wave', light: 'day',
     far: 'bg_far', mid: [['bg_street', 0]], ground: 'ground2', midPar: 0.55,
     props: [
-      ['lamp', 120], ['drum', 330], ['column', 300], ['car', 560], ['scaffold', 820], ['awning', 936], ['cart', 1105], ['barricade', 1220], ['lamp', 1380],
+      ['lamp', 120], ['drum', 330], ['column', 300], ['car', 560], ['scaffold', 820], ['awning', 936], ['cart', 1105], ['barricade', 1230], ['lamp', 1380],
       ['sand', 1560], ['drum', 1720], ['cart', 1900], ['lamp', 2120], ['car', 2360], ['drum', 2440], ['scaffold', 2700], ['column', 2640],
       ['crates', 2980], ['sand', 3200], ['lamp', 3340], ['drum', 3480], ['car', 3640], ['scaffold', 3900], ['stall', 4080], ['cart', 4250], ['lamp', 4420],
     ],
@@ -37,16 +37,16 @@ export const MISSIONS = [
     name: 'MISSION 2', sub: 'LE METRO - LIGNE 4', end: 3600, final: 'boss', boss: 'draisine', dark: true, light: 'metro',
     far: null, mid: [['metro_bg', 0]], ground: 'metro_ground', midPar: 0.8,
     props: [
-      ['crates', 380], ['drum', 600], ['cratesOld', 820], ['sand', 1080], ['drum', 1260], ['crates', 1500], ['walk', 1620], ['barricade', 1760],
-      ['drum', 1980], ['sand', 2240], ['crates', 2480], ['drum', 2700], ['cratesOld', 2900],
+      ['crates', 380], ['drum', 600], ['cratesOld', 820], ['sand', 1080], ['drum', 1260], ['crates', 1500], ['walk', 1620], ['barricade', 1902],
+      ['drum', 2000], ['sand', 2240], ['crates', 2480], ['drum', 2700], ['cratesOld', 2900],
     ],
     spawns: S => {
       S(0, 'soldier', 420, { gag: 'nap' }); S(0, 'soldier', 520, { gag: 'eat' }); S(0, 'hostage', 680, { drop: 'bombs' });
       S(250, 'soldier', 700, { enter: true }); S(250, 'soldier', 760, { enter: true, delay: 40, nade: true }); S(300, 'soldier', 820, { onTop: true });
       S(600, 'mg', 1092); S(600, 'soldier', 1180, { gag: 'eat' }); S(650, 'hostage', 1220, { drop: 'shotgun' });
       S(900, 'officer', 1400); S(900, 'soldier', 1500, { onTop: true }); S(950, 'soldier', 1460, { enter: true, delay: 30 });
-      S(1120, 'hostage', 1620, { drop: 'medal', route: true }); S(1200, 'soldier', 1670, { gag: 'nap' }); S(1200, 'soldier', 1760, { onTop: true, nade: true }); S(1250, 'hostage', 1840, { drop: 'heavy' });
-      S(1340, 'hostage', 1820, { drop: 'medal', route: true }); S(1500, 'soldier', 1980, { enter: true }); S(1500, 'soldier', 2030, { enter: true, delay: 40 }); S(1550, 'officer', 2100);
+      S(1120, 'hostage', 1620, { drop: 'medal', route: true }); S(1200, 'soldier', 1670, { gag: 'nap' }); S(1200, 'soldier', 1902, { onTop: true, nade: true }); S(1250, 'hostage', 1850, { drop: 'heavy' });
+      S(1500, 'soldier', 1980, { enter: true }); S(1500, 'soldier', 2030, { enter: true, delay: 40 }); S(1550, 'officer', 2100);
       S(1750, 'mg', 2252); S(1800, 'soldier', 2400, { gag: 'eat' }); S(1850, 'hostage', 2560, { drop: 'rocket' });
       S(2100, 'soldier', 2480, { onTop: true }); S(2150, 'soldier', 2600, { enter: true, nade: true }); S(2200, 'soldier', 2660, { enter: true, delay: 50 });
       S(2450, 'soldier', 2900, { onTop: true }); S(2450, 'hostage', 2980, { drop: 'bombs' });
@@ -58,7 +58,7 @@ export const MISSIONS = [
     far: 'bg_far', mid: [['bg_quai', 0]], ground: 'ground2', midPar: 0.55,
     props: [
       ['lamp', 160], ['car', 420], ['drum', 640], ['barricade', 900], ['lamp', 1100], ['sand', 1320], ['drum', 1480], ['scaffold', 1700], ['walk', 1820],
-      ['crates', 1980], ['lamp', 2140], ['car', 2320], ['drum', 2400], ['sand', 2700], ['cart', 2900], ['lamp', 3080], ['drum', 3260], ['barricade', 3420], ['lamp', 3700], ['pier', 3880], ['pier', 3988],
+      ['crates', 2040], ['lamp', 2140], ['car', 2320], ['drum', 2400], ['sand', 2700], ['cart', 2900], ['lamp', 3080], ['drum', 3260], ['barricade', 3420], ['lamp', 3700], ['pier', 3880], ['pier', 3988],
     ],
     spawns: S => {
       S(0, 'soldier', 460, { gag: 'eat' }); S(0, 'soldier', 520, { gag: 'nap' }); S(50, 'hostage', 700, { drop: 'heavy' });
@@ -66,7 +66,7 @@ export const MISSIONS = [
       S(550, 'traction', 760); S(600, 'officer', 1050); S(600, 'soldier', 1120, { enter: true, delay: 30 });
       S(850, 'mg', 1332); S(900, 'hostage', 1420, { drop: 'bombs' }); S(950, 'soldier', 1500, { enter: true, delay: 60 });
       S(1150, 'soldier', 1700, { onTop: true }); S(1150, 'soldier', 1690, { onTop: true, top: 'low', nade: true }); S(1200, 'truck', 0, { troops: 3 });
-      S(1500, 'soldier', 1980, { onTop: true }); S(1500, 'soldier', 2050, { gag: 'eat' }); S(1550, 'hostage', 2120, { drop: 'shotgun' });
+      S(1340, 'hostage', 1820, { drop: 'medal', route: true }); S(1500, 'soldier', 2040, { onTop: true }); S(1500, 'soldier', 2090, { gag: 'eat' }); S(1550, 'hostage', 2120, { drop: 'shotgun' });
       S(1800, 'sidecar', 0); S(1850, 'soldier', 2320, { onTop: true }); S(1900, 'officer', 2480);
       S(2150, 'mg', 2712); S(2200, 'soldier', 2800, { enter: true, delay: 40, nade: true }); S(2250, 'hostage', 2860, { drop: 'rocket' });
       S(2500, 'truck', 0, { troops: 3 }); S(2700, 'soldier', 3200, { gag: 'nap' }); S(2750, 'sidecar', 0, { delay: 120 });

@@ -1,7 +1,7 @@
 // Enemies, hostages and pickups. Soldiers start off guard (eating, napping), die in several cartoon ways;
 // sidecars and trucks bring more of them; two bosses: the Métro rail car and the tank at the Seine.
 import { G, GROUND, GRAV, W, rnd, pick, overlap, propTop, nearestPlayer, addScore, popup, onScreen } from './world.js?v=11';
-import { openRoute, breakPier } from './stage.js?v=11';
+import { openRoute, breakPier } from './stage.js?v=12';
 import { body, march, windup } from './motion.js?v=11';
 import { S, spr } from './assets.js?v=11';
 import { boom, dust, smoke, sparks, debris, muzzle, loose, wreckage } from './fx.js?v=11';

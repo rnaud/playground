@@ -9,10 +9,10 @@ import { updateProps, drawProps } from './props.js?v=11';
 import { updatePending, updateBullets, drawBullets } from './combat.js?v=11';
 import { newPlayer, updatePlayer, drawPlayer } from './player.js?v=11';
 import './enemies.js?v=11';
-import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=11';
+import { MISSIONS, buildMission, spawn, drawBackground } from './missions.js?v=12';
 import { drawHUD, drawTitle, drawTally, drawOver, drawEnding } from './hud.js?v=11';
 import { drawTextC } from './font.js?v=11';
-import { prepareStage, tickStage, drawStage } from './stage.js?v=11';
+import { prepareStage, tickStage, drawStage } from './stage.js?v=12';
 import { Dual, initGL, present, lightCount } from './lighting.js?v=11';
 
 // the world is drawn into albedo + normal canvases and lit in WebGL; HUD and screens go to an unlit ui canvas.

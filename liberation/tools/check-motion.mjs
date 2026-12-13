@@ -12,8 +12,8 @@ const { newPlayer, updatePlayer } = await import('../js/player.js?v=11');
 const { IN } = await import('../js/input.js?v=11');
 const { stepPose } = await import('../js/motion.js?v=11');
 const { TYPES } = await import('../js/types.js?v=11');
-const { buildMission, spawn } = await import('../js/missions.js?v=11');
-const { prepareStage, tickStage } = await import('../js/stage.js?v=11');
+const { buildMission, spawn } = await import('../js/missions.js?v=12');
+const { prepareStage, tickStage } = await import('../js/stage.js?v=12');
 await import('../js/enemies.js?v=11');
 for (const n of ['motion','street','props','destr','lucien','josette','soldier']) {
   S[n] = { f: JSON.parse(readFileSync(new URL('../assets/' + n + '.json', import.meta.url))).frames };
@@ -70,6 +70,29 @@ for (let i = 0; i < 55; i++) for (const [j,e] of G.ents.entries()) {
 }
 assert(heights.every(a => Math.max(...a) > 9));
 assert(heights[1].findIndex(v => v > 0) > heights[0].findIndex(v => v > 0));
+for (const [mi, platform] of ['awning', 'walk', 'pier'].entries()) {
+  const rescuer = hero();
+  buildMission(mi); prepareStage();
+  const rescues = G.spawns.filter(s => s.type === 'hostage' && s.route);
+  assert.equal(rescues.length, 1, 'Expected one high rescue in ' + G.mission.sub);
+  spawn(rescues[0]);
+  const civilian = G.ents[0];
+  assert(civilian.y < GROUND, 'Rescue should be on an upper path');
+  const before = G.props.length;
+  Object.assign(rescuer, {x: civilian.x, y: civilian.y});
+  TYPES.hostage.update(civilian);
+  assert(G.stage.rescued);
+  assert.equal(G.props.length, before + 1);
+  const extension = G.props.at(-1);
+  assert.equal(extension.n, platform);
+  assert(extension.x > civilian.x);
+  assert(!G.props.slice(0,-1).some(p => p.tops && Math.abs(p.x - extension.x) < (p.w + extension.w) / 2),
+    'Route extension overlaps another platform in ' + G.mission.sub);
+  G.cam.x = civilian.x - 100;
+  for (let t = 0; t < 75; t++) tick(rescuer, { right: true });
+  assert(rescuer.x > extension.x0 && rescuer.x < extension.x1 && rescuer.ground);
+  assert.equal(rescuer.y, extension.top, 'Running across the seam should reach the new platform');
+}
 const rider = hero(); buildMission(1); prepareStage();
 G.cam.x = 90; G.missionT = 150;
 for (let i = 0; i < 120; i++) tickStage(0);
@@ -84,4 +107,4 @@ for (let i = 1; i >= 0; i--) {
   TYPES.tank.hurt(G.boss, 110, 0, '', rider);
   assert.equal(G.props.filter(q => q.n === 'pier').length, i);
 }
-console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, train and collapsing piers passed.');
+console.log('Both heroes, grounded stride, jump arc, jump forgiveness, sentries, all three rescue routes, train and collapsing piers passed.');

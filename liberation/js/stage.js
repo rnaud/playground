@@ -13,8 +13,14 @@ export function prepareStage() {
 function shift(p, dx) { p.x += dx; p.x0 += dx; p.x1 += dx; }
 export function openRoute(x) {
   if (G.stage.rescued) return;
+  const start = G.props.find(p => p.x === x && p.tops);
+  if (!start) return;
   G.stage.rescued = true;
-  const bridge = makeProp(['awning','walk','pier'][G.mi], x + 143);
+  const bridge = makeProp(['awning','walk','pier'][G.mi], x);
+  // Join the artwork edge to edge. Span the collision inset so a running
+  // player can cross the seam without dropping through it.
+  shift(bridge, (start.w + bridge.w) / 2);
+  bridge.x0 = start.x1 - 1;
   G.props.push(bridge);
   popup(x + 72, bridge.top - 15, ['AU CAFE !','PASSERELLE !','SUR LE QUAI !'][G.mi], '#ffdf85');
   sparks(x + 80, bridge.top, 8, '#f5c166');
